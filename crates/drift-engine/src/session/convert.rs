@@ -8,8 +8,9 @@ use crate::session::types::{MessageStatus, MessageWithParts, ModelRef, Part, Rol
 pub(crate) trait Target {
     fn wrote(&self, model: &ModelRef, account: Option<&str>) -> bool;
 
-    /// Each prompt carries the time it was sent, as Antigravity's do.
-    fn timed_prompts(&self) -> bool {
+    /// The model is Antigravity's: its prompts carry the time they were sent and the engine's news reads as
+    /// Antigravity's system messages.
+    fn antigravity(&self) -> bool {
         false
     }
 }
@@ -36,7 +37,7 @@ impl Target for OnCatalog<'_> {
         self.catalog.same_model(self.model, model) && signer(model, account) == signer(self.model, self.account)
     }
 
-    fn timed_prompts(&self) -> bool {
+    fn antigravity(&self) -> bool {
         self.model.provider == "google" && self.model.model.starts_with(crate::llm::antigravity::PREFIX)
     }
 }
@@ -57,9 +58,13 @@ pub(crate) fn append<'a>(
     for message in transcript.into_iter().filter(|message| replayable(message)) {
         match message.info.role {
             Role::User => {
-                let mut blocks = user_blocks(message);
+                let mut blocks = if target.antigravity() {
+                    antigravity_blocks(message)
+                } else {
+                    user_blocks(message)
+                };
                 let typed = message.parts.iter().any(|row| matches!(row.part, Part::Text { .. }));
-                if typed && target.timed_prompts() {
+                if typed && target.antigravity() {
                     blocks.push(Block::Text(crate::llm::antigravity::sent_at(message.info.created_at)));
                 }
                 push(out, LlmRole::User, blocks);
@@ -138,6 +143,21 @@ pub(crate) fn push(out: &mut Vec<ChatMessage>, role: LlmRole, blocks: Vec<Block>
         Some(last) if last.role == role => last.blocks.extend(blocks),
         _ => out.push(ChatMessage { role, blocks }),
     }
+}
+
+/// As [`user_blocks`], with the engine's news (a background command's end, a worker's reply) as Antigravity tells it.
+fn antigravity_blocks(message: &MessageWithParts) -> Vec<Block> {
+    let at = message.info.created_at;
+    let news = |row: &super::types::PartRow| crate::llm::antigravity::notice(&row.part, at).map(Block::Text);
+    if !message.parts.iter().any(|row| news(row).is_some()) {
+        return user_blocks(message);
+    }
+
+    message
+        .parts
+        .iter()
+        .filter_map(|row| news(row).or_else(|| user_block(&row.part)))
+        .collect()
 }
 
 /// Maps user text, engine context and supported attachment parts into model blocks.

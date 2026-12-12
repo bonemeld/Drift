@@ -25,7 +25,7 @@ pub(crate) async fn run(tool: &dyn Tool, ctx: &Context, input: &Value) -> Option
         "write_file" => files::write(tool, ctx, input, &args).await,
         "edit_file" => files::edit(tool, ctx, input, &args).await,
         "run_command" => tasks::command(tool, ctx, input).await,
-        "manage_task" => tasks::manage(tool, ctx, &args).await,
+        "manage_task" => tasks::manage(tool, ctx, input, &args).await,
         "send_message" => agents::message(tool, ctx, input, &args).await,
         "invoke_subagent" => agents::invoke(tool, ctx, input, &args).await,
         "update_steps" => tool.run(ctx, input.clone()).await.map(|done| saying(done, "OK")),
@@ -72,8 +72,7 @@ async fn ask(tool: &dyn Tool, ctx: &Context, input: &Value) -> Result<Output, To
 
 /// A path as the `file:///` address Antigravity names logs and transcripts by.
 fn file_uri(path: &std::path::Path) -> String {
-    let path = path.to_string_lossy().replace('\\', "/");
-    format!("file:///{}", path.trim_start_matches('/'))
+    crate::llm::antigravity::file_uri(&path.to_string_lossy())
 }
 
 /// A time as Antigravity writes it: UTC to the second.

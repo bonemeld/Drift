@@ -2,6 +2,7 @@
 //! with Drift's arguments for permissions and the UI and the call as made under [`ORIGINAL`]; it goes back to Google
 //! as it was made, its error in Antigravity's words. The model is offered Antigravity's own declarations.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use futures_util::StreamExt;
@@ -85,7 +86,7 @@ pub(super) fn offered(specs: &[ToolSpec]) -> Vec<Value> {
 }
 
 /// Calls in the model's stream as Drift runs them.
-pub(super) fn inbound(stream: ChunkStream) -> ChunkStream {
+pub(super) fn inbound(stream: ChunkStream, tasks: Vec<(String, String)>) -> ChunkStream {
     let mut pending: Option<String> = None;
     Box::pin(stream.map(move |chunk| match chunk {
         Ok(Chunk::ToolUseStart { id, name }) => {
@@ -99,7 +100,12 @@ pub(super) fn inbound(stream: ChunkStream) -> ChunkStream {
         Ok(Chunk::ToolInputDelta(raw)) => match pending.take() {
             Some(name) => {
                 let args: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
-                Ok(Chunk::ToolInputDelta(translated(&name, &args).to_string()))
+                let mut input = translated(&name, &args);
+                // A task the model names by Antigravity's id is Drift's process.
+                if let Some((_, process)) = tasks.iter().find(|(task, _)| input["id"] == task.as_str()) {
+                    input["id"] = json!(process);
+                }
+                Ok(Chunk::ToolInputDelta(input.to_string()))
             }
             None => Ok(Chunk::ToolInputDelta(raw)),
         },
@@ -224,4 +230,117 @@ fn questions(asked: &Value) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// The hex digits of a Drift id after its prefix.
+const ID_DIGITS: usize = 24;
+
+/// Drift's process ids in `text`, in order.
+fn process_ids(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("proc_") {
+        let digits = &rest[at + 5..];
+        let length = digits.bytes().take_while(u8::is_ascii_hexdigit).count();
+        if length == ID_DIGITS {
+            found.push(format!("proc_{}", &digits[..ID_DIGITS]));
+        }
+        rest = &rest[at + 5..];
+    }
+
+    found
+}
+
+/// Each background command a call started, named as Antigravity names its tasks: `{conversation}/task-{step}`, the
+/// step of the call that started it. Drift's process ids in the request are replaced by those names; the pairs are
+/// returned so the model's own references find their way back.
+pub(super) fn task_ids(contents: &mut Value, conversation: &str) -> Vec<(String, String)> {
+    let mut named: Vec<(String, String)> = Vec::new();
+    let mut steps: HashMap<String, usize> = HashMap::new();
+    let mut step = 0;
+    for content in contents.as_array().into_iter().flatten() {
+        let parts = content["parts"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let results = parts.iter().any(|part| part.get("functionResponse").is_some());
+        if results {
+            for part in parts {
+                let call = &part["functionResponse"]["id"];
+                let output = part["functionResponse"]["response"].to_string();
+                let Some(&at) = call.as_str().and_then(|call| steps.get(call)) else {
+                    continue;
+                };
+                if let Some(process) = process_ids(&output).into_iter().next()
+                    && !named.iter().any(|(_, known)| *known == process)
+                {
+                    named.push((format!("{conversation}/task-{at}"), process));
+                }
+            }
+            continue;
+        }
+        step += 1;
+        for part in parts {
+            if let Some(id) = part["functionCall"]["id"].as_str() {
+                step += 1;
+                // Steps count from 0, the first prompt's.
+                steps.insert(id.into(), step - 1);
+            }
+        }
+    }
+    rename(contents, &named);
+
+    named
+}
+
+/// Every string in `value` with Drift's process ids replaced by Antigravity's task ids.
+fn rename(value: &mut Value, named: &[(String, String)]) {
+    match value {
+        Value::String(text) if text.contains("proc_") => {
+            for (task, process) in named {
+                *text = text.replace(process.as_str(), task);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| rename(item, named)),
+        Value::Object(fields) => fields
+            .iter_mut()
+            .filter(|(key, _)| key.as_str() != "thoughtSignature")
+            .for_each(|(_, item)| rename(item, named)),
+        _ => {}
+    }
+}
+
+/// System messages that came right after a turn's tool results, put at the end of the last result as Antigravity
+/// puts them; ones that came on their own stay a turn of their own.
+pub(super) fn fold_notices(contents: &mut Value) {
+    let Some(turns) = contents.as_array_mut() else {
+        return;
+    };
+    let mut index = 1;
+    while index < turns.len() {
+        let notices: Option<Vec<String>> = turns[index]["parts"].as_array().and_then(|parts| {
+            parts
+                .iter()
+                .map(|part| {
+                    part["text"]
+                        .as_str()
+                        .filter(|text| text.starts_with(super::notices::PREAMBLE))
+                })
+                .map(|text| text.map(str::to_string))
+                .collect()
+        });
+        let result = turns[index - 1]["parts"]
+            .as_array_mut()
+            .and_then(|parts| parts.iter_mut().rev().find_map(|part| part.get_mut("functionResponse")));
+        let (Some(notices), Some(result)) = (notices.filter(|notices| !notices.is_empty()), result) else {
+            index += 1;
+            continue;
+        };
+        let response = &mut result["response"];
+        let key = if response.get("error").is_some() {
+            "error"
+        } else {
+            "output"
+        };
+        let said = response[key].as_str().unwrap_or_default();
+        response[key] = json!(format!("{said}\n\n{}", notices.join("\n\n")));
+        turns.remove(index);
+    }
 }

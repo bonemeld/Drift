@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde_json::{Value, json};
 
-use super::{file_uri, listed, utc};
+use super::{listed, utc};
 use crate::llm::ToolSpec;
 use crate::llm::antigravity::conversation_id;
 use crate::session::tasks::TaskState;
@@ -144,21 +144,14 @@ async fn schedule(ctx: &Context, input: &Value) -> Result<Output, ToolError> {
         .get("bash")
         .ok_or_else(|| ToolError("no shell to time with".into()))?;
     let mut waiting = json!({
-        "command": format!("Start-Sleep -Seconds {seconds}"),
+        "command": format!("Start-Sleep -Seconds {seconds} {}", crate::llm::antigravity::TIMER),
         "description": prompt,
         "background": true,
     });
     waiting[crate::llm::antigravity::ORIGINAL] = json!({ "name": "schedule", "args": input });
     let started = bash.run(ctx, waiting).await?;
     let process = started.metadata.process_id.clone().unwrap_or_default();
-    let log = ctx
-        .engine
-        .processes
-        .get(&process)
-        .map(|handle| file_uri(std::path::Path::new(&handle.record().log)))
-        .unwrap_or_default();
-    let task = super::tasks::task_id(ctx, &process).unwrap_or(process);
-    let text = format!("Tool is running as a background task with task id: {task}\nTask logs are available at: {log}");
+    let text = super::tasks::started(ctx, &process);
 
     Ok(Output {
         output: text,

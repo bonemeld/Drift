@@ -194,6 +194,7 @@ fn cut_off_part(process: &RunningProcess) -> Part {
         output: log_tail(&process.log, EXIT_TAIL_BYTES),
         log: process.log.clone(),
         restarted: true,
+        ran_ms: None,
     }
 }
 
@@ -223,6 +224,7 @@ pub(super) fn exit_part(handle: &Handle) -> Part {
         output: handle.tail(EXIT_TAIL_BYTES),
         log: record.log,
         restarted: false,
+        ran_ms: record.ended_at.map(|ended| ended - record.started_at),
     }
 }
 
@@ -236,6 +238,7 @@ pub(crate) fn exit_text(part: &Part) -> String {
         output,
         log,
         restarted,
+        ..
     } = part
     else {
         return String::new();

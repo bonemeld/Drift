@@ -19,6 +19,7 @@ mod calls;
 mod go_http;
 mod install;
 mod models;
+mod notices;
 mod proto;
 mod wire;
 
@@ -29,6 +30,7 @@ pub(crate) use calls::{ORIGINAL, drift_tools, original};
 #[cfg(test)]
 pub(crate) use calls::{run_by, translated};
 pub(crate) use models::Inventory;
+pub(crate) use notices::{TIMER, notice};
 pub use wire::stream;
 pub(crate) use wire::{PREFIX, conversation_id, sent_at};
 
@@ -498,6 +500,12 @@ async fn read_json(response: go_http::Response) -> Option<Value> {
     }
 
     serde_json::from_slice(&response.bytes(MAX_BODY).await?).ok()
+}
+
+/// A path as the `file:///` address Antigravity names logs and transcripts by.
+pub(crate) fn file_uri(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
 }
 
 /// What Antigravity's language server calls itself: the newest release and build `install` knows, with this

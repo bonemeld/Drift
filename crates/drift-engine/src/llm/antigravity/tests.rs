@@ -15,6 +15,7 @@ use super::*;
 use crate::llm::catalog::{Catalog, Reasoning};
 use crate::llm::tests::request;
 use crate::llm::{Block, ChatMessage, Chunk, Error, Request, Role, ToolSpec};
+use crate::session::types::Part;
 
 /// What one request to the fake carried.
 #[derive(Clone)]
@@ -1211,4 +1212,86 @@ fn a_call_drift_ran_goes_back_as_antigravity_s_model_made_it_with_antigravity_s_
         18,
         "a conversation's agent is offered all of Antigravity's: {declared:?}"
     );
+}
+
+#[test]
+fn a_background_command_is_named_by_the_step_that_started_it_and_its_end_rides_on_the_next_result() {
+    let process = "proc_0123456789abcdef01234567";
+    let started = format!(
+        "Tool is running as a background task with task id: {process}\nTask logs are available at: file:///C:/l.log"
+    );
+    let ended = Part::ProcessExit {
+        process_id: process.into(),
+        command: "Start-Sleep 20".into(),
+        description: "Sleep".into(),
+        exit_code: Some(0),
+        output: "done\r\n".into(),
+        log: "C:/l.log".into(),
+        restarted: false,
+        ran_ms: Some(20_000),
+    };
+    let notice = super::notice(&ended, 0).unwrap();
+    let call = |id: &str, name: &str| Block::ToolUse {
+        id: id.into(),
+        name: name.into(),
+        input: json!({}),
+    };
+    let result = |id: &str, content: &str| Block::ToolResult {
+        call_id: id.into(),
+        content: content.into(),
+        is_error: false,
+    };
+    let mut request = Request {
+        messages: vec![
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("go".into())],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![call("call_1", "bash")],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![result("call_1", &started)],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![call("call_2", "read")],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![result("call_2", "text"), Block::Text(notice)],
+            },
+        ],
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+    request.connection = Some("ses_a".into());
+
+    let (sent, tasks) = super::wire::envelope_and_tasks(&request, "p", 0);
+    let task = format!("{}/task-2", super::conversation_id("ses_a"));
+    assert_eq!(tasks, vec![(task.clone(), process.to_string())]);
+    let contents = sent["request"]["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 5, "the notice joined the result before it");
+    let first = contents[2]["parts"][0]["functionResponse"]["response"]["output"]
+        .as_str()
+        .unwrap();
+    assert!(
+        first.starts_with(&format!("Tool is running as a background task with task id: {task}\n")),
+        "{first}"
+    );
+    let read = contents[4]["parts"][0]["functionResponse"]["response"]["output"]
+        .as_str()
+        .unwrap();
+    assert!(
+        read.starts_with("text\n\nThe following is a <SYSTEM_MESSAGE>"),
+        "{read}"
+    );
+    assert!(
+        read.contains(&format!(
+            "sender={task} priority=MESSAGE_PRIORITY_HIGH content=Task id \"{task}\" finished"
+        )),
+        "{read}"
+    );
+    assert!(!read.contains(process));
 }

@@ -2307,13 +2307,21 @@ code until he picks.
       the numbered range at most, with `ByteOffset` to go on; `write_file` refuses an existing file
       without `Overwrite` or `Append` and answers `Created file.`; `edit_file` replaces every
       match, several edits all or none; `run_command` runs in Windows PowerShell 5.1 and goes on
-      in the background once `WaitMsBeforeAsync` is up, whatever the hand-off setting, named
-      `{conversation}/task-{n}`; `manage_task` lists, checks, stops and types into those;
+      in the background once `WaitMsBeforeAsync` is up, whatever the hand-off setting;
+      `manage_task` lists, checks, stops and types into those. Results name Drift's process ids;
+      the request names each as Antigravity names its tasks, `{conversation}/task-{step}` with the
+      step of the call that started it (checked against three captured tasks), and a task id the
+      model sends back is the process again;
       `invoke_subagent` answers with the worker's conversation id, which `send_message` and
       `manage_subagents` take. `update_focus`, `list_plugin_accounts`, `search_marketplace`,
       `manage_subagents`, `define_subagent` and one-shot `schedule` timers are Drift tools under
       Antigravity's names (`tool/antigravity/natives.rs`); `run_workflow`, `swarm` and cron
       schedules are declared but not yet run.
+    - The engine's news between steps (`llm/antigravity/notices.rs`): a background command's end,
+      its cancelling, a `schedule` timer and a worker's reply are Antigravity's `<SYSTEM_MESSAGE>`
+      blocks, word for word as captured, with the time and priority it gives each. One that came
+      right after a step's tool results is put at the end of the last result, as Antigravity
+      appends them; one on its own is a turn of its own, not enclosed in `<USER_REQUEST>`.
     - Not copied yet: the profile picture fetch at sign-in, the `<USER_SETTINGS_CHANGE>` note a
       prompt carries when the model was picked or changed, and its agent prompt and tools, which
       Drift's own replace.

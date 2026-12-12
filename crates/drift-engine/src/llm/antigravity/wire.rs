@@ -73,7 +73,7 @@ pub(super) async fn stream_at(
         return Err(Error::Unauthenticated(String::new()));
     };
     let project = account.as_deref().unwrap_or(super::FALLBACK_PROJECT);
-    let body = envelope(request, project, crate::id::now_ms());
+    let (body, tasks) = envelope_and_tasks(request, project, crate::id::now_ms());
     let url = format!("{base}/v1internal:streamGenerateContent?alt=sse");
     let agent = super::user_agent().await;
     let sent = client.send(super::go_http::Outgoing {
@@ -115,7 +115,10 @@ pub(super) async fn stream_at(
         });
     }
 
-    Ok(super::calls::inbound(gemini::stream_events(response.body, timeouts)))
+    Ok(super::calls::inbound(
+        gemini::stream_events(response.body, timeouts),
+        tasks,
+    ))
 }
 
 /// The backend's own id for a request: the catalog model with the chosen thinking level as its suffix.
@@ -128,10 +131,17 @@ fn backend_id(request: &Request) -> String {
     }
 }
 
-/// An agent step (it has tools) goes out as Antigravity's `agent` requests do; a one-off such as a title as its
-/// `checkpoint` requests do: no identity, labels or output limit.
+#[cfg(test)]
 pub(super) fn envelope(request: &Request, project: &str, now_ms: i64) -> Value {
+    envelope_and_tasks(request, project, now_ms).0
+}
+
+/// An agent step (it has tools) goes out as Antigravity's `agent` requests do; a one-off such as a title as its
+/// `checkpoint` requests do: no identity, labels or output limit. With it, the background tasks it names by
+/// Antigravity's ids and the Drift processes they are.
+pub(super) fn envelope_and_tasks(request: &Request, project: &str, now_ms: i64) -> (Value, Vec<(String, String)>) {
     let agent = !request.tools.is_empty();
+    let mut tasks = Vec::new();
     // A request without tools is a conversation's title, which Antigravity always asks of its title model.
     let model = if agent {
         backend_id(request)
@@ -146,6 +156,8 @@ pub(super) fn envelope(request: &Request, project: &str, now_ms: i64) -> Value {
     system(&mut inner, request, agent);
     if agent {
         super::calls::restore(&mut inner["contents"]);
+        super::calls::fold_notices(&mut inner["contents"]);
+        tasks = super::calls::task_ids(&mut inner["contents"], &ids.cascade);
         inner["tools"] = json!([{ "functionDeclarations": super::calls::offered(&request.tools) }]);
         inner.as_object_mut().unwrap().remove("toolConfig");
     }
@@ -166,14 +178,16 @@ pub(super) fn envelope(request: &Request, project: &str, now_ms: i64) -> Value {
         format!("checkpoint/{}", uuid(&random(16)))
     };
 
-    json!({
+    let envelope = json!({
         "project": project,
         "requestId": request_id,
         "request": inner,
         "model": model,
         "userAgent": "antigravity",
         "requestType": if agent { "agent" } else { "checkpoint" },
-    })
+    });
+
+    (envelope, tasks)
 }
 
 /// Tool results go back as the model's own turn, and an agent step's user turns are enclosed as Antigravity's are.
@@ -216,7 +230,11 @@ fn enclose(content: &mut Value) {
     let Some(parts) = content["parts"].as_array_mut() else {
         return;
     };
-    let all: Vec<&str> = parts.iter().filter_map(|part| part["text"].as_str()).collect();
+    let all: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part["text"].as_str())
+        .filter(|text| !text.starts_with(super::notices::PREAMBLE))
+        .collect();
     let (stamps, texts): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|text| text.starts_with(METADATA));
     if texts.is_empty() {
         return;
@@ -225,10 +243,18 @@ fn enclose(content: &mut Value) {
     if let Some(stamp) = stamps.last() {
         text = format!("{text}\n{stamp}");
     }
-    let first = parts.iter().position(|part| part.get("text").is_some()).unwrap_or(0);
+    let notice = |part: &Value| {
+        part["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with(super::notices::PREAMBLE))
+    };
+    let first = parts
+        .iter()
+        .position(|part| part.get("text").is_some() && !notice(part))
+        .unwrap_or(0);
     let mut kept: Vec<Value> = Vec::with_capacity(parts.len());
     for (index, part) in parts.drain(..).enumerate() {
-        match (index == first, part.get("text").is_some()) {
+        match (index == first, part.get("text").is_some() && !notice(&part)) {
             (true, _) => kept.push(json!({ "text": text })),
             (false, true) => {}
             (false, false) => kept.push(part),
