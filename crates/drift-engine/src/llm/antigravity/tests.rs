@@ -1119,7 +1119,9 @@ async fn antigravity_s_calls_run_as_drift_s_and_go_back_as_they_were_made() {
         { "functionCall": { "id": "call_1", "name": "read_file", "args": made } },
         { "functionCall": { "id": "call_2", "name": "update_focus", "args": { "focus": "Reading" } } },
     ] }, "finishReason": "STOP" }] } })];
-    let sse: String = events.iter().map(|event| format!("data: {event}\n\n")).collect();
+    let sse = events
+        .iter()
+        .fold(String::new(), |sse, event| sse + &format!("data: {event}\n\n"));
     let (_fake, base) = fake(vec![("/v1internal:streamGenerateContent", 200, sse)]).await;
 
     let chunks: Vec<Chunk> = stream_at(
@@ -1147,7 +1149,12 @@ async fn antigravity_s_calls_run_as_drift_s_and_go_back_as_they_were_made() {
     assert_eq!(calls[0].1["path"], "C:/w/a.txt");
     assert_eq!(calls[0].1["_antigravity"], json!({ "name": "read_file", "args": made }));
     assert_eq!(calls[1].0, "update_focus", "one Drift has no tool for keeps its name");
+}
 
+#[test]
+fn a_call_drift_ran_goes_back_as_antigravity_s_model_made_it_with_antigravity_s_error() {
+    let made = json!({ "Path": "C:/w/a.txt", "StartLine": 2 });
+    let input = json!({ "path": "C:/w/a.txt", "_antigravity": { "name": "read_file", "args": made } });
     let history = vec![
         ChatMessage {
             role: Role::User,
@@ -1158,7 +1165,7 @@ async fn antigravity_s_calls_run_as_drift_s_and_go_back_as_they_were_made() {
             blocks: vec![Block::ToolUse {
                 id: "call_1".into(),
                 name: "read".into(),
-                input: calls[0].1.clone(),
+                input,
             }],
         },
         ChatMessage {
