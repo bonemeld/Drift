@@ -13,7 +13,10 @@ const chains: Step[][] = [
         { name: "engine client", cmd: ["bun", "scripts/gen-engine-client.ts", "--check"] },
         { name: "clippy", cmd: ["cargo", "clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"] },
         // Past 8 threads the engine's tests fight over the OS (process launches, files) and finish later: 105 s on 32, 54 s on 8.
-        { name: "cargo test", cmd: ["cargo", "test", "-q", "--workspace", "--", "--test-threads=8"] },
+        {
+            name: "cargo test",
+            cmd: ["cargo", "test", "-q", "--workspace", "--", "--test-threads=8", ...skipped()],
+        },
     ],
     [
         { name: "format", cmd: ["bun", "run", "format:check"] },
@@ -23,6 +26,12 @@ const chains: Step[][] = [
         { name: "bun test", cmd: ["bun", "run", "test"] },
     ],
 ];
+
+/** Tests a machine cannot run (a remote one's keychain, say), named in DRIFT_TEST_SKIP, comma separated. */
+function skipped() {
+    const names = (process.env.DRIFT_TEST_SKIP ?? "").split(",").filter(Boolean);
+    return names.flatMap((name) => ["--skip", name.trim()]);
+}
 
 // Antivirus can briefly lock newly linked binaries or debug symbols, so these errors permit one retry.
 const fileLocked = /LNK1104|LNK1201|os error 32/;

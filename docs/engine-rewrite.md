@@ -2179,6 +2179,15 @@ code until he picks.
   clippy and `cargo test --workspace` beside typecheck and `bun run test` (files in parallel),
   stops at the first failure and prints only that. A link that fails because Windows antivirus
   held the fresh binary is retried once. About 40 s after an engine edit on a warm build.
+  Rust tests run 8 at a time: past that they fight over process launches and files, and the
+  whole run took twice as long on 32 threads. `DRIFT_TEST_SKIP` (comma separated) skips tests a
+  machine cannot run.
+- `DRIFT_REMOTE=<ssh host> bun scripts/remote.ts gates|release` runs the gates or the release
+  build on another Windows machine (git, rustup and bun on it), for a PC whose own builds must
+  stay small, such as one holding a game's memory. The committed tree goes as a git bundle of the
+  commits the machine lacks, the shell's sidecar programs and `node` are copied once, and a
+  release's `drift.exe` comes back to `target/release`. Over ssh there is no Windows credential
+  vault, so the keychain and DPAPI tests are skipped there.
 - While iterating, `cargo test -p drift-engine --lib -- <filter>` (about 5 s to rebuild); dev
   builds keep line tables only, which cuts that rebuild by about a third.
 - `bun run gen:engine` regenerates `src/engine/native/types.ts` from the engine's OpenAPI
