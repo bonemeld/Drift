@@ -61,8 +61,15 @@ src-tauri/                 depends on drift-engine; remote.rs stops proxying
 tests/conformance/         bun test, black-box over HTTP and WS with recorded providers
 ```
 
-One crate until compile times force a split. The vendored opencode tree, its overlays, plugins
-and build scripts were deleted at M4.
+The engine was one crate until compile times forced a split (3.0): an edit anywhere rebuilt
+143,000 lines and their tests, 28 s before a test could run. It is being cut along its import
+graph, lowest layer first, each layer re-exported by `drift-engine` under its old path so nothing
+above it changes:
+
+- `crates/drift-base`: `id`, `platform` and random hex. It knows nothing of conversations or
+  models. A registry root crosses its border as `Hive`, not as a raw handle.
+
+The vendored opencode tree, its overlays, plugins and build scripts were deleted at M4.
 
 ## API
 

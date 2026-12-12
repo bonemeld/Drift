@@ -10,13 +10,11 @@ pub mod crash;
 pub mod edit;
 pub mod event;
 pub mod hook;
-pub mod id;
 pub mod imagegen;
 pub mod llm;
 pub mod lsp;
 pub mod mcp;
 pub mod permission;
-pub mod platform;
 pub mod question;
 pub mod session;
 pub mod store;
@@ -24,6 +22,9 @@ pub mod tool;
 pub mod voice;
 pub mod websearch;
 pub mod worktree;
+
+pub(crate) use drift_base::{hex_bytes, random_hex};
+pub use drift_base::{id, platform};
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -676,25 +677,6 @@ fn with_user_providers(catalog: Catalog, credentials: &Credentials) -> Catalog {
 pub const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 /// Spooled shell output is kept this long.
 const TOOL_OUTPUT_RETENTION: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
-
-pub(crate) fn random_hex(bytes: usize) -> String {
-    let mut buffer = vec![0u8; bytes];
-    getrandom::fill(&mut buffer).expect("system random source unavailable");
-
-    hex_bytes(&buffer)
-}
-
-/// Lowercase hexadecimal with two digits for every byte, including leading zeros.
-pub(crate) fn hex_bytes(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        write!(text, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-
-    text
-}
 
 pub struct Server {
     pub addr: SocketAddr,

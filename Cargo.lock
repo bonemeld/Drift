@@ -1558,6 +1558,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "drift-base"
+version = "2.6.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "libc",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "drift-engine"
 version = "2.6.0"
 dependencies = [
@@ -1568,6 +1578,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "crc32fast",
+ "drift-base",
  "flate2",
  "futures-util",
  "getrandom 0.3.4",

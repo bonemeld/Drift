@@ -95,13 +95,12 @@ fn site<'a>(hosts: &'a Value, authority: &str, host: &str) -> Option<&'a Value> 
 /// Whether Edge here runs IE mode from a site list, as a group policy sets it up.
 #[cfg(windows)]
 pub(crate) fn in_force() -> bool {
-    use crate::platform::process::{registry_dword, registry_string};
-    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use crate::platform::process::{Hive, registry_dword, registry_string};
 
     const POLICIES: &str = r"SOFTWARE\Policies\Microsoft\Edge";
     /// `InternetExplorerIntegrationLevel` 1 is IE mode.
     const IE_MODE: u32 = 1;
-    let roots = [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER];
+    let roots = [Hive::Machine, Hive::User];
 
     let ie_mode = roots
         .iter()

@@ -4,7 +4,7 @@ use std::io;
 
 /// Tool processes run below Drift, and what they start inherits it, so a build on every core never starves the window.
 #[cfg(windows)]
-pub(crate) const BELOW_NORMAL: u32 = windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS;
+pub const BELOW_NORMAL: u32 = windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS;
 
 #[cfg(windows)]
 mod imp {
@@ -114,7 +114,7 @@ mod imp {
 
     /// Lets a child started suspended run. Its own handle names it, where finding its thread meant a snapshot of every
     /// thread on the machine, about 100ms that grew with each command run at once.
-    pub(crate) fn resume(child: &tokio::process::Child) -> io::Result<()> {
+    pub fn resume(child: &tokio::process::Child) -> io::Result<()> {
         let process = child
             .raw_handle()
             .ok_or_else(|| io::Error::other("suspended child has already been reaped"))?;
@@ -184,7 +184,7 @@ mod imp {
 
     pub(super) fn suspend(_command: &mut tokio::process::Command) {}
 
-    pub(crate) fn resume(_child: &tokio::process::Child) -> io::Result<()> {
+    pub fn resume(_child: &tokio::process::Child) -> io::Result<()> {
         Ok(())
     }
 
@@ -220,7 +220,7 @@ mod imp {
     }
 }
 
-pub(crate) use imp::resume;
+pub use imp::resume;
 pub use imp::{Tree, prepare};
 
 impl Tree {
@@ -348,10 +348,9 @@ fn merged(live: &std::ffi::OsStr, saved: Option<std::ffi::OsString>) -> std::ffi
 /// The user's then the machine's PATH as Windows keeps them now, placeholders expanded.
 #[cfg(windows)]
 fn saved_path() -> Option<std::ffi::OsString> {
-    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-    let user = registry_string(HKEY_CURRENT_USER, "Environment", "Path");
+    let user = registry_string(Hive::User, "Environment", "Path");
     let machine = registry_string(
-        HKEY_LOCAL_MACHINE,
+        Hive::Machine,
         r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
         "Path",
     );
@@ -364,13 +363,28 @@ fn saved_path() -> Option<std::ffi::OsString> {
     None
 }
 
+/// The registry root a value is read under.
 #[cfg(windows)]
-pub(crate) fn registry_string(
-    root: windows_sys::Win32::System::Registry::HKEY,
-    key: &str,
-    value: &str,
-) -> Option<String> {
+#[derive(Clone, Copy)]
+pub enum Hive {
+    Machine,
+    User,
+}
+
+#[cfg(windows)]
+impl Hive {
+    fn key(self) -> windows_sys::Win32::System::Registry::HKEY {
+        match self {
+            Self::Machine => windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE,
+            Self::User => windows_sys::Win32::System::Registry::HKEY_CURRENT_USER,
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn registry_string(root: Hive, key: &str, value: &str) -> Option<String> {
     use windows_sys::Win32::System::Registry::{RRF_RT_REG_SZ, RegGetValueW};
+    let root = root.key();
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (key, value) = (wide(key), wide(value));
     let mut size = 0u32;
@@ -417,8 +431,9 @@ pub(crate) fn registry_string(
 }
 
 #[cfg(windows)]
-pub(crate) fn registry_dword(root: windows_sys::Win32::System::Registry::HKEY, key: &str, value: &str) -> Option<u32> {
+pub fn registry_dword(root: Hive, key: &str, value: &str) -> Option<u32> {
     use windows_sys::Win32::System::Registry::{RRF_RT_REG_DWORD, RegGetValueW};
+    let root = root.key();
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (key, value) = (wide(key), wide(value));
     let mut data = 0u32;
@@ -637,7 +652,7 @@ mod tests {
         };
         assert_eq!(set, 0);
 
-        let read = super::registry_string(HKEY_CURRENT_USER, &key, "Path");
+        let read = super::registry_string(super::Hive::User, &key, "Path");
         // SAFETY: the key path is NUL-terminated; the tree is the scratch key this test made.
         unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(&key).as_ptr()) };
 
