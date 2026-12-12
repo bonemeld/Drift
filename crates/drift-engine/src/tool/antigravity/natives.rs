@@ -15,7 +15,8 @@ use crate::tool::{Ask, Context, Output, RunFuture, Tool, ToolError};
 pub(crate) struct Native(&'static str);
 
 /// Antigravity's tools Drift answers itself.
-pub(crate) const NAMES: [&str; 6] = [
+pub(crate) const NAMES: [&str; 7] = [
+    "search_web",
     "update_focus",
     "list_plugin_accounts",
     "search_marketplace",
@@ -49,6 +50,7 @@ impl Tool for Native {
                 "list_plugin_accounts" => "No installed plugins declare account sign-ins.".into(),
                 "search_marketplace" => r#"{"results":[]}"#.into(),
                 "manage_subagents" => subagents(ctx, &input)?,
+                "search_web" => search(ctx, &input).await?,
                 "define_subagent" => define(ctx, &input)?,
                 _ => return schedule(ctx, &input).await,
             };
@@ -56,6 +58,24 @@ impl Tool for Native {
             Ok(Output::new(self.0, text))
         })
     }
+}
+
+/// Antigravity's own web search, on the conversation's Google sign-in.
+async fn search(ctx: &Context, input: &Value) -> Result<String, ToolError> {
+    let query = crate::tool::required_str(input, "query")?;
+    let session = ctx.engine.store.session(&ctx.session_id).ok().flatten();
+    let model = session
+        .and_then(|session| session.model)
+        .ok_or_else(|| ToolError("no model to search with".into()))?;
+    let resolved = ctx
+        .engine
+        .resolve(&model)
+        .await
+        .map_err(|error| ToolError(format!("{error:?}")))?;
+
+    crate::llm::antigravity::web_search(&resolved.credential, query)
+        .await
+        .ok_or_else(|| ToolError("the search returned nothing".into()))
 }
 
 /// The subagents this conversation defined, by name, with their system prompts.

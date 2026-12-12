@@ -18,7 +18,7 @@ const DEFAULT_WAIT_MS: u64 = 5_000;
 const ERROR: &str = "Encountered error in tool execution: ";
 
 /// Each Antigravity tool Drift runs with one of its own, and that tool.
-const RUN_BY: [(&str, &str); 10] = [
+const RUN_BY: [(&str, &str); 9] = [
     ("read_file", "read"),
     ("run_command", "bash"),
     ("manage_task", "process"),
@@ -27,7 +27,6 @@ const RUN_BY: [(&str, &str); 10] = [
     ("invoke_subagent", "task"),
     ("write_file", "write"),
     ("edit_file", "edit"),
-    ("search_web", "websearch"),
     ("ask_question", "question"),
 ];
 
@@ -173,7 +172,6 @@ fn drift_args(name: &str, args: &Value) -> Value {
         }),
         "write_file" => json!({ "path": text("Path"), "content": text("Content") }),
         "edit_file" => edit_args(args),
-        "search_web" => json!({ "query": text("query") }),
         "ask_question" => json!({ "questions": questions(&args["questions"]) }),
         _ => json!({}),
     }

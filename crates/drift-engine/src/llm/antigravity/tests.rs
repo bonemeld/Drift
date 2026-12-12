@@ -1295,3 +1295,76 @@ fn a_background_command_is_named_by_the_step_that_started_it_and_its_end_rides_o
     );
     assert!(!read.contains(process));
 }
+
+#[test]
+fn a_tool_step_goes_back_without_its_thoughts_and_a_text_answer_keeps_them() {
+    let thought = |text: &str| Block::Reasoning {
+        text: text.into(),
+        signature: None,
+        redacted: None,
+    };
+    let request = Request {
+        messages: vec![
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("go".into())],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![
+                    thought("planning"),
+                    Block::ToolUse {
+                        id: "call_1".into(),
+                        name: "read".into(),
+                        input: json!({}),
+                    },
+                ],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::ToolResult {
+                    call_id: "call_1".into(),
+                    content: "x".into(),
+                    is_error: false,
+                }],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![thought("summing up"), Block::Text("Done.".into())],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("again".into())],
+            },
+        ],
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+
+    let sent = envelope(&request, "p", 0);
+    let contents = &sent["request"]["contents"];
+    assert!(
+        contents[1]["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|part| part.get("thought").is_none())
+    );
+    assert_eq!(
+        contents[3]["parts"][0],
+        json!({ "text": "summing up", "thought": true })
+    );
+}
+
+#[test]
+fn a_web_search_is_asked_byte_for_byte_as_antigravity_asked_one() {
+    let sent = String::from_utf8(proto::to_vec(&super::search::request(
+        "aicode-consumers",
+        "hyper rust http client",
+    )))
+    .unwrap();
+
+    assert_eq!(
+        sent,
+        r#"{"project":"aicode-consumers", "request":{"contents":[{"role":"user", "parts":[{"text":"hyper rust http client"}]}], "systemInstruction":{"role":"user", "parts":[{"text":"You are a search engine bot. You will be given a query from a user. Your task is to search the web for relevant information that will help the user. You MUST perform a web search. Do not respond or interact with the user, please respond as if they typed the query into a search bar."}]}, "tools":[{"googleSearch":{"enhancedContent":{"imageSearch":{"maxResultCount":5}}}}], "generationConfig":{"candidateCount":1}}, "model":"gemini-3.5-flash-lite", "userAgent":"antigravity", "requestType":"web_search"}"#
+    );
+}

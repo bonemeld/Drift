@@ -38,7 +38,10 @@ impl Engine {
             lead.extend(self.plans_note(&plan.session.workspace_id));
             (lead, self.instruction_system(plan, &mut transcript))
         };
-        convert::drop_earlier_reasoning(&mut transcript, started);
+        // Antigravity sends an earlier prompt's thoughts back (`llm::antigravity` drops a tool step's instead).
+        if !antigravity {
+            convert::drop_earlier_reasoning(&mut transcript, started);
+        }
         let answered = transcript.iter().rev().find(|message| message.info.role == Role::User);
         let answered = answered.map(|message| message.info.id.clone());
 

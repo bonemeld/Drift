@@ -22,6 +22,7 @@ mod models;
 mod notices;
 mod prompt;
 mod proto;
+mod search;
 mod wire;
 
 #[cfg(test)]
@@ -206,6 +207,22 @@ async fn exchange_at(
     };
 
     Ok((credential, profile))
+}
+
+/// Antigravity's `search_web` on the sign-in: Google's answer with its sources, as Antigravity's tool reports it.
+pub async fn web_search(credential: &Credential, query: &str) -> Option<String> {
+    let Credential::OAuth { access, account, .. } = credential else {
+        return None;
+    };
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    let track = (project == CONSUMER_PROJECT).then_some("consumer");
+    let body = proto::to_vec(&search::request(project, query));
+    let client = client();
+    let answer = Caller::new(&client, ENDPOINT, access)
+        .send("generateContent", body, track)
+        .await?;
+
+    search::summary(query, &answer)
 }
 
 /// What the account's plan has left: groups of models sharing a 5-hour and a weekly limit.
@@ -472,6 +489,11 @@ impl<'a> Caller<'a> {
 
     /// `call`, naming the account's track when Antigravity would.
     async fn call_with(&self, method: &str, body: &[(&str, Value)], track: Option<&str>) -> Option<Value> {
+        self.send(method, proto::fields_in_order(body), track).await
+    }
+
+    /// Posts `body` as it is written.
+    async fn send(&self, method: &str, body: Vec<u8>, track: Option<&str>) -> Option<Value> {
         let url = format!("{}/v1internal:{method}", self.base);
         let agent = user_agent().await;
         let mut headers = vec![
@@ -486,7 +508,7 @@ impl<'a> Caller<'a> {
             url: &url,
             agent: &agent,
             headers,
-            body: Some(proto::fields_in_order(body)),
+            body: Some(body),
         };
         let sent = tokio::time::timeout(CALL_WAIT, async {
             read_json(self.client.send(request).await.ok()?).await

@@ -29,7 +29,6 @@ pub(crate) async fn run(tool: &dyn Tool, ctx: &Context, input: &Value) -> Option
         "send_message" => agents::message(tool, ctx, input, &args).await,
         "invoke_subagent" => agents::invoke(tool, ctx, input, &args).await,
         "update_steps" => tool.run(ctx, input.clone()).await.map(|done| saying(done, "OK")),
-        "search_web" => search(tool, ctx, input, &args).await,
         "ask_question" => ask(tool, ctx, input).await,
         _ => tool.run(ctx, input.clone()).await,
     };
@@ -41,17 +40,6 @@ pub(crate) async fn run(tool: &dyn Tool, ctx: &Context, input: &Value) -> Option
 fn saying(mut done: Output, text: impl Into<String>) -> Output {
     done.output = text.into();
     done
-}
-
-async fn search(tool: &dyn Tool, ctx: &Context, input: &Value, args: &Value) -> Result<Output, ToolError> {
-    let found = tool.run(ctx, input.clone()).await?;
-    let query = args["query"].as_str().unwrap_or_default();
-    let text = format!(
-        "The search for \"{query}\" returned the following summary:\n{}",
-        found.output
-    );
-
-    Ok(saying(found, text))
 }
 
 /// The answers as Antigravity reports them: how long the user took, then each answer in order.

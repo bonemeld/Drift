@@ -156,6 +156,7 @@ pub(super) fn envelope_and_tasks(request: &Request, project: &str, now_ms: i64) 
     system(&mut inner, request, agent);
     if agent {
         super::calls::restore(&mut inner["contents"]);
+        drop_step_thoughts(&mut inner["contents"]);
         super::calls::fold_notices(&mut inner["contents"]);
         tasks = super::calls::task_ids(&mut inner["contents"], &ids.cascade);
         inner["tools"] = json!([{ "functionDeclarations": super::calls::offered(&request.tools) }]);
@@ -321,6 +322,21 @@ fn model_turns(contents: &Value) -> usize {
         .flatten()
         .filter(|content| content["role"] == "model" && !has(content, "functionResponse"))
         .count()
+}
+
+/// A step that called tools goes back without its unsigned thoughts, as Antigravity sends it; a step that answered in
+/// text keeps them.
+fn drop_step_thoughts(contents: &mut Value) {
+    let steps = contents
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter(|content| has(content, "functionCall"));
+    for step in steps {
+        if let Some(parts) = step["parts"].as_array_mut() {
+            parts.retain(|part| part["thought"] != true || part.get("thoughtSignature").is_some());
+        }
+    }
 }
 
 /// The ids Antigravity keys a conversation by, each derived from Drift's own so every request of one says the same:

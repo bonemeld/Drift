@@ -2268,7 +2268,8 @@ code until he picks.
       from the tree, trajectory, `last_step_index`
       s, `request_id` trajectory-n for the n replies so far, `model_enum`, `last_execution_id` from
       the second prompt on, one id for the run the previous prompt started, and the constant source
-      and `used_*` flags), and `generationConfig` with only the model's
+      and `used_*` flags). A step that called tools goes back without its unsigned thoughts; one that
+      answered in text keeps them, across prompts, as Antigravity's do, and `generationConfig` with only the model's
       `maxOutputTokens` and `thinkingConfig` (the listed level: 1 to 3 as `LOW`, `MEDIUM`, `HIGH`,
       any other, such as xhigh's 100, as its number). No sampling parameters. The system
       instruction opens with Antigravity's `<identity>` block; user turns are enclosed in
@@ -2298,8 +2299,8 @@ code until he picks.
       them (`tools.json`), then any MCP tool in Cloud Code's dialect. A call it makes arrives as the
       Drift tool that runs it (`read_file` as `read`, `run_command` as `bash`, `manage_task` as
       `process`, `update_steps` as `todowrite`, `send_message` as `task_message`,
-      `invoke_subagent` as `task`, `write_file` as `write`, `edit_file` as `edit`, `search_web` as
-      `websearch`, `ask_question` as `question`), with Drift's arguments for permissions and the UI
+      `invoke_subagent` as `task`, `write_file` as `write`, `edit_file` as `edit`, `ask_question` as
+      `question`), with Drift's arguments for permissions and the UI
       and the call as made under `_antigravity`; the request sends it back as made, and every error
       with Antigravity's `Encountered error in tool execution: ` before it. Where the call runs
       (`session/turn/calls.rs`), `tool::antigravity::run` gives it Antigravity's behaviour and
@@ -2313,7 +2314,11 @@ code until he picks.
       step of the call that started it (checked against three captured tasks), and a task id the
       model sends back is the process again;
       `invoke_subagent` answers with the worker's conversation id, which `send_message` and
-      `manage_subagents` take. `update_focus`, `list_plugin_accounts`, `search_marketplace`,
+      `manage_subagents` take. `search_web` asks Google as Antigravity does, on the conversation's
+      sign-in and needing no search key: a non-streamed `generateContent` with the `googleSearch`
+      tool on `gemini-3.5-flash-lite`, `requestType: web_search` (byte for byte as captured), its
+      answer marked `[n]` at each grounded segment's end with every source listed after, which
+      reproduced a captured result exactly. `update_focus`, `list_plugin_accounts`, `search_marketplace`,
       `manage_subagents`, `define_subagent` and one-shot `schedule` timers are Drift tools under
       Antigravity's names (`tool/antigravity/natives.rs`); `run_workflow`, `swarm` and cron
       schedules are declared but not yet run.
