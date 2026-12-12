@@ -2249,7 +2249,8 @@ code until he picks.
       CBC suites, P-521, SecP384r1MLKEM1024 and ML-DSA; renegotiation_info, SCT and ECH GREASE
       extensions; Go's fixed extension order (rustls shuffles); its P-384 second share (rustls sends
       X25519); and rustls's own PSK-modes extension and renegotiation SCSV; connections are kept per host and reused once a body
-      ends; `HTTPS_PROXY` is honoured with CONNECT, as Go's transport does. Google gzips every answer
+      ends, for up to 90 s idle, and a request a reused connection fails before answering is sent
+      again once on a new one, as Go's transport does; `HTTPS_PROXY` is honoured with CONNECT, as Go's transport does. Google gzips every answer
       but the event stream, and gzipped bodies are decoded as they arrive. `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
       arch={GOARCH}; cl={build})`. The release and build go as a pair: an installed Antigravity's
       (`antigravity/install.rs`: the release from `resources/app.asar`'s `package.json`, the build
@@ -2312,8 +2313,8 @@ code until he picks.
       in the background once `WaitMsBeforeAsync` is up, whatever the hand-off setting;
       `manage_task` lists, checks, stops and types into those. Results name Drift's process ids;
       the request names each as Antigravity names its tasks, `{conversation}/task-{step}` with the
-      step of the call that started it (checked against three captured tasks), and a task id the
-      model sends back is the process again;
+      step of the call that started it (checked against three captured tasks), except inside a
+      file path, so a task's log stays readable; a task id the model sends back is the process again;
       `invoke_subagent` answers with the worker's conversation id, which `send_message` and
       `manage_subagents` take. `search_web` asks Google as Antigravity does, on the conversation's
       sign-in and needing no search key: a non-streamed `generateContent` with the `googleSearch`

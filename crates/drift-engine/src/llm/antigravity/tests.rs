@@ -1635,3 +1635,55 @@ async fn a_claude_conversation_compacted_then_continued_on_antigravity_reads_as_
         "the conversation's own prompt"
     );
 }
+
+#[tokio::test]
+async fn a_kept_connection_the_server_closed_is_replaced_and_the_request_still_goes() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .await
+        .unwrap();
+    let url = format!("http://{}/v1internal:x", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 8192];
+            let _ = socket.read(&mut buf).await;
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                .await;
+            // Keeps the connection a moment, then closes it as an idle server would.
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    });
+    let client = go_http::Client::default();
+    let ask = || go_http::Outgoing {
+        method: http::Method::POST,
+        url: &url,
+        agent: "a",
+        headers: vec![],
+        body: Some(b"{}".to_vec()),
+    };
+
+    for _ in 0..3 {
+        let answer = client.send(ask()).await.unwrap();
+        assert_eq!(answer.bytes(1024).await.unwrap(), b"{}");
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+}
+
+#[test]
+fn a_task_s_log_path_keeps_its_process_id_so_it_can_still_be_read() {
+    let process = "proc_0123456789abcdef01234567";
+    let mut value = json!(format!(
+        "Tool is running as a background task with task id: {process}\nTask logs are available at: file:///C:/out/{process}.log"
+    ));
+
+    super::calls::rename_for_tests(&mut value, &[("conv/task-2".into(), process.into())]);
+    assert_eq!(
+        value,
+        json!(format!(
+            "Tool is running as a background task with task id: conv/task-2\nTask logs are available at: file:///C:/out/{process}.log"
+        ))
+    );
+}

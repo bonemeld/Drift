@@ -7,7 +7,7 @@ use std::io::Write;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_util::Stream;
@@ -29,6 +29,8 @@ const CONNECT: Duration = Duration::from_secs(15);
 const PROXY_HEAD: usize = 8 * 1024;
 
 type Sender = SendRequest<Full<Bytes>>;
+/// A connection kept idle, and since when.
+type Kept = (Instant, Sender);
 trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
 
@@ -45,8 +47,11 @@ pub(super) struct Outgoing<'a> {
 /// Connections kept open between requests, one host's at a time, as Go's transport keeps them.
 #[derive(Clone, Default)]
 pub(super) struct Client {
-    idle: Arc<Mutex<HashMap<String, Vec<Sender>>>>,
+    idle: Arc<Mutex<HashMap<String, Vec<Kept>>>>,
 }
+
+/// An idle connection is closed after this long, as Go's default transport closes one (`IdleConnTimeout`).
+const IDLE: Duration = Duration::from_secs(90);
 
 pub(super) struct Response {
     pub status: StatusCode,
@@ -58,13 +63,28 @@ impl Client {
     pub(super) async fn send(&self, request: Outgoing<'_>) -> Result<Response, Error> {
         let url = reqwest::Url::parse(request.url).map_err(|error| Error::Transport(error.to_string()))?;
         let key = url.origin().ascii_serialization();
-        let mut sender = match self.reuse(&key) {
-            Some(sender) => sender,
-            None => connect(&url).await?,
+        // A kept connection the server has closed fails before it sends anything; Go's transport then sends the
+        // request again on a new connection, once.
+        let reused = match self.reuse(&key) {
+            Some(mut sender) => match sender.ready().await {
+                Ok(()) => sender
+                    .send_request(written(&url, &request)?)
+                    .await
+                    .ok()
+                    .map(|response| (sender, response)),
+                Err(_) => None,
+            },
+            None => None,
         };
-        sender.ready().await.map_err(transport)?;
-
-        let response = sender.send_request(written(&url, request)?).await.map_err(transport)?;
+        let (sender, response) = match reused {
+            Some(sent) => sent,
+            None => {
+                let mut sender = connect(&url).await?;
+                sender.ready().await.map_err(transport)?;
+                let response = sender.send_request(written(&url, &request)?).await.map_err(transport)?;
+                (sender, response)
+            }
+        };
         let (parts, incoming) = response.into_parts();
         let gzip = parts
             .headers
@@ -85,8 +105,8 @@ impl Client {
     fn reuse(&self, key: &str) -> Option<Sender> {
         let mut idle = self.idle.lock().unwrap();
         let senders = idle.get_mut(key)?;
-        while let Some(sender) = senders.pop() {
-            if !sender.is_closed() {
+        while let Some((since, sender)) = senders.pop() {
+            if !sender.is_closed() && since.elapsed() < IDLE {
                 return Some(sender);
             }
         }
@@ -96,13 +116,18 @@ impl Client {
 
     fn keep(&self, key: String, sender: Sender) {
         if !sender.is_closed() {
-            self.idle.lock().unwrap().entry(key).or_default().push(sender);
+            self.idle
+                .lock()
+                .unwrap()
+                .entry(key)
+                .or_default()
+                .push((Instant::now(), sender));
         }
     }
 }
 
 /// The request with its headers in the order Go writes them.
-fn written(url: &reqwest::Url, request: Outgoing<'_>) -> Result<http::Request<Full<Bytes>>, Error> {
+fn written(url: &reqwest::Url, request: &Outgoing<'_>) -> Result<http::Request<Full<Bytes>>, Error> {
     let host = match url.port() {
         Some(port) => format!("{}:{port}", url.host_str().unwrap_or_default()),
         None => url.host_str().unwrap_or_default().to_string(),
@@ -112,19 +137,19 @@ fn written(url: &reqwest::Url, request: Outgoing<'_>) -> Result<http::Request<Fu
         None => url.path().to_string(),
     };
     let mut builder = http::Request::builder()
-        .method(request.method)
+        .method(request.method.clone())
         .uri(path)
         .header("Host", host)
         .header("User-Agent", request.agent);
     if let Some(body) = &request.body {
         builder = builder.header("Content-Length", body.len());
     }
-    let mut headers = request.headers;
+    let mut headers = request.headers.clone();
     headers.sort_by(|a, b| a.0.cmp(b.0));
     for (name, value) in headers {
         builder = builder.header(name, value);
     }
-    let body = Full::new(Bytes::from(request.body.unwrap_or_default()));
+    let body = Full::new(Bytes::from(request.body.clone().unwrap_or_default()));
 
     builder
         .header("Accept-Encoding", "gzip")

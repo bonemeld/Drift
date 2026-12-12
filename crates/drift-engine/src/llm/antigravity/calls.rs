@@ -294,7 +294,7 @@ fn rename(value: &mut Value, named: &[(String, String)]) {
     match value {
         Value::String(text) if text.contains("proc_") => {
             for (task, process) in named {
-                *text = text.replace(process.as_str(), task);
+                *text = outside_paths(text, process, task);
             }
         }
         Value::Array(items) => items.iter_mut().for_each(|item| rename(item, named)),
@@ -304,6 +304,26 @@ fn rename(value: &mut Value, named: &[(String, String)]) {
             .for_each(|(_, item)| rename(item, named)),
         _ => {}
     }
+}
+
+#[cfg(test)]
+pub(super) fn rename_for_tests(value: &mut Value, named: &[(String, String)]) {
+    rename(value, named);
+}
+
+/// `text` with `process` replaced by `task`, except where it names a file (its log), which must stay readable.
+fn outside_paths(text: &str, process: &str, task: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(process) {
+        let in_path = rest[..at].ends_with(['/', '\\']);
+        out.push_str(&rest[..at]);
+        out.push_str(if in_path { process } else { task });
+        rest = &rest[at + process.len()..];
+    }
+    out.push_str(rest);
+
+    out
 }
 
 /// System messages that came right after a turn's tool results, put at the end of the last result as Antigravity
