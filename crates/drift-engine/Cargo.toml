@@ -39,12 +39,13 @@ zstd = "0.14.3"
 crc32fast = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream", "http2", "gzip"] }
 # Antigravity's requests go out as Go's net/http writes them (header order, no `Accept`), which reqwest cannot do;
-# hyper's connection API writes headers as given. All six are already in the tree through reqwest.
+# hyper's connection API writes headers as given; all but aws-lc-rs are already in the tree through reqwest. aws-lc-rs
+# gives this client the post-quantum groups Go offers first, for a ClientHello closer to Go's.
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
 rustls-platform-verifier = "0.6"
 # `auth`: MCP's OAuth (discovery, client registration, PKCE, refresh) rather than a hand-rolled client.
 rmcp = { version = "3", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider", "auth"] }

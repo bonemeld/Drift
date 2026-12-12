@@ -2242,7 +2242,13 @@ code until he picks.
       and orders headers its own way. It writes HTTP/1.1 as Go's net/http does: `Host`, `User-Agent`,
       `Content-Length`, the other headers sorted by name, then `Accept-Encoding: gzip`, names in Go's
       case and nothing else (as captured from Antigravity 2.40). TLS offers only `http/1.1` and checks
-      certificates with the system's store; connections are kept per host and reused once a body
+      certificates with the system's store. Its ClientHello is as close to Go's (recorded from
+      Antigravity 2.40's language server) as rustls allows, on the aws-lc-rs provider for this client
+      only: Go's cipher suites and groups in Go's order (X25519MLKEM768 first, with its share),
+      Go's signature algorithms in Go's order, no session tickets. What rustls cannot match: Go's four
+      CBC suites, P-521, SecP384r1MLKEM1024 and ML-DSA; renegotiation_info, SCT and ECH GREASE
+      extensions; Go's fixed extension order (rustls shuffles); its P-384 second share (rustls sends
+      X25519); and rustls's own PSK-modes extension and renegotiation SCSV; connections are kept per host and reused once a body
       ends; `HTTPS_PROXY` is honoured with CONNECT, as Go's transport does. Google gzips every answer
       but the event stream, and gzipped bodies are decoded as they arrive. `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
       arch={GOARCH}; cl={build})`. The release and build go as a pair: an installed Antigravity's
