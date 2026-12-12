@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
-use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
 mod blob;
@@ -50,18 +49,7 @@ struct Source {
     objects: std::ffi::OsString,
 }
 
-/// One path a call changed: its content before and after as shadow blobs, `None` for no file.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FileChange {
-    /// Relative to the workspace with `/` separators, or absolute for a file outside it.
-    pub path: String,
-    pub before: Option<String>,
-    pub after: Option<String>,
-    /// Seen changing while the call ran rather than written by it.
-    /// Another writer may have made the change, so undo and redo leave it alone.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub observed: bool,
-}
+pub use drift_types::session::FileChange;
 
 /// A whole-tree capture and the files left out because they were over the size limit.
 /// Each oversized file keeps its size and modification time so a later capture can tell whether it changed.

@@ -28,4 +28,4 @@ mod title;
 pub mod tree;
 pub(crate) mod trust;
 pub mod turn;
-pub mod types;
+pub use drift_types::session as types;

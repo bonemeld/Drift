@@ -1579,6 +1579,7 @@ dependencies = [
  "bytes",
  "crc32fast",
  "drift-base",
+ "drift-types",
  "flate2",
  "futures-util",
  "getrandom 0.3.4",
@@ -1684,6 +1685,15 @@ dependencies = [
  "tokio-rustls",
  "url",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "drift-types"
+version = "2.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "utoipa",
 ]
 
 [[package]]

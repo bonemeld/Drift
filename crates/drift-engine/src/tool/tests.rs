@@ -416,3 +416,9 @@ fn a_call_id_never_names_a_path_elsewhere() {
     assert_eq!(call_file_name(r"..\..\..\x"), "x");
     assert_eq!(call_file_name("../"), "call");
 }
+
+#[test]
+fn an_output_without_metadata_is_saved_without_the_field() {
+    let output = Output::new("Read directory", "No files");
+    assert!(serde_json::to_value(output).unwrap().get("metadata").is_none());
+}

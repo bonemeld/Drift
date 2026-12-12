@@ -189,9 +189,6 @@ fn typed_metadata_overwrites_legacy_keys_without_duplicate_json_fields() {
         serde_json::from_str::<Value>(&json).unwrap(),
         serde_json::json!({"exit": 0, "notes": []})
     );
-
-    let output = crate::tool::Output::new("Read directory", "No files");
-    assert!(serde_json::to_value(output).unwrap().get("metadata").is_none());
 }
 
 #[test]

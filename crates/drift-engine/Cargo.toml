@@ -7,6 +7,8 @@ edition = "2024"
 [dependencies]
 # Ids, random hex and the operating system: the layer below everything here.
 drift-base = { path = "../drift-base" }
+# The plain data every layer speaks: messages, parts, sessions.
+drift-types = { path = "../drift-types" }
 # Already in the tree through `ignore`; one pass over a whole request for every secret.
 aho-corasick = "1.1"
 axum = { workspace = true, features = ["ws"] }

@@ -68,6 +68,9 @@ above it changes:
 
 - `crates/drift-base`: `id`, `platform` and random hex. It knows nothing of conversations or
   models. A registry root crosses its border as `Hive`, not as a raw handle.
+- `crates/drift-types`: the plain data every layer speaks, shapes and their conversions only.
+  `session` is what was `session::types` (messages, parts, sessions, tool metadata) with the
+  snapshot's `FileChange`, so the store and the model adapters can leave the engine next.
 
 The vendored opencode tree, its overlays, plugins and build scripts were deleted at M4.
 

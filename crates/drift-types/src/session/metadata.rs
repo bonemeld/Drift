@@ -329,8 +329,8 @@ impl ToolMetadata {
     }
 }
 
-impl From<crate::session::snapshot::FileChange> for HistoryChange {
-    fn from(change: crate::session::snapshot::FileChange) -> Self {
+impl From<FileChange> for HistoryChange {
+    fn from(change: FileChange) -> Self {
         Self {
             path: change.path,
             before: Some(change.before),
@@ -342,12 +342,25 @@ impl From<crate::session::snapshot::FileChange> for HistoryChange {
 }
 
 impl HistoryChange {
-    pub fn snapshot(&self) -> crate::session::snapshot::FileChange {
-        crate::session::snapshot::FileChange {
+    pub fn snapshot(&self) -> FileChange {
+        FileChange {
             path: self.path.clone(),
             before: self.before.clone().flatten(),
             after: self.after.clone().flatten(),
             observed: self.observed.unwrap_or(false),
         }
     }
+}
+
+/// One path a call changed: its content before and after as shadow blobs, `None` for no file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileChange {
+    /// Relative to the workspace with `/` separators, or absolute for a file outside it.
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    /// Seen changing while the call ran rather than written by it.
+    /// Another writer may have made the change, so undo and redo leave it alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observed: bool,
 }

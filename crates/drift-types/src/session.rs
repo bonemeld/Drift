@@ -7,8 +7,8 @@ use utoipa::ToSchema;
 mod metadata;
 
 pub use metadata::{
-    CheckStatus, FindingOutcome, FindingVerdict, HistoryChange, MetadataFile, ReviewFinding, ToolCheck, ToolDiagnostic,
-    ToolFileChange, ToolImage, ToolMetadata,
+    CheckStatus, FileChange, FindingOutcome, FindingVerdict, HistoryChange, MetadataFile, ReviewFinding, ToolCheck,
+    ToolDiagnostic, ToolFileChange, ToolImage, ToolMetadata,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
