@@ -95,8 +95,8 @@ const steps = [
     `Set-Location ${remote}/src`,
     // Inside the checkout, where the conformance tests look for drift-engined; git leaves it alone.
     `$env:CARGO_TARGET_DIR = '${remote}/src/target'`,
-    // Programs the tests run that the machine may lack (node), copied there by sendTools.
-    `$env:PATH = '${remote}/tools;' + $env:PATH`,
+    // Programs the gates run: bun itself, and any the machine lacks (node), copied there by sendTools.
+    `$env:PATH = '${remote}/tools;' + "$env:USERPROFILE/.bun/bin;" + $env:PATH`,
     // An ssh logon has no Windows credential vault or DPAPI user key, which these need.
     `$env:DRIFT_TEST_SKIP = 'credential_file::tests::dpapi,legacy_plaintext_is_removed_only_after,keyring_tests::'`,
     `& ${bun} install --frozen-lockfile --silent`,
