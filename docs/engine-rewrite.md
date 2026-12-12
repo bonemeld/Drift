@@ -2322,6 +2322,16 @@ code until he picks.
       blocks, word for word as captured, with the time and priority it gives each. One that came
       right after a step's tool results is put at the end of the last result, as Antigravity
       appends them; one on its own is a turn of its own, not enclosed in `<USER_REQUEST>`.
+    - System prompt (`llm/antigravity/prompt.rs`): an Antigravity model's conversation gets
+      Antigravity 2.40's own prompt (`prompt.txt`, its fixed sections as captured) with its user's
+      parts filled in as Antigravity fills them: the skills in its built-in folder, `~/.agents/skills`,
+      `~/.gemini/antigravity/skills` and the workspace's `.agents/skills`, by name, hiding those
+      marked `disable-model-invocation` and the two its experiments keep off
+      (`permissioned-github`, `swarm_narrator`); the workspace's `AGENTS.md` and `GEMINI.md` as
+      `<RULE[path]>` blocks, a long one cut at the last line before 24,000 bytes with
+      `<truncated {n} bytes>`; and the workspace, conversation id and artifact folder, with the
+      drive letter in lower case. Generated for this machine's workspace it matched the captured
+      prompt character for character. Drift's own reminders (agents, plans) are not sent.
     - Not copied yet: the profile picture fetch at sign-in, the `<USER_SETTINGS_CHANGE>` note a
       prompt carries when the model was picked or changed, and its agent prompt and tools, which
       Drift's own replace.

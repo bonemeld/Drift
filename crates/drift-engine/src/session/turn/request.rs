@@ -25,9 +25,19 @@ impl Engine {
         closing: Option<String>,
     ) -> (Request, Option<String>) {
         branch::frame_spawned(&plan.session, &mut transcript);
-        let mut lead = prompt::remind_agents(&plan.config, &plan.session.agent, &mut transcript);
-        lead.extend(self.plans_note(&plan.session.workspace_id));
-        let system = self.instruction_system(plan, &mut transcript);
+        let antigravity = plan.model.profile == catalog::ToolProfile::Antigravity;
+        let (lead, system) = if antigravity {
+            // Antigravity's own prompt, and none of Drift's reminders, which Antigravity never sends.
+            let facts = crate::llm::antigravity::Facts {
+                workspace: &plan.workspace,
+                session_id: &plan.session.id,
+            };
+            (Vec::new(), crate::llm::antigravity::system_prompt(&facts))
+        } else {
+            let mut lead = prompt::remind_agents(&plan.config, &plan.session.agent, &mut transcript);
+            lead.extend(self.plans_note(&plan.session.workspace_id));
+            (lead, self.instruction_system(plan, &mut transcript))
+        };
         convert::drop_earlier_reasoning(&mut transcript, started);
         let answered = transcript.iter().rev().find(|message| message.info.role == Role::User);
         let answered = answered.map(|message| message.info.id.clone());

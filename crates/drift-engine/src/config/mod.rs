@@ -9,7 +9,7 @@ mod command;
 mod discovery;
 mod engine;
 mod file;
-mod frontmatter;
+pub(crate) mod frontmatter;
 pub mod jsonc;
 mod overrides;
 pub mod plugins;

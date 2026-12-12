@@ -264,7 +264,9 @@ fn enclose(content: &mut Value) {
 }
 
 fn system(inner: &mut Value, request: &Request, agent: bool) {
-    let text = if agent {
+    let text = if agent && request.system.starts_with("<identity>") {
+        request.system.clone()
+    } else if agent {
         format!("{IDENTITY}{}", request.system)
     } else {
         TITLE_PROMPT.to_string()

@@ -20,6 +20,7 @@ mod go_http;
 mod install;
 mod models;
 mod notices;
+mod prompt;
 mod proto;
 mod wire;
 
@@ -31,6 +32,7 @@ pub(crate) use calls::{ORIGINAL, drift_tools, original};
 pub(crate) use calls::{run_by, translated};
 pub(crate) use models::Inventory;
 pub(crate) use notices::{TIMER, notice};
+pub(crate) use prompt::{Facts, render as system_prompt};
 pub use wire::stream;
 pub(crate) use wire::{PREFIX, conversation_id, sent_at};
 
