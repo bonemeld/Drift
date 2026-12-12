@@ -421,12 +421,16 @@ fn an_agent_step_counts_its_turns_and_keys_its_conversation_as_antigravity_does(
     assert_eq!(labels["trajectory_source"], "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT");
     assert!(labels["last_execution_id"].as_str().is_some_and(|id| id.len() == 36));
     let root = labels["root_cascade_id"].as_str().unwrap();
-    assert_eq!(sent["requestId"], format!("agent/{root}/1796615263017/{trajectory}/5"));
+    let cascade = labels["cascade_id"].as_str().unwrap();
+    assert_eq!(
+        sent["requestId"],
+        format!("agent/{cascade}/1796615263017/{trajectory}/5")
+    );
 
     let worker = step("ses_b");
-    assert_eq!(
+    assert_ne!(
         worker["request"]["sessionId"], sent["request"]["sessionId"],
-        "one tree, one session id"
+        "each conversation its own session id"
     );
     assert_eq!(worker["request"]["labels"]["root_cascade_id"], root);
     assert_ne!(worker["request"]["labels"]["cascade_id"], labels["cascade_id"]);

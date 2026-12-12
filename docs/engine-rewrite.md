@@ -2260,11 +2260,12 @@ code until he picks.
       bodies keep Antigravity's field order and `, ` spacing (`{"project":"...", "metadata":{...}}`).
     - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
       int64 schema bounds as strings, `, ` between items.
-    - An agent step (a request with tools): `{project, requestId: "agent/{root}/{ms}/{trajectory}/{s+1}",
+    - An agent step (a request with tools): `{project, requestId: "agent/{cascade}/{ms}/{trajectory}/{s+1}",
       request, model, userAgent: "antigravity", requestType: "agent"}`, where s is the newest step's
       index: every prompt, every reply and every tool call a reply made is one step (checked against
-      a captured Antigravity 2.40 conversation with parallel calls and a second prompt). The request carries `sessionId` (a signed 64-bit number from the conversation tree),
-      `labels` (cascade from the session, root cascade from the tree, trajectory, `last_step_index`
+      a captured Antigravity 2.40 conversation with parallel calls and a second prompt). The request carries `sessionId` (a signed 64-bit number from the conversation itself, so a
+      subagent has its own, as Antigravity's do), `labels` (cascade from the session, root cascade
+      from the tree, trajectory, `last_step_index`
       s, `request_id` trajectory-n for the n replies so far, `model_enum`, `last_execution_id` from
       the second prompt on, one id for the run the previous prompt started, and the constant source
       and `used_*` flags), and `generationConfig` with only the model's

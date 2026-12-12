@@ -157,7 +157,7 @@ pub(super) fn envelope(request: &Request, project: &str, now_ms: i64) -> Value {
     let request_id = if agent {
         let last_step = last_step(&inner["contents"]);
         inner["labels"] = labels(&inner["contents"], &ids, known.as_ref(), last_step);
-        format!("agent/{}/{now_ms}/{}/{}", ids.root, ids.trajectory, last_step + 1)
+        format!("agent/{}/{now_ms}/{}/{}", ids.cascade, ids.trajectory, last_step + 1)
     } else {
         format!("checkpoint/{}", uuid(&random(16)))
     };
@@ -307,7 +307,7 @@ fn model_turns(contents: &Value) -> usize {
 }
 
 /// The ids Antigravity keys a conversation by, each derived from Drift's own so every request of one says the same:
-/// `sessionId` and the root cascade from the conversation tree, the cascade and its trajectory from the session.
+/// the root cascade from the conversation tree; `sessionId`, the cascade and its trajectory from the session.
 struct Ids {
     session: String,
     root: String,
@@ -323,7 +323,8 @@ impl Ids {
             Some(key) => sha256(format!("{name}:{key}").as_bytes()).to_vec(),
             None => random(32),
         };
-        let session = i64::from_be_bytes(seed("session", tree)[..8].try_into().unwrap());
+        // Every conversation, a subagent's included, has its own session, as Antigravity's do.
+        let session = i64::from_be_bytes(seed("session", own)[..8].try_into().unwrap());
 
         Self {
             session: session.to_string(),

@@ -33,7 +33,7 @@ pub(crate) struct OneShot {
     pub timeout: Duration,
     /// The session in which retries are announced; none for a background title.
     pub shown_in: Option<String>,
-    /// The conversation tree it belongs to, where a provider keys requests by one.
+    /// The conversation it belongs to, where a provider keys requests by one.
     pub cache_key: Option<String>,
 }
 
