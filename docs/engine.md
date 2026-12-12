@@ -25,6 +25,10 @@ uses it.
 
 - One `drift.db`, one writer: the engine's tables beside the shell's own (workspaces,
   archives, preferences, remote devices). See [store.md](store.md).
+- `crash.log` beside it is what killed the process: a release build aborts on a panic with its
+  symbols stripped, which left only an exit code in the system's event log. Opening an engine
+  has every panic of the process append when, which build and thread, where, the message and
+  the stack before it is reported as usual (`crash.rs`); the log starts over past 1 MB.
 - Sign-ins and API keys live in the operating system's credential store. A provider can hold
   several sign-ins, used in order: a turn moves to the next the moment one reaches its
   five-hour or weekly limit ("A provider can hold several sign-ins" in engine-rewrite.md).

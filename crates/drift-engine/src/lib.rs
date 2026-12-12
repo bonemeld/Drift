@@ -6,6 +6,7 @@ pub mod browser;
 pub mod cloudsync;
 pub mod code_review;
 pub mod config;
+pub mod crash;
 pub mod edit;
 pub mod event;
 pub mod hook;
@@ -136,6 +137,9 @@ impl Engine {
     }
 
     pub fn open_with(data_dir: &Path, options: Options) -> Result<Arc<Self>, Error> {
+        // Tests panic on purpose, and their data directories do not outlive them.
+        #[cfg(not(test))]
+        crash::record_in(data_dir);
         let store = Arc::new(store::open(data_dir)?);
         store.abandon_streaming_messages()?;
         store.interrupt_running_calls()?;
