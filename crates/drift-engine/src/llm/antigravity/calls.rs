@@ -250,16 +250,19 @@ fn process_ids(text: &str) -> Vec<String> {
     found
 }
 
+/// Antigravity's task ids and the Drift processes they name.
+type Named = Vec<(String, String)>;
+
 /// Each background command a call started, named as Antigravity names its tasks: `{conversation}/task-{step}`, the
 /// step of the call that started it. Drift's process ids in the request are replaced by those names; the pairs are
 /// returned so the model's own references find their way back. Steps count from `first_step`, the steps before
 /// the latest compaction, and names given before it are kept, as the model's summary still uses them.
 pub(super) fn task_ids(contents: &mut Value, conversation: &str, first_step: usize) -> Vec<(String, String)> {
-    static NAMED: OnceLock<Mutex<HashMap<String, Vec<(String, String)>>>> = OnceLock::new();
+    static NAMED: OnceLock<Mutex<HashMap<String, Named>>> = OnceLock::new();
     let mut known = NAMED
         .get_or_init(Mutex::default)
         .lock()
-        .unwrap_or_else(|e| e.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let named = known.entry(conversation.to_string()).or_default();
     let mut steps: HashMap<String, usize> = HashMap::new();
     let mut step = first_step;
