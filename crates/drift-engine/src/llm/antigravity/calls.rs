@@ -123,8 +123,9 @@ pub(super) fn restore(contents: &mut Value) {
         .flatten();
     for part in parts {
         if let Some(call) = part.get_mut("functionCall") {
-            let Some((name, args)) = original(&call["args"]).map(|(name, args)| (name.to_string(), args.clone()))
-            else {
+            let made = original(&call["args"]).map(|(name, args)| (name.to_string(), args.clone()));
+            let drifts = || as_antigravity(call["name"].as_str().unwrap_or_default(), &call["args"]);
+            let Some((name, args)) = made.or_else(drifts) else {
                 continue;
             };
             names.insert(call["id"].as_str().unwrap_or_default().into(), json!(name));
@@ -341,4 +342,131 @@ pub(super) fn fold_notices(contents: &mut Value) {
         response[key] = json!(format!("{said}\n\n{}", notices.join("\n\n")));
         turns.remove(index);
     }
+}
+
+/// A call another model made with one of Drift's tools, as the Antigravity call that does the same; `None` for a
+/// tool Antigravity has nothing like (an MCP server's keeps its own name).
+fn as_antigravity(name: &str, input: &Value) -> Option<(String, Value)> {
+    let text = |key: &str| input[key].as_str().unwrap_or_default().to_string();
+    let quoted = |key: &str| format!("'{}'", text(key).replace('\'', "''"));
+    let (name, args) = match name {
+        "bash" => (
+            "run_command",
+            json!({ "CommandLine": text("command"), "WaitMsBeforeAsync": DEFAULT_WAIT_MS, "toolSummary": text("description") }),
+        ),
+        "read" => {
+            let mut args = json!({ "Path": text("path") });
+            let first = input["offset"].as_u64();
+            if let Some(first) = first {
+                args["StartLine"] = json!(first);
+            }
+            if let Some(limit) = input["limit"].as_u64() {
+                args["EndLine"] = json!(first.unwrap_or(1) + limit.saturating_sub(1));
+            }
+            ("read_file", args)
+        }
+        "write" => (
+            "write_file",
+            json!({ "Path": text("path"), "Content": text("content"), "Overwrite": true }),
+        ),
+        "edit" => ("edit_file", drift_edit(input)),
+        "websearch" => ("search_web", json!({ "query": text("query") })),
+        "todowrite" => ("update_steps", json!({ "steps": steps(&input["todos"]) })),
+        "question" => ("ask_question", json!({ "questions": asked(&input["questions"]) })),
+        "task" => {
+            let kind = input["subagent_type"].as_str().unwrap_or("self");
+            (
+                "invoke_subagent",
+                json!({ "TypeName": kind, "Role": text("description"), "Prompt": text("prompt") }),
+            )
+        }
+        "task_message" => (
+            "send_message",
+            json!({ "Recipient": text("task_id"), "Message": text("message") }),
+        ),
+        "process" => ("manage_task", managed(input)),
+        "grep" => {
+            let mut line = format!("rg -n {}", quoted("pattern"));
+            if input["include"].is_string() {
+                line = format!("{line} --glob {}", quoted("include"));
+            }
+            if input["path"].is_string() {
+                line = format!("{line} {}", quoted("path"));
+            }
+            (
+                "run_command",
+                json!({ "CommandLine": line, "WaitMsBeforeAsync": DEFAULT_WAIT_MS, "toolSummary": "Search files" }),
+            )
+        }
+        "glob" => {
+            let mut line = format!("rg --files --glob {}", quoted("pattern"));
+            if input["path"].is_string() {
+                line = format!("{line} {}", quoted("path"));
+            }
+            (
+                "run_command",
+                json!({ "CommandLine": line, "WaitMsBeforeAsync": DEFAULT_WAIT_MS, "toolSummary": "Find files" }),
+            )
+        }
+        _ => return None,
+    };
+
+    Some((name.to_string(), args))
+}
+
+fn drift_edit(input: &Value) -> Value {
+    let pair = |edit: &Value| json!({ "Target": edit["old_string"], "Replacement": edit["new_string"] });
+    match input["edits"].as_array().filter(|edits| !edits.is_empty()) {
+        Some(edits) => json!({ "Path": input["path"], "Edits": edits.iter().map(pair).collect::<Vec<_>>() }),
+        None => json!({ "Path": input["path"], "Target": input["old_string"], "Replacement": input["new_string"] }),
+    }
+}
+
+fn steps(todos: &Value) -> Vec<Value> {
+    let todos = todos.as_array().map(Vec::as_slice).unwrap_or_default();
+    todos
+        .iter()
+        .map(|todo| {
+            let status = match todo["status"].as_str() {
+                Some("completed") => "done",
+                Some("cancelled") => "skipped",
+                Some("in_progress") => "in_progress",
+                _ => "pending",
+            };
+            json!({ "title": todo["content"], "status": status })
+        })
+        .collect()
+}
+
+fn asked(questions: &Value) -> Vec<Value> {
+    let questions = questions.as_array().map(Vec::as_slice).unwrap_or_default();
+    questions
+        .iter()
+        .map(|question| {
+            let options = question["options"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let labels: Vec<&Value> = options.iter().map(|option| &option["label"]).collect();
+            let mut asked = json!({ "question": question["question"], "options": labels });
+            if question["multiple"] == true {
+                asked["is_multi_select"] = json!(true);
+            }
+            asked
+        })
+        .collect()
+}
+
+fn managed(input: &Value) -> Value {
+    let action = match input["action"].as_str() {
+        Some("stop") => "kill",
+        Some("output" | "wait") => "status",
+        Some("input") => "send_input",
+        _ => "list",
+    };
+    let mut args = json!({ "Action": action });
+    if let Some(id) = input["id"].as_str() {
+        args["TaskId"] = json!(id);
+    }
+    if let Some(text) = input["text"].as_str() {
+        args["Input"] = json!(text);
+    }
+    args
 }

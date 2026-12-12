@@ -26,18 +26,7 @@ impl Engine {
     ) -> (Request, Option<String>) {
         branch::frame_spawned(&plan.session, &mut transcript);
         let antigravity = plan.model.profile == catalog::ToolProfile::Antigravity;
-        let (lead, system) = if antigravity {
-            // Antigravity's own prompt, and none of Drift's reminders, which Antigravity never sends.
-            let facts = crate::llm::antigravity::Facts {
-                workspace: &plan.workspace,
-                session_id: &plan.session.id,
-            };
-            (Vec::new(), crate::llm::antigravity::system_prompt(&facts))
-        } else {
-            let mut lead = prompt::remind_agents(&plan.config, &plan.session.agent, &mut transcript);
-            lead.extend(self.plans_note(&plan.session.workspace_id));
-            (lead, self.instruction_system(plan, &mut transcript))
-        };
+        let (lead, system) = self.opening(plan, &mut transcript, antigravity);
         // Antigravity sends an earlier prompt's thoughts back (`llm::antigravity` drops a tool step's instead).
         if !antigravity {
             convert::drop_earlier_reasoning(&mut transcript, started);
@@ -52,10 +41,14 @@ impl Engine {
         let reasoning = self.top_level_effort(plan, reasoning, &mut transcript);
         let (max_tokens, reasoning) = budgets(&plan.model, reasoning);
         let sampling = catalog::sampling(&plan.model);
+        let (past, history) = antigravity
+            .then(|| self.antigravity_past(&plan.session.id, &transcript))
+            .unzip();
         let target = convert::OnCatalog {
             model: &plan.model_ref,
             catalog: &plan.catalog,
             account: plan.account.as_deref(),
+            antigravity: past.as_ref(),
         };
         let mut messages = compaction::request_messages(&transcript, &target, &lead);
         let effort_marks = super::effort::lift_marks(&mut messages);
@@ -97,11 +90,91 @@ impl Engine {
             show_thinking: catalog::shows_thinking(provider, &plan.model),
             top_p: sampling.top_p,
             top_k: sampling.top_k,
+            antigravity: history,
             mode: plan.model.mode.clone(),
             context_window: Some(plan.model.limit.context).filter(|window| *window > 0),
         };
 
         (request, answered)
+    }
+
+    /// The system prompt and the reminders that lead the history: Antigravity's own prompt and none of Drift's
+    /// reminders, which Antigravity never sends, on its models.
+    fn opening(&self, plan: &Plan, transcript: &mut [MessageWithParts], antigravity: bool) -> (Vec<String>, String) {
+        if antigravity {
+            let facts = crate::llm::antigravity::Facts {
+                workspace: &plan.workspace,
+                session_id: &plan.session.id,
+            };
+            return (Vec::new(), crate::llm::antigravity::system_prompt(&facts));
+        }
+        let mut lead = prompt::remind_agents(&plan.config, &plan.session.agent, transcript);
+        lead.extend(self.plans_note(&plan.session.workspace_id));
+
+        (lead, self.instruction_system(plan, transcript))
+    }
+
+    /// What an Antigravity request says of the conversation beyond `window`: the history its latest compaction
+    /// replaced, counted once per compaction, and which models wrote any of it.
+    fn antigravity_past(
+        &self,
+        session_id: &str,
+        window: &[MessageWithParts],
+    ) -> (convert::Past, crate::llm::antigravity::History) {
+        static SUMMARISED: std::sync::LazyLock<std::sync::Mutex<HashMap<(String, String), crate::store::Summarised>>> =
+            std::sync::LazyLock::new(Default::default);
+        // Where the summarised history ends: the kept tail's first message, else the summary itself.
+        let view = compaction::view(window);
+        let start = view.summary_id.map(|summary| {
+            let tail = view.messages.first().map(|first| first.info.id.clone());
+            tail.filter(|tail| *tail < summary).unwrap_or(summary)
+        });
+        let summarised = start.as_ref().map_or_else(Default::default, |start| {
+            let key = (session_id.to_string(), start.clone());
+            let known = SUMMARISED.lock().unwrap().get(&key).cloned();
+            known.unwrap_or_else(|| {
+                let found = self.store.summarised(session_id, start).unwrap_or_default();
+                SUMMARISED.lock().unwrap().insert(key, found.clone());
+                found
+            })
+        });
+        let previous = start
+            .as_ref()
+            .and_then(|start| self.store.prompt_before(session_id, start).ok().flatten())
+            .and_then(|prompt| Some((prompt.info.model?, prompt.info.variant)));
+        let written = |claude: bool| {
+            window.iter().any(|message| {
+                let model = message
+                    .info
+                    .model
+                    .as_ref()
+                    .map(|model| model.model.as_str())
+                    .unwrap_or_default();
+                message.info.role == Role::Assistant
+                    && !message.info.summary
+                    && if claude {
+                        model.contains("claude")
+                    } else {
+                        !model.contains("gemini")
+                    }
+            })
+        };
+        let history = crate::llm::antigravity::History {
+            // Every step before the compaction, and the compaction's own.
+            steps: start.as_ref().map_or(0, |_| {
+                summarised.prompts + summarised.replies + summarised.calls + summarised.summaries + 1
+            }),
+            replies: summarised.replies,
+            prompts: summarised.prompts,
+            claude: summarised.claude || written(true),
+            other_model: summarised.other_model || written(false),
+        };
+        let past = convert::Past {
+            typed: summarised.typed,
+            previous,
+        };
+
+        (past, history)
     }
 
     /// Whether a request keeps its prompt cache for an hour, as Claude Code does: a conversation on a Claude

@@ -199,7 +199,17 @@ fn admit_in(
             .execute(params![session_id, id::now_ms()])?;
     }
 
-    let message = insert_message(connection, message)?;
+    let mut message = insert_message(connection, message)?;
+    // The level it runs at: the one it chose, else the session's.
+    message.variant = match variant {
+        Some(chosen) => chosen.map(str::to_string),
+        None => connection
+            .prepare_cached("SELECT variant FROM session WHERE id = ?1")?
+            .query_row([session_id], |row| row.get(0))?,
+    };
+    connection
+        .prepare_cached("UPDATE message SET variant = ?2 WHERE id = ?1")?
+        .execute(params![message.id, message.variant])?;
     if let Some((id, hash)) = submission {
         connection.prepare_cached("INSERT INTO submission(id, session_id, message_id, payload_hash, created_at) VALUES(?1, ?2, ?3, ?4, ?5)")?
             .execute(params![id, session_id, message.id, hash, id::now_ms()])?;

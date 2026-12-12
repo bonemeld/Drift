@@ -2935,6 +2935,8 @@ export interface components {
             /** @description A compaction summary: from here on the model sees this instead of the history before it. */
             summary?: boolean;
             usage: components["schemas"]["Usage"];
+            /** @description The reasoning level a prompt ran at, by variant name. */
+            variant?: string | null;
         };
         /** @enum {string} */
         MessageStatus: "streaming" | "done" | "aborted" | "error" | "paused";

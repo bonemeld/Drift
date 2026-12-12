@@ -489,9 +489,7 @@ fn the_body_is_written_as_antigravitys_protojson_writes_it() {
     assert!(at(r#""labels":"#) < at(r#""generationConfig":"#));
     assert!(at(r#""generationConfig":"#) < at(r#""sessionId":"#));
     assert!(sent.ends_with(r#", "model":"gemini-3-pro", "userAgent":"antigravity", "requestType":"agent"}"#));
-    at(
-        r#"{"role":"model", "parts":[{"functionCall":{"id":"call_7", "name":"read", "args":{"Bypass":true, "path":"a"}}"#,
-    );
+    at(r#"{"role":"model", "parts":[{"functionCall":{"id":"call_7", "name":"read_file", "args":{"Path":"a"}}"#);
     at(r#"{"name":"read_file", "description":"Read the contents of a text, image, pdf, video, or audio file. "#);
     at(r#""maxOutputTokens":100"#);
 }
@@ -1397,5 +1395,243 @@ fn a_reply_s_closing_signature_rides_on_its_answer() {
     assert_eq!(
         sent["request"]["contents"][1]["parts"],
         json!([{ "text": "Hey!", "thoughtSignature": "SIG" }])
+    );
+}
+
+#[test]
+fn after_a_compaction_the_summary_is_its_own_turn_and_steps_count_on_as_antigravity_s_did() {
+    let summary = super::context_summary(
+        "<summary>\nAll done.\n</summary>",
+        1_797_091_558_000,
+        &["/compact ".into()],
+    );
+    let request = Request {
+        messages: vec![ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::Text(summary), Block::Text("What year was it?".into())],
+        }],
+        antigravity: Some(super::History {
+            steps: 10,
+            replies: 4,
+            prompts: 3,
+            claude: true,
+            other_model: true,
+        }),
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+
+    let sent = envelope(&request, "p", 0);
+    let contents = sent["request"]["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 2, "the summary and the prompt are turns of their own");
+    let opening = contents[0]["parts"][0]["text"].as_str().unwrap();
+    assert!(
+        opening.starts_with("<CONTEXT_SUMMARY>\n") && opening.contains("<summary>\nAll done.\n</summary>"),
+        "{opening}"
+    );
+    assert_eq!(
+        contents[1]["parts"][0]["text"],
+        "<USER_REQUEST>\nWhat year was it?\n</USER_REQUEST>"
+    );
+    let labels = &sent["request"]["labels"];
+    assert_eq!(labels["last_step_index"], "10");
+    assert!(labels["request_id"].as_str().unwrap().ends_with("-4"));
+    assert_eq!(
+        (labels["used_claude"].as_str(), labels["used_non_gemini_model"].as_str()),
+        (Some("true"), Some("true"))
+    );
+    assert!(sent["requestId"].as_str().unwrap().ends_with("/11"));
+}
+
+#[test]
+fn a_compaction_asks_as_antigravity_s_checkpoint_with_its_instructions_alone_last() {
+    let request = Request {
+        messages: vec![
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("read b.txt".into())],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![Block::Text("It says blue.".into())],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![
+                    Block::Text("/compact ".into()),
+                    Block::Text(super::checkpoint_prompt(true)),
+                ],
+            },
+        ],
+        connection: Some("ses_a".into()),
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+
+    let sent = envelope(&request, "p", 7);
+    assert_eq!(sent["requestType"], "checkpoint");
+    let id = sent["requestId"].as_str().unwrap();
+    assert!(
+        id.starts_with(&format!("checkpoint/{}/7/", super::conversation_id("ses_a"))) && id.ends_with("/3"),
+        "{id}"
+    );
+    assert_eq!(sent["request"]["generationConfig"]["maxOutputTokens"], 32768);
+    let contents = sent["request"]["contents"].as_array().unwrap();
+    assert_eq!(
+        contents[2]["parts"][0]["text"],
+        "<USER_REQUEST>\n/compact \n</USER_REQUEST>"
+    );
+    let asked = contents[3]["parts"][0]["text"].as_str().unwrap();
+    assert!(asked.starts_with("You have been working on the task described above but have not yet completed"));
+    assert!(asked.ends_with("Follow any instructions in their latest message, if present."));
+    assert_eq!(sent["request"]["labels"]["last_step_index"], "2");
+}
+
+#[test]
+fn a_call_without_a_signature_carries_google_s_placeholder_in_base64_as_antigravity_s_do() {
+    let request = Request {
+        messages: vec![
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("go".into())],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![Block::ToolUse {
+                    id: "toolu_1".into(),
+                    name: "read".into(),
+                    input: json!({ "path": "b.txt" }),
+                }],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::ToolResult {
+                    call_id: "toolu_1".into(),
+                    content: "blue".into(),
+                    is_error: false,
+                }],
+            },
+        ],
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+
+    let sent = envelope(&request, "p", 0);
+    let call = &sent["request"]["contents"][1]["parts"][0];
+    assert_eq!(call["thoughtSignature"], "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=");
+    assert_eq!(
+        call["functionCall"]["name"], "read_file",
+        "another model's call in Antigravity's words"
+    );
+    assert_eq!(call["functionCall"]["args"], json!({ "Path": "b.txt" }));
+    assert_eq!(
+        sent["request"]["contents"][2]["parts"][0]["functionResponse"]["name"],
+        "read_file"
+    );
+}
+
+/// A session harness signed in to Antigravity, its model list fetched.
+async fn signed_in_harness() -> crate::session::turn::tests::Harness {
+    let h = crate::session::turn::tests::harness().await;
+    let (_fake, base) = fake(vec![(
+        "/v1internal:fetchAvailableModels",
+        200,
+        model_list().to_string(),
+    )])
+    .await;
+    let credential = signed_in(Some("aicode-consumers"));
+    h.engine.credentials.set("google", &credential).unwrap();
+    h.engine
+        .antigravity_models
+        .refresh_at(&go_http::Client::default(), &endpoints(&base), &credential, true)
+        .await;
+
+    h
+}
+
+/// A conversation on Claude that read a file, compacted, then went on on Antigravity's Gemini and compacted again.
+#[tokio::test]
+async fn a_claude_conversation_compacted_then_continued_on_antigravity_reads_as_antigravity_s_own() {
+    use crate::session::turn::tests::{prompt, text, tool_call, until_idle};
+    let h = signed_in_harness().await;
+    let workspace = std::path::PathBuf::from(h.engine.store.workspace(&h.session.workspace_id).unwrap().unwrap().path);
+    std::fs::write(workspace.join("b.txt"), "blue yellow\n").unwrap();
+
+    h.provider
+        .push(tool_call("read", r#"{"path": "b.txt"}"#))
+        .push(text("It says blue yellow."))
+        .push(text("<summary>\nRead b.txt: blue yellow.\n</summary>"));
+    h.engine.submit(&h.session.id, prompt("Read b.txt")).await.unwrap();
+    until_idle(&h).await;
+    h.engine.start_compaction(&h.session.id, Default::default()).unwrap();
+    until_idle(&h).await;
+
+    let neon = crate::session::types::ModelRef {
+        provider: "google".into(),
+        model: "antigravity-gemini-4-neon".into(),
+    };
+    h.provider
+        .push(text("Blue yellow, as before."))
+        .push(text("<summary>\nAnswered from the summary.\n</summary>"));
+    let next = crate::session::turn::Prompt {
+        model: Some(neon),
+        variant: Some(Some("high".into())),
+        ..prompt("What did it say?")
+    };
+    h.engine.submit(&h.session.id, next).await.unwrap();
+    until_idle(&h).await;
+    h.engine.start_compaction(&h.session.id, Default::default()).unwrap();
+    until_idle(&h).await;
+
+    let requests = h.provider.requests.lock().unwrap().clone();
+    let wire: Vec<Value> = requests
+        .iter()
+        .filter(|request| request.model.starts_with("antigravity-"))
+        .map(|request| super::wire::envelope_and_tasks(request, "aicode-consumers", 0).0)
+        .collect();
+    assert_eq!(wire.len(), 2, "the step on Neon and Neon's compaction");
+
+    // Claude's compaction kept its last turns verbatim; they go on after the summary in Antigravity's words.
+    let step = &wire[0];
+    let contents = step["request"]["contents"].as_array().unwrap();
+    let opening = contents[0]["parts"][0]["text"].as_str().unwrap();
+    assert!(
+        opening.contains("<summary>\nRead b.txt: blue yellow.\n</summary>"),
+        "{opening}"
+    );
+    let calls: Vec<&Value> = contents
+        .iter()
+        .flat_map(|content| content["parts"].as_array().unwrap())
+        .filter_map(|part| part.get("functionCall"))
+        .collect();
+    assert!(calls.iter().all(|call| call["name"] == "read_file"), "{calls:?}");
+    let asked = contents.last().unwrap()["parts"][0]["text"].as_str().unwrap();
+    assert!(
+        asked.starts_with("<USER_REQUEST>\nWhat did it say?\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n"),
+        "{asked}"
+    );
+    assert!(
+        asked.ends_with("The user changed setting `Model Selection` from Claude Sonnet 4.5 (latest) to Gemini 4 Neon (High). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"),
+        "{asked}"
+    );
+    let labels = &step["request"]["labels"];
+    assert_eq!(labels["used_claude"], "true");
+    assert_ne!(
+        labels["last_step_index"], "1",
+        "steps count on from the history before the compaction"
+    );
+
+    let compaction = &wire[1];
+    assert_eq!(compaction["requestType"], "checkpoint");
+    let turns = compaction["request"]["contents"].as_array().unwrap();
+    let last = turns.last().unwrap()["parts"][0]["text"].as_str().unwrap();
+    assert!(
+        last.starts_with("You have been working on the task described above"),
+        "{last}"
+    );
+    assert_eq!(compaction["request"]["generationConfig"]["maxOutputTokens"], 32768);
+    let system = compaction["request"]["systemInstruction"]["parts"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        system.starts_with("<identity>\nYou are Antigravity"),
+        "the conversation's own prompt"
     );
 }

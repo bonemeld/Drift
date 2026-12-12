@@ -2338,9 +2338,27 @@ code until he picks.
       `<truncated {n} bytes>`; and the workspace, conversation id and artifact folder, with the
       drive letter in lower case. Generated for this machine's workspace it matched the captured
       prompt character for character. Drift's own reminders (agents, plans) are not sent.
-    - Not copied yet: the profile picture fetch at sign-in, the `<USER_SETTINGS_CHANGE>` note a
-      prompt carries when the model was picked or changed, and its agent prompt and tools, which
-      Drift's own replace.
+    - Model changes (`convert::model_note`): a conversation's first prompt and any whose model or level
+      differs from the prompt before carry `<USER_SETTINGS_CHANGE>` after the time, word for word as
+      captured ("from None to Gemini 4 Neon (High)", "from Claude Sonnet 5.5 (Medium) to ..."). Each
+      prompt records the level it ran at (`message.variant`, migration 61). `used_claude`,
+      `used_claude_conservative` and `used_non_gemini_model` are `true` once Claude, or any model but
+      Gemini, wrote part of the conversation, compacted history included, as Antigravity keeps them
+      after a switch. Calls another model made with Drift's tools go out as the Antigravity call that
+      does the same (`bash` as `run_command`, `read` as `read_file`, `grep` and `glob` as the `rg`
+      searches its agent would run, and so on), and a call without a signature carries Google's
+      placeholder base64 encoded, as Antigravity sends that bytes field.
+    - Compaction, as Antigravity's own `/compact` showed it: on an Antigravity model the summary is
+      asked with the conversation's own next request plus Antigravity's instructions as a user turn
+      of their own (`checkpoint.txt`, and `checkpoint_asked.txt` when the user asked), sent as a
+      `checkpoint` (`checkpoint/{cascade}/{ms}/{trajectory}/{step}`, output up to 32,768 tokens), and
+      keeps no tail. The next request opens with a `<CONTEXT_SUMMARY>` turn of its own: the prompts
+      the summary covers, the summary without its `<summary>` tags, and Antigravity's transcript
+      pointers; then the prompt. Steps, replies and prompts count on from the history before it
+      (`Store::summarised`, read once per compaction through `idx_part_call`), as Antigravity's
+      trajectory numbering does. A conversation compacted on another model keeps its verbatim tail,
+      sent after the summary in Antigravity's words.
+    - Not copied: the profile picture fetch at sign-in.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
     A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare
     429 is not retried, as Google treats retry loops as abuse.

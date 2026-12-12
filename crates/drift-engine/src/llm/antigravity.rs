@@ -17,6 +17,7 @@ use crate::llm::{Credential, OAuthError};
 
 mod calls;
 mod go_http;
+mod history;
 mod install;
 mod models;
 mod notices;
@@ -31,9 +32,12 @@ mod tests;
 pub(crate) use calls::{ORIGINAL, drift_tools, original};
 #[cfg(test)]
 pub(crate) use calls::{run_by, translated};
+pub use history::History;
+pub(crate) use history::{context_summary, model_note};
 pub(crate) use models::Inventory;
 pub(crate) use notices::{TIMER, notice};
 pub(crate) use prompt::{Facts, render as system_prompt};
+pub(crate) use wire::checkpoint_prompt;
 pub use wire::stream;
 pub(crate) use wire::{PREFIX, conversation_id, sent_at};
 

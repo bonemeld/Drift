@@ -146,6 +146,9 @@ struct SummaryInput<'a> {
 /// What the model sees: the latest finished summary, then the messages it kept and everything after.
 pub(super) struct View<'a> {
     pub summary: Option<String>,
+    /// When the summary was written, and the message it is.
+    pub summary_at: Option<i64>,
+    pub summary_id: Option<String>,
     /// The original prompt of a turn split by the tail, sent verbatim beside its summary.
     pub request: Option<String>,
     pub messages: Vec<&'a MessageWithParts>,
@@ -159,6 +162,8 @@ pub(super) fn view(transcript: &[MessageWithParts]) -> View<'_> {
     let Some(index) = latest else {
         return View {
             summary: None,
+            summary_at: None,
+            summary_id: None,
             request: None,
             messages: transcript.iter().filter(|message| !is_marker(message)).collect(),
         };
@@ -189,6 +194,8 @@ pub(super) fn view(transcript: &[MessageWithParts]) -> View<'_> {
 
     View {
         summary: Some(text_of(&transcript[index])),
+        summary_at: Some(transcript[index].info.created_at),
+        summary_id: Some(transcript[index].info.id.clone()),
         request,
         messages,
     }
@@ -204,7 +211,12 @@ pub(super) fn request_messages(
     let view = view(transcript);
     let mut out = Vec::new();
 
-    if let Some(summary) = &view.summary {
+    if let (Some(summary), Some(past)) = (&view.summary, target.past()) {
+        // Antigravity opens a compacted conversation with its own summary turn; its prompts list what it covers.
+        let at = view.summary_at.unwrap_or_default();
+        let opening = crate::llm::antigravity::context_summary(summary, at, &past.typed);
+        convert::push(&mut out, llm::Role::User, vec![Block::Text(opening)]);
+    } else if let Some(summary) = &view.summary {
         let request = view
             .request
             .as_ref()
@@ -377,7 +389,9 @@ impl Engine {
         // Only the current view is summarised again; history the last summary covered is not loaded.
         let transcript = self.request_window(session_id).ok_or(CompactionError::Unreadable)?;
         let view = view(&transcript);
-        let tail = tail_start(&view.messages, tail_budget(&action.conversation));
+        // Antigravity's own compaction keeps nothing verbatim; its summary covers the whole conversation.
+        let antigravity = action.conversation.profile == llm::catalog::ToolProfile::Antigravity;
+        let tail = tail_start(&view.messages, tail_budget(&action.conversation)).filter(|_| !antigravity);
         let head = &view.messages[..tail.unwrap_or(view.messages.len())];
         if head.is_empty() && view.summary.is_none() {
             return Err(CompactionError::Empty);
@@ -519,14 +533,26 @@ impl Engine {
     /// Otherwise, or when that reply is unusable or too long, summarises the history before the tail leanly.
     async fn summarise(&self, input: &SummaryInput<'_>, spent: &mut Spent) -> Result<String, CompactionError> {
         let mut moved = None;
+        // Antigravity's model summarises from its own conversation with Antigravity's instructions, as its
+        // `checkpoint` does, warm cache or not.
+        let antigravity = input
+            .action
+            .own
+            .as_ref()
+            .is_some_and(|plan| plan.model.profile == llm::catalog::ToolProfile::Antigravity);
+        let instructions = match (antigravity, input.trigger) {
+            (true, Trigger::Manual) => crate::llm::antigravity::checkpoint_prompt(true),
+            (true, _) => crate::llm::antigravity::checkpoint_prompt(false),
+            (false, _) => input.instructions.to_string(),
+        };
         if let Some(plan) = input
             .action
             .own
             .as_ref()
-            .filter(|_| input.trigger != Trigger::Overflow && warm(input.window))
+            .filter(|_| input.trigger != Trigger::Overflow && (antigravity || warm(input.window)))
         {
             match self
-                .summarise_cached(input.session_id, plan, input.instructions, input.window.to_vec())
+                .summarise_cached(input.session_id, plan, &instructions, input.window.to_vec())
                 .await
             {
                 Ok(answer) => return Ok(spent.take(&plan.model, answer)),
@@ -660,6 +686,7 @@ impl Engine {
             model: &input.action.resolved.model_ref,
             catalog: &catalog,
             account: input.action.resolved.account.as_deref(),
+            antigravity: None,
         };
         convert::append(&mut messages, input.head[from..].iter().copied(), &target);
 

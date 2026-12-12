@@ -417,6 +417,7 @@ mod tests {
                 show_thinking: false,
                 top_p: None,
                 top_k: None,
+                antigravity: None,
                 mode: None,
                 context_window: None,
             }

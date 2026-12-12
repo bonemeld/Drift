@@ -75,6 +75,7 @@ fn base(session_id: &str, role: Role, created: i64) -> Message {
         refusal: None,
         cache_miss: None,
         from_agent: false,
+        variant: None,
     }
 }
 

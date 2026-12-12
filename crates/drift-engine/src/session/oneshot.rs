@@ -340,6 +340,7 @@ impl Engine {
             show_thinking: false,
             top_p: None,
             top_k: None,
+            antigravity: None,
             mode: resolved.model.mode.clone(),
             context_window: Some(resolved.model.limit.context).filter(|window| *window > 0),
         };

@@ -41,6 +41,7 @@ fn message_with(role: Role, status: MessageStatus, parts: Vec<Part>) -> MessageW
             refusal: None,
             cache_miss: None,
             from_agent: false,
+            variant: None,
         },
         parts: parts
             .into_iter()
@@ -88,6 +89,7 @@ fn an_antigravity_model_gets_each_typed_prompt_s_send_time_and_others_do_not() {
         model: if model == "gemini-3-pro" { &gemini } else { &antigravity },
         catalog: &catalog,
         account: None,
+        antigravity: None,
     };
     let typed = message(Role::User, vec![Part::Text { text: "hi".into() }]);
     let nudged = message(Role::User, vec![Part::Nudge { text: "go on".into() }]);

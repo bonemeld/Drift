@@ -8,10 +8,20 @@ use crate::session::types::{MessageStatus, MessageWithParts, ModelRef, Part, Rol
 pub(crate) trait Target {
     fn wrote(&self, model: &ModelRef, account: Option<&str>) -> bool;
 
-    /// The model is Antigravity's: its prompts carry the time they were sent and the engine's news reads as
-    /// Antigravity's system messages.
+    /// The model is Antigravity's: its prompts carry the time they were sent and a note when the model changed, and
+    /// the engine's news reads as Antigravity's system messages.
     fn antigravity(&self) -> bool {
         false
+    }
+
+    /// For an Antigravity model, the history before the first message sent.
+    fn past(&self) -> Option<&Past> {
+        None
+    }
+
+    /// A model as Antigravity names it in a note, with its level.
+    fn named(&self, _model: &ModelRef, _variant: Option<&str>) -> String {
+        String::new()
     }
 }
 
@@ -20,6 +30,17 @@ pub(crate) struct OnCatalog<'a> {
     pub model: &'a ModelRef,
     pub catalog: &'a Catalog,
     pub account: Option<&'a str>,
+    /// For an Antigravity model: what its request says of the history it does not carry.
+    pub antigravity: Option<&'a Past>,
+}
+
+/// What an Antigravity request says of the history before its first message.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Past {
+    /// The prompts the latest compaction summarised, in order.
+    pub typed: Vec<String>,
+    /// The model and level of the prompt before the first one sent; `None` when the conversation starts there.
+    pub previous: Option<(ModelRef, Option<String>)>,
 }
 
 /// Exactly this entry.
@@ -35,6 +56,23 @@ impl Target for OnCatalog<'_> {
         let signer = |model: &ModelRef, account: Option<&str>| account.unwrap_or(&model.provider).to_string();
 
         self.catalog.same_model(self.model, model) && signer(model, account) == signer(self.model, self.account)
+    }
+
+    fn past(&self) -> Option<&Past> {
+        self.antigravity
+    }
+
+    fn named(&self, model: &ModelRef, variant: Option<&str>) -> String {
+        let name = self
+            .catalog
+            .providers
+            .get(&model.provider)
+            .and_then(|provider| provider.models.get(&model.model))
+            .map_or_else(|| model.model.clone(), |found| found.name.clone());
+        match variant {
+            Some(level) => format!("{name} ({})", level_name(level)),
+            None => name,
+        }
     }
 
     fn antigravity(&self) -> bool {
@@ -54,6 +92,8 @@ pub(crate) fn append<'a>(
     target: &impl Target,
 ) {
     let mut used = std::collections::HashSet::new();
+    // The model and level the last prompt ran at, for Antigravity's note when they change.
+    let mut previous = target.past().map(|past| past.previous.clone());
 
     for message in transcript.into_iter().filter(|message| replayable(message)) {
         match message.info.role {
@@ -66,6 +106,7 @@ pub(crate) fn append<'a>(
                 let typed = message.parts.iter().any(|row| matches!(row.part, Part::Text { .. }));
                 if typed && target.antigravity() {
                     blocks.push(Block::Text(crate::llm::antigravity::sent_at(message.info.created_at)));
+                    blocks.extend(model_note(target, &mut previous, message));
                 }
                 push(out, LlmRole::User, blocks);
             }
@@ -142,6 +183,42 @@ pub(crate) fn push(out: &mut Vec<ChatMessage>, role: LlmRole, blocks: Vec<Block>
     match out.last_mut() {
         Some(last) if last.role == role => last.blocks.extend(blocks),
         _ => out.push(ChatMessage { role, blocks }),
+    }
+}
+
+/// Antigravity's note on a prompt whose model or level differs from the last prompt's, or that starts the conversation.
+fn model_note(
+    target: &impl Target,
+    previous: &mut Option<Option<(ModelRef, Option<String>)>>,
+    message: &MessageWithParts,
+) -> Option<Block> {
+    let model = message.info.model.clone()?;
+    let now = Some((model, message.info.variant.clone()));
+    let before = previous.replace(now.clone())?;
+    if before == now {
+        return None;
+    }
+    let name = |pick: &Option<(ModelRef, Option<String>)>| match pick {
+        Some((model, variant)) => target.named(model, variant.as_deref()),
+        None => "None".to_string(),
+    };
+
+    Some(Block::Text(crate::llm::antigravity::model_note(
+        &name(&before),
+        &name(&now),
+    )))
+}
+
+/// A level as Antigravity's picker names it: `High`, `XHigh`.
+fn level_name(level: &str) -> String {
+    match level.strip_prefix('x') {
+        Some(rest) => format!("X{}", level_name(rest)),
+        None => level
+            .chars()
+            .take(1)
+            .flat_map(char::to_uppercase)
+            .chain(level.chars().skip(1))
+            .collect(),
     }
 }
 

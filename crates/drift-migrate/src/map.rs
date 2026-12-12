@@ -169,6 +169,7 @@ fn info(data: &Value, id: String, session_id: &str, created: i64) -> Message {
         refusal: None,
         cache_miss: None,
         from_agent: false,
+        variant: None,
     }
 }
 
