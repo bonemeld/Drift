@@ -25,7 +25,9 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use calls::{ORIGINAL, drift_tools, original, run_by, translated};
+pub(crate) use calls::{ORIGINAL, drift_tools, original};
+#[cfg(test)]
+pub(crate) use calls::{run_by, translated};
 pub(crate) use models::Inventory;
 pub use wire::stream;
 pub(crate) use wire::{PREFIX, conversation_id, sent_at};
