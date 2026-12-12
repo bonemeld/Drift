@@ -127,6 +127,12 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working_b
         "off until asked for"
     );
 
+    h.engine.set_keep_busy(&h.session.id, 1).unwrap();
+    assert_eq!(
+        h.engine.busy_note(&h.session.id),
+        None,
+        "a worker waiting on its command is working"
+    );
     h.engine.set_keep_busy(&h.session.id, 2).unwrap();
     let nudges = || {
         parts_of(&h, &h.session.id)
@@ -139,7 +145,7 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working_b
     };
     until_started("setting it tells the idle conversation at once", || nudges().len() == 1).await;
     assert!(
-        nudges()[0].starts_with("Keep busy: 0 of the 2") && nudges()[0].contains("1 waiting"),
+        nudges()[0].starts_with("Keep busy: 1 of the 2") && nudges()[0].contains("1 waiting"),
         "{}",
         nudges()[0]
     );
