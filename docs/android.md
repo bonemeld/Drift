@@ -159,9 +159,9 @@ adb install -r gen/android/app/build/outputs/apk/universal/debug/app-universal-d
 
 The build runs `bun run build` first; the proxy embeds `dist/` in debug builds too.
 
-`bun run phone` installs that APK on a phone over wireless debugging, opens it and exits (`--build`
+`bun run phone` installs that APK on a phone over USB or wireless debugging, opens it and exits (`--build`
 builds it first; `--replace` uninstalls an app signed with another key first, which loses its data).
-A phone already connected is used; the last phone's address is kept, and its wireless debugging port
+A phone already connected, by USB cable or the network, is used; the last wireless phone's address is kept, and its wireless debugging port
 is found by trying its ports, since phones rarely answer mDNS for it. Otherwise the script writes a
 QR code page for the phone's Wireless debugging > Pair device with QR code and pairs with the phone
 that scans it, finding it over mDNS on every network adapter: `adb`'s own discovery sends only out

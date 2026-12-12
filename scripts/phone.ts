@@ -1,4 +1,4 @@
-// Installs the Android app on a phone over wireless debugging, pairing it by QR code first if needed (docs/android.md).
+// Installs the Android app on a phone over USB or wireless debugging, pairing it by QR code first if needed (docs/android.md).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { driftTemp, tempFolder } from "./temp";
@@ -155,12 +155,12 @@ async function pair() {
     return pairing.host;
 }
 
-/** A phone adb already has online over the network. */
+/** A phone adb already has online, over USB or the network. */
 async function connected() {
     return (await adb(["devices"])).output
         .split("\n")
         .map((line) => line.trim().split(/\s+/))
-        .find(([serial, state]) => serial?.includes(":") && state === "device")?.[0];
+        .find(([serial, state]) => serial && !serial.startsWith("*") && state === "device")?.[0];
 }
 
 /** `adb connect`, keeping the serial only when the phone came online; a wrong port is dropped again. */
@@ -216,7 +216,8 @@ async function connect(host?: string) {
 }
 
 function remember(serial: string) {
-    writeFileSync(remembered, serial.split(":")[0]!);
+    // A USB serial names no address to come back to.
+    if (serial.includes(":")) writeFileSync(remembered, serial.split(":")[0]!);
 }
 
 const lastHost = () => (existsSync(remembered) ? readFileSync(remembered, "utf8").trim() || undefined : undefined);
