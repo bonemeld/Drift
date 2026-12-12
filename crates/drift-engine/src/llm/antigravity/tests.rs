@@ -491,7 +491,7 @@ fn the_body_is_written_as_antigravitys_protojson_writes_it() {
     at(
         r#"{"role":"model", "parts":[{"functionCall":{"id":"call_7", "name":"read", "args":{"Bypass":true, "path":"a"}}"#,
     );
-    at(r#"{"name":"read", "description":"Reads a file", "parameters":{"type":"OBJECT", "#);
+    at(r#"{"name":"read_file", "description":"Read the contents of a text, image, pdf, video, or audio file. "#);
     at(r#""maxOutputTokens":100"#);
 }
 
@@ -1110,4 +1110,98 @@ fn a_thought_part_names_its_text_first_as_protojson_does() {
 
     let written = String::from_utf8(proto::to_vec(&body)).unwrap();
     assert!(written.contains(r#"{"text":"hm", "thought":true}"#), "{written}");
+}
+
+#[tokio::test]
+async fn antigravity_s_calls_run_as_drift_s_and_go_back_as_they_were_made() {
+    let made = json!({ "Path": "C:/w/a.txt", "StartLine": 2 });
+    let events = [json!({ "response": { "candidates": [{ "content": { "parts": [
+        { "functionCall": { "id": "call_1", "name": "read_file", "args": made } },
+        { "functionCall": { "id": "call_2", "name": "update_focus", "args": { "focus": "Reading" } } },
+    ] }, "finishReason": "STOP" }] } })];
+    let sse: String = events.iter().map(|event| format!("data: {event}\n\n")).collect();
+    let (_fake, base) = fake(vec![("/v1internal:streamGenerateContent", 200, sse)]).await;
+
+    let chunks: Vec<Chunk> = stream_at(
+        &go_http::Client::default(),
+        &base,
+        &tool_request("antigravity-gemini-3-flash"),
+        &signed_in(Some("p")),
+        &Default::default(),
+    )
+    .await
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
+    .await;
+    let calls: Vec<(String, Value)> = chunks
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [Chunk::ToolUseStart { name, .. }, Chunk::ToolInputDelta(raw)] => {
+                Some((name.clone(), serde_json::from_str(raw).unwrap()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(calls[0].0, "read", "run by Drift's read");
+    assert_eq!(calls[0].1["path"], "C:/w/a.txt");
+    assert_eq!(calls[0].1["_antigravity"], json!({ "name": "read_file", "args": made }));
+    assert_eq!(calls[1].0, "update_focus", "one Drift has no tool for keeps its name");
+
+    let history = vec![
+        ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::Text("go".into())],
+        },
+        ChatMessage {
+            role: Role::Assistant,
+            blocks: vec![Block::ToolUse {
+                id: "call_1".into(),
+                name: "read".into(),
+                input: calls[0].1.clone(),
+            }],
+        },
+        ChatMessage {
+            role: Role::User,
+            blocks: vec![Block::ToolResult {
+                call_id: "call_1".into(),
+                content: "file does not exist".into(),
+                is_error: true,
+            }],
+        },
+    ];
+    let mut request = Request {
+        messages: history,
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+    request.tools.push(ToolSpec {
+        name: "task".into(),
+        description: "Delegates".into(),
+        input_schema: json!({ "type": "object" }),
+    });
+    let sent = envelope(&request, "p", 0);
+    let contents = sent["request"]["contents"].as_array().unwrap();
+    assert_eq!(
+        contents[1]["parts"][0]["functionCall"],
+        json!({ "id": "call_1", "name": "read_file", "args": made })
+    );
+    assert_eq!(
+        contents[2]["parts"][0]["functionResponse"],
+        json!({
+            "id": "call_1",
+            "name": "read_file",
+            "response": { "error": "Encountered error in tool execution: file does not exist" }
+        })
+    );
+    let declared: Vec<&str> = sent["request"]["tools"][0]["functionDeclarations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|declared| declared["name"].as_str())
+        .collect();
+    assert_eq!(
+        declared.len(),
+        18,
+        "a conversation's agent is offered all of Antigravity's: {declared:?}"
+    );
 }

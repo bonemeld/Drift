@@ -115,7 +115,7 @@ pub(super) async fn stream_at(
         });
     }
 
-    Ok(gemini::stream_events(response.body, timeouts))
+    Ok(super::calls::inbound(gemini::stream_events(response.body, timeouts)))
 }
 
 /// The backend's own id for a request: the catalog model with the chosen thinking level as its suffix.
@@ -144,7 +144,11 @@ pub(super) fn envelope(request: &Request, project: &str, now_ms: i64) -> Value {
 
     shape_contents(&mut inner, agent);
     system(&mut inner, request, agent);
-    declarations(&mut inner);
+    if agent {
+        super::calls::restore(&mut inner["contents"]);
+        inner["tools"] = json!([{ "functionDeclarations": super::calls::offered(&request.tools) }]);
+        inner.as_object_mut().unwrap().remove("toolConfig");
+    }
     inner["generationConfig"] = if agent {
         generation(request, &model, known.as_ref())
     } else {
@@ -240,21 +244,6 @@ fn system(inner: &mut Value, request: &Request, agent: bool) {
         TITLE_PROMPT.to_string()
     };
     inner["systemInstruction"] = json!({ "role": "user", "parts": [{ "text": text }] });
-}
-
-/// Tool parameters in Cloud Code's `Schema` dialect.
-fn declarations(inner: &mut Value) {
-    let tools = inner
-        .get_mut("tools")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten();
-    let declarations = tools.filter_map(|tool| tool.get_mut("functionDeclarations")?.as_array_mut());
-    for declaration in declarations.flatten().filter_map(Value::as_object_mut) {
-        if let Some(parameters) = declaration.remove("parametersJsonSchema") {
-            declaration.insert("parameters".into(), schema(&parameters));
-        }
-    }
 }
 
 /// Only what Antigravity sends: an agent step's output limit as the model list gives it, and the thinking level the

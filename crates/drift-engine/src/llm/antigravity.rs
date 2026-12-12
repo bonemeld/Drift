@@ -15,6 +15,7 @@ use crate::llm::credentials::Profile;
 use crate::llm::openai::oauth::{encode, next_answer, random, respond};
 use crate::llm::{Credential, OAuthError};
 
+mod calls;
 mod go_http;
 mod install;
 mod models;
