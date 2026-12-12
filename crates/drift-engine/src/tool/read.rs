@@ -74,11 +74,13 @@ impl Tool for Read {
                 return list_dir(ctx, &path).await;
             }
             let pages = input["pages"].as_str().filter(|pages| !pages.trim().is_empty());
-            if pages.is_some() || meta.len() <= WHOLE_BYTES {
+            let image =
+                meta.len() <= super::image::MAX_SOURCE_BYTES as u64 && super::image::sniff(&head(&path)).is_some();
+            if pages.is_some() || meta.len() <= WHOLE_BYTES || image {
                 let bytes = whole(ctx, &path, meta.len(), pages.is_some()).await?;
                 return read_bytes(ctx, &path, &bytes, pages, span);
             }
-            if starts_pdf(&path) {
+            if super::image::is_pdf(&head(&path)) {
                 let name = display(&path, ctx.workdir());
                 return Err(ToolError(format!(
                     "{name} is a PDF over 10 MB; read a part of it with `pages`"
@@ -131,7 +133,7 @@ impl From {
     }
 }
 
-/// The file's bytes, up to 10 MB, or for a part of a PDF up to [`MAX_SPLIT_BYTES`].
+/// The file's bytes, up to 10 MB, an image up to 32 MB, or for a part of a PDF up to [`MAX_SPLIT_BYTES`].
 async fn whole(ctx: &Context, path: &std::path::Path, size: u64, paged: bool) -> Result<Vec<u8>, ToolError> {
     if paged && size > MAX_SPLIT_BYTES {
         let name = display(path, ctx.workdir());
@@ -144,11 +146,12 @@ async fn whole(ctx: &Context, path: &std::path::Path, size: u64, paged: bool) ->
     Ok(tokio::fs::read(path).await?)
 }
 
-fn starts_pdf(path: &std::path::Path) -> bool {
-    let mut head = [0u8; 5];
-    std::fs::File::open(path)
-        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut head))
-        .is_ok_and(|()| super::image::is_pdf(&head))
+/// The file's first bytes, enough to tell a PDF or an image by.
+fn head(path: &std::path::Path) -> Vec<u8> {
+    let mut head = Vec::with_capacity(12);
+    let _ = std::fs::File::open(path)
+        .and_then(|file| std::io::Read::read_to_end(&mut std::io::Read::take(file, 12), &mut head));
+    head
 }
 
 /// An image or PDF to look at, or text by page; `pages` is for PDFs only.
@@ -718,6 +721,18 @@ mod tests {
                 .0,
             "stopped"
         );
+    }
+
+    #[tokio::test]
+    async fn an_image_over_10_mb_is_looked_at_not_called_binary() {
+        let sandbox = Sandbox::new("read-big-image");
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.resize(WHOLE_BYTES as usize + 1024, 0);
+        std::fs::write(sandbox.ctx.workspace.join("snap.png"), &png).unwrap();
+
+        let out = Read.run(&sandbox.ctx, json!({ "path": "snap.png" })).await.unwrap();
+
+        assert!(out.output.contains("is an image (image/png"), "{}", out.output);
     }
 
     #[tokio::test]
