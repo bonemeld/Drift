@@ -90,7 +90,8 @@ pub(super) fn inbound(stream: ChunkStream, tasks: Vec<(String, String)>) -> Chun
     Box::pin(stream.map(move |chunk| match chunk {
         Ok(Chunk::ToolUseStart { id, name }) => {
             let drift = run_by(&name);
-            pending = drift.map(|_| name.clone());
+            // A timer may name a task to wait for, which is Drift's process too.
+            pending = (drift.is_some() || name == "schedule").then(|| name.clone());
             Ok(Chunk::ToolUseStart {
                 id,
                 name: drift.map_or(name, str::to_string),
@@ -99,10 +100,15 @@ pub(super) fn inbound(stream: ChunkStream, tasks: Vec<(String, String)>) -> Chun
         Ok(Chunk::ToolInputDelta(raw)) => match pending.take() {
             Some(name) => {
                 let args: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
-                let mut input = translated(&name, &args);
+                let mut input = match run_by(&name) {
+                    Some(_) => translated(&name, &args),
+                    None => args,
+                };
                 // A task the model names by Antigravity's id is Drift's process.
-                if let Some((_, process)) = tasks.iter().find(|(task, _)| input["id"] == task.as_str()) {
-                    input["id"] = json!(process);
+                for key in ["id", "TimerCondition"] {
+                    if let Some((_, process)) = tasks.iter().find(|(task, _)| input[key] == task.as_str()) {
+                        input[key] = json!(process);
+                    }
                 }
                 Ok(Chunk::ToolInputDelta(input.to_string()))
             }

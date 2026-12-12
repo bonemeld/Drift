@@ -810,6 +810,7 @@ impl Engine {
         // A subagent reads its own workers' results in its running turn, else as its next turn starts; never a new one.
         let wakes = !to_worker && matches!(task.state, TaskState::Replied | TaskState::Failed);
         let mut parts = vec![result_part(task)];
+        self.heard_from(owner, &task.session_id);
         if wakes && let Some(text) = self.busy_note(owner) {
             parts.push(Part::Nudge { text });
         }

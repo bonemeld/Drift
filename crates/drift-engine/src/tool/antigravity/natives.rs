@@ -150,27 +150,18 @@ fn subagents(ctx: &Context, input: &Value) -> Result<String, ToolError> {
     ))
 }
 
-/// A one-shot timer: a background wait whose end wakes the conversation with the prompt.
+/// A one-shot timer: a background wait whose end wakes the conversation with the prompt; with a `TimerCondition` it
+/// ends unsaid once the conversation hears from that sender first.
 async fn schedule(ctx: &Context, input: &Value) -> Result<Output, ToolError> {
     let Some(seconds) = input["DurationSeconds"].as_u64() else {
         return Err(ToolError(
             "only one-shot timers (DurationSeconds) can be scheduled here".into(),
         ));
     };
+    let until = condition(ctx, input["TimerCondition"].as_str().unwrap_or("never"))?;
     let prompt = input["Prompt"].as_str().unwrap_or_default();
-    let bash = ctx
-        .engine
-        .tools
-        .get("bash")
-        .ok_or_else(|| ToolError("no shell to time with".into()))?;
-    let mut waiting = json!({
-        "command": format!("Start-Sleep -Seconds {seconds} {}", crate::llm::antigravity::TIMER),
-        "description": prompt,
-        "background": true,
-        "wake": ctx.engine.subagent_wake(),
-    });
-    waiting[crate::llm::antigravity::ORIGINAL] = json!({ "name": "schedule", "args": input });
-    let started = bash.run(ctx, waiting).await?;
+    let original = json!({ "name": "schedule", "args": input });
+    let started = timer(ctx, seconds, crate::llm::antigravity::TIMER, prompt, original, until).await?;
     let process = started.metadata.process_id.clone().unwrap_or_default();
     let text = super::tasks::started(ctx, &process);
 
@@ -178,4 +169,78 @@ async fn schedule(ctx: &Context, input: &Value) -> Result<Output, ToolError> {
         output: text,
         ..started
     })
+}
+
+/// The sender a `TimerCondition` waits for: a running task (Drift's process), a subagent (its worker's session), `any`,
+/// or none for `never`.
+fn condition(ctx: &Context, asked: &str) -> Result<Option<String>, ToolError> {
+    if asked == "never" || asked.is_empty() {
+        return Ok(None);
+    }
+    if asked == "any" {
+        return Ok(Some(asked.into()));
+    }
+    let task = ctx
+        .engine
+        .processes
+        .get(asked)
+        .filter(|handle| handle.session_id == ctx.session_id && handle.exit().is_none())
+        .map(|handle| handle.id.clone());
+    let subagent = || {
+        let tasks = ctx.engine.store.tasks_of(&ctx.session_id).unwrap_or_default();
+        tasks
+            .into_iter()
+            .find(|task| !task.state.is_terminal() && conversation_id(&task.session_id) == asked)
+            .map(|task| task.session_id)
+    };
+
+    task.or_else(subagent).map(Some).ok_or_else(|| {
+        ToolError(format!(
+            "invalid TimerCondition {asked:?}: must be \"never\", \"any\", or the sender ID of a running background task or a subagent of this conversation"
+        ))
+    })
+}
+
+/// Starts a wait of `seconds` in the background, marked by `marker`, whose end tells `description`; a subagent sleeps
+/// on it. With `until` it ends unsaid once the conversation hears from that sender.
+pub(super) async fn timer(
+    ctx: &Context,
+    seconds: u64,
+    marker: &str,
+    description: &str,
+    original: Value,
+    until: Option<String>,
+) -> Result<Output, ToolError> {
+    let bash = ctx
+        .engine
+        .tools
+        .get("bash")
+        .ok_or_else(|| ToolError("no shell to time with".into()))?;
+    let mut waiting = json!({
+        "command": format!("Start-Sleep -Seconds {seconds} {marker}"),
+        "description": description,
+        "background": true,
+        "wake": ctx.engine.subagent_wake(),
+    });
+    waiting[crate::llm::antigravity::ORIGINAL] = original;
+    let started = bash.run(ctx, waiting).await?;
+    let handle = started
+        .metadata
+        .process_id
+        .as_deref()
+        .and_then(|process| ctx.engine.processes.get(process));
+    if let (Some(handle), Some(sender)) = (handle, until) {
+        handle.end_on_news_from(&sender);
+        // The sender may have ended while the timer started.
+        let gone = ctx
+            .engine
+            .processes
+            .get(&sender)
+            .is_some_and(|watched| watched.exit().is_some());
+        if gone {
+            handle.heard_from(&sender);
+        }
+    }
+
+    Ok(started)
 }

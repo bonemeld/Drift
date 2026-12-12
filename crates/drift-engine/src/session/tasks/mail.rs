@@ -81,6 +81,7 @@ impl Workers {
 impl Engine {
     /// Tells a worker something without stopping it: into its running turn, else kept for its next one.
     pub async fn tell_worker(self: &Arc<Self>, task: &TaskRecord, text: &str) -> Result<Told, TurnError> {
+        self.heard_from(&task.session_id, &task.parent_session_id);
         let prompt = Prompt {
             parts: vec![Part::Text { text: text.into() }],
             ..Prompt::default()

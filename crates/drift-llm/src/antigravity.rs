@@ -35,7 +35,7 @@ pub use calls::{ORIGINAL, drift_tools, original, run_by, translated};
 pub use history::History;
 pub use history::{context_summary, model_note};
 pub use models::Inventory;
-pub use notices::{TIMER, notice};
+pub use notices::{STILL_RUNNING, TIMER, notice};
 pub use prompt::{Facts, render as system_prompt};
 pub use wire::checkpoint_prompt;
 pub use wire::stream;

@@ -200,4 +200,58 @@ mod tests {
         );
         engine.processes.stop_session(&hidden.id);
     }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_command_s_reminder_and_a_timer_waiting_on_it_end_unsaid_when_it_ends() {
+        let sandbox = Sandbox::new("antigravity-reminder");
+        let engine = sandbox.ctx.engine.clone();
+        let args = json!({
+            "CommandLine": "Start-Sleep 3",
+            "WaitMsBeforeAsync": 500,
+            "NotificationTimeoutSeconds": 60,
+            "toolSummary": "Sleep",
+        });
+        let ran = call(&sandbox, "run_command", args).await.unwrap();
+        let process = ran["Tool is running as a background task with task id: ".len()..]
+            .lines()
+            .next()
+            .unwrap()
+            .to_string();
+        let schedule = engine.tools.get("schedule").unwrap();
+        let waits = json!({ "DurationSeconds": 60, "Prompt": "Check", "TimerCondition": process });
+        schedule.run(&sandbox.ctx, waits).await.unwrap();
+        let unknown = json!({ "DurationSeconds": 60, "Prompt": "Check", "TimerCondition": "conv/task-9" });
+        let refused = schedule.run(&sandbox.ctx, unknown).await.unwrap_err();
+
+        assert!(
+            refused.0.starts_with("invalid TimerCondition \"conv/task-9\": must be"),
+            "{}",
+            refused.0
+        );
+        let listed = call(&sandbox, "manage_task", json!({ "Action": "list" }))
+            .await
+            .unwrap();
+        assert!(
+            listed.starts_with("You have 2 background task(s)"),
+            "the command and the timer, not the reminder: {listed}"
+        );
+        let handles = engine.processes.of(&sandbox.ctx.session_id);
+        assert_eq!(handles.len(), 3);
+        for _ in 0..200 {
+            if handles.iter().all(|handle| handle.exit().is_some()) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let command = handles.iter().find(|handle| handle.id == process).unwrap();
+        assert_eq!(command.exit(), Some(crate::background::Exit::Code(0)));
+        assert!(
+            handles
+                .iter()
+                .filter(|handle| handle.id != process)
+                .all(|handle| handle.exit() == Some(crate::background::Exit::Stopped) && handle.reported()),
+            "the reminder and the timer end with it, unsaid"
+        );
+    }
 }

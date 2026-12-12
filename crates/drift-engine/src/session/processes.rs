@@ -88,12 +88,22 @@ impl Engine {
                     if !engine.processes.closing() {
                         let _ = engine.store.forget_process(&handle.id);
                     }
+                    if handle.exit() != Some(Exit::Stopped) && !handle.reported() {
+                        engine.heard_from(&handle.session_id, &handle.id);
+                    }
                     tokio::spawn(engine.process_ended(handle));
                 }
             }),
         };
 
         self.processes.start(start, generation, log_dir, watcher)
+    }
+
+    /// News from `sender` reached the conversation: its timers waiting for that end unsaid.
+    pub(crate) fn heard_from(&self, session_id: &str, sender: &str) {
+        for handle in self.processes.of(session_id) {
+            handle.heard_from(sender);
+        }
     }
 
     /// Tells the conversation a process exited, unless the model already saw it end, someone stopped it,

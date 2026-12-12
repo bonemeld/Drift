@@ -7,6 +7,8 @@ use drift_types::session::Part;
 pub(crate) const PREAMBLE: &str = "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.";
 /// A schedule's wait, told apart from a command the model ran by this comment at its end.
 pub const TIMER: &str = "# schedule";
+/// A command's `NotificationTimeoutSeconds` wait, followed by the command's process id, which the notice is from.
+pub const STILL_RUNNING: &str = "# still running";
 
 /// The notice for one of Drift's engine-made parts, or `None` for any other part.
 pub fn notice(part: &Part, at_ms: i64) -> Option<String> {
@@ -22,6 +24,10 @@ pub fn notice(part: &Part, at_ms: i64) -> Option<String> {
             ..
         } => {
             let log = super::file_uri(log);
+            let reminds = command.split_once(STILL_RUNNING).map(|(_, of)| of.trim());
+            if let (Some(0), Some(of)) = (exit_code, reminds) {
+                return Some(message(at_ms, of, true, description));
+            }
             let (high, content) = match exit_code {
                 Some(0) if command.ends_with(TIMER) => (true, description.clone()),
                 Some(code) => {
@@ -94,6 +100,16 @@ mod tests {
         assert!(
             timer.ends_with("priority=MESSAGE_PRIORITY_HIGH content=timer fired\n</SYSTEM_MESSAGE>"),
             "{timer}"
+        );
+        let mut reminder = exited("Start-Sleep -Seconds 5 # still running proc_9", Some(0));
+        if let Part::ProcessExit { description, .. } = &mut reminder {
+            *description = "Background command is still running after 5s: Start-Sleep 40; Write-Output done".into();
+        }
+        assert!(
+            notice(&reminder, at).unwrap().ends_with(
+                "sender=proc_9 priority=MESSAGE_PRIORITY_HIGH content=Background command is still running after 5s: Start-Sleep 40; Write-Output done\n</SYSTEM_MESSAGE>"
+            ),
+            "from the command, as captured"
         );
     }
 }
