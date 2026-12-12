@@ -30,9 +30,12 @@ cargo build --release
 The Windows build compiles GPUI's shaders with `fxc.exe`; when it is not on `PATH`, set `GPUI_FXC_PATH` to the
 Windows SDK's (`C:/Program Files (x86)/Windows Kits/10/bin/<version>/x64/fxc.exe`).
 
-`drift-gpui [--data-dir DIR] [--session ID] [--prompt TEXT]` opens `%LOCALAPPDATA%\drift-gpui` by default, never the
-app's data: two engines on one `drift.db` would both think they own it. It reads the user's own
-`~/.config/drift` and stored credentials like the app does, so a turn there runs on real providers.
+`drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT]` opens `%LOCALAPPDATA%\drift-gpui` by
+default, never the app's data: two engines on one `drift.db` would both think they own it. It reads the user's own
+`~/.config/drift` like the app does. Its sign-ins are its own, in a protected file of its data dir, so it has
+none until it can sign in: a second engine on the app's keychain polls usage on the same accounts and can renew a
+token at the same moment as a running Drift, whose renewal then fails. `--app-accounts` takes that risk for a
+turn on real providers, and is for when Drift is closed.
 
 `--snapshot FILE.png [--wait SECONDS]` (in a build with `--features snapshot`) draws the window offscreen through the
 kit's test support after the wait and quits, which is how its look is checked without capturing the screen.

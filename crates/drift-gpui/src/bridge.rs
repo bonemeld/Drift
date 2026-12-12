@@ -21,13 +21,18 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    pub fn open(data_dir: &Path) -> Result<Self, String> {
+    /// Sign-ins are kept in a file of the data dir's own unless `app_accounts` asks for the app's keychain.
+    pub fn open(data_dir: &Path, app_accounts: bool) -> Result<Self, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_name("drift-engine")
             .build()
             .map_err(|error| error.to_string())?;
-        let engine = Engine::open_with(data_dir, Options::default()).map_err(|error| error.to_string())?;
+        let options = Options {
+            file_credentials: !app_accounts,
+            ..Options::default()
+        };
+        let engine = Engine::open_with(data_dir, options).map_err(|error| error.to_string())?;
         {
             let _entered = runtime.enter();
             drift_engine::start(&engine);

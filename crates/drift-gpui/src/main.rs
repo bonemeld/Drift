@@ -1,5 +1,5 @@
 //! Drift's window drawn with GPUI instead of a webview, on the engine linked in process: a prototype to judge a port.
-//! `drift-gpui [--data-dir DIR] [--session ID] [--prompt TEXT] [--snapshot FILE.png [--wait SECONDS]]`
+//! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
 mod bridge;
@@ -13,6 +13,8 @@ use std::path::PathBuf;
 
 pub struct Args {
     pub data_dir: PathBuf,
+    /// Use the sign-ins the app stores in the keychain, which a running Drift refreshes too, not its own.
+    pub app_accounts: bool,
     pub session: Option<String>,
     /// Sent to the opened conversation at start, so a turn can be driven without typing.
     pub prompt: Option<String>,
@@ -24,6 +26,7 @@ pub struct Args {
 fn parse() -> Result<Args, String> {
     let mut args = Args {
         data_dir: default_data_dir(),
+        app_accounts: false,
         session: None,
         prompt: None,
         snapshot: None,
@@ -34,6 +37,7 @@ fn parse() -> Result<Args, String> {
         let mut value = || given.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
             "--data-dir" => args.data_dir = value()?.into(),
+            "--app-accounts" => args.app_accounts = true,
             "--session" => args.session = Some(value()?),
             "--prompt" => args.prompt = Some(value()?),
             "--snapshot" => args.snapshot = Some(value()?.into()),
@@ -59,7 +63,7 @@ fn main() {
         eprintln!("drift-gpui: {message}");
         std::process::exit(2);
     });
-    let bridge = bridge::Bridge::open(&args.data_dir).unwrap_or_else(|error| {
+    let bridge = bridge::Bridge::open(&args.data_dir, args.app_accounts).unwrap_or_else(|error| {
         eprintln!("drift-gpui: {error}");
         std::process::exit(1);
     });
