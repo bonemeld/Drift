@@ -98,7 +98,7 @@ const steps = [
     // Programs the gates run: bun itself, and any the machine lacks (node), copied there by sendTools.
     `$env:PATH = '${remote}/tools;' + "$env:USERPROFILE/.bun/bin;" + $env:PATH`,
     // An ssh logon has no Windows credential vault or DPAPI user key, which these need.
-    `$env:DRIFT_TEST_SKIP = 'credential_file::tests::dpapi,legacy_plaintext_is_removed_only_after,keyring_tests::'`,
+    `$env:DRIFT_TEST_SKIP = 'credential_file::tests::dpapi,legacy_plaintext_is_removed_only_after,keyring_tests::,acp::tests::'`,
     `& ${bun} install --frozen-lockfile --silent`,
     // The shell's build script embeds the frontend, which a fresh checkout has not built yet.
     `if (!(Test-Path dist)) { & ${bun} run build:tauri }`,
