@@ -236,7 +236,7 @@ impl Bash {
 
         let Some(ended) = ended else {
             let why = "The user moved it to the background while it ran.".to_string();
-            return background::moved(context, started, spool.finish(), limit, why).await;
+            return background::moved(context, started, spool.finish(), limit, (why, false)).await;
         };
         // Antigravity's commands always carry on in the background once their wait is up.
         if matches!(ended, Ended::TimedOut) && (context.engine.shell_handoff() || antigravity(input)) {
@@ -247,7 +247,9 @@ impl Bash {
                     format!(" Its `timeout` of {} s was cut to the user's limit.", asked.as_secs())
                 });
             let why = format!("It was still running after {seconds} s, so it moved to the background.{cut}");
-            return background::moved(context, started, spool.finish(), limit, why).await;
+            // Antigravity's agents are woken when a task ends, a subagent too, so one waits on it.
+            let wake = antigravity(input) && context.engine.subagent_wake();
+            return background::moved(context, started, spool.finish(), limit, (why, wake)).await;
         }
         if !matches!(ended, Ended::Exited { lingering: false, .. }) {
             kill_tree(&running.tree, &mut running.child).await;

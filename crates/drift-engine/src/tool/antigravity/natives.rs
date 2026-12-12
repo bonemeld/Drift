@@ -167,6 +167,7 @@ async fn schedule(ctx: &Context, input: &Value) -> Result<Output, ToolError> {
         "command": format!("Start-Sleep -Seconds {seconds} {}", crate::llm::antigravity::TIMER),
         "description": prompt,
         "background": true,
+        "wake": ctx.engine.subagent_wake(),
     });
     waiting[crate::llm::antigravity::ORIGINAL] = json!({ "name": "schedule", "args": input });
     let started = bash.run(ctx, waiting).await?;

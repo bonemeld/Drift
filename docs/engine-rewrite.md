@@ -2332,7 +2332,11 @@ code until he picks.
       reproduced a captured result exactly. `update_focus`, `list_plugin_accounts`, `search_marketplace`,
       `manage_subagents`, `define_subagent` and one-shot `schedule` timers are Drift tools under
       Antigravity's names (`tool/antigravity/natives.rs`); `run_workflow`, `swarm` and cron
-      schedules are declared but not yet run.
+      schedules are declared but not yet run. Antigravity wakes an agent when its task or timer ends,
+      a subagent too, so a subagent's `run_command` that outlives its wait and its `schedule` timers
+      are started with `wake` (when Settings allow it): its turn may end on them and it runs again at
+      their end, where before they were stopped with the turn and its "waiting for" line went to the
+      parent as its answer.
     - The engine's news between steps (`llm/antigravity/notices.rs`): a background command's end,
       its cancelling, a `schedule` timer and a worker's reply are Antigravity's `<SYSTEM_MESSAGE>`
       blocks, word for word as captured, with the time and priority it gives each. One that came

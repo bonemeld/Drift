@@ -155,4 +155,49 @@ mod tests {
         let ran = call(&sandbox, "run_command", args).await.unwrap();
         assert_eq!(ran, "Command exited with code 3.\n\nCommand output:\nhi\r\n");
     }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_subagent_waits_on_its_command_that_outlives_the_wait_as_antigravity_s_agents_are_woken() {
+        let mut sandbox = Sandbox::new("antigravity-subagent-command");
+        let engine = sandbox.ctx.engine.clone();
+        let workspace = engine
+            .store
+            .add_workspace(&sandbox.ctx.workspace.to_string_lossy(), "ws", "")
+            .unwrap();
+        let hidden = engine
+            .store
+            .create_session(crate::store::NewSession {
+                workspace_id: &workspace.id,
+                parent_id: None,
+                visibility: crate::session::types::Visibility::Hidden,
+                title: "Worker",
+                agent: "general",
+                model: None,
+            })
+            .unwrap();
+        sandbox.ctx.session_id = hidden.id.clone();
+        let args = json!({ "CommandLine": "Start-Sleep 30", "WaitMsBeforeAsync": 500, "toolSummary": "Sleep" });
+
+        let ran = call(&sandbox, "run_command", args).await.unwrap();
+        let schedule = engine.tools.get("schedule").unwrap();
+        let timer = schedule
+            .run(&sandbox.ctx, json!({ "DurationSeconds": 30, "Prompt": "Check" }))
+            .await
+            .unwrap();
+
+        assert!(ran.starts_with("Tool is running as a background task"), "{ran}");
+        assert!(
+            timer.output.starts_with("Tool is running as a background task"),
+            "{}",
+            timer.output
+        );
+        let processes = engine.processes.of(&hidden.id);
+        assert_eq!(processes.len(), 2);
+        assert!(
+            processes.iter().all(|handle| handle.wake),
+            "both wake the subagent when they end"
+        );
+        engine.processes.stop_session(&hidden.id);
+    }
 }
