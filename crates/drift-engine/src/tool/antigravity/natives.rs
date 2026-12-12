@@ -161,7 +161,8 @@ async fn schedule(ctx: &Context, input: &Value) -> Result<Output, ToolError> {
     let until = condition(ctx, input["TimerCondition"].as_str().unwrap_or("never"))?;
     let prompt = input["Prompt"].as_str().unwrap_or_default();
     let original = json!({ "name": "schedule", "args": input });
-    let started = timer(ctx, seconds, crate::llm::antigravity::TIMER, prompt, original, until).await?;
+    let wait = format!("{seconds} {}", crate::llm::antigravity::TIMER);
+    let started = timer(ctx, &wait, prompt, original, until).await?;
     let process = started.metadata.process_id.clone().unwrap_or_default();
     let text = super::tasks::started(ctx, &process);
 
@@ -201,12 +202,11 @@ fn condition(ctx: &Context, asked: &str) -> Result<Option<String>, ToolError> {
     })
 }
 
-/// Starts a wait of `seconds` in the background, marked by `marker`, whose end tells `description`; a subagent sleeps
-/// on it. With `until` it ends unsaid once the conversation hears from that sender.
+/// Starts `Start-Sleep {wait}` in the background, `wait` being its seconds and marker, whose end tells `description`; a
+/// subagent sleeps on it. With `until` it ends unsaid once the conversation hears from that sender.
 pub(super) async fn timer(
     ctx: &Context,
-    seconds: u64,
-    marker: &str,
+    wait: &str,
     description: &str,
     original: Value,
     until: Option<String>,
@@ -217,7 +217,7 @@ pub(super) async fn timer(
         .get("bash")
         .ok_or_else(|| ToolError("no shell to time with".into()))?;
     let mut waiting = json!({
-        "command": format!("Start-Sleep -Seconds {seconds} {marker}"),
+        "command": format!("Start-Sleep -Seconds {wait}"),
         "description": description,
         "background": true,
         "wake": ctx.engine.subagent_wake(),
