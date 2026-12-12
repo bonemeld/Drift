@@ -50,7 +50,7 @@ pub(super) fn summary(query: &str, answer: &Value) -> Option<String> {
         .collect();
     let mut out = format!("The search for \"{query}\" returned the following summary:\n{marked}");
     if !sources.is_empty() {
-        out.push_str(&format!("\n\nSources:\n{}\n\n{NOTE}", sources.join("\n")));
+        out = format!("{out}\n\nSources:\n{}\n\n{NOTE}", sources.join("\n"));
     }
 
     Some(out)
@@ -65,11 +65,10 @@ fn marked(text: &str, grounding: &Value) -> String {
         .filter_map(|support| {
             let end = usize::try_from(support["segment"]["endIndex"].as_u64()?).ok()?;
             let numbers = support["groundingChunkIndices"].as_array()?;
-            let mark: String = numbers
+            let mark = numbers
                 .iter()
                 .filter_map(Value::as_u64)
-                .map(|index| format!("[{}]", index + 1))
-                .collect();
+                .fold(String::new(), |mark, index| mark + &format!("[{}]", index + 1));
             Some((end.min(text.len()), mark))
         })
         .collect();
