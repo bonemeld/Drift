@@ -7,16 +7,41 @@ use super::{file_uri, listed, saying, utc};
 use crate::background::ProcessRecord;
 use crate::tool::{Context, Output, Tool, ToolError};
 
-/// Runs the command in Windows PowerShell; one still running after `WaitMsBeforeAsync` carries on in the background.
+/// Runs the command in Windows PowerShell; one still running after `WaitMsBeforeAsync` carries on in the background,
+/// and with `NotificationTimeoutSeconds` the conversation is told if it still runs that long after.
 pub(super) async fn command(tool: &dyn Tool, ctx: &Context, input: &Value) -> Result<Output, ToolError> {
     let done = tool.run(ctx, input.clone()).await?;
     let text = match (&done.metadata.process_id, done.metadata.exit) {
-        (Some(process), None) => started(ctx, process),
+        (Some(process), None) => {
+            remind(ctx, input, process).await?;
+            started(ctx, process)
+        }
         (_, Some(code)) => format!("Command exited with code {code}.\n\nCommand output:\n{}", done.output),
         (None, None) => done.output.clone(),
     };
 
     Ok(saying(done, text))
+}
+
+/// A timer telling the conversation the command still runs `NotificationTimeoutSeconds` on, ending unsaid with it.
+async fn remind(ctx: &Context, input: &Value, process: &str) -> Result<(), ToolError> {
+    let Some((_, args)) = crate::llm::antigravity::original(input) else {
+        return Ok(());
+    };
+    let Some(seconds) = args["NotificationTimeoutSeconds"]
+        .as_u64()
+        .filter(|seconds| *seconds > 0)
+    else {
+        return Ok(());
+    };
+    let command = args["CommandLine"].as_str().unwrap_or_default();
+    let marker = format!("{} {process}", crate::llm::antigravity::STILL_RUNNING);
+    let told = format!("Background command is still running after {seconds}s: {command}");
+    // Marked as Antigravity's so it waits in the same shell its timers do.
+    let original = json!({ "name": "schedule", "args": {} });
+    super::natives::timer(ctx, seconds, &marker, &told, original, Some(process.to_string())).await?;
+
+    Ok(())
 }
 
 /// What a call that started a background command answers.
@@ -78,6 +103,8 @@ fn running(ctx: &Context) -> String {
         .iter()
         .map(|handle| handle.record())
         .filter(|record| record.ended_at.is_none())
+        // A command's reminder is no task of the model's.
+        .filter(|record| !record.command.contains(crate::llm::antigravity::STILL_RUNNING))
         .collect();
     records.sort_by_key(|record| record.started_at);
     let listed_tasks: Vec<Value> = records

@@ -1034,9 +1034,10 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   blocking wait with `wake`, and ends its turn instead of holding a slot while it polls.
 - Keep busy: `session.keep_busy` (migration 59, 0 to 64, 0 off, `keepBusy` on
   `PATCH /sessions/{id}`, set with `/busy <count|off>`) is how many background workers the
-  conversation wants working. When fewer are running or queued, Drift tells it: a delivered result
-  carries a `nudge` part with the count after its `task_result`, and when a worker starts waiting
-  or the value is set while the conversation is idle, a `nudge` prompt alone starts a turn
+  conversation wants working. When fewer are working (running, queued, or waiting on a command they
+  started, whose work is in flight though its slot is free), Drift tells it: a delivered result
+  carries a `nudge` part with the count after its `task_result`, and when the value is set while the
+  conversation is idle, a `nudge` prompt alone starts a turn
   (`nudge_busy`, steer-free, fenced by the owner's Stop count). The note asks the model to start
   more from its backlog or say in one line why nothing can start. It is said at most once every
   10 minutes per conversation (`BUSY_EVERY`, in memory), since workers cycling through waits would
@@ -2338,7 +2339,12 @@ code until he picks.
       a subagent too, so a subagent's `run_command` that outlives its wait and its `schedule` timers
       are started with `wake` (when Settings allow it): its turn may end on them and it runs again at
       their end, where before they were stopped with the turn and its "waiting for" line went to the
-      parent as its answer.
+      parent as its answer. Polling is never needed: `NotificationTimeoutSeconds` starts a reminder
+      timer that tells `Background command is still running after {n}s: {CommandLine}` from the
+      command's task (as captured from Antigravity), and a `schedule` timer's `TimerCondition` (a
+      running task, a subagent's conversation id, or `any`) ends it unsaid once the conversation hears
+      from that sender: a background end, a worker's result, a message to a worker
+      (`Handle::end_on_news_from`, `Engine::heard_from`). Reminders are not listed by `manage_task`.
     - The engine's news between steps (`llm/antigravity/notices.rs`): a background command's end,
       its cancelling, a `schedule` timer and a worker's reply are Antigravity's `<SYSTEM_MESSAGE>`
       blocks, word for word as captured, with the time and priority it gives each. One that came

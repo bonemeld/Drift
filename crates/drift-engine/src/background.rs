@@ -130,6 +130,8 @@ pub struct Handle {
     pid: Option<u32>,
     /// Its ending reached the model, from a call or as a prompt; it is said once.
     reported: AtomicBool,
+    /// A timer that ends early and unsaid once its conversation hears from this sender, or from any with `any`.
+    until: Mutex<Option<String>>,
     /// Calls looking at it now; its end is told to the conversation only once none is, and only if none said it.
     watchers: AtomicUsize,
     released: tokio::sync::Notify,
@@ -203,6 +205,7 @@ impl Processes {
             #[cfg(unix)]
             pid: start.child.id(),
             reported: AtomicBool::new(false),
+            until: Mutex::new(None),
             watchers: AtomicUsize::new(0),
             released: tokio::sync::Notify::new(),
         });
@@ -367,6 +370,24 @@ impl Handle {
     /// Whether its end was already told to the conversation or claimed by a call; reading it claims nothing.
     pub fn reported(&self) -> bool {
         self.reported.load(Ordering::SeqCst)
+    }
+
+    /// Makes it a timer that ends unsaid once its conversation hears from `sender` (`any`: from anyone).
+    pub fn end_on_news_from(&self, sender: &str) {
+        *self.until.lock().unwrap() = Some(sender.to_string());
+    }
+
+    /// Ends it unsaid when it is a timer waiting for news from `sender`, as the news is itself the wake-up.
+    pub fn heard_from(&self, sender: &str) {
+        let waits = self
+            .until
+            .lock()
+            .unwrap()
+            .as_deref()
+            .is_some_and(|until| until == sender || until == "any");
+        if waits && self.id != sender && self.exit().is_none() && self.claim_report() {
+            self.stop();
+        }
     }
 
     /// Marks a call as looking at the process until the guard drops; a call that sees it ended says so itself.
