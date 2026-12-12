@@ -2324,6 +2324,8 @@ code until he picks.
       the request names each as Antigravity names its tasks, `{conversation}/task-{step}` with the
       step of the call that started it (checked against three captured tasks), except inside a
       file path, so a task's log stays readable; a task id the model sends back is the process again;
+      steps count from the conversation's start through compactions, and a name given before one is
+      kept, since the model's summary still uses it;
       `invoke_subagent` answers with the worker's conversation id, which `send_message` and
       `manage_subagents` take. `search_web` asks Google as Antigravity does, on the conversation's
       sign-in and needing no search key: a non-streamed `generateContent` with the `googleSearch`
@@ -3143,7 +3145,8 @@ Settled after the first external review of M1; each has a regression test.
   parts; a PDF over 10 pages must be. `pages` on anything else is an error. `webfetch`'s `offset`
   (a character position) returns a result's worth of the page from there and says where the next
   part starts.
-- `read` loads a file whole up to 10 MB. Past that (a log, generated output) it reads the page
+- `read` loads a file whole up to 10 MB, or an image (known by its signature) up to 32 MB, so a
+  4K screenshot is looked at rather than called binary. Past that (a log, generated output) it reads the page
   in 64 KB buffers from the start, on a blocking thread that checks Stop between buffers. Each
   line keeps at most 8004 bytes, even while skipping to an offset, so a newline-free file never
   grows the buffer with the file's size. Memory holds one page;

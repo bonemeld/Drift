@@ -163,7 +163,11 @@ pub(super) fn envelope_and_tasks(request: &Request, project: &str, now_ms: i64) 
         drop_step_thoughts(&mut inner["contents"]);
         sign_answers(&mut inner["contents"]);
         super::calls::fold_notices(&mut inner["contents"]);
-        tasks = super::calls::task_ids(&mut inner["contents"], &ids.cascade);
+        tasks = super::calls::task_ids(
+            &mut inner["contents"],
+            &ids.cascade,
+            request.antigravity.as_ref().map_or(0, |past| past.steps),
+        );
         inner["tools"] = json!([{ "functionDeclarations": super::calls::offered(&request.tools) }]);
         inner.as_object_mut().unwrap().remove("toolConfig");
         unskip(&mut inner["contents"]);

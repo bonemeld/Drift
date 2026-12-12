@@ -3,7 +3,7 @@
 //! as it was made, its error in Antigravity's words. The model is offered Antigravity's own declarations.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
@@ -252,11 +252,17 @@ fn process_ids(text: &str) -> Vec<String> {
 
 /// Each background command a call started, named as Antigravity names its tasks: `{conversation}/task-{step}`, the
 /// step of the call that started it. Drift's process ids in the request are replaced by those names; the pairs are
-/// returned so the model's own references find their way back.
-pub(super) fn task_ids(contents: &mut Value, conversation: &str) -> Vec<(String, String)> {
-    let mut named: Vec<(String, String)> = Vec::new();
+/// returned so the model's own references find their way back. Steps count from `first_step`, the steps before
+/// the latest compaction, and names given before it are kept, as the model's summary still uses them.
+pub(super) fn task_ids(contents: &mut Value, conversation: &str, first_step: usize) -> Vec<(String, String)> {
+    static NAMED: OnceLock<Mutex<HashMap<String, Vec<(String, String)>>>> = OnceLock::new();
+    let mut known = NAMED
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let named = known.entry(conversation.to_string()).or_default();
     let mut steps: HashMap<String, usize> = HashMap::new();
-    let mut step = 0;
+    let mut step = first_step;
     for content in contents.as_array().into_iter().flatten() {
         let parts = content["parts"].as_array().map(Vec::as_slice).unwrap_or_default();
         let results = parts.iter().any(|part| part.get("functionResponse").is_some());
@@ -284,9 +290,9 @@ pub(super) fn task_ids(contents: &mut Value, conversation: &str) -> Vec<(String,
             }
         }
     }
-    rename(contents, &named);
+    rename(contents, named);
 
-    named
+    named.clone()
 }
 
 /// Every string in `value` with Drift's process ids replaced by Antigravity's task ids.

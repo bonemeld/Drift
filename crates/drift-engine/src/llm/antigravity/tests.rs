@@ -1295,6 +1295,57 @@ fn a_background_command_is_named_by_the_step_that_started_it_and_its_end_rides_o
 }
 
 #[test]
+fn a_task_keeps_its_name_through_a_compaction_counted_from_the_conversation_s_start() {
+    let process = "proc_fedcba9876543210fedcba98";
+    let started =
+        format!("Tool is running as a background task with task id: {process}\nTask logs are available at: x");
+    let mut request = Request {
+        messages: vec![
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("go".into())],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![Block::ToolUse {
+                    id: "call_1".into(),
+                    name: "bash".into(),
+                    input: json!({}),
+                }],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::ToolResult {
+                    call_id: "call_1".into(),
+                    content: started,
+                    is_error: false,
+                }],
+            },
+        ],
+        antigravity: Some(super::History {
+            steps: 300,
+            ..super::History::default()
+        }),
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+    request.connection = Some("ses_compacted".into());
+    let task = format!("{}/task-302", super::conversation_id("ses_compacted"));
+
+    let (_, before) = super::wire::envelope_and_tasks(&request, "p", 0);
+    request.messages = vec![ChatMessage {
+        role: Role::User,
+        blocks: vec![Block::Text(format!("Check {task}"))],
+    }];
+    let (_, after) = super::wire::envelope_and_tasks(&request, "p", 0);
+
+    assert_eq!(before, vec![(task.clone(), process.to_string())]);
+    assert_eq!(
+        after, before,
+        "the call that started it is gone from the request, its name is not"
+    );
+}
+
+#[test]
 fn a_tool_step_goes_back_without_its_thoughts_and_a_text_answer_keeps_them() {
     let thought = |text: &str| Block::Reasoning {
         text: text.into(),
