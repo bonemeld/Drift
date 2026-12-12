@@ -2269,7 +2269,8 @@ code until he picks.
       s, `request_id` trajectory-n for the n replies so far, `model_enum`, `last_execution_id` from
       the second prompt on, one id for the run the previous prompt started, and the constant source
       and `used_*` flags). A step that called tools goes back without its unsigned thoughts; one that
-      answered in text keeps them, across prompts, as Antigravity's do, and `generationConfig` with only the model's
+      answered in text keeps them, across prompts, as Antigravity's do. A reply's closing signature, which Gemini streams on an
+      empty text part, goes back on the answer it closes, as Antigravity sends it, and `generationConfig` with only the model's
       `maxOutputTokens` and `thinkingConfig` (the listed level: 1 to 3 as `LOW`, `MEDIUM`, `HIGH`,
       any other, such as xhigh's 100, as its number). No sampling parameters. The system
       instruction opens with Antigravity's `<identity>` block; user turns are enclosed in

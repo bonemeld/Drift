@@ -157,6 +157,7 @@ pub(super) fn envelope_and_tasks(request: &Request, project: &str, now_ms: i64) 
     if agent {
         super::calls::restore(&mut inner["contents"]);
         drop_step_thoughts(&mut inner["contents"]);
+        sign_answers(&mut inner["contents"]);
         super::calls::fold_notices(&mut inner["contents"]);
         tasks = super::calls::task_ids(&mut inner["contents"], &ids.cascade);
         inner["tools"] = json!([{ "functionDeclarations": super::calls::offered(&request.tools) }]);
@@ -335,6 +336,34 @@ fn drop_step_thoughts(contents: &mut Value) {
     for step in steps {
         if let Some(parts) = step["parts"].as_array_mut() {
             parts.retain(|part| part["thought"] != true || part.get("thoughtSignature").is_some());
+        }
+    }
+}
+
+/// A reply's closing signature, which Gemini streams on an empty text part of its own, on the answer it closes, as
+/// Antigravity sends it back.
+fn sign_answers(contents: &mut Value) {
+    let replies = contents
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter(|content| content["role"] == "model");
+    for reply in replies {
+        let Some(parts) = reply["parts"].as_array_mut() else {
+            continue;
+        };
+        let mut index = 1;
+        while index < parts.len() {
+            let closing = parts[index]["text"] == "" && parts[index].get("thoughtSignature").is_some();
+            let answer = &parts[index - 1];
+            let open =
+                answer["text"].is_string() && answer["thought"] != true && answer.get("thoughtSignature").is_none();
+            if closing && open {
+                let signature = parts.remove(index)["thoughtSignature"].clone();
+                parts[index - 1]["thoughtSignature"] = signature;
+            } else {
+                index += 1;
+            }
         }
     }
 }

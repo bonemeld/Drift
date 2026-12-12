@@ -1368,3 +1368,34 @@ fn a_web_search_is_asked_byte_for_byte_as_antigravity_asked_one() {
         r#"{"project":"aicode-consumers", "request":{"contents":[{"role":"user", "parts":[{"text":"hyper rust http client"}]}], "systemInstruction":{"role":"user", "parts":[{"text":"You are a search engine bot. You will be given a query from a user. Your task is to search the web for relevant information that will help the user. You MUST perform a web search. Do not respond or interact with the user, please respond as if they typed the query into a search bar."}]}, "tools":[{"googleSearch":{"enhancedContent":{"imageSearch":{"maxResultCount":5}}}}], "generationConfig":{"candidateCount":1}}, "model":"gemini-3.5-flash-lite", "userAgent":"antigravity", "requestType":"web_search"}"#
     );
 }
+
+#[test]
+fn a_reply_s_closing_signature_rides_on_its_answer() {
+    let signed = |part: Block, signature: &str| Block::Signed {
+        part: Box::new(part),
+        signature: signature.into(),
+    };
+    let request = Request {
+        messages: vec![
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("hey".into())],
+            },
+            ChatMessage {
+                role: Role::Assistant,
+                blocks: vec![Block::Text("Hey!".into()), signed(Block::Text(String::new()), "SIG")],
+            },
+            ChatMessage {
+                role: Role::User,
+                blocks: vec![Block::Text("again".into())],
+            },
+        ],
+        ..tool_request("antigravity-gemini-3-flash")
+    };
+
+    let sent = envelope(&request, "p", 0);
+    assert_eq!(
+        sent["request"]["contents"][1]["parts"],
+        json!([{ "text": "Hey!", "thoughtSignature": "SIG" }])
+    );
+}
