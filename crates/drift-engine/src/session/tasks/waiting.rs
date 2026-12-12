@@ -99,7 +99,6 @@ impl Engine {
         }
         self.browsers.stop_session(&task.session_id);
         self.mark_waiting(task, true);
-        self.nudge_busy(&task.parent_session_id, task.generation);
 
         let told = tokio::select! {
             ended = first_end(commands, token), if !commands.is_empty() => if ended { false } else { return Err(stopped()) },
@@ -168,8 +167,8 @@ impl Engine {
         });
     }
 
-    /// What `parent` is told when fewer of its background workers are running or queued than it keeps busy, at most
-    /// once per [`BUSY_EVERY`].
+    /// What `parent` is told when fewer of its background workers are working than it keeps busy, at most once per
+    /// [`BUSY_EVERY`]. One waiting on a command it started counts: its work is in flight, only its slot is free.
     pub(super) fn busy_note(&self, parent: &str) -> Option<String> {
         let session = self.store.session(parent).ok().flatten()?;
         let want = usize::from(session.keep_busy);
@@ -189,10 +188,12 @@ impl Engine {
             count(TaskState::Waiting),
         );
 
-        (running + queued < want && self.workers.tell_busy(parent, BUSY_EVERY)).then(|| {
+        let working = running + queued + waiting;
+
+        (working < want && self.workers.tell_busy(parent, BUSY_EVERY)).then(|| {
             format!(
-                "Keep busy: {running} of the {want} subagents this conversation keeps working are running \
-                 ({waiting} waiting on commands they started, {queued} queued). Start more from the backlog now, \
+                "Keep busy: {working} of the {want} subagents this conversation keeps working are working \
+                 ({running} running, {waiting} waiting on commands they started, {queued} queued). Start more from the backlog now, \
                  each with `run_in_background: true`. If nothing else can start yet, say why in one line and end \
                  your turn."
             )
