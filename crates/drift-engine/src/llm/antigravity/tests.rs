@@ -359,7 +359,10 @@ fn a_request_without_tools_is_a_title_asked_as_antigravity_asks_its_own() {
     );
     let title = inner["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
     assert!(title.starts_with("You are a conversation title generator. "), "{title}");
-    assert_eq!(inner["contents"][0]["parts"][0]["text"], "read main", "the prompt as typed, not enclosed");
+    assert_eq!(
+        inner["contents"][0]["parts"][0]["text"], "read main",
+        "the prompt as typed, not enclosed"
+    );
 }
 
 /// A conversation that has asked once, run a tool and is about to take its third step.
@@ -1094,4 +1097,13 @@ fn a_prompt_s_send_time_follows_its_request_as_antigravity_writes_it() {
         sent["request"]["contents"][0]["parts"],
         json!([{ "text": format!("<USER_REQUEST>\nread it\n</USER_REQUEST>\n{stamp}") }])
     );
+}
+
+#[test]
+fn a_thought_part_names_its_text_first_as_protojson_does() {
+    let thought = json!({ "role": "model", "parts": [{ "thought": true, "text": "hm" }] });
+    let body = json!({ "request": { "contents": [thought] } });
+
+    let written = String::from_utf8(proto::to_vec(&body)).unwrap();
+    assert!(written.contains(r#"{"text":"hm", "thought":true}"#), "{written}");
 }

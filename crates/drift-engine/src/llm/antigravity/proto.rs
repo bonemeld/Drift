@@ -65,8 +65,8 @@ fn fields(kind: Kind) -> &'static [&'static str] {
         ],
         Kind::Content => &["role", "parts"],
         Kind::Part => &[
-            "thought",
             "text",
+            "thought",
             "inlineData",
             "functionCall",
             "functionResponse",
