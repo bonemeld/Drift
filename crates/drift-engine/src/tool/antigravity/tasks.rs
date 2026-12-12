@@ -35,11 +35,11 @@ async fn remind(ctx: &Context, input: &Value, process: &str) -> Result<(), ToolE
         return Ok(());
     };
     let command = args["CommandLine"].as_str().unwrap_or_default();
-    let marker = format!("{} {process}", crate::llm::antigravity::STILL_RUNNING);
+    let wait = format!("{seconds} {} {process}", crate::llm::antigravity::STILL_RUNNING);
     let told = format!("Background command is still running after {seconds}s: {command}");
     // Marked as Antigravity's so it waits in the same shell its timers do.
     let original = json!({ "name": "schedule", "args": {} });
-    super::natives::timer(ctx, seconds, &marker, &told, original, Some(process.to_string())).await?;
+    super::natives::timer(ctx, &wait, &told, original, Some(process.to_string())).await?;
 
     Ok(())
 }
