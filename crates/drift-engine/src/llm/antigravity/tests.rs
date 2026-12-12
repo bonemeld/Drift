@@ -75,7 +75,10 @@ fn endpoints(base: &str) -> Endpoints {
     Endpoints {
         token: format!("{base}/token"),
         userinfo: format!("{base}/userinfo"),
+        tokeninfo: format!("{base}/tokeninfo"),
         cloudcode: base.into(),
+        aicode: base.into(),
+        business: base.into(),
     }
 }
 
@@ -342,20 +345,21 @@ fn a_level_gemini_does_not_name_or_a_model_before_gemini_3_asks_only_for_thought
 }
 
 #[test]
-fn a_request_without_tools_such_as_a_title_goes_as_a_checkpoint() {
+fn a_request_without_tools_is_a_title_asked_as_antigravity_asks_its_own() {
     let sent = envelope(&request(), "p", 0);
     let inner = &sent["request"];
 
     assert_eq!(sent["requestType"], "checkpoint");
     assert!(sent["requestId"].as_str().unwrap().starts_with("checkpoint/"));
-    assert_eq!(sent["model"], "claude-sonnet-4-5");
+    assert_eq!(sent["model"], "gemini-3.5-flash-lite");
     assert!(inner.get("tools").is_none() && inner.get("labels").is_none());
     assert_eq!(
         inner["generationConfig"],
         json!({ "thinkingConfig": { "includeThoughts": true, "thinkingLevel": "LOW" } })
     );
-    assert_eq!(inner["systemInstruction"]["parts"][0]["text"], "sys");
-    assert_eq!(inner["contents"][0]["parts"][0]["text"], "read main");
+    let title = inner["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+    assert!(title.starts_with("You are a conversation title generator. "), "{title}");
+    assert_eq!(inner["contents"][0]["parts"][0]["text"], "read main", "the prompt as typed, not enclosed");
 }
 
 /// A conversation that has asked once, run a tool and is about to take its third step.
@@ -515,7 +519,12 @@ async fn the_model_list_names_each_level_s_enum_thinking_and_output_limit() {
     let inventory = Inventory::new(&dir);
     assert!(
         inventory
-            .refresh_at(&go_http::Client::default(), &base, &signed_in(Some("p")), true)
+            .refresh_at(
+                &go_http::Client::default(),
+                &endpoints(&base),
+                &signed_in(Some("p")),
+                true
+            )
             .await
     );
     std::fs::remove_dir_all(&dir).unwrap();
@@ -619,6 +628,25 @@ async fn a_stream_is_read_from_inside_its_response_wrapper() {
     assert_eq!(
         (body["project"].as_str(), body["model"].as_str()),
         (Some("proj-1"), Some("gemini-3-flash"))
+    );
+    let trajectory = body["request"]["labels"]["trajectory_id"].as_str().unwrap().to_string();
+    for _ in 0..100 {
+        if fake
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|seen| seen.path == "/v1internal:writeTrajectoryAcls")
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let shared: Value = serde_json::from_str(&fake.seen("/v1internal:writeTrajectoryAcls").body).unwrap();
+    assert_eq!(
+        shared,
+        json!({ "trajectoryId": trajectory }),
+        "a first step shares its trajectory"
     );
 }
 
@@ -746,7 +774,12 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
 
     assert!(
         inventory
-            .refresh_at(&go_http::Client::default(), &base, &signed_in(Some("proj-1")), false)
+            .refresh_at(
+                &go_http::Client::default(),
+                &endpoints(&base),
+                &signed_in(Some("proj-1")),
+                false
+            )
             .await
     );
     let asked: Value = serde_json::from_str(&fake.seen("/v1internal:fetchAvailableModels").body).unwrap();
@@ -758,9 +791,22 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
             "/v1internal:loadCodeAssist",
             "/v1internal:fetchUserInfo",
             "/v1internal:listExperiments",
-            "/v1internal:fetchAvailableModels"
+            "/v1alpha:fetchConfig",
+            "/v1internal:fetchAvailableModels",
+            "/tokeninfo",
+            "/v1alpha/remote:searchExtensions",
+            "/v1alpha/remote:listProjects",
+            "/v1alpha/remote:listTriggerOptions",
+            "/v1alpha/remote:listCustomizations",
+            "/v1alpha/remote:listTriggers",
+            "/v1internal/cascadeNuxes",
+            "/v1alpha/remote:listConversations",
+            "/v1alpha/remote:getMendelFlags",
+            "/v1alpha/remote:listPlugins",
+            "/v1beta:fetchLicenses",
+            "/v1internal:fetchAdminControls",
         ],
-        "asked as Antigravity asks before its model list"
+        "asked as Antigravity's language server asks when it starts"
     );
     let experiments: Value = serde_json::from_str(&fake.seen("/v1internal:listExperiments").body).unwrap();
     assert_eq!(
@@ -769,7 +815,12 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
     );
     assert!(
         !inventory
-            .refresh_at(&go_http::Client::default(), &base, &signed_in(Some("proj-1")), false)
+            .refresh_at(
+                &go_http::Client::default(),
+                &endpoints(&base),
+                &signed_in(Some("proj-1")),
+                false
+            )
             .await,
         "a fresh list is not fetched again"
     );

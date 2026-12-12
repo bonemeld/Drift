@@ -65,6 +65,11 @@ impl Engine {
             max_tokens: TITLE_MAX_TOKENS,
             timeout: TITLE_TIMEOUT,
             shown_in: None,
+            cache_key: Some(
+                self.store
+                    .cache_root(session_id)
+                    .unwrap_or_else(|_| session_id.to_string()),
+            ),
         };
 
         let answer = self.complete(&action.resolved, shot).await.ok()?;

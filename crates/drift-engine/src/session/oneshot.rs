@@ -33,6 +33,8 @@ pub(crate) struct OneShot {
     pub timeout: Duration,
     /// The session in which retries are announced; none for a background title.
     pub shown_in: Option<String>,
+    /// The conversation tree it belongs to, where a provider keys requests by one.
+    pub cache_key: Option<String>,
 }
 
 /// An action's model, with what it needs to know of the conversation it acts on.
@@ -144,6 +146,10 @@ impl Engine {
             (Some(pinned), _) => pinned,
             (None, Fallback::Conversation) => plan.model_ref.clone(),
             // A ChatGPT sign-in can use only what its own Codex list offers, so that pick wins over API prices.
+            // An Antigravity sign-in names its conversations with its own title model, asked through the conversation's.
+            (None, Fallback::Small) if plan.model_ref.model.starts_with(crate::llm::antigravity::PREFIX) => {
+                plan.model_ref.clone()
+            }
             (None, Fallback::Small) => self
                 .codex_offers
                 .small_model(&plan.catalog, &plan.model_ref, &plan.credential)
@@ -203,6 +209,7 @@ impl Engine {
             max_tokens,
             timeout: TOOL_REQUEST_TIMEOUT,
             shown_in: None,
+            cache_key: None,
         };
 
         self.complete(&resolved, shot)
@@ -318,7 +325,7 @@ impl Engine {
             max_tokens,
             reasoning,
             temperature: None,
-            cache_key: None,
+            cache_key: shot.cache_key,
             connection: None,
             turn: None,
             effort_marks: Vec::new(),

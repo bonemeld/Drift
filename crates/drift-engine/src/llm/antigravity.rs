@@ -58,7 +58,10 @@ const GO_AGENT: &str = "Go-http-client/1.1";
 struct Endpoints {
     token: String,
     userinfo: String,
+    tokeninfo: String,
     cloudcode: String,
+    aicode: String,
+    business: String,
 }
 
 impl Endpoints {
@@ -66,7 +69,10 @@ impl Endpoints {
         Self {
             token: "https://oauth2.googleapis.com/token".into(),
             userinfo: "https://www.googleapis.com/oauth2/v2/userinfo".into(),
+            tokeninfo: "https://www.googleapis.com/oauth2/v3/tokeninfo".into(),
             cloudcode: ENDPOINT.into(),
+            aicode: "https://aicode.googleapis.com".into(),
+            business: "https://businessaicode.googleapis.com".into(),
         }
     }
 }
@@ -199,21 +205,52 @@ pub async fn quota_summary(credential: &Credential) -> Option<Value> {
     ask(&client(), ENDPOINT, "retrieveUserQuotaSummary", credential).await
 }
 
-/// The model list, after the calls Antigravity makes before it asks for one; only the list's answer is read.
-async fn available_models_at(client: &go_http::Client, base: &str, credential: &Credential) -> Option<Value> {
+/// The model list, with the calls Antigravity's language server makes around it when it starts; only the list's
+/// answer is read.
+async fn available_models_at(client: &go_http::Client, at: &Endpoints, credential: &Credential) -> Option<Value> {
     let Credential::OAuth { access, account, .. } = credential else {
         return None;
     };
-    let caller = Caller::new(client, base, access);
-    let project = json!(account.as_deref().unwrap_or(FALLBACK_PROJECT));
+    let caller = Caller::new(client, &at.cloudcode, access);
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    let track = (project == CONSUMER_PROJECT).then_some("consumer");
     caller
         .call("loadCodeAssist", &[("metadata", json!({ "ideType": "ANTIGRAVITY" }))])
         .await;
-    caller.call("fetchUserInfo", &[("project", project.clone())]).await;
-    let channel = [("project", project), ("metadata", json!({ "updateChannel": "stable" }))];
+    caller.call("fetchUserInfo", &[("project", json!(project))]).await;
+    let channel = [
+        ("project", json!(project)),
+        ("metadata", json!({ "updateChannel": "stable" })),
+    ];
     caller.call("listExperiments", &channel).await;
+    caller.get(&format!("{}/v1alpha:fetchConfig", at.aicode), None).await;
+    let listed = ask(client, &at.cloudcode, "fetchAvailableModels", credential).await;
 
-    ask(client, base, "fetchAvailableModels", credential).await
+    let remote = |method: &str| format!("{}/v1alpha/remote:{method}", at.aicode);
+    let reads = [
+        remote("searchExtensions?catalogs=antigravity-plugins-official&pageSize=1"),
+        remote("listProjects"),
+        remote("listTriggerOptions"),
+        remote("listCustomizations"),
+        remote("listTriggers?pageSize=50"),
+        format!("{}/v1internal/cascadeNuxes?page_size=1000", at.cloudcode),
+        remote("listConversations?pageSize=20"),
+        remote("getMendelFlags"),
+        remote("listPlugins?returnToApp=antigravity"),
+    ];
+    let token = format!("{}?access_token={access}", at.tokeninfo);
+    caller.anonymous_get(&token).await;
+    for read in reads {
+        caller.get(&read, None).await;
+    }
+    caller
+        .get(&format!("{}/v1beta:fetchLicenses", at.business), track)
+        .await;
+    caller
+        .call_with("fetchAdminControls", &[("project", json!(project))], track)
+        .await;
+
+    listed
 }
 
 /// Asks a Cloud Code method about the sign-in's project.
@@ -394,6 +431,35 @@ impl<'a> Caller<'a> {
     /// Posts to a Cloud Code method as Antigravity's language server does, its body's fields in the order given.
     async fn call(&self, method: &str, body: &[(&str, Value)]) -> Option<Value> {
         self.call_with(method, body, None).await
+    }
+
+    /// A GET Antigravity makes with the sign-in, answer unread.
+    async fn get(&self, url: &str, track: Option<&str>) {
+        let mut headers = vec![("Authorization", format!("Bearer {}", self.access))];
+        if let Some(track) = track {
+            headers.push(("X-Aicode-Account-Track", track.to_string()));
+        }
+        self.read(url, &user_agent().await, headers).await;
+    }
+
+    /// A GET Antigravity makes as Go's plain client, without the sign-in, answer unread.
+    async fn anonymous_get(&self, url: &str) {
+        self.read(url, GO_AGENT, Vec::new()).await;
+    }
+
+    async fn read(&self, url: &str, agent: &str, headers: Vec<(&'static str, String)>) {
+        let request = go_http::Outgoing {
+            method: http::Method::GET,
+            url,
+            agent,
+            headers,
+            body: None,
+        };
+        let sent = async {
+            let _ = self.client.send(request).await.ok()?.bytes(MAX_BODY).await;
+            Some(())
+        };
+        let _ = tokio::time::timeout(CALL_WAIT, sent).await;
     }
 
     /// `call`, naming the account's track when Antigravity would.

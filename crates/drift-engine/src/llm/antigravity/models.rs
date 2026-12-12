@@ -99,14 +99,14 @@ impl Inventory {
 
     /// Fetches the list with this sign-in unless a current one is kept (`force` fetches anyway); true when it changed.
     pub(crate) async fn refresh(&self, credential: &Credential, force: bool) -> bool {
-        self.refresh_at(&super::client(), super::ENDPOINT, credential, force)
+        self.refresh_at(&super::client(), &super::Endpoints::google(), credential, force)
             .await
     }
 
     pub(super) async fn refresh_at(
         &self,
         client: &super::go_http::Client,
-        base: &str,
+        at: &super::Endpoints,
         credential: &Credential,
         force: bool,
     ) -> bool {
@@ -123,7 +123,7 @@ impl Inventory {
             return false;
         }
 
-        let Some(answer) = super::available_models_at(client, base, credential).await else {
+        let Some(answer) = super::available_models_at(client, at, credential).await else {
             return false;
         };
         let listed = Listed {

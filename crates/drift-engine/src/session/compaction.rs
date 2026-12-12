@@ -626,6 +626,7 @@ impl Engine {
                 max_tokens: SUMMARY_MAX_TOKENS,
                 timeout: SUMMARY_TIMEOUT,
                 shown_in: Some(input.session_id.into()),
+                cache_key: None,
             };
             let failure = match self.complete(resolved, shot).await {
                 Ok(answer) => return Ok(spent.take(&resolved.model, answer)),

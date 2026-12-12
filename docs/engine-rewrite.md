@@ -2270,21 +2270,25 @@ code until he picks.
       own time, so a prompt reads the same in every request and the cache holds; a platform that
       cannot read the local offset from a threaded program writes UTC); tool results go back with
       role `model`.
-    - A request without tools, such as a title, goes as Antigravity's `checkpoint` requests do:
-      `requestId: "checkpoint/{uuid}"`, its own system prompt, no labels or output limit, and
-      thinking at `LOW` with thoughts included unless a level was asked for. (Antigravity 2.40 sends
-      every checkpoint to `gemini-3.5-flash-lite`; Drift keeps the model it picked.)
-    - Before each model list (at sign-in and hourly) Drift asks what Antigravity asks first:
-      `loadCodeAssist`, `fetchUserInfo` and `listExperiments` (`updateChannel: stable`). A quota
-      request for the consumer project carries `X-Aicode-Account-Track: consumer`.
+    - A request without tools is a conversation's title, sent as Antigravity's one `checkpoint` per
+      conversation: `requestId: "checkpoint/{uuid}"`, model `gemini-3.5-flash-lite`, Antigravity's
+      title prompt, the first prompt as typed, the conversation's `sessionId` (`OneShot::cache_key`),
+      thinking at `LOW`, no labels or output limit. On an Antigravity model the title action runs on
+      the conversation's own model and sign-in unless Settings pins another.
+    - A conversation's first step is followed by `writeTrajectoryAcls {trajectoryId}`.
+    - Each model list (at sign-in and hourly) comes with the calls Antigravity's language server makes
+      when it starts, in its order: `loadCodeAssist`, `fetchUserInfo`, `listExperiments`
+      (`updateChannel: stable`), AICode `fetchConfig`, `fetchAvailableModels`, then `tokeninfo`, the
+      AICode `remote:` reads (extensions, projects, triggers, customizations, conversations, Mendel
+      flags, plugins), `cascadeNuxes`, `fetchLicenses` and `fetchAdminControls`. Only the model list's
+      answer is read. On the consumer project, quota, licence and admin requests carry
+      `X-Aicode-Account-Track: consumer`.
     - Tool schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types,
       every schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds).
       Events arrive wrapped in `response`.
-    - Not copied: Antigravity's other calls around a turn (`writeTrajectoryAcls`,
-      `fetchAdminControls`, `cascadeNuxes`, `tokeninfo`, the AICode `fetchConfig` and the like), the
-      `<USER_SETTINGS_CHANGE>` note a prompt carries when the model was picked or changed, its
-      title request on every new conversation, and its agent prompt and tools, which Drift's own
-      replace.
+    - Not copied yet: the profile picture fetch at sign-in, the `<USER_SETTINGS_CHANGE>` note a
+      prompt carries when the model was picked or changed, and its agent prompt and tools, which
+      Drift's own replace.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
     A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare
     429 is not retried, as Google treats retry loops as abuse.
