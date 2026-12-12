@@ -189,6 +189,9 @@ pub struct Workers {
     tag_freed: tokio::sync::Notify,
     /// When each conversation that keeps workers busy was last told it has too few.
     busy_told: Mutex<HashMap<String, std::time::Instant>>,
+    /// Messages each worker was sent that no turn of its own has read; absent once it can read no more.
+    mail: Mutex<HashMap<String, Vec<String>>>,
+    mail_came: tokio::sync::Notify,
 }
 
 /// A worker's hold on its tags, given back when it is dropped.
@@ -284,6 +287,8 @@ impl Workers {
             tagged: Mutex::default(),
             tag_freed: tokio::sync::Notify::new(),
             busy_told: Mutex::default(),
+            mail: Mutex::default(),
+            mail_came: tokio::sync::Notify::new(),
         }
     }
 
@@ -386,6 +391,8 @@ impl Workers {
         }
 
         tokens.insert(task_id.into(), token.clone());
+        drop(tokens);
+        self.open_mail(task_id);
     }
 
     /// Stops one worker wherever it is; a Stop for one not yet registered waits for it.
@@ -400,6 +407,7 @@ impl Workers {
 
     pub(crate) fn forget(&self, task_id: &str) {
         self.tokens.lock().unwrap().remove(task_id);
+        self.close_mail(task_id);
     }
 
     /// Takes the right to hand `task_id`'s result over; `false` if someone else has it, who is then asked to try again.
@@ -749,24 +757,35 @@ impl Engine {
         token: &CancellationToken,
     ) -> &'static str {
         let (mut prompt, mut plan, mut hold) = next;
+        // The brief is the launching agent's words unless the user typed it; a message it was sent always is.
+        let mut from_agent = task.reason != super::command::subagent::USER_REASON;
         let (state, text, outcome) = loop {
-            if let Err(error) = self.submit_planned(&task.session_id, prompt, plan, token).await {
+            let mail = self.workers.take_mail(&task.id);
+            from_agent |= !mail.is_empty();
+            prompt.parts.extend(mail);
+            let submitted = self
+                .submit_planned(&task.session_id, (prompt, plan), token, from_agent)
+                .await;
+            from_agent = false;
+            if let Err(error) = submitted {
                 break unstarted(error);
             }
             self.turns.wait_idle(&task.session_id, &CancellationToken::new()).await;
-            let waits_on = self.waits_on(&task.session_id);
-            if waits_on.is_empty() || token.is_cancelled() || !self.turns.replied(&task.session_id) {
+            if token.is_cancelled() || !self.turns.replied(&task.session_id) {
                 break self.worker_result(&task.session_id);
             }
-            drop(hold);
-            match self.wait_on(task, &waits_on, token).await {
-                Ok(next) => (prompt, plan, hold) = next,
+            match self.next_turn(task, hold, token).await {
+                Ok(Some(next)) => (prompt, plan, hold) = next,
+                Ok(None) => break self.worker_result(&task.session_id),
                 Err(end) => break end,
             }
         };
-        // A subagent's background processes are its own tools; they end with its run.
+        // A subagent's background processes are its own tools; they end with its run, as do workers it left running.
         self.processes.stop_session(&task.session_id);
         self.browsers.stop_session(&task.session_id);
+        if self.owed_workers(&task.session_id) {
+            self.stop_workers(&mut self.workers.fence(), &task.session_id);
+        }
         self.end_task(&task.id, state, &text);
         self.workers.forget(&task.id);
 
@@ -880,7 +899,14 @@ impl Engine {
             return self.hold(&task.id);
         };
 
-        let wakes = matches!(task.state, TaskState::Replied | TaskState::Failed);
+        let to_worker = self
+            .store
+            .session(owner)
+            .ok()
+            .flatten()
+            .is_some_and(|session| session.visibility == super::types::Visibility::Hidden);
+        // A subagent reads its own workers' results in its running turn, else as its next turn starts; never a new one.
+        let wakes = !to_worker && matches!(task.state, TaskState::Replied | TaskState::Failed);
         let mut parts = vec![result_part(task)];
         if wakes && let Some(text) = self.busy_note(owner) {
             parts.push(Part::Nudge { text });
@@ -902,6 +928,7 @@ impl Engine {
 
         match self.admit(owner, prompt, how).await {
             Ok(_) | Err(TurnError::SubmissionReused) => self.publish_task(&task.id),
+            Err(_) if to_worker => self.hold(&task.id),
             Err(TurnError::Stopped) => self.hold(&task.id),
             // The result stays owed with its reason; the parent's next job end or a repair retries it.
             Err(error) => {
@@ -922,6 +949,8 @@ impl Engine {
         if self.store.hold_task(task_id).unwrap_or(false) {
             self.publish_task(task_id);
         }
+        // A subagent waiting between turns takes it now.
+        self.workers.mail_came.notify_waiters();
     }
 
     /// Gives up the claims `claimant` holds. A finished background result left owed goes out by itself.
@@ -1127,6 +1156,8 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
 }
 
 mod edits;
+mod mail;
+pub use mail::Told;
 mod waiting;
 pub use edits::WorkerEdit;
 

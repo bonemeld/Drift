@@ -30,7 +30,7 @@ when a decision changes, change it here first. Milestone status lives in `CHECKL
 | Plugins | No JavaScript host. An internal `Hook` trait with serde-able input and output structs at the hook points; plugins are WebAssembly components run by wasmtime against the WIT in `crates/drift-engine/wit` (see "Plugins" below). |
 | Tools | `read`, `edit`, `write`, `apply_patch`, `bash`, `glob`, `grep`, `webfetch`, `websearch` (2.4.0, see Web search), `todowrite`, `skill`, `question`, `task`, `read_thread`. M3 adds parent-scoped `task_output` and `task_stop` for background workers. Branch creation is never a model tool. |
 | Dropped | The model-facing `lsp` tool (diagnostics after edits come from language servers instead; see Post-edit), `execute`, `plan`, share, ACP, TUI, CLI, Jev tool routing, Copilot, Azure, Cohere, Perplexity, GitLab, Venice, Poe, Alibaba, Gateway. |
-| Edit | Exact first, on the LF view `read` shows, then two narrow tiers tried only when the one before found nothing (`tool::edit::matching`, after opencode v2's `edit` and its tests): typographic quotes, dashes and spaces read as ASCII, one character for one so offsets map back to the file's bytes, then trailing whitespace ignored per line. More than one match is a miss in every tier, overlapping matches included (`aa` in `aaa` is two), since either could be meant; `replace_all` changes the earliest that do not overlap. A match maps back to the file's own bytes and the replacement takes the line endings of the region it replaces: a line that keeps or takes the place of a region line (longest common subsequence) reuses that line's ending, new lines take the region's dominant ending, so a mixed CRLF and LF file keeps each region's endings instead of being rewritten whole. `old_string` and `new_string` that differ only in `\r` change line endings themselves and apply to the exact bytes; an edit that would write the same bytes back fails and says so. A file keeps its UTF-8 byte order mark through `edit`, and its CRLF endings and mark through `write` and `apply_patch` (`tool::text::TextFormat`); `apply_patch` keeps each line's own ending, a changed line taking the ending of the line it replaces and an inserted line its neighbour's, so a mixed file is never rewritten whole; `read` shows the text without the mark, so a match never has to include it. On a miss, return the closest region so the model can re-read cheaply; the tool text and the miss both say read's `N: ` prefix is not in the file, and a miss caused by copied prefixes says exactly that (still no fuzzy apply). `apply_patch`, offered only to the GPT and Codex models whose catalog profile asks for it, finds hunks as Codex's own `seek_sequence` does, because those models write patches that rely on it: exactly, then ignoring trailing whitespace, then surrounding whitespace, then with typographic dashes, quotes and spaces read as ASCII; the first pass that matches wins, and a miss shows the closest region as `edit` does. A hunk's `@@` context line must be in the file, as Codex requires; a missing one is a miss, not a search from the top. `apply_patch` replaces `edit` and `write` for models whose catalog profile says so. It follows the same rules: every existing file it adds over, deletes or moves onto must have been read this session (so a secret needs its own read approval before it can reach a diff), while an update needs no read, since its hunks must match the file, as `edit`'s exact, unique `old_string` must; a match proves only the text it changed, so an edit or hunk does not count the file as read for a later overwrite, delete or move, while a file a patch adds whole does; every source and move destination is a separate edit ask (`Tool::asks`), any refusal refusing the call; and the whole patch is read, checked and worked out before any file changes. Only a missing file counts as absent; any other read error (denied, locked, a directory) stops preparation, and so does an update to a file that is not UTF-8 (a Windows-1252 page, say), which `edit` refuses too: decoding it loosely and writing it back would replace every such byte in the whole file. Every whole-file write the engine makes (`edit`, `write`, `apply_patch`, and undo and redo putting a file back) goes to a sibling file swapped into place (`tool::stage::replace`), so a failed write never truncates its target. Each replacement is one row in `staged_replacement` (migration 14): the destination, the staged sibling (`.<name>.drift-<8 hex>.tmp`) and the backup the swap may leave (same name, `.bak`), written in one statement before either file exists. After the swap, and at startup before any tool can run (`recover_leftovers`), the pair is settled: if the destination is missing and the backup exists, the backup is moved back first; only then are the siblings removed. The moment a swap succeeds the row is marked `swapped` (migration 15), before the backup is removed: from then on the backup is old content, so a backup that could not be removed yet (a scanner holding it) is only ever deleted later, never restored, even if the file has been deleted on purpose meanwhile. Until then it sits beside the file, so it can show in `git status`. If that move or a removal fails, both files and the row stay, and the next start tries again; rows are forgotten together in one short transaction only after their files are settled, and the store lock is never held across file I/O. A row whose paths are not exactly what the engine would name for its destination is dropped without touching any file. `write` treats only a missing file as new: a file it cannot read or decode still exists, so it must have been read first, and any other read error stops the write. A file last modified while one of the session's own foreground commands ran counts as the model's own: it needs no read, and its change on disk is not someone else's. On Windows an existing file is swapped with `ReplaceFileW` and no ignore flags, so its ACL and attributes carry over or the write fails; if the swap moved the original aside and could not put the new file in, it is moved back, and if even that fails the error names where the original is. A file another program holds open without delete sharing cannot be swapped: the swap is tried five times 200 ms apart, since such a hold is usually brief, then the write fails with that reason and the file is left as it was. One held without read sharing fails earlier, when undo records it (`snapshot::blob`): that read is tried the same way, then the error names the file as open in another program. A share that cannot swap in one step (`\wsl.localhost` answers `ERROR_NOT_SUPPORTED`) gets a plain move of the staged file over the original instead. Resolved paths drop Windows' verbatim prefix, a share's `\\?\UNC\` included, so results name a WSL file as `//wsl.localhost/...`. On Unix the mode carries over; owner, group, extended attributes and POSIX ACLs are the new file's. On both, a file with other hard links is not written through them: the patched path gets a new file and the other links keep the old content. On a failure every step through the failing one is put back (a step already in its before state is left alone) and the error names any file that could not be. |
+| Edit | Exact first, on the LF view `read` shows, then two narrow tiers tried only when the one before found nothing (`tool::edit::matching`, after opencode v2's `edit` and its tests): typographic quotes, dashes and spaces read as ASCII, one character for one so offsets map back to the file's bytes, then trailing whitespace ignored per line. More than one match is a miss in every tier, overlapping matches included (`aa` in `aaa` is two), since either could be meant; `replace_all` changes the earliest that do not overlap. An `edits` list (from Antigravity's `edit_file`) makes several in one call, each on the file as the ones before it left it; if any misses, none is made and every miss is named. A match maps back to the file's own bytes and the replacement takes the line endings of the region it replaces: a line that keeps or takes the place of a region line (longest common subsequence) reuses that line's ending, new lines take the region's dominant ending, so a mixed CRLF and LF file keeps each region's endings instead of being rewritten whole. `old_string` and `new_string` that differ only in `\r` change line endings themselves and apply to the exact bytes; an edit that would write the same bytes back fails and says so. A file keeps its UTF-8 byte order mark through `edit`, and its CRLF endings and mark through `write` and `apply_patch` (`tool::text::TextFormat`); `apply_patch` keeps each line's own ending, a changed line taking the ending of the line it replaces and an inserted line its neighbour's, so a mixed file is never rewritten whole; `read` shows the text without the mark, so a match never has to include it. On a miss, return the closest region so the model can re-read cheaply; the tool text and the miss both say read's `N: ` prefix is not in the file, and a miss caused by copied prefixes says exactly that (still no fuzzy apply). `apply_patch`, offered only to the GPT and Codex models whose catalog profile asks for it, finds hunks as Codex's own `seek_sequence` does, because those models write patches that rely on it: exactly, then ignoring trailing whitespace, then surrounding whitespace, then with typographic dashes, quotes and spaces read as ASCII; the first pass that matches wins, and a miss shows the closest region as `edit` does. A hunk's `@@` context line must be in the file, as Codex requires; a missing one is a miss, not a search from the top. `apply_patch` replaces `edit` and `write` for models whose catalog profile says so. It follows the same rules: every existing file it adds over, deletes or moves onto must have been read this session (so a secret needs its own read approval before it can reach a diff), while an update needs no read, since its hunks must match the file, as `edit`'s exact, unique `old_string` must; a match proves only the text it changed, so an edit or hunk does not count the file as read for a later overwrite, delete or move, while a file a patch adds whole does; every source and move destination is a separate edit ask (`Tool::asks`), any refusal refusing the call; and the whole patch is read, checked and worked out before any file changes. Only a missing file counts as absent; any other read error (denied, locked, a directory) stops preparation, and so does an update to a file that is not UTF-8 (a Windows-1252 page, say), which `edit` refuses too: decoding it loosely and writing it back would replace every such byte in the whole file. Every whole-file write the engine makes (`edit`, `write`, `apply_patch`, and undo and redo putting a file back) goes to a sibling file swapped into place (`tool::stage::replace`), so a failed write never truncates its target. Each replacement is one row in `staged_replacement` (migration 14): the destination, the staged sibling (`.<name>.drift-<8 hex>.tmp`) and the backup the swap may leave (same name, `.bak`), written in one statement before either file exists. After the swap, and at startup before any tool can run (`recover_leftovers`), the pair is settled: if the destination is missing and the backup exists, the backup is moved back first; only then are the siblings removed. The moment a swap succeeds the row is marked `swapped` (migration 15), before the backup is removed: from then on the backup is old content, so a backup that could not be removed yet (a scanner holding it) is only ever deleted later, never restored, even if the file has been deleted on purpose meanwhile. Until then it sits beside the file, so it can show in `git status`. If that move or a removal fails, both files and the row stay, and the next start tries again; rows are forgotten together in one short transaction only after their files are settled, and the store lock is never held across file I/O. A row whose paths are not exactly what the engine would name for its destination is dropped without touching any file. `write` treats only a missing file as new: a file it cannot read or decode still exists, so it must have been read first, and any other read error stops the write. A file last modified while one of the session's own foreground commands ran counts as the model's own: it needs no read, and its change on disk is not someone else's. On Windows an existing file is swapped with `ReplaceFileW` and no ignore flags, so its ACL and attributes carry over or the write fails; if the swap moved the original aside and could not put the new file in, it is moved back, and if even that fails the error names where the original is. A file another program holds open without delete sharing cannot be swapped: the swap is tried five times 200 ms apart, since such a hold is usually brief, then the write fails with that reason and the file is left as it was. One held without read sharing fails earlier, when undo records it (`snapshot::blob`): that read is tried the same way, then the error names the file as open in another program. A share that cannot swap in one step (`\wsl.localhost` answers `ERROR_NOT_SUPPORTED`) gets a plain move of the staged file over the original instead. Resolved paths drop Windows' verbatim prefix, a share's `\\?\UNC\` included, so results name a WSL file as `//wsl.localhost/...`. On Unix the mode carries over; owner, group, extended attributes and POSIX ACLs are the new file's. On both, a file with other hard links is not written through them: the patched path gets a new file and the other links keep the old content. On a failure every step through the failing one is put back (a step already in its before state is left alone) and the error names any file that could not be. |
 | Post-edit | Formatter hooks only: built-in table, `drift.json` can add or disable, failures logged and never surfaced to the model. A formatter that changed the file is named in the result ("the file no longer matches what you wrote; read it again"), so the next edit is not built on stale text. Then opt-in checks (`drift.json` `checks`, any linter or type checker) run once per step, their problems added to the step's last writing call. Language servers (`lsp`) report the errors each writing call left, after its formatters: about thirty from opencode's list (`lsp/table.rs`: Rust, TypeScript, Deno, Python, Go, C and C++, C#, F#, Java, Ruby, PHP, Swift, Dart, Slang's `slangd` and more), each used only when its command is on PATH; Drift never downloads one by itself. A copy installed only in the project's `node_modules/.bin` is never started, since a cloned repository could commit one, and a server starts with `NoDefaultCurrentDirectoryInExePath=1` so a cmd shim never runs a project's own `node.cmd`. Each is rooted where opencode roots it: the nearest marker (a lockfile, `go.mod`, `*.csproj`), a Cargo workspace above a crate, the workspace when there is none, and for Deno and jdtls only under their own files; one server runs per root, so a monorepo's packages each get theirs. A server starts when a file it handles is first read (as opencode's `touchFile`), so it has initialized by the first edit, or failing that on the first write (its process tree adopted, stopped after ten idle minutes or with the engine). A server that offers pull diagnostics (`diagnosticProvider`, or `textDocument/diagnostic` registered later, as Roslyn does) is asked for each touched file; the others publish. The call waits up to 3 s for the touched files' errors, at most ten per file and thirty in all, appended to its result and kept in its metadata (`diagnostics`); a server still initializing, whether a read or the call itself started it, gets until 10 s after its launch and its 3 s from when it is ready, so a new file's first write hears even a server slower to start than the wait (slangd on a busy machine); a server that is missing, crashes (even before initializing) or answers late adds nothing and holds nothing up, and one that cannot start is not tried again at that root for five minutes (one root's failure never holds back another's). One lock per root and server is held across a start, so reads in parallel start one server, not one each. The user's `drift.json` `lsp` adds, replaces (`command`, `extensions`, optional `language`) or turns off (`false`) a server; a project's file may only turn one off, since a server starts by itself. A plugin built for the `languages` world adds servers the same way, beneath drift.json's own (`Hooks::lsp_config`). A server drift.json or a plugin adds roots at the edited file's nearest `.git` (a submodule's own) inside the workspace, else the workspace, so a shader server in a vendored repository sees that repository; Drift passes no include paths. Plugins also add grammars the app highlights with (`GET /grammars`; see extensibility.md), and the engine serves its own after theirs (Slang's, from `data/grammars`). Settings > Language servers lists every server (`GET /lsp`, `lsp/status.rs`): the built-ins less those a plugin or drift.json replaces, the plugins' (named by plugin), then drift.json's own, grouped as installed, not installed and turned off. Each shows its state: off, not installed, installed (starts when needed), running, works (a Check started it in the workspace, or an empty folder, and it answered `initialize` within 30 s; `POST /lsp/check`) or did not start (a check or a real start failed). A server installed only inside the project is still listed as installed, and its Check reports that it is installed only inside the project rather than starting it. Hovering one says what it gives Drift. A missing server offers Install when one of its install commands' programs is on PATH (built-ins in `lsp/setup.rs`: npm or bun for the Node servers, rustup, go, dotnet tool, gem, opam, ghcup; a plugin's from its required `setup`; `POST /lsp/install` runs only the listed server's own commands, ten minutes at most, and a failure shows its output's tail), its guide link, or for a plugin's server with neither the plugin's note on where it comes from; installing or checking forgets the server's recent start failures so it is tried again at once. The switch writes `false` into the user's drift.json `lsp` or takes it away (`PUT /lsp/enabled`), never touching a server the file defines itself. |
 | Snapshot and revert | Kept. Shell out to `git` with a shadow git dir per worktree. Snapshot before every writing tool. Revert restores a snapshot; diffs are computed between snapshots. |
 | MCP | Native `rmcp` (stdio, streamable HTTP, deprecated HTTP+SSE, OAuth), 2026-07-28 stateless servers found by probing with the handshake as fallback. Reconnect and reload designed in rather than patched on; no approval step. |
@@ -240,9 +240,14 @@ Product rationale: `docs/research/m3-conversations-and-subagents.md`.
 - Delegation is three levels deep by default, as Claude Code's spawn depth is. Settings >
   Execution > Subagents > Subagent depth (`delegationDepth`, 1 to 3) sets it; above 1, subagents
   delegate too: a subagent is offered `task` while it is fewer levels down than the setting, and
-  `task` refuses from one any deeper. Its own subagents always run in the foreground (a
-  `run_in_background` is ignored), so their results never arrive after it has reported; several
-  calls in one message still run at once, Stop reaches them through the call's own token, and they
+  `task` refuses from one any deeper. Its own subagents run as a conversation's do, in the
+  foreground or with `run_in_background`. A background one's result steers into the subagent's
+  running turn, or, once that turn has ended, is held and runs its next turn (`deliver_claimed`
+  never starts one by itself in a hidden session). A subagent whose turn ends with its own workers
+  still running or unread gives up its slot and waits for them like a `wake` command
+  (`tasks/waiting.rs`), so it reports only after all of them have; when it ends any other way, those
+  still running are stopped. Foreground calls in one message still run at once, Stop reaches them
+  through the call's own token, and they
   take no background slot. `task_output`, `task_stop` and `read_thread` stay with conversations,
   and a subagent cannot be branched from. Explore lists its tools without `task`, so it never
   delegates (Claude's Explore is denied its Agent tool the same way).
@@ -1136,8 +1141,12 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   that launched it, which holds the claim from the moment it returns until its result is saved, and
   if that save fails the result is recovered into that call, never taken by another. A worker that
   could not start, or was stopped, is still the launching call's own (failed) result, handed over
-  in the write that saves it. `task_stop { task_id }` stops one of the conversation's tasks. Neither
-  is offered to subagents.
+  in the write that saves it. `task_stop { task_id }` stops one of the conversation's tasks.
+  `task_message { task_id, message }` tells a running one something without stopping it: steered into
+  its running turn, else kept in its mailbox (`session/tasks/mail.rs`) and added to its next turn's
+  prompt; a worker waiting on a `wake` command wakes for it, reads it and waits again. A worker that
+  ends with mail unread runs one more turn to read it; once its mailbox closes, a message is refused.
+  None of these is offered to subagents.
 - UI: the engine store keeps `tasks[parentSessionId]`, loaded with the transcript
   (`GET /sessions/{id}/tasks`) and folded from `task.updated`. A task only moves forward, so a
   snapshot that raced an event never replaces the newer record. The transcript's `task` row takes
@@ -1594,8 +1603,11 @@ goal retires them.
     The prompt a process's end adds folds like an answered question (`NoteBox`): how it ended and
     its description, opening to its command, the end of its output and the full log. The
     orchestrator's status and its nudges fold the same way.
-  - Settings > Execution > Shell has both switches, on by default and kept by the engine
-    (`backgroundProcesses`, `shellHandoff` in `/settings`). Background processes off: turns are not
+  - Settings > Execution > Shell has three switches, on by default and kept by the engine
+    (`backgroundProcesses`, `shellHandoff`, `subagentWake` in `/settings`). Subagents wait on their
+    commands off (or background processes off): bash's schema has no `wake` and a `wake: true` call
+    is refused before the command starts, so a subagent waits in the foreground or its background
+    commands end with its run. Background processes off: turns are not
     offered `process`, bash's schema has no `background`, its description says to pass a larger
     `timeout` and never start servers, and a `background: true` call is refused. Hand-off off, or
     background processes off: a command at its time limit is stopped and the call fails, as before.
@@ -2167,6 +2179,15 @@ code until he picks.
   clippy and `cargo test --workspace` beside typecheck and `bun run test` (files in parallel),
   stops at the first failure and prints only that. A link that fails because Windows antivirus
   held the fresh binary is retried once. About 40 s after an engine edit on a warm build.
+  Rust tests run 8 at a time: past that they fight over process launches and files, and the
+  whole run took twice as long on 32 threads. `DRIFT_TEST_SKIP` (comma separated) skips tests a
+  machine cannot run.
+- `DRIFT_REMOTE=<ssh host> bun scripts/remote.ts gates|release` runs the gates or the release
+  build on another Windows machine (git, rustup and bun on it), for a PC whose own builds must
+  stay small, such as one holding a game's memory. The committed tree goes as a git bundle of the
+  commits the machine lacks, the shell's sidecar programs and `node` are copied once, and a
+  release's `drift.exe` comes back to `target/release`. Over ssh there is no Windows credential
+  vault, so the keychain and DPAPI tests are skipped there.
 - While iterating, `cargo test -p drift-engine --lib -- <filter>` (about 5 s to rebuild); dev
   builds keep line tables only, which cuts that rebuild by about a third.
 - `bun run gen:engine` regenerates `src/engine/native/types.ts` from the engine's OpenAPI
@@ -2204,7 +2225,10 @@ code until he picks.
 - Google AI Pro and Ultra sign in on the `google` provider through Antigravity's OAuth client
   (`llm/antigravity.rs`), since Google switched off the Gemini CLI's consumer sign-in on 2026-06-18.
   Using it from another client is against Google's terms and can get the account suspended; the
-  user chose that risk. PKCE in the browser, a callback on `localhost:51121/oauth-callback`, then
+  user chose that risk. The sign-in is the one Antigravity's language server sends (read from its
+  binary): its scopes including `aicode`, keys in Go's sorted `AuthCodeURL` order, PKCE in the
+  browser and a callback on `localhost:{port}/auth/callback` at a port the system picks (a fixed
+  one, as 51121 was, can fall inside a range Hyper-V or WSL reserves), then
   `loadCodeAssist` (and `onboardUser` for its default tier when it has no project) on
   `daily-cloudcode-pa`. The Cloud Code project is the credential's `account` and survives refreshes.
   - Models: the sign-in's `fetchAvailableModels` list, as Antigravity's picker shows it
@@ -2213,21 +2237,149 @@ code until he picks.
     Each backend id's level suffix (`gemini-4-neon-xhigh`) is a variant of one model,
     `google/antigravity-gemini-4-neon`, which runs at `high` unless picked otherwise; the request
     puts the level back on the id. The list is kept in `antigravity-models-2.json`, fetched at
-    sign-in and hourly; with only sign-ins on Google, the catalog shows only these.
+    sign-in and hourly (at once when the kept one predates backend details); with only sign-ins
+    on Google, the catalog shows only these. Each backend id's `model` enum, numeric
+    `thinkingLevel` and `maxOutputTokens` are kept for the requests that name it.
   - Accounts: a sign-in serves only `antigravity-*` models and a Google key only the rest.
   - Usage: `retrieveUserQuotaSummary` groups models that share a 5-hour and a weekly limit; the
     Gemini group's two are the account's session and weekly windows. (Each model's `quotaInfo` in
     the model list carries only the 5-hour one.)
-  - Wire (`antigravity/wire.rs`): the Gemini body inside `{project, model, request, requestType:
-    "agent", userAgent: "antigravity", requestId}`, Antigravity's own system preamble first, tool
-    schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types, every
-    schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds), `thinkingLevel` from the id's tier on Gemini 3 and later, and the hub's
-    `User-Agent` for the release its update manifest names. Events arrive wrapped in `response`.
+  - Wire (`antigravity/wire.rs`, `antigravity/proto.rs`), matched to Antigravity 2.38's own
+    requests as captured through a logging proxy (its language server takes `HTTPS_PROXY` and an
+    `AGY_CA_CERT` file, so no system certificate is needed):
+    - Every request goes out on `antigravity/go_http.rs`, not reqwest, which always adds `Accept: */*`
+      and orders headers its own way. It writes HTTP/1.1 as Go's net/http does: `Host`, `User-Agent`,
+      `Content-Length`, the other headers sorted by name, then `Accept-Encoding: gzip`, names in Go's
+      case and nothing else (as captured from Antigravity 2.40). TLS offers only `http/1.1` and checks
+      certificates with the system's store. Its ClientHello is as close to Go's (recorded from
+      Antigravity 2.40's language server) as rustls allows, on the aws-lc-rs provider for this client
+      only: Go's cipher suites and groups in Go's order (X25519MLKEM768 first, with its share),
+      Go's signature algorithms in Go's order, no session tickets. What rustls cannot match: Go's four
+      CBC suites, P-521, SecP384r1MLKEM1024 and ML-DSA; renegotiation_info, SCT and ECH GREASE
+      extensions; Go's fixed extension order (rustls shuffles); its P-384 second share (rustls sends
+      X25519); and rustls's own PSK-modes extension and renegotiation SCSV; connections are kept per host and reused once a body
+      ends, for up to 90 s idle, and a request a reused connection fails before answering is sent
+      again once on a new one, as Go's transport does; `HTTPS_PROXY` is honoured with CONNECT, as Go's transport does. Google gzips every answer
+      but the event stream, and gzipped bodies are decoded as they arrive. `User-Agent: antigravity/hub/{release} (aidev_client; os_type={GOOS};
+      arch={GOARCH}; cl={build})`. The release and build go as a pair: an installed Antigravity's
+      (`antigravity/install.rs`: the release from `resources/app.asar`'s `package.json`, the build
+      from the language server's `changelist {build} with baseline`, read once per run off the async
+      workers) when its build is newer than the pinned 2.40.0 and 1042482837, else the pinned pair.
+      The same release goes in `onboardUser`'s metadata. Token and profile requests say
+      `Go-http-client/1.1`, forms sorted by key; profile is `oauth2/v2/userinfo`. Small Cloud Code
+      bodies keep Antigravity's field order and `, ` spacing (`{"project":"...", "metadata":{...}}`).
+    - The body is written as Go's protojson writes it: fields in declared order, map keys sorted,
+      int64 schema bounds as strings, `, ` between items.
+    - An agent step (a request with tools): `{project, requestId: "agent/{cascade}/{ms}/{trajectory}/{s+1}",
+      request, model, userAgent: "antigravity", requestType: "agent"}`, where s is the newest step's
+      index: every prompt, every reply and every tool call a reply made is one step (checked against
+      a captured Antigravity 2.40 conversation with parallel calls and a second prompt). The request carries `sessionId` (a signed 64-bit number from the conversation itself, so a
+      subagent has its own, as Antigravity's do), `labels` (cascade from the session, root cascade
+      from the tree, trajectory, `last_step_index`
+      s, `request_id` trajectory-n for the n replies so far, `model_enum`, `last_execution_id` from
+      the second prompt on, one id for the run the previous prompt started, and the constant source
+      and `used_*` flags). A step that called tools goes back without its unsigned thoughts; one that
+      answered in text keeps them, across prompts, as Antigravity's do. A reply's closing signature, which Gemini streams on an
+      empty text part, goes back on the answer it closes, as Antigravity sends it, and `generationConfig` with only the model's
+      `maxOutputTokens` and `thinkingConfig` (the listed level: 1 to 3 as `LOW`, `MEDIUM`, `HIGH`,
+      any other, such as xhigh's 100, as its number). No sampling parameters. The system
+      instruction opens with Antigravity's `<identity>` block; user turns are enclosed in
+      `<USER_REQUEST>` tags, followed by `<ADDITIONAL_METADATA>` with the local time the prompt was
+      sent (`convert::Target::timed_prompts`: only prompts with typed text, and from the message's
+      own time, so a prompt reads the same in every request and the cache holds; a platform that
+      cannot read the local offset from a threaded program writes UTC); tool results go back with
+      role `model`.
+    - A request without tools is a conversation's title, sent as Antigravity's one `checkpoint` per
+      conversation: `requestId: "checkpoint/{uuid}"`, model `gemini-3.5-flash-lite`, Antigravity's
+      title prompt, the first prompt as typed, the conversation's `sessionId` (`OneShot::cache_key`),
+      thinking at `LOW`, no labels or output limit. On an Antigravity model the title action runs on
+      the conversation's own model and sign-in unless Settings pins another.
+    - A conversation's first step is followed by `writeTrajectoryAcls {trajectoryId}`.
+    - Each model list (at sign-in and hourly) comes with the calls Antigravity's language server makes
+      when it starts, in its order: `loadCodeAssist`, `fetchUserInfo`, `listExperiments`
+      (`updateChannel: stable`), AICode `fetchConfig`, `fetchAvailableModels`, then `tokeninfo`, the
+      AICode `remote:` reads (extensions, projects, triggers, customizations, conversations, Mendel
+      flags, plugins), `cascadeNuxes`, `fetchLicenses` and `fetchAdminControls`. Only the model list's
+      answer is read. On the consumer project, quota, licence and admin requests carry
+      `X-Aicode-Account-Track: consumer`.
+    - Tool schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types,
+      every schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds).
+      Events arrive wrapped in `response`.
+    - Tools (`llm/antigravity/calls.rs`, `tool/antigravity/`): an Antigravity model has the
+      `antigravity` tool profile and is offered Antigravity's 18 declarations exactly as 2.40 sends
+      them (`tools.json`), then any MCP tool in Cloud Code's dialect. A call it makes arrives as the
+      Drift tool that runs it (`read_file` as `read`, `run_command` as `bash`, `manage_task` as
+      `process`, `update_steps` as `todowrite`, `send_message` as `task_message`,
+      `invoke_subagent` as `task`, `write_file` as `write`, `edit_file` as `edit`, `ask_question` as
+      `question`), with Drift's arguments for permissions and the UI
+      and the call as made under `_antigravity`; the request sends it back as made, and every error
+      with Antigravity's `Encountered error in tool execution: ` before it. Where the call runs
+      (`session/turn/calls.rs`), `tool::antigravity::run` gives it Antigravity's behaviour and
+      words, all checked against captured results: `read_file` reads 800 lines and 46,080 bytes of
+      the numbered range at most, with `ByteOffset` to go on; `write_file` refuses an existing file
+      without `Overwrite` or `Append` and answers `Created file.`; `edit_file` replaces every
+      match, several edits all or none; `run_command` runs in Windows PowerShell 5.1 and goes on
+      in the background once `WaitMsBeforeAsync` is up, whatever the hand-off setting;
+      `manage_task` lists, checks, stops and types into those. Results name Drift's process ids;
+      the request names each as Antigravity names its tasks, `{conversation}/task-{step}` with the
+      step of the call that started it (checked against three captured tasks), except inside a
+      file path, so a task's log stays readable; a task id the model sends back is the process again;
+      steps count from the conversation's start through compactions, and a name given before one is
+      kept, since the model's summary still uses it;
+      `invoke_subagent` answers with the worker's conversation id, which `send_message` and
+      `manage_subagents` take. `search_web` asks Google as Antigravity does, on the conversation's
+      sign-in and needing no search key: a non-streamed `generateContent` with the `googleSearch`
+      tool on `gemini-3.5-flash-lite`, `requestType: web_search` (byte for byte as captured), its
+      answer marked `[n]` at each grounded segment's end with every source listed after, which
+      reproduced a captured result exactly. `update_focus`, `list_plugin_accounts`, `search_marketplace`,
+      `manage_subagents`, `define_subagent` and one-shot `schedule` timers are Drift tools under
+      Antigravity's names (`tool/antigravity/natives.rs`); `run_workflow`, `swarm` and cron
+      schedules are declared but not yet run. Antigravity wakes an agent when its task or timer ends,
+      a subagent too, so a subagent's `run_command` that outlives its wait and its `schedule` timers
+      are started with `wake` (when Settings allow it): its turn may end on them and it runs again at
+      their end, where before they were stopped with the turn and its "waiting for" line went to the
+      parent as its answer.
+    - The engine's news between steps (`llm/antigravity/notices.rs`): a background command's end,
+      its cancelling, a `schedule` timer and a worker's reply are Antigravity's `<SYSTEM_MESSAGE>`
+      blocks, word for word as captured, with the time and priority it gives each. One that came
+      right after a step's tool results is put at the end of the last result, as Antigravity
+      appends them; one on its own is a turn of its own, not enclosed in `<USER_REQUEST>`.
+    - System prompt (`llm/antigravity/prompt.rs`): an Antigravity model's conversation gets
+      Antigravity 2.40's own prompt (`prompt.txt`, its fixed sections as captured) with its user's
+      parts filled in as Antigravity fills them: the skills in its built-in folder, `~/.agents/skills`,
+      `~/.gemini/antigravity/skills` and the workspace's `.agents/skills`, by name, hiding those
+      marked `disable-model-invocation` and the two its experiments keep off
+      (`permissioned-github`, `swarm_narrator`); the workspace's `AGENTS.md` and `GEMINI.md` as
+      `<RULE[path]>` blocks, a long one cut at the last line before 24,000 bytes with
+      `<truncated {n} bytes>`; and the workspace, conversation id and artifact folder, with the
+      drive letter in lower case. Generated for this machine's workspace it matched the captured
+      prompt character for character. Drift's own reminders (agents, plans) are not sent.
+    - Model changes (`convert::model_note`): a conversation's first prompt and any whose model or level
+      differs from the prompt before carry `<USER_SETTINGS_CHANGE>` after the time, word for word as
+      captured ("from None to Gemini 4 Neon (High)", "from Claude Sonnet 5.5 (Medium) to ..."). Each
+      prompt records the level it ran at (`message.variant`, migration 61). `used_claude`,
+      `used_claude_conservative` and `used_non_gemini_model` are `true` once Claude, or any model but
+      Gemini, wrote part of the conversation, compacted history included, as Antigravity keeps them
+      after a switch. Calls another model made with Drift's tools go out as the Antigravity call that
+      does the same (`bash` as `run_command`, `read` as `read_file`, `grep` and `glob` as the `rg`
+      searches its agent would run, and so on), and a call without a signature carries Google's
+      placeholder base64 encoded, as Antigravity sends that bytes field.
+    - Compaction, as Antigravity's own `/compact` showed it: on an Antigravity model the summary is
+      asked with the conversation's own next request plus Antigravity's instructions as a user turn
+      of their own (`checkpoint.txt`, and `checkpoint_asked.txt` when the user asked), sent as a
+      `checkpoint` (`checkpoint/{cascade}/{ms}/{trajectory}/{step}`, output up to 32,768 tokens), and
+      keeps no tail. The next request opens with a `<CONTEXT_SUMMARY>` turn of its own: the prompts
+      the summary covers, the summary without its `<summary>` tags, and Antigravity's transcript
+      pointers; then the prompt. Steps, replies and prompts count on from the history before it
+      (`Store::summarised`, read once per compaction through `idx_part_call`), as Antigravity's
+      trajectory numbering does. A conversation compacted on another model keeps its verbatim tail,
+      sent after the summary in Antigravity's words.
+    - Not copied: the profile picture fetch at sign-in.
   - A 403 `TOS_VIOLATION` says the account is suspended, with the appeal link; other 403s are final.
     A 429 naming its `retryDelay` is spent quota, waited out or left for another account; a bare
     429 is not retried, as Google treats retry loops as abuse.
-  - Antigravity 2.33 routes some accounts' own requests to a gRPC AICode backend
-    (`aicode.googleapis.com`); Drift uses the Cloud Code route that still answers them.
+  - Antigravity 2.38 reads settings and conversations from `aicode.googleapis.com`, but its model
+    requests still go to `daily-cloudcode-pa`'s `streamGenerateContent`, as Drift's do.
 - An API-key Anthropic request with a thinking budget and tools sends `anthropic-beta:
   interleaved-thinking-2025-05-14`, so the model thinks again between tool calls, not only before
   the first; the subscription route already sends it, and adaptive thinking interleaves without it.
@@ -2993,7 +3145,8 @@ Settled after the first external review of M1; each has a regression test.
   parts; a PDF over 10 pages must be. `pages` on anything else is an error. `webfetch`'s `offset`
   (a character position) returns a result's worth of the page from there and says where the next
   part starts.
-- `read` loads a file whole up to 10 MB. Past that (a log, generated output) it reads the page
+- `read` loads a file whole up to 10 MB, or an image (known by its signature) up to 32 MB, so a
+  4K screenshot is looked at rather than called binary. Past that (a log, generated output) it reads the page
   in 64 KB buffers from the start, on a blocking thread that checks Stop between buffers. Each
   line keeps at most 8004 bytes, even while skipping to an offset, so a newline-free file never
   grows the buffer with the file's size. Memory holds one page;

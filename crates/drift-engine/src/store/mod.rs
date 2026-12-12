@@ -7,6 +7,7 @@ mod import;
 mod instructions;
 mod mcp;
 mod messages;
+pub use messages::Summarised;
 mod migrations;
 mod parts;
 mod processes;

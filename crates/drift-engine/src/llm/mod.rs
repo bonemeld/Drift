@@ -263,6 +263,8 @@ pub struct Request {
     pub mode: Option<catalog::ModelMode>,
     /// The model's window in tokens, for servers that size it per request (Ollama's `num_ctx`); `None` when unknown.
     pub context_window: Option<u64>,
+    /// What an Antigravity request must say of its conversation beyond the messages it carries.
+    pub antigravity: Option<antigravity::History>,
 }
 
 /// Lays the mode's body fields over the adapter's body, objects merged key by key

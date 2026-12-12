@@ -2307,6 +2307,11 @@ export interface components {
              */
             shellHandoff?: boolean | null;
             /**
+             * @description A subagent may wait on its background command with `wake`, giving up its slot until the command ends; only
+             *     while background processes are on. Left out of a PUT, it stays as it is.
+             */
+            subagentWake?: boolean | null;
+            /**
              * @description How many subagents with each tag `task` gives run at once, 1 to 64 by tag, such as `gpu`; past it, more wait
              *     for one to finish. A PUT replaces the whole map.
              */
@@ -2341,6 +2346,7 @@ export interface components {
             resumeTurns?: boolean | null;
             retryRefusals?: boolean | null;
             shellHandoff?: boolean | null;
+            subagentWake?: boolean | null;
             taskTagLimits?: {
                 [key: string]: number;
             } | null;
@@ -2913,6 +2919,8 @@ export interface components {
             error?: string | null;
             /** Format: int64 */
             finishedAt?: number | null;
+            /** @description A prompt an agent wrote for its subagent, not one a person typed. */
+            fromAgent?: boolean;
             /**
              * Format: int64
              * @description Monotonic time from the first generated block to its last content event, excluding request and tool waits.
@@ -2927,6 +2935,8 @@ export interface components {
             /** @description A compaction summary: from here on the model sees this instead of the history before it. */
             summary?: boolean;
             usage: components["schemas"]["Usage"];
+            /** @description The reasoning level a prompt ran at, by variant name. */
+            variant?: string | null;
         };
         /** @enum {string} */
         MessageStatus: "streaming" | "done" | "aborted" | "error" | "paused";
@@ -3166,6 +3176,11 @@ export interface components {
             /** @description The end of what it printed. */
             output: string;
             processId: string;
+            /**
+             * Format: int64
+             * @description How long it ran, when its end was seen.
+             */
+            ranMs?: number | null;
             /** @description Drift restarted while it ran, which ended it. */
             restarted?: boolean;
             /** @enum {string} */
@@ -4063,7 +4078,7 @@ export interface components {
          * @description How a model edits files: what its training makes it good at, decided here and nowhere else.
          * @enum {string}
          */
-        ToolProfile: "edit" | "apply_patch";
+        ToolProfile: "edit" | "apply_patch" | "antigravity";
         /** @enum {string} */
         ToolStatus: "pending" | "running" | "done" | "error" | "denied";
         Transcript: {

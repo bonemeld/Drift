@@ -805,6 +805,8 @@ mod tests {
                 ending: None,
                 refusal: None,
                 cache_miss: None,
+                from_agent: false,
+                variant: None,
             },
             parts: Vec::new(),
         }

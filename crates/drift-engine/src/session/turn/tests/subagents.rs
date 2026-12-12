@@ -27,7 +27,12 @@ async fn a_task_runs_a_hidden_child_and_returns_its_reply() {
         child.title, "Check a.txt (@general subagent)",
         "general takes a task when no type is given"
     );
-    assert_eq!(h.engine.store.transcript(&child_id).unwrap().len(), 3);
+    let worker = h.engine.store.transcript(&child_id).unwrap();
+    assert_eq!(worker.len(), 3);
+    assert!(
+        worker[0].info.from_agent && !messages[0].info.from_agent,
+        "the brief is the agent's words, the user's prompt is not"
+    );
     let listed = h
         .engine
         .store
@@ -271,7 +276,7 @@ async fn at_depth_one_subagents_are_not_offered_delegation_and_cannot_call_it() 
 }
 
 #[tokio::test]
-async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow() {
+async fn a_subagent_delegates_only_as_deep_as_settings_allow() {
     let h = harness().await;
     let offered = |request: &llm::Request, name: &str| request.tools.iter().any(|tool| tool.name == name);
     h.engine
@@ -285,7 +290,7 @@ async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow()
         ))
         .push(tool_call(
             "task",
-            r#"{"description": "Find callers", "prompt": "Who calls parse?", "subagent_type": "general", "run_in_background": true}"#,
+            r#"{"description": "Find callers", "prompt": "Who calls parse?", "subagent_type": "general"}"#,
         ))
         .push(text("main.rs calls parse"))
         .push(text("survey done: main.rs"))
@@ -296,7 +301,7 @@ async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow()
     let requests = h.provider.requests.lock().unwrap().clone();
     assert!(offered(&requests[1], "task"), "the first level may delegate");
     assert!(requests[1].system.contains("# Subagents"));
-    for name in ["task_output", "task_stop", "read_thread"] {
+    for name in ["task_output", "task_message", "task_stop", "read_thread"] {
         assert!(!offered(&requests[1], name), "{name} stays with the conversation");
     }
     assert!(!offered(&requests[2], "task"), "the second level is the last");
@@ -309,7 +314,7 @@ async fn a_subagent_delegates_in_the_foreground_only_as_deep_as_settings_allow()
     assert_eq!(call.status, ToolStatus::Done);
     assert!(
         call.output.unwrap().starts_with("main.rs calls parse"),
-        "it waited for its own subagent, background asked or not"
+        "it waited for its own foreground subagent"
     );
     let grandchild = h
         .engine

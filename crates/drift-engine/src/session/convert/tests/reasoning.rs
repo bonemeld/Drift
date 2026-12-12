@@ -114,6 +114,7 @@ fn a_mode_and_its_base_take_each_others_signed_reasoning() {
             model: &base,
             catalog: &catalog,
             account: None,
+            antigravity: None,
         },
     );
 
@@ -133,6 +134,7 @@ fn a_mode_and_its_base_take_each_others_signed_reasoning() {
             },
             catalog: &catalog,
             account: None,
+            antigravity: None,
         },
     );
 
@@ -168,6 +170,7 @@ fn reasoning_signed_through_another_account_is_omitted_without_losing_the_reply(
             model: &model,
             catalog: &catalog,
             account,
+            antigravity: None,
         };
         append(&mut output, [reply], &target);
         output.remove(0).blocks

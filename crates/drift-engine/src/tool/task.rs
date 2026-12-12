@@ -12,15 +12,15 @@ use crate::event::Event;
 use crate::llm::ToolSpec;
 use crate::session::front::MOVED;
 use crate::session::tasks::{
-    Attempt, Claimant, InFront, Mode, TaskRecord, TaskState, clip, last_attempt, resolve_mode,
+    Attempt, Claimant, InFront, Mode, TaskRecord, TaskState, Told, clip, last_attempt, resolve_mode,
 };
 use crate::session::turn::Prompt;
 use crate::session::types::{Part, Visibility};
 use crate::store::{Launch, NewSession, NewTask};
 
 /// Tools a subagent is not offered: `task` only while the depth setting allows nesting, the rest never, as its own
-/// subagents run in the foreground and branches belong to conversations.
-pub const DELEGATION: [&str; 4] = ["task", "task_output", "task_stop", "read_thread"];
+/// workers' results reach it by themselves and branches belong to conversations.
+pub const DELEGATION: [&str; 5] = ["task", "task_output", "task_message", "task_stop", "read_thread"];
 
 const SUMMARY_CHARS: usize = 4_000;
 const TAGS: &str = "What it uses that may be limited, such as gpu: Settings can cap how many subagents with a tag run at once, and past that cap this one waits for a slot by itself, so never sleep or poll for one. Default: none.";
@@ -91,14 +91,14 @@ impl Tool for Task {
         if self.stays_read_only(ctx, input) {
             return true;
         }
-        let Ok(parent) = delegating(ctx) else {
+        if delegating(ctx).is_err() {
             return false;
-        };
+        }
         let agent = resumable(ctx, input).ok().flatten().map_or_else(
             || input["subagent_type"].as_str().unwrap_or("general").to_string(),
             |earlier| earlier.agent,
         );
-        matches!(launch_mode(ctx, input, &agent, &parent), Ok((Mode::Background, _)))
+        matches!(launch_mode(ctx, input, &agent), Ok((Mode::Background, _)))
     }
 
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
@@ -113,7 +113,7 @@ impl Tool for Task {
                 |earlier| earlier.agent.as_str(),
             );
             let config = &ctx.config;
-            let (mode, reason) = launch_mode(ctx, &input, agent, &parent)?;
+            let (mode, reason) = launch_mode(ctx, &input, agent)?;
             let model = worker_model(ctx, &input, agent, &parent)?;
             let workdir = asked_workdir(ctx, &input)?;
             let tags = asked_tags(&input);
@@ -198,17 +198,9 @@ impl Tool for Task {
     }
 }
 
-/// How the worker runs and why: a subagent's own run in front, and a command's calls are the user's doing.
-fn launch_mode(
-    ctx: &Context,
-    input: &Value,
-    agent: &str,
-    parent: &crate::session::types::Session,
-) -> Result<(Mode, &'static str), ToolError> {
-    let (mode, reason) = match parent.visibility {
-        Visibility::Hidden => (Mode::Foreground, "a subagent's own"),
-        Visibility::Sibling => task_mode(ctx, input, agent)?,
-    };
+/// How the worker runs and why; a command's calls are the user's doing.
+fn launch_mode(ctx: &Context, input: &Value, agent: &str) -> Result<(Mode, &'static str), ToolError> {
+    let (mode, reason) = task_mode(ctx, input, agent)?;
 
     Ok((
         mode,
@@ -627,6 +619,67 @@ fn answer(tasks: &[TaskRecord], claimed: &[String]) -> Output {
         title: task.description.clone(),
         output: text,
         metadata,
+    }
+}
+
+pub struct TaskMessage;
+
+impl Tool for TaskMessage {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "task_message".into(),
+            description: "Sends a running subagent this conversation started a message without stopping it: a correction, a fact it lacks, a change of plan. It reads the message at its next step and carries on, and one waiting on a command it started wakes for it; its result still arrives as before. To give a finished subagent more work, call `task` with its `task_id` instead.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string", "description": "The id the task call returned." },
+                    "message": { "type": "string", "description": "What to tell it, complete in itself: it sees none of this conversation." }
+                },
+                "required": ["task_id", "message"]
+            }),
+        }
+    }
+
+    fn ask(&self, _ctx: &Context, _input: &Value) -> Option<Ask> {
+        None
+    }
+
+    fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
+        Box::pin(async move {
+            let message = required_str(&input, "message")?;
+            let task = owned(ctx, &input)?;
+            let ended = || {
+                ToolError(format!(
+                    "{} has already ended ({}), so it did not get this. Once its result arrives, call task with its task_id to give it more.",
+                    task.id,
+                    task.state.as_str()
+                ))
+            };
+            if task.state.is_terminal() {
+                return Err(ended());
+            }
+            let told = ctx
+                .engine
+                .tell_worker(&task, message)
+                .await
+                .map_err(|error| ToolError(error.to_string()))?;
+            let when = match told {
+                Told::Steered => "it reads it at its next step",
+                Told::Kept => "it reads it as its next turn starts",
+                Told::Ended => return Err(ended()),
+            };
+            let mut output = Output::new(
+                task.description.clone(),
+                format!(
+                    "Sent to {} (@{}): {when}. Its result still arrives as before.",
+                    task.id, task.agent
+                ),
+            );
+            output.metadata.session_id = Some(task.session_id.clone());
+            output.metadata.task_id = Some(task.id.clone());
+
+            Ok(output)
+        })
     }
 }
 

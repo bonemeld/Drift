@@ -57,7 +57,7 @@ impl Gemini {
         let http = match credential {
             Credential::ApiKey { key } => self.client.post(url).header("x-goog-api-key", key),
             Credential::OAuth { .. } => {
-                return super::antigravity::stream(&self.client, request, credential, &self.timeouts).await;
+                return super::antigravity::stream(request, credential, &self.timeouts).await;
             }
             Credential::Ambient { .. } => return Err(Error::Unauthenticated(String::new())),
         };
@@ -76,13 +76,22 @@ pub(super) async fn stream_from(
 }
 
 /// Sends a built generateContent body and reads its events; `refused` reads a failed response's body.
-pub(super) async fn stream_body(
+async fn stream_body(
     http: reqwest::RequestBuilder,
     body: &Value,
     timeouts: &super::http::Timeouts,
     refused: fn(u16, &str) -> Error,
 ) -> Result<ChunkStream, Error> {
-    let response = super::http::send(http.header("accept", "text/event-stream").json(body), timeouts).await?;
+    stream_sent(http.header("accept", "text/event-stream").json(body), timeouts, refused).await
+}
+
+/// Reads the events of a request that already carries its body and headers.
+async fn stream_sent(
+    http: reqwest::RequestBuilder,
+    timeouts: &super::http::Timeouts,
+    refused: fn(u16, &str) -> Error,
+) -> Result<ChunkStream, Error> {
+    let response = super::http::send(http, timeouts).await?;
     let status = response.status();
     if !status.is_success() {
         let headers = response.headers().clone();
@@ -91,9 +100,19 @@ pub(super) async fn stream_body(
         return Err(refused(status.as_u16(), &text).with_headers(&headers));
     }
 
+    Ok(stream_events(response.bytes_stream(), timeouts))
+}
+
+/// The chunks of an answer's event stream, however its bytes were read.
+pub(super) fn stream_events<S, E>(bytes: S, timeouts: &super::http::Timeouts) -> ChunkStream
+where
+    S: futures_util::Stream<Item = Result<bytes::Bytes, E>> + Send + 'static,
+    E: 'static,
+    sse::StreamError: From<E>,
+{
     let mut state = StreamState::default();
-    let events = sse::events(response.bytes_stream(), timeouts.idle);
-    Ok(Box::pin(events.flat_map(move |event| {
+    let events = sse::events(bytes, timeouts.idle);
+    Box::pin(events.flat_map(move |event| {
         let items: Vec<Result<Chunk, Error>> = match event {
             Err(error) => vec![Err(Error::Transport(error.to_string()))],
             Ok(event) => match state.chunks(&event.data) {
@@ -102,7 +121,7 @@ pub(super) async fn stream_body(
             },
         };
         futures_util::stream::iter(items)
-    })))
+    }))
 }
 
 fn body(request: &Request) -> Value {

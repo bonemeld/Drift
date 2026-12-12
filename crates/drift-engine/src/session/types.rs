@@ -137,6 +137,12 @@ pub struct Message {
     /// The agent the session ran as when this was written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// A prompt an agent wrote for its subagent, not one a person typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_agent: bool,
+    /// The reasoning level a prompt ran at, by variant name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     pub usage: Usage,
     pub cost: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -271,6 +277,9 @@ pub enum Part {
         /// Drift restarted while it ran, which ended it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         restarted: bool,
+        /// How long it ran, when its end was seen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ran_ms: Option<i64>,
     },
     /// The user's answer to a question the model asked without waiting, delivered as its own prompt.
     #[serde(rename_all = "camelCase")]

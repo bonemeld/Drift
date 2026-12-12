@@ -1,10 +1,12 @@
-//! Google AI Pro and Ultra through Antigravity's own sign-in: PKCE in the browser, a callback on localhost:51121,
-//! then the Cloud Code project the subscription runs in, kept as the credential's `account`.
+//! Google AI Pro and Ultra through Antigravity's own sign-in, as its language server signs in: PKCE in the browser,
+//! a callback on a localhost port the system picks, then the Cloud Code project the subscription runs in, kept as
+//! the credential's `account`.
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::OnceLock;
+use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -13,29 +15,45 @@ use crate::llm::credentials::Profile;
 use crate::llm::openai::oauth::{encode, next_answer, random, respond};
 use crate::llm::{Credential, OAuthError};
 
+mod calls;
+mod go_http;
+mod history;
+mod install;
 mod models;
+mod notices;
+mod prompt;
+mod proto;
+mod search;
 mod wire;
 
 #[cfg(test)]
 mod tests;
 
+pub(crate) use calls::{ORIGINAL, drift_tools, original};
+#[cfg(test)]
+pub(crate) use calls::{run_by, translated};
+pub use history::History;
+pub(crate) use history::{context_summary, model_note};
 pub(crate) use models::Inventory;
-pub(crate) use wire::PREFIX;
+pub(crate) use notices::{TIMER, notice};
+pub(crate) use prompt::{Facts, render as system_prompt};
+pub(crate) use wire::checkpoint_prompt;
 pub use wire::stream;
+pub(crate) use wire::{PREFIX, conversation_id, sent_at};
 
 const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
 const CLIENT_SECRET: &str = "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";
 const SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email \
                       https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog \
-                      https://www.googleapis.com/auth/experimentsandconfigs";
-const CALLBACK_PORT: u16 = 51121;
-const CALLBACK_PATH: &str = "/oauth-callback";
-const REDIRECT_URI: &str = "http://localhost:51121/oauth-callback";
+                      https://www.googleapis.com/auth/experimentsandconfigs https://www.googleapis.com/auth/aicode";
+const CALLBACK_PATH: &str = "/auth/callback";
 const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 /// The Cloud Code host Antigravity's own language server talks to.
 pub(crate) const ENDPOINT: &str = "https://daily-cloudcode-pa.googleapis.com";
 /// The project requests name when the account's own could not be found.
 const FALLBACK_PROJECT: &str = "rising-fact-p41fc";
+/// The shared project Google gives consumer plans (AI Pro and Ultra).
+const CONSUMER_PROJECT: &str = "aicode-consumers";
 const DEFAULT_EXPIRES_IN: i64 = 3600;
 const DEFAULT_TIER: &str = "free-tier";
 /// Setting a project up is a long-running operation polled this many times, this far apart.
@@ -43,71 +61,90 @@ const ONBOARD_POLLS: usize = 10;
 const ONBOARD_WAIT: Duration = Duration::from_secs(5);
 /// The largest Cloud Code answer read (the model list is the biggest).
 const MAX_BODY: usize = 1024 * 1024;
+/// How long one Cloud Code call may take, answer and all.
+const CALL_WAIT: Duration = Duration::from_secs(30);
 
-const MANIFEST_URL: &str =
-    "https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-arm64-mac.yml";
-/// The Antigravity release named when the update manifest cannot be read.
-const DEFAULT_VERSION: &str = "2.33.1";
-const VERSION_TTL: Duration = Duration::from_secs(3 * 60 * 60);
-/// Releases whose build number is known; others are named without one.
-const BUILDS: [(&str, u64); 3] = [
-    ("2.23.0", 998_057_262),
-    ("2.23.1", 998_881_661),
-    ("2.24.0", 1_000_335_682),
-];
+/// What Go's HTTP client calls itself, as Antigravity's token and profile requests go out.
+const GO_AGENT: &str = "Go-http-client/1.1";
 
 /// Where Google answers each step; tests point these at a fake.
 struct Endpoints {
     token: String,
     userinfo: String,
+    tokeninfo: String,
     cloudcode: String,
+    aicode: String,
+    business: String,
 }
 
 impl Endpoints {
     fn google() -> Self {
         Self {
             token: "https://oauth2.googleapis.com/token".into(),
-            userinfo: "https://www.googleapis.com/oauth2/v1/userinfo?alt=json".into(),
+            userinfo: "https://www.googleapis.com/oauth2/v2/userinfo".into(),
+            tokeninfo: "https://www.googleapis.com/oauth2/v3/tokeninfo".into(),
             cloudcode: ENDPOINT.into(),
+            aicode: "https://aicode.googleapis.com".into(),
+            business: "https://businessaicode.googleapis.com".into(),
         }
     }
 }
 
-pub fn start() -> Started {
+/// What finishing a sign-in needs back from its start: the PKCE verifier and the port its callback comes to.
+#[derive(Serialize, Deserialize)]
+pub struct Pending {
+    pub verifier: String,
+    pub port: u16,
+}
+
+fn redirect_uri(port: u16) -> String {
+    format!("http://localhost:{port}{CALLBACK_PATH}")
+}
+
+/// A free port the system picks, so no fixed one can be taken or reserved (Hyper-V and WSL reserve whole ranges).
+fn callback_port() -> Result<u16, OAuthError> {
+    std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|source| OAuthError::CallbackPort { port: 0, source })
+}
+
+/// The browser's sign-in address; `verifier` holds the [`Pending`] sign-in as JSON for the finish to read back.
+pub fn start() -> Result<Started, OAuthError> {
+    let port = callback_port()?;
     let verifier = base64url(&random(32));
     let challenge = base64url(&sha256(verifier.as_bytes()));
     let state = base64url(&random(32));
+    let redirect = redirect_uri(port);
+    // In Go's `AuthCodeURL` order, sorted by key, as Antigravity's own sign-in URL reads.
     let params = [
+        ("access_type", "offline"),
         ("client_id", CLIENT_ID),
-        ("response_type", "code"),
-        ("redirect_uri", REDIRECT_URI),
-        ("scope", SCOPES),
         ("code_challenge", &challenge),
         ("code_challenge_method", "S256"),
-        ("state", &state),
-        ("access_type", "offline"),
         ("prompt", "consent"),
+        ("redirect_uri", redirect.as_str()),
+        ("response_type", "code"),
+        ("scope", SCOPES),
+        ("state", &state),
     ];
     let query: Vec<String> = params
         .iter()
         .map(|(key, value)| format!("{key}={}", encode(value)))
         .collect();
 
-    Started {
+    Ok(Started {
         url: format!("{AUTHORIZE_URL}?{}", query.join("&")),
         state,
-        verifier,
-    }
+        verifier: serde_json::to_string(&Pending { verifier, port }).expect("a sign-in serializes"),
+    })
 }
 
-/// Serves the callback on 51121 and returns the code once the browser lands with `expected_state`.
-pub async fn wait_for_callback(expected_state: &str) -> Result<String, OAuthError> {
-    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, CALLBACK_PORT)))
+/// Serves the callback on `port` and returns the code once the browser lands with `expected_state`.
+pub async fn wait_for_callback(port: u16, expected_state: &str) -> Result<String, OAuthError> {
+    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
         .await
-        .map_err(|source| OAuthError::CallbackPort {
-            port: CALLBACK_PORT,
-            source,
-        })?;
+        .map_err(|source| OAuthError::CallbackPort { port, source })?;
 
     let (mut socket, params) = next_answer(&listener, CALLBACK_PATH, expected_state).await?;
     match params.get("code") {
@@ -128,28 +165,32 @@ pub async fn wait_for_callback(expected_state: &str) -> Result<String, OAuthErro
     }
 }
 
+/// The client every Antigravity request goes out on: HTTP/1.1 written as Go writes it, as Antigravity's own is.
+fn client() -> go_http::Client {
+    static CLIENT: OnceLock<go_http::Client> = OnceLock::new();
+    CLIENT.get_or_init(go_http::Client::default).clone()
+}
+
 /// Trades the code for tokens, and finds who signed in and the project their subscription runs in.
-pub async fn exchange(
-    client: &reqwest::Client,
-    code: &str,
-    verifier: &str,
-) -> Result<(Credential, Profile), OAuthError> {
-    exchange_at(client, &Endpoints::google(), code, verifier).await
+pub async fn exchange(code: &str, pending: &Pending) -> Result<(Credential, Profile), OAuthError> {
+    exchange_at(&client(), &Endpoints::google(), code, pending).await
 }
 
 async fn exchange_at(
-    client: &reqwest::Client,
+    client: &go_http::Client,
     at: &Endpoints,
     code: &str,
-    verifier: &str,
+    pending: &Pending,
 ) -> Result<(Credential, Profile), OAuthError> {
+    let redirect = redirect_uri(pending.port);
+    // Sorted by key, as Go's `url.Values` encodes the form.
     let form = [
-        ("grant_type", "authorization_code"),
-        ("code", code),
-        ("redirect_uri", REDIRECT_URI),
         ("client_id", CLIENT_ID),
         ("client_secret", CLIENT_SECRET),
-        ("code_verifier", verifier),
+        ("code", code),
+        ("code_verifier", pending.verifier.as_str()),
+        ("grant_type", "authorization_code"),
+        ("redirect_uri", redirect.as_str()),
     ];
     let tokens = token(client, &at.token, &form).await?;
     let refresh = tokens
@@ -172,46 +213,106 @@ async fn exchange_at(
     Ok((credential, profile))
 }
 
-/// What the account's plan has left: groups of models sharing a 5-hour and a weekly limit.
-pub async fn quota_summary(client: &reqwest::Client, credential: &Credential) -> Option<Value> {
-    ask(client, ENDPOINT, "retrieveUserQuotaSummary", credential).await
-}
-
-async fn available_models_at(client: &reqwest::Client, base: &str, credential: &Credential) -> Option<Value> {
-    ask(client, base, "fetchAvailableModels", credential).await
-}
-
-/// Asks a Cloud Code method about the sign-in's project.
-async fn ask(client: &reqwest::Client, base: &str, method: &str, credential: &Credential) -> Option<Value> {
+/// Antigravity's `search_web` on the sign-in: Google's answer with its sources, as Antigravity's tool reports it.
+pub async fn web_search(credential: &Credential, query: &str) -> Option<String> {
     let Credential::OAuth { access, account, .. } = credential else {
         return None;
     };
-    let body = json!({ "project": account.as_deref().unwrap_or(FALLBACK_PROJECT) });
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    let track = (project == CONSUMER_PROJECT).then_some("consumer");
+    let body = proto::to_vec(&search::request(project, query));
+    let client = client();
+    let answer = Caller::new(&client, ENDPOINT, access)
+        .send("generateContent", body, track)
+        .await?;
 
-    Caller::new(client, base, access).call(method, &body, false).await
+    search::summary(query, &answer)
+}
+
+/// What the account's plan has left: groups of models sharing a 5-hour and a weekly limit.
+pub async fn quota_summary(credential: &Credential) -> Option<Value> {
+    ask(&client(), ENDPOINT, "retrieveUserQuotaSummary", credential).await
+}
+
+/// The model list, with the calls Antigravity's language server makes around it when it starts; only the list's
+/// answer is read.
+async fn available_models_at(client: &go_http::Client, at: &Endpoints, credential: &Credential) -> Option<Value> {
+    let Credential::OAuth { access, account, .. } = credential else {
+        return None;
+    };
+    let caller = Caller::new(client, &at.cloudcode, access);
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    let track = (project == CONSUMER_PROJECT).then_some("consumer");
+    caller
+        .call("loadCodeAssist", &[("metadata", json!({ "ideType": "ANTIGRAVITY" }))])
+        .await;
+    caller.call("fetchUserInfo", &[("project", json!(project))]).await;
+    let channel = [
+        ("project", json!(project)),
+        ("metadata", json!({ "updateChannel": "stable" })),
+    ];
+    caller.call("listExperiments", &channel).await;
+    caller.get(&format!("{}/v1alpha:fetchConfig", at.aicode), None).await;
+    let listed = ask(client, &at.cloudcode, "fetchAvailableModels", credential).await;
+
+    let remote = |method: &str| format!("{}/v1alpha/remote:{method}", at.aicode);
+    let reads = [
+        remote("searchExtensions?catalogs=antigravity-plugins-official&pageSize=1"),
+        remote("listProjects"),
+        remote("listTriggerOptions"),
+        remote("listCustomizations"),
+        remote("listTriggers?pageSize=50"),
+        format!("{}/v1internal/cascadeNuxes?page_size=1000", at.cloudcode),
+        remote("listConversations?pageSize=20"),
+        remote("getMendelFlags"),
+        remote("listPlugins?returnToApp=antigravity"),
+    ];
+    let token = format!("{}?access_token={access}", at.tokeninfo);
+    caller.anonymous_get(&token).await;
+    for read in reads {
+        caller.get(&read, None).await;
+    }
+    caller
+        .get(&format!("{}/v1beta:fetchLicenses", at.business), track)
+        .await;
+    caller
+        .call_with("fetchAdminControls", &[("project", json!(project))], track)
+        .await;
+
+    listed
+}
+
+/// Asks a Cloud Code method about the sign-in's project.
+async fn ask(client: &go_http::Client, base: &str, method: &str, credential: &Credential) -> Option<Value> {
+    let Credential::OAuth { access, account, .. } = credential else {
+        return None;
+    };
+    let project = account.as_deref().unwrap_or(FALLBACK_PROJECT);
+    let body = [("project", json!(project))];
+    let caller = Caller::new(client, base, access);
+    // Antigravity names a consumer account's track when it asks about quota.
+    let track = (method == "retrieveUserQuotaSummary" && project == CONSUMER_PROJECT).then_some("consumer");
+
+    caller.call_with(method, &body, track).await
 }
 
 /// A new access token; the refresh token and project stay unless Google names new ones, and a sign-in
 /// whose project was not found tries again.
-pub async fn refresh(
-    client: &reqwest::Client,
-    refresh_token: &str,
-    project: Option<&str>,
-) -> Result<Credential, OAuthError> {
-    refresh_at(client, &Endpoints::google(), refresh_token, project).await
+pub async fn refresh(refresh_token: &str, project: Option<&str>) -> Result<Credential, OAuthError> {
+    refresh_at(&client(), &Endpoints::google(), refresh_token, project).await
 }
 
 async fn refresh_at(
-    client: &reqwest::Client,
+    client: &go_http::Client,
     at: &Endpoints,
     refresh_token: &str,
     project: Option<&str>,
 ) -> Result<Credential, OAuthError> {
     let form = [
-        ("grant_type", "refresh_token"),
-        ("refresh_token", refresh_token),
         ("client_id", CLIENT_ID),
         ("client_secret", CLIENT_SECRET),
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
     ];
     let tokens = token(client, &at.token, &form).await?;
     let account = match project {
@@ -233,20 +334,22 @@ struct Tokens {
     expires_at: i64,
 }
 
-async fn token(client: &reqwest::Client, url: &str, form: &[(&str, &str)]) -> Result<Tokens, OAuthError> {
+async fn token(client: &go_http::Client, url: &str, form: &[(&str, &str)]) -> Result<Tokens, OAuthError> {
     let encoded: Vec<String> = form
         .iter()
         .map(|(key, value)| format!("{key}={}", encode(value)))
         .collect();
-    let timeouts = crate::llm::http::Timeouts::default();
-    let request = client
-        .post(url)
-        .header("content-type", "application/x-www-form-urlencoded")
-        .body(encoded.join("&"));
+    let request = go_http::Outgoing {
+        method: http::Method::POST,
+        url,
+        agent: GO_AGENT,
+        headers: vec![("Content-Type", "application/x-www-form-urlencoded".into())],
+        body: Some(encoded.join("&").into_bytes()),
+    };
 
-    let response = crate::llm::http::send(request, &timeouts).await?;
-    let status = response.status();
-    let text = crate::llm::http::bounded_body(response, &timeouts).await;
+    let response = timed(client.send(request)).await?;
+    let status = response.status;
+    let text = String::from_utf8_lossy(&response.bytes(MAX_BODY).await.unwrap_or_default()).into_owned();
     if !status.is_success() {
         return Err(OAuthError::TokenResponse { status, text });
     }
@@ -263,17 +366,34 @@ async fn token(client: &reqwest::Client, url: &str, form: &[(&str, &str)]) -> Re
     })
 }
 
-async fn email(client: &reqwest::Client, url: &str, access: &str) -> Option<String> {
-    let response = client.get(url).bearer_auth(access).send().await.ok()?;
-    let user = read_json(response).await?;
+async fn email(client: &go_http::Client, url: &str, access: &str) -> Option<String> {
+    let request = go_http::Outgoing {
+        method: http::Method::GET,
+        url,
+        agent: GO_AGENT,
+        headers: vec![("Authorization", format!("Bearer {access}"))],
+        body: None,
+    };
+    let user = read_json(timed(client.send(request)).await.ok()?).await?;
 
     user["email"].as_str().map(str::to_string)
 }
 
+/// A request that has not begun to answer within the usual wait fails as a transport error.
+async fn timed<T>(sent: impl Future<Output = Result<T, crate::llm::Error>>) -> Result<T, crate::llm::Error> {
+    let wait = crate::llm::http::Timeouts::default().headers;
+    tokio::time::timeout(wait, sent).await.unwrap_or_else(|_| {
+        Err(crate::llm::Error::Transport(format!(
+            "no response within {} s",
+            wait.as_secs()
+        )))
+    })
+}
+
 /// The account's Cloud Code project: the one it has, else one set up for its default tier.
 async fn project(caller: &Caller<'_>) -> Option<String> {
-    let body = json!({ "metadata": { "ideType": "ANTIGRAVITY" } });
-    let loaded = caller.call("loadCodeAssist", &body, false).await?;
+    let body = [("metadata", json!({ "ideType": "ANTIGRAVITY" }))];
+    let loaded = caller.call("loadCodeAssist", &body).await?;
     if let Some(project) = project_id(&loaded["cloudaicompanionProject"]) {
         return Some(project);
     }
@@ -296,13 +416,17 @@ fn default_tier(loaded: &Value) -> String {
 }
 
 async fn onboard(caller: &Caller<'_>, tier: &str) -> Option<String> {
-    let body = json!({
-        "tier_id": tier,
-        "metadata": { "ide_type": "ANTIGRAVITY", "ide_version": version(caller.client).await, "ide_name": "antigravity" },
-    });
+    let release = install::current().await.release.to_string();
+    let body = [
+        ("tier_id", json!(tier)),
+        (
+            "metadata",
+            json!({ "ide_type": "ANTIGRAVITY", "ide_version": release, "ide_name": "antigravity" }),
+        ),
+    ];
 
     for poll in 0..ONBOARD_POLLS {
-        let answer = caller.call("onboardUser", &body, true).await?;
+        let answer = caller.call("onboardUser", &body).await?;
         if answer["done"] == true {
             return project_id(&answer["response"]["cloudaicompanionProject"]);
         }
@@ -323,106 +447,112 @@ fn project_id(value: &Value) -> Option<String> {
 
 /// A signed-in caller of Cloud Code at `base`.
 struct Caller<'a> {
-    client: &'a reqwest::Client,
+    client: &'a go_http::Client,
     base: &'a str,
     access: &'a str,
 }
 
 impl<'a> Caller<'a> {
-    fn new(client: &'a reqwest::Client, base: &'a str, access: &'a str) -> Self {
+    fn new(client: &'a go_http::Client, base: &'a str, access: &'a str) -> Self {
         Self { client, base, access }
     }
 
-    /// Posts to a Cloud Code method as Antigravity does; `onboarding` adds the headers its Node client sends.
-    async fn call(&self, method: &str, body: &Value, onboarding: bool) -> Option<Value> {
-        let agent = user_agent(&version(self.client).await);
-        let mut request = self
-            .client
-            .post(format!("{}/v1internal:{method}", self.base))
-            .bearer_auth(self.access)
-            .timeout(Duration::from_secs(30))
-            .json(body);
-        request = if onboarding {
-            request
-                .header("user-agent", format!("{agent} google-api-nodejs-client/10.3.0"))
-                .header("x-goog-api-client", "gl-node/22.21.1")
-                .header("accept", "*/*")
-        } else {
-            request.header("user-agent", agent)
-        };
+    /// Posts to a Cloud Code method as Antigravity's language server does, its body's fields in the order given.
+    async fn call(&self, method: &str, body: &[(&str, Value)]) -> Option<Value> {
+        self.call_with(method, body, None).await
+    }
 
-        read_json(request.send().await.ok()?).await
+    /// A GET Antigravity makes with the sign-in, answer unread.
+    async fn get(&self, url: &str, track: Option<&str>) {
+        let mut headers = vec![("Authorization", format!("Bearer {}", self.access))];
+        if let Some(track) = track {
+            headers.push(("X-Aicode-Account-Track", track.to_string()));
+        }
+        self.read(url, &user_agent().await, headers).await;
+    }
+
+    /// A GET Antigravity makes as Go's plain client, without the sign-in, answer unread.
+    async fn anonymous_get(&self, url: &str) {
+        self.read(url, GO_AGENT, Vec::new()).await;
+    }
+
+    async fn read(&self, url: &str, agent: &str, headers: Vec<(&'static str, String)>) {
+        let request = go_http::Outgoing {
+            method: http::Method::GET,
+            url,
+            agent,
+            headers,
+            body: None,
+        };
+        let sent = async {
+            let _ = self.client.send(request).await.ok()?.bytes(MAX_BODY).await;
+            Some(())
+        };
+        let _ = tokio::time::timeout(CALL_WAIT, sent).await;
+    }
+
+    /// `call`, naming the account's track when Antigravity would.
+    async fn call_with(&self, method: &str, body: &[(&str, Value)], track: Option<&str>) -> Option<Value> {
+        self.send(method, proto::fields_in_order(body), track).await
+    }
+
+    /// Posts `body` as it is written.
+    async fn send(&self, method: &str, body: Vec<u8>, track: Option<&str>) -> Option<Value> {
+        let url = format!("{}/v1internal:{method}", self.base);
+        let agent = user_agent().await;
+        let mut headers = vec![
+            ("Authorization", format!("Bearer {}", self.access)),
+            ("Content-Type", "application/json".to_string()),
+        ];
+        if let Some(track) = track {
+            headers.push(("X-Aicode-Account-Track", track.to_string()));
+        }
+        let request = go_http::Outgoing {
+            method: http::Method::POST,
+            url: &url,
+            agent: &agent,
+            headers,
+            body: Some(body),
+        };
+        let sent = tokio::time::timeout(CALL_WAIT, async {
+            read_json(self.client.send(request).await.ok()?).await
+        });
+
+        sent.await.ok().flatten()
     }
 }
 
-async fn read_json(mut response: reqwest::Response) -> Option<Value> {
-    if !response.status().is_success() {
+async fn read_json(response: go_http::Response) -> Option<Value> {
+    if !response.status.is_success() {
         return None;
     }
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if body.len() + chunk.len() > MAX_BODY {
-            return None;
-        }
-        body.extend_from_slice(&chunk);
-    }
 
-    serde_json::from_slice(&body).ok()
+    serde_json::from_slice(&response.bytes(MAX_BODY).await?).ok()
 }
 
-/// What Antigravity's own requests call themselves.
-fn user_agent(version: &str) -> String {
-    let build = BUILDS
-        .iter()
-        .find(|(release, _)| *release == version)
-        .map(|(_, build)| format!("; cl={build}"))
-        .unwrap_or_default();
-
-    format!("antigravity/hub/{version} (aidev_client; os_type=darwin; arch=arm64{build})")
+/// A path as the `file:///` address Antigravity names logs and transcripts by.
+pub(crate) fn file_uri(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
 }
 
-/// The current Antigravity release from its update manifest, read at most every few hours.
-async fn version(client: &reqwest::Client) -> String {
-    static KNOWN: Mutex<Option<(Instant, String)>> = Mutex::new(None);
-    if cfg!(test) {
-        return DEFAULT_VERSION.into();
-    }
-    if let Some((at, version)) = KNOWN.lock().unwrap().clone()
-        && at.elapsed() < VERSION_TTL
-    {
-        return version;
-    }
-
-    let version = latest_version(client).await.unwrap_or_else(|| DEFAULT_VERSION.into());
-    *KNOWN.lock().unwrap() = Some((Instant::now(), version.clone()));
-
-    version
+/// What Antigravity's language server calls itself: the newest release and build `install` knows, with this
+/// machine's OS and architecture in Go's names.
+pub(super) async fn user_agent() -> String {
+    user_agent_for(install::current().await)
 }
 
-async fn latest_version(client: &reqwest::Client) -> Option<String> {
-    let response = client
-        .get(MANIFEST_URL)
-        .header("user-agent", "electron-builder")
-        .header("cache-control", "no-cache")
-        .timeout(Duration::from_secs(5))
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?;
-    let bytes = response.bytes().await.ok()?;
-    let text = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).into_owned();
+fn user_agent_for(version: &install::Version) -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        os => os,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        arch => arch,
+    };
 
-    manifest_version(&text)
-}
-
-fn manifest_version(manifest: &str) -> Option<String> {
-    let version = manifest
-        .lines()
-        .find_map(|line| line.strip_prefix("version:"))?
-        .trim()
-        .trim_matches(['"', '\'']);
-    let numeric = !version.is_empty() && version.split('.').all(|part| part.parse::<u32>().is_ok());
-
-    numeric.then(|| version.to_string())
+    let install::Version { release, build } = version;
+    format!("antigravity/hub/{release} (aidev_client; os_type={os}; arch={arch}; cl={build})")
 }

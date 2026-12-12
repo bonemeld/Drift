@@ -29,9 +29,22 @@ impl Tool for Edit {
                     "path": { "type": "string", "description": "File to edit." },
                     "old_string": { "type": "string", "description": "Exact text to replace, copied from a read." },
                     "new_string": { "type": "string", "description": "Replacement text." },
-                    "replace_all": { "type": "boolean", "description": "Replace every occurrence instead of requiring exactly one. Default false." }
+                    "replace_all": { "type": "boolean", "description": "Replace every occurrence instead of requiring exactly one. Default false." },
+                    "edits": {
+                        "type": "array",
+                        "description": "Several edits to this file in one call, instead of old_string and new_string: each applies to the file as the ones before it left it, and if any misses, none is made and every miss is reported.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "old_string": { "type": "string" },
+                                "new_string": { "type": "string" },
+                                "replace_all": { "type": "boolean" }
+                            },
+                            "required": ["old_string", "new_string"]
+                        }
+                    }
                 },
-                "required": ["path", "old_string", "new_string"]
+                "required": ["path"]
             }),
         }
     }
@@ -54,24 +67,12 @@ impl Tool for Edit {
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
             let path = ctx.resolve(required_str(&input, "path")?);
-            let old = required_str(&input, "old_string")?;
-            let new = input["new_string"]
-                .as_str()
-                .ok_or(ToolError("`new_string` is required".into()))?;
-            let replace_all = input["replace_all"].as_bool().unwrap_or(false);
+            let edits = asked_edits(&input)?;
             let name = display(&path, ctx.workdir());
-            if old == new {
-                return Err(ToolError(
-                    "old_string and new_string are identical, so nothing would change; to insert, new_string is the anchor \
-                     followed by the new text"
-                        .into(),
-                ));
-            }
 
             let (raw, encoding) = read_for_edit(&path, &name).await?;
             let body = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
-            let (updated, replacements) = matching::replace(body, old, new, replace_all)
-                .map_err(|refusal| refused(&refusal, body, old, &name))?;
+            let (updated, replacements) = apply(body, &edits, &name)?;
             let (content, updated_view) = (body.replace("\r\n", "\n"), updated.replace("\r\n", "\n"));
 
             let written = if raw.starts_with('\u{feff}') && !updated.starts_with('\u{feff}') {
@@ -105,6 +106,71 @@ impl Tool for Edit {
     }
 }
 
+/// One replacement an edit call asks for.
+struct Asked {
+    old: String,
+    new: String,
+    all: bool,
+}
+
+/// The call's edits: its `edits` list, else its one `old_string` and `new_string`.
+fn asked_edits(input: &Value) -> Result<Vec<Asked>, ToolError> {
+    let one = |edit: &Value| -> Result<Asked, ToolError> {
+        let old = required_str(edit, "old_string")?;
+        let new = edit["new_string"]
+            .as_str()
+            .ok_or(ToolError("`new_string` is required".into()))?;
+        if old == new {
+            return Err(ToolError(
+                "old_string and new_string are identical, so nothing would change; to insert, new_string is the anchor \
+                 followed by the new text"
+                    .into(),
+            ));
+        }
+        Ok(Asked {
+            old: old.into(),
+            new: new.into(),
+            all: edit["replace_all"].as_bool().unwrap_or(false),
+        })
+    };
+
+    match input["edits"].as_array().filter(|edits| !edits.is_empty()) {
+        Some(edits) => edits.iter().map(one).collect(),
+        None => Ok(vec![one(input)?]),
+    }
+}
+
+/// Every edit made in turn; one that misses leaves the file unchanged, and with several each miss is named.
+fn apply(body: &str, edits: &[Asked], name: &str) -> Result<(String, usize), ToolError> {
+    let mut updated = body.to_string();
+    let mut replacements = 0;
+    let mut misses = Vec::new();
+    for (index, edit) in edits.iter().enumerate() {
+        match matching::replace(&updated, &edit.old, &edit.new, edit.all) {
+            Ok((next, count)) => {
+                updated = next;
+                replacements += count;
+            }
+            Err(refusal) => misses.push((index, refused(&refusal, &updated, &edit.old, name).0)),
+        }
+    }
+
+    match misses.as_slice() {
+        [] => Ok((updated, replacements)),
+        [(_, reason)] if edits.len() == 1 => Err(ToolError(reason.clone())),
+        _ => {
+            let listed: Vec<String> = misses
+                .iter()
+                .map(|(index, reason)| format!("- edit {}: {reason}", index + 1))
+                .collect();
+            Err(ToolError(format!(
+                "No edits were made; fix these and send all the edits again:\n{}",
+                listed.join("\n")
+            )))
+        }
+    }
+}
+
 /// The file's text and encoding, once it exists. It need not have been read: `old_string` must match it exactly
 /// and once, which proves the model knows the text it changes.
 async fn read_for_edit(path: &std::path::Path, name: &str) -> Result<(String, Encoding), ToolError> {
@@ -131,10 +197,7 @@ async fn read_for_edit(path: &std::path::Path, name: &str) -> Result<(String, En
 fn proposed(path: &std::path::Path, name: &str, input: &Value) -> Option<String> {
     let (raw, _) = decode(&std::fs::read(path).ok()?)?;
     let body = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
-    let (old, new) = (input["old_string"].as_str()?, input["new_string"].as_str()?);
-    let replace_all = input["replace_all"].as_bool().unwrap_or(false);
-
-    let (updated, _) = matching::replace(body, old, new, replace_all).ok()?;
+    let (updated, _) = apply(body, &asked_edits(input).ok()?, name).ok()?;
     Some(diff(name, &body.replace("\r\n", "\n"), &updated.replace("\r\n", "\n")))
 }
 
@@ -319,6 +382,37 @@ mod tests {
         assert!(
             miss.diff.is_none(),
             "an edit that would not apply shows no change; running it says why"
+        );
+    }
+
+    #[tokio::test]
+    async fn several_edits_are_all_made_or_none_with_every_miss_named() {
+        let sandbox = Sandbox::new("edit-several");
+        let path = sandbox.file("s.txt", "red green blue\n");
+        let both = json!({ "path": "s.txt", "edits": [
+            { "old_string": "red", "new_string": "pink" },
+            { "old_string": "blue", "new_string": "navy" },
+        ] });
+
+        let made = edit(&sandbox, both).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "pink green navy\n");
+        assert_eq!(made.metadata.replacements, Some(2));
+
+        let missing = json!({ "path": "s.txt", "edits": [
+            { "old_string": "green", "new_string": "lime" },
+            { "old_string": "absent", "new_string": "x" },
+            { "old_string": "gone", "new_string": "y" },
+        ] });
+        let refused = edit(&sandbox, missing).await.unwrap_err().0;
+        assert!(refused.starts_with("No edits were made"), "{refused}");
+        assert!(
+            refused.contains("- edit 2: ") && refused.contains("- edit 3: "),
+            "{refused}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "pink green navy\n",
+            "nothing was made"
         );
     }
 

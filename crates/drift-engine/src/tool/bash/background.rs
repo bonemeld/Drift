@@ -49,7 +49,7 @@ pub(super) async fn moved(
     started: Started,
     spooled: Spooled,
     limit: Option<Duration>,
-    why: String,
+    (why, wake): (String, bool),
 ) -> Output {
     let title = started.title.clone();
     let mut output = Output {
@@ -57,7 +57,7 @@ pub(super) async fn moved(
         output: without_blank_ends(&spooled.text).to_string(),
         metadata: ToolMetadata::default(),
     };
-    let handle = hand_over(context, started, spooled.text.into_bytes(), false);
+    let handle = hand_over(context, started, spooled.text.into_bytes(), wake && subagent(context));
     output.metadata = ToolMetadata {
         shell_timeout_ms: Some(limit.map(|limit| limit.as_millis() as u64)),
         output_bytes: Some(spooled.total),

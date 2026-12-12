@@ -16,14 +16,15 @@ const PARTS_IN_RANGE: &str = "SELECT p.id, p.session_id, p.json, p.message_id, p
      FROM message m JOIN part p ON p.message_id = m.id
      WHERE m.session_id = ?1 AND m.id >= ?2 AND m.id <= ?3 ORDER BY m.id, p.id";
 
-const MESSAGE_COLUMNS: &str = "id, session_id, role, status, model_provider, model_id, usage_json, cost, error, created_at, finished_at, summary, agent, ending, generation_ms, account, refusal_json, cache_miss";
+const MESSAGE_COLUMNS: &str = "id, session_id, role, status, model_provider, model_id, usage_json, cost, error, created_at, finished_at, summary, agent, ending, generation_ms, account, refusal_json, cache_miss, from_agent, variant";
 
 pub(super) struct NewMessage<'a> {
-    session_id: &'a str,
+    pub(super) session_id: &'a str,
     role: Role,
     model: Option<&'a ModelRef>,
     agent: Option<&'a str>,
     summary: bool,
+    from_agent: bool,
 }
 
 impl<'a> NewMessage<'a> {
@@ -34,6 +35,15 @@ impl<'a> NewMessage<'a> {
             model,
             agent: None,
             summary: false,
+            from_agent: false,
+        }
+    }
+
+    /// A user prompt, from_agent when an agent wrote it for its subagent.
+    pub(super) fn prompt(session_id: &'a str, model: &'a ModelRef, from_agent: bool) -> Self {
+        Self {
+            from_agent,
+            ..Self::new(session_id, Role::User, Some(model))
         }
     }
 }
@@ -45,6 +55,20 @@ const INTERRUPT_RUNNING_CALLS: &str = "UPDATE part SET json = json_set(json, '$.
         '$.output', 'This call was interrupted when Drift stopped, before it produced a result.', '$.finishedAt', ?1)
     WHERE session_id IN (SELECT session_id FROM turn_claim UNION SELECT session_id FROM task WHERE state IN ('queued', 'running', 'waiting'))
     AND json_extract(json, '$.type') = 'tool_call' AND json_extract(json, '$.status') IN ('pending', 'running')";
+
+/// A conversation's history before its latest compaction, as [`Store::summarised`] reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Summarised {
+    pub prompts: usize,
+    pub replies: usize,
+    pub calls: usize,
+    pub summaries: usize,
+    /// Claude, or any model but Gemini, wrote part of it.
+    pub claude: bool,
+    pub other_model: bool,
+    /// The prompts typed since the compaction before it, in order.
+    pub typed: Vec<String>,
+}
 
 impl Store {
     pub fn create_message(&self, session_id: &str, role: Role, model: Option<&ModelRef>) -> rusqlite::Result<Message> {
@@ -268,6 +292,56 @@ impl Store {
         Ok(with_parts_in(self, &connection, session_id, message.into_iter().collect())?.pop())
     }
 
+    /// The conversation before `before`, counted as Antigravity counts its steps, which models wrote it, and the
+    /// prompts typed since the summary before it.
+    pub fn summarised(&self, session_id: &str, before: &str) -> rusqlite::Result<Summarised> {
+        let connection = self.read();
+        let (prompts, replies, summaries, claude, other): (usize, usize, usize, bool, bool) = connection
+            .prepare_cached(
+                "SELECT COALESCE(SUM(role = 'user' AND summary = 0), 0),
+                        COALESCE(SUM(role = 'assistant' AND summary = 0 AND status IN ('done', 'aborted')), 0),
+                        COALESCE(SUM(summary = 1 AND status = 'done'), 0),
+                        COALESCE(MAX(role = 'assistant' AND model_id LIKE '%claude%'), 0),
+                        COALESCE(MAX(role = 'assistant' AND summary = 0 AND model_id NOT LIKE '%gemini%'), 0)
+                 FROM message WHERE session_id = ?1 AND id < ?2",
+            )?
+            .query_row(params![session_id, before], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            })?;
+        // Matches idx_part_call's condition, so it counts from that index rather than every part.
+        let calls: usize = connection
+            .prepare_cached(
+                "SELECT COUNT(*) FROM part WHERE session_id = ?1 AND json_extract(json, '$.type') = 'tool_call'
+                 AND json_extract(json, '$.callId') IS NOT NULL AND message_id < ?2",
+            )?
+            .query_row(params![session_id, before], |row| row.get(0))?;
+        let since: Option<String> = connection
+            .prepare_cached(
+                "SELECT MAX(id) FROM message WHERE session_id = ?1 AND id < ?2 AND summary = 1 AND status = 'done'",
+            )?
+            .query_row(params![session_id, before], |row| row.get(0))?;
+        let typed = connection
+            .prepare_cached(
+                "SELECT json_extract(p.json, '$.text') FROM part p JOIN message m ON m.id = p.message_id
+                 WHERE m.session_id = ?1 AND m.role = 'user' AND m.summary = 0 AND m.id > ?2 AND m.id < ?3
+                 AND json_extract(p.json, '$.type') = 'text' ORDER BY p.id",
+            )?
+            .query_map(params![session_id, since.unwrap_or_default(), before], |row| {
+                row.get::<_, String>(0)
+            })?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+
+        Ok(Summarised {
+            prompts,
+            replies,
+            calls,
+            summaries,
+            claude,
+            other_model: other,
+            typed,
+        })
+    }
+
     /// One message and its parts.
     pub fn with_parts(&self, message_id: &str) -> rusqlite::Result<Option<MessageWithParts>> {
         let connection = self.read();
@@ -310,6 +384,8 @@ fn map_message(row: &Row) -> rusqlite::Result<Message> {
             .zip(model)
             .map(|(provider, model)| ModelRef { provider, model }),
         agent: row.get(12)?,
+        from_agent: row.get(18)?,
+        variant: row.get(19)?,
         usage: serde_json::from_str(&usage).unwrap_or_default(),
         cost: row.get(7)?,
         error: row.get(8)?,
@@ -405,6 +481,7 @@ pub(super) fn insert_message(connection: &Connection, new: NewMessage<'_>) -> ru
         model,
         agent,
         summary,
+        from_agent,
     } = new;
     let agent = match agent {
         Some(agent) => Some(agent.to_string()),
@@ -424,6 +501,8 @@ pub(super) fn insert_message(connection: &Connection, new: NewMessage<'_>) -> ru
         },
         model: model.cloned(),
         agent,
+        from_agent,
+        variant: None,
         usage: Usage::default(),
         cost: 0.0,
         error: None,
@@ -438,11 +517,11 @@ pub(super) fn insert_message(connection: &Connection, new: NewMessage<'_>) -> ru
     };
 
     connection.prepare_cached(
-        "INSERT INTO message(id, session_id, role, status, model_provider, model_id, usage_json, cost, created_at, summary, agent)
-         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10)"
+        "INSERT INTO message(id, session_id, role, status, model_provider, model_id, usage_json, cost, created_at, summary, agent, from_agent)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10, ?11)"
     )?.execute(params![message.id, message.session_id, role_str(role), status_str(message.status),
         model.map(|model| &model.provider), model.map(|model| &model.model), serde_json::to_string(&message.usage).unwrap(),
-        message.created_at, summary, message.agent])?;
+        message.created_at, summary, message.agent, from_agent])?;
 
     Ok(message)
 }

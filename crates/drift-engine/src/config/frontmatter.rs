@@ -26,7 +26,7 @@ pub(super) enum PermissionError {
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Document {
+pub(crate) struct Document {
     pub fields: BTreeMap<String, String>,
     /// Indented lines under a key with no value of its own: `- item` lines, or `name: true|false` lines.
     nested: BTreeMap<String, Vec<String>>,
@@ -34,11 +34,44 @@ pub(super) struct Document {
 }
 
 impl Document {
-    pub(super) fn field(&self, key: &str) -> Option<String> {
-        self.fields
-            .get(key)
-            .map(|value| unquote(value).to_string())
-            .filter(|value| !value.is_empty())
+    pub(crate) fn field(&self, key: &str) -> Option<String> {
+        let raw = self.fields.get(key)?;
+        let value = match raw.as_str() {
+            block if block_scalar(block) => self.block(key, block.starts_with('>')),
+            _ => plain(raw),
+        };
+
+        Some(value).filter(|value| !value.is_empty())
+    }
+
+    /// A YAML block scalar's indented lines: folded into one line per paragraph (`>`) or kept as written (`|`).
+    fn block(&self, key: &str, folded: bool) -> String {
+        let lines = self.nested.get(key).map(Vec::as_slice).unwrap_or_default();
+        let indent = lines
+            .iter()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| line.len() - line.trim_start().len())
+            .min()
+            .unwrap_or(0);
+        let lines = lines
+            .iter()
+            .map(|line| if line.trim().is_empty() { "" } else { &line[indent..] });
+        if !folded {
+            return lines.collect::<Vec<_>>().join("\n").trim_end().to_string();
+        }
+
+        let mut text = String::new();
+        for line in lines {
+            match (line.is_empty(), text.is_empty() || text.ends_with('\n')) {
+                (true, _) => text.push('\n'),
+                (false, true) => text.push_str(line),
+                (false, false) => {
+                    text.push(' ');
+                    text.push_str(line);
+                }
+            }
+        }
+        text.trim_end().to_string()
     }
 
     /// A list given inline (`a, b` or `[a, b]`), as `- item` lines, or as a `name: true|false` map,
@@ -224,7 +257,7 @@ fn map_permissions(value: &Flow) -> Result<Vec<crate::permission::Rule>, Permiss
     Ok(rules)
 }
 
-pub(super) fn parse(text: &str) -> Document {
+pub(crate) fn parse(text: &str) -> Document {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
     let Some(rest) = text.strip_prefix("---\n") else {
         return Document {
@@ -246,7 +279,11 @@ pub(super) fn parse(text: &str) -> Document {
     let mut open: Option<String> = None;
     for line in head.lines() {
         let indented = line.starts_with([' ', '\t']);
-        match (indented, &open) {
+        // A blank line inside a block scalar is a paragraph break; anywhere else it is nothing.
+        let in_block = open
+            .as_ref()
+            .is_some_and(|key| doc.fields.get(key).is_some_and(|value| block_scalar(value)));
+        match (indented || (in_block && line.trim().is_empty()), &open) {
             (true, Some(key)) => {
                 doc.nested.entry(key.clone()).or_default().push(line.to_string());
             }
@@ -255,7 +292,7 @@ pub(super) fn parse(text: &str) -> Document {
                     continue;
                 };
                 let (key, value) = (key.trim().to_string(), value.trim().to_string());
-                open = value.is_empty().then(|| key.clone());
+                open = (value.is_empty() || block_scalar(&value)).then(|| key.clone());
                 doc.fields.insert(key, value);
             }
         }
@@ -280,6 +317,25 @@ fn entry(text: &str) -> Option<String> {
     }
 }
 
+/// A value that says its text follows on the indented lines below: `>` folds them, `|` keeps them.
+fn block_scalar(value: &str) -> bool {
+    matches!(value, ">" | ">-" | ">+" | "|" | "|-" | "|+")
+}
+
+/// A plain or quoted value as YAML reads it: a double-quoted one with its escapes undone, a single-quoted one with
+/// its doubled quotes.
+fn plain(raw: &str) -> String {
+    let quoted = |mark: char| raw.len() >= 2 && raw.starts_with(mark) && raw.ends_with(mark);
+    if quoted('"') {
+        return raw[1..raw.len() - 1].replace("\\\"", "\"").replace("\\\\", "\\");
+    }
+    if quoted('\'') {
+        return raw[1..raw.len() - 1].replace("''", "'");
+    }
+
+    raw.to_string()
+}
+
 fn unquote(text: &str) -> &str {
     text.trim_matches(|character| character == '"' || character == '\'')
 }
@@ -296,6 +352,24 @@ mod tests {
         assert_eq!(doc.body, "Body here.\n");
         assert_eq!(parse("no front matter").body, "no front matter");
         assert_eq!(parse("---\nname: x\n---").body, "");
+    }
+
+    #[test]
+    fn block_scalars_fold_or_keep_their_lines_and_quoted_values_lose_their_escapes() {
+        let doc = parse(concat!(
+            "---\n",
+            "description: >-\n  One line\n  goes on.\n\n  Next paragraph.\n",
+            "literal: |\n  a\n    b\n",
+            "quoted: \"Say \\\"hi\\\" now\"\n",
+            "---\n",
+        ));
+
+        assert_eq!(
+            doc.field("description").as_deref(),
+            Some("One line goes on.\nNext paragraph.")
+        );
+        assert_eq!(doc.field("literal").as_deref(), Some("a\n  b"));
+        assert_eq!(doc.field("quoted").as_deref(), Some("Say \"hi\" now"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Tools the model can call. Each one declares its schema, its permission and how to run.
 
+pub(crate) mod antigravity;
 pub mod apply_patch;
 mod ask;
 pub mod bash;

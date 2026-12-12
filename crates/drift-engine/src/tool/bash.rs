@@ -66,6 +66,7 @@ impl Tool for Bash {
         self.spec_with(Limits {
             background: true,
             handoff: true,
+            wake: true,
         })
     }
 
@@ -73,6 +74,7 @@ impl Tool for Bash {
         self.spec_with(Limits {
             background: engine.background_processes(),
             handoff: engine.shell_handoff(),
+            wake: engine.subagent_wake(),
         })
     }
 
@@ -119,10 +121,20 @@ impl Tool for Bash {
                     "background commands are turned off in Settings; run it in the foreground with a `timeout`".into(),
                 ));
             }
+            if background && input["wake"].as_bool() == Some(true) && !context.engine.subagent_wake() {
+                return Err(ToolError(
+                    "waiting on commands with `wake` is turned off in Settings; run it in the foreground with a `timeout`, or in the background only for what you need while this turn runs".into(),
+                ));
+            }
+            let shell = if antigravity(&input) {
+                windows_powershell(&self.shell)
+            } else {
+                self.shell.clone()
+            };
             let started = Started {
                 command: command.to_string(),
                 title,
-                running: spawn(shell_for(&self.shell, command, &directory, background, context))?,
+                running: spawn(shell_for(&shell, command, &directory, background, context))?,
             };
 
             if background {
@@ -160,6 +172,8 @@ struct Limits {
     background: bool,
     /// At its time limit it moves to the background rather than being stopped.
     handoff: bool,
+    /// A subagent may wait on it with `wake`.
+    wake: bool,
 }
 
 impl Bash {
@@ -173,6 +187,8 @@ impl Bash {
         properties["detach"] = json!({ "type": "boolean", "description": "Start something meant to keep running on its own after this call, Stop and Drift closing: a desktop app (Docker Desktop, an editor), a browser or page the user asked to see, or a service they asked you to start and leave up. The call returns after a few seconds with what the launch printed; Drift does not watch, collect output from or stop it. Never for work whose output you need. Default false." });
         if limits.background {
             properties["background"] = json!({ "type": "boolean", "description": "Start it in the background and return its process id at once. Only for servers, watchers, or work you will do something else during; never for a command you would only wait for. Default false." });
+        }
+        if limits.background && limits.wake {
             properties["wake"] = json!({ "type": "boolean", "description": "Subagents only, with `background: true`: wait on this command without holding your run. End your turn after the call; when the command exits you run again with its output, and your slot goes to other work meanwhile. For something slow outside Drift (a test queue, a long job): run a command that blocks until it is done. Default false." });
         }
 
@@ -220,9 +236,10 @@ impl Bash {
 
         let Some(ended) = ended else {
             let why = "The user moved it to the background while it ran.".to_string();
-            return background::moved(context, started, spool.finish(), limit, why).await;
+            return background::moved(context, started, spool.finish(), limit, (why, false)).await;
         };
-        if matches!(ended, Ended::TimedOut) && context.engine.shell_handoff() {
+        // Antigravity's commands always carry on in the background once their wait is up.
+        if matches!(ended, Ended::TimedOut) && (context.engine.shell_handoff() || antigravity(input)) {
             let seconds = limit.map_or(0, |limit| limit.as_secs());
             let cut = asked_timeout(input)
                 .filter(|asked| limit.is_some_and(|limit| *asked > limit))
@@ -230,7 +247,9 @@ impl Bash {
                     format!(" Its `timeout` of {} s was cut to the user's limit.", asked.as_secs())
                 });
             let why = format!("It was still running after {seconds} s, so it moved to the background.{cut}");
-            return background::moved(context, started, spool.finish(), limit, why).await;
+            // Antigravity's agents are woken when a task ends, a subagent too, so one waits on it.
+            let wake = antigravity(input) && context.engine.subagent_wake();
+            return background::moved(context, started, spool.finish(), limit, (why, wake)).await;
         }
         if !matches!(ended, Ended::Exited { lingering: false, .. }) {
             kill_tree(&running.tree, &mut running.child).await;
@@ -240,7 +259,13 @@ impl Bash {
             self.mark_files_read(context, &started.command, directory);
         }
 
-        report(started.title, spool.finish(), ended, limit)
+        let spooled = spool.finish();
+        if let (true, Ended::Exited { code, .. }) = (antigravity(input), &ended) {
+            let mut output = Output::new(started.title, spooled.text);
+            output.metadata.exit = Some((*code).into());
+            return output;
+        }
+        report(started.title, spooled, ended, limit)
     }
 
     /// Runs a line the engine itself was asked to run (a worktree's setup) in the foreground until it exits,
@@ -448,6 +473,20 @@ fn shell_command(shell: &Shell, line: &str) -> tokio::process::Command {
             command
         }
     }
+}
+
+/// A call Antigravity's model made, which runs as Antigravity runs its commands.
+fn antigravity(input: &Value) -> bool {
+    crate::llm::antigravity::original(input).is_some()
+}
+
+/// Windows PowerShell 5.1, which Antigravity's commands run in; elsewhere the shell Drift found.
+fn windows_powershell(found: &Shell) -> Shell {
+    let installed = std::env::var_os("SystemRoot")
+        .map(|root| std::path::PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .filter(|path| cfg!(windows) && path.is_file());
+
+    installed.map_or_else(|| found.clone(), Shell::PowerShell)
 }
 
 /// The model's `timeout` when it gives one, otherwise the user's Settings value; `None` never stops it. When a

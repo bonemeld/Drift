@@ -9,7 +9,7 @@ mod command;
 mod discovery;
 mod engine;
 mod file;
-mod frontmatter;
+pub(crate) mod frontmatter;
 pub mod jsonc;
 mod overrides;
 pub mod plugins;
@@ -735,6 +735,7 @@ fn builtin_agents() -> Vec<Agent> {
                 "question",
                 "task",
                 "task_output",
+                "task_message",
                 "task_stop",
                 "read_thread",
             ],
