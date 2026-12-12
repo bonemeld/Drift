@@ -11,11 +11,15 @@ publish = false
 # `--snapshot FILE.png` draws the window offscreen through the kit's test support: how changes are checked
 # without capturing the screen.
 snapshot = ["gpui-kit/test-support", "dep:image"]
+# Debug builds run under `dx serve --hot-patch` take each saved change to a view without restarting.
+hot = ["gpui/hot-reload"]
 
 [dependencies]
 base64 = "0.22"
 drift-engine = { path = "../drift-engine" }
 gpui-kit = { version = "0.12", features = ["syntect"] }
+# Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
+gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde_json = "1"
