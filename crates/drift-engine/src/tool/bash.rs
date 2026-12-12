@@ -126,10 +126,15 @@ impl Tool for Bash {
                     "waiting on commands with `wake` is turned off in Settings; run it in the foreground with a `timeout`, or in the background only for what you need while this turn runs".into(),
                 ));
             }
+            let shell = if antigravity(&input) {
+                windows_powershell(&self.shell)
+            } else {
+                self.shell.clone()
+            };
             let started = Started {
                 command: command.to_string(),
                 title,
-                running: spawn(shell_for(&self.shell, command, &directory, background, context))?,
+                running: spawn(shell_for(&shell, command, &directory, background, context))?,
             };
 
             if background {
@@ -233,7 +238,8 @@ impl Bash {
             let why = "The user moved it to the background while it ran.".to_string();
             return background::moved(context, started, spool.finish(), limit, why).await;
         };
-        if matches!(ended, Ended::TimedOut) && context.engine.shell_handoff() {
+        // Antigravity's commands always carry on in the background once their wait is up.
+        if matches!(ended, Ended::TimedOut) && (context.engine.shell_handoff() || antigravity(input)) {
             let seconds = limit.map_or(0, |limit| limit.as_secs());
             let cut = asked_timeout(input)
                 .filter(|asked| limit.is_some_and(|limit| *asked > limit))
@@ -251,7 +257,13 @@ impl Bash {
             self.mark_files_read(context, &started.command, directory);
         }
 
-        report(started.title, spool.finish(), ended, limit)
+        let spooled = spool.finish();
+        if let (true, Ended::Exited { code, .. }) = (antigravity(input), &ended) {
+            let mut output = Output::new(started.title, spooled.text);
+            output.metadata.exit = Some((*code).into());
+            return output;
+        }
+        report(started.title, spooled, ended, limit)
     }
 
     /// Runs a line the engine itself was asked to run (a worktree's setup) in the foreground until it exits,
@@ -459,6 +471,20 @@ fn shell_command(shell: &Shell, line: &str) -> tokio::process::Command {
             command
         }
     }
+}
+
+/// A call Antigravity's model made, which runs as Antigravity runs its commands.
+fn antigravity(input: &Value) -> bool {
+    crate::llm::antigravity::original(input).is_some()
+}
+
+/// Windows PowerShell 5.1, which Antigravity's commands run in; elsewhere the shell Drift found.
+fn windows_powershell(found: &Shell) -> Shell {
+    let installed = std::env::var_os("SystemRoot")
+        .map(|root| std::path::PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .filter(|path| cfg!(windows) && path.is_file());
+
+    installed.map_or_else(|| found.clone(), Shell::PowerShell)
 }
 
 /// The model's `timeout` when it gives one, otherwise the user's Settings value; `None` never stops it. When a

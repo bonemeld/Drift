@@ -15,8 +15,8 @@ impl Registry {
     pub fn builtin() -> Self {
         let bash = bash::Bash::detect();
         Self {
-            builtin: vec![
-                Arc::new(read::Read),
+            builtin: <Vec<Arc<dyn Tool>>>::from([
+                Arc::new(read::Read) as Arc<dyn Tool>,
                 Arc::new(write::Write),
                 Arc::new(edit::Edit),
                 Arc::new(apply_patch::ApplyPatch),
@@ -42,7 +42,14 @@ impl Registry {
                 Arc::new(worktree::List),
                 Arc::new(worktree::Remove),
                 Arc::new(worktree::Move),
-            ],
+            ])
+            .into_iter()
+            .chain(
+                super::antigravity::natives()
+                    .into_iter()
+                    .map(|tool| Arc::new(tool) as Arc<dyn Tool>),
+            )
+            .collect(),
         }
     }
 
@@ -52,14 +59,19 @@ impl Registry {
     }
 
     pub fn offered(&self, profile: ToolProfile) -> Vec<Arc<dyn Tool>> {
-        let hidden: &[&str] = match profile {
-            ToolProfile::Edit => &["apply_patch"],
-            ToolProfile::ApplyPatch => &["edit", "write"],
+        let antigravity = |name: &str| super::antigravity::NAMES.contains(&name);
+        let offered = |name: &str| match profile {
+            ToolProfile::Edit => name != "apply_patch" && !antigravity(name),
+            ToolProfile::ApplyPatch => !["edit", "write"].contains(&name) && !antigravity(name),
+            // Antigravity's models get the Drift tools its own run on and its own small ones, nothing else.
+            ToolProfile::Antigravity => {
+                antigravity(name) || crate::llm::antigravity::drift_tools().any(|drift| drift == name)
+            }
         };
 
         self.builtin
             .iter()
-            .filter(|tool| !hidden.contains(&tool.spec().name.as_str()))
+            .filter(|tool| offered(&tool.spec().name))
             .cloned()
             .collect()
     }

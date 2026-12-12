@@ -4071,7 +4071,7 @@ export interface components {
          * @description How a model edits files: what its training makes it good at, decided here and nowhere else.
          * @enum {string}
          */
-        ToolProfile: "edit" | "apply_patch";
+        ToolProfile: "edit" | "apply_patch" | "antigravity";
         /** @enum {string} */
         ToolStatus: "pending" | "running" | "done" | "error" | "denied";
         Transcript: {

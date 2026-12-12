@@ -11,6 +11,8 @@ use crate::llm::{Chunk, ChunkStream, ToolSpec};
 
 /// Where a Drift call keeps the Antigravity call it runs.
 pub(crate) const ORIGINAL: &str = "_antigravity";
+/// How long a command runs in front before it goes on in the background, when the call does not say.
+const DEFAULT_WAIT_MS: u64 = 5_000;
 /// What Antigravity puts before every failed call's message.
 const ERROR: &str = "Encountered error in tool execution: ";
 
@@ -27,6 +29,14 @@ const RUN_BY: [(&str, &str); 10] = [
     ("search_web", "websearch"),
     ("ask_question", "question"),
 ];
+
+/// The Drift tool that runs one of Antigravity's.
+pub(crate) fn run_by(antigravity: &str) -> Option<&'static str> {
+    RUN_BY
+        .iter()
+        .find(|(name, _)| *name == antigravity)
+        .map(|(_, drift)| *drift)
+}
 
 /// Drift's tools a turn on an Antigravity model is offered, beside Antigravity's own that Drift runs as they are.
 pub(crate) fn drift_tools() -> impl Iterator<Item = &'static str> {
@@ -79,10 +89,7 @@ pub(super) fn inbound(stream: ChunkStream) -> ChunkStream {
     let mut pending: Option<String> = None;
     Box::pin(stream.map(move |chunk| match chunk {
         Ok(Chunk::ToolUseStart { id, name }) => {
-            let drift = RUN_BY
-                .iter()
-                .find(|(antigravity, _)| *antigravity == name)
-                .map(|(_, drift)| *drift);
+            let drift = run_by(&name);
             pending = drift.map(|_| name.clone());
             Ok(Chunk::ToolUseStart {
                 id,
@@ -133,7 +140,7 @@ pub(super) fn restore(contents: &mut Value) {
 }
 
 /// Drift's arguments for an Antigravity call, the call itself under [`ORIGINAL`].
-fn translated(name: &str, args: &Value) -> Value {
+pub(crate) fn translated(name: &str, args: &Value) -> Value {
     let mut input = drift_args(name, args);
     input[ORIGINAL] = json!({ "name": name, "args": args });
 
@@ -144,7 +151,12 @@ fn drift_args(name: &str, args: &Value) -> Value {
     let text = |key: &str| args[key].clone();
     match name {
         "read_file" => json!({ "path": text("Path") }),
-        "run_command" => json!({ "command": text("CommandLine"), "description": text("toolSummary") }),
+        "run_command" => json!({
+            "command": text("CommandLine"),
+            "description": text("toolSummary"),
+            "timeout": args["WaitMsBeforeAsync"].as_u64().unwrap_or(DEFAULT_WAIT_MS),
+            "background": args["IsDaemon"].as_bool().unwrap_or(false),
+        }),
         "manage_task" => json!({ "action": process_action(args["Action"].as_str()), "id": text("TaskId") }),
         "update_steps" => json!({ "todos": todos(&args["steps"]) }),
         "send_message" => json!({ "task_id": text("Recipient"), "message": text("Message") }),

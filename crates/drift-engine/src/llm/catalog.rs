@@ -62,6 +62,8 @@ pub enum CatalogError {
 pub enum ToolProfile {
     Edit,
     ApplyPatch,
+    /// Antigravity's own tools, run on Drift's (`tool::antigravity`).
+    Antigravity,
 }
 
 /// Which base prompt a model gets, the one written for how its family works; decided here and nowhere else.

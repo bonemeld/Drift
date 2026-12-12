@@ -386,6 +386,11 @@ fn count(content: &Value, field: &str) -> usize {
         .map_or(0, |parts| parts.iter().filter(|part| part.get(field).is_some()).count())
 }
 
+/// The conversation id Antigravity knows a Drift session by, as its requests name it (`cascade_id`).
+pub(crate) fn conversation_id(session_id: &str) -> String {
+    uuid(&sha256(format!("cascade:{session_id}").as_bytes()))
+}
+
 /// A version 4 UUID from 16 or more bytes.
 fn uuid(bytes: &[u8]) -> String {
     let mut bytes: [u8; 16] = bytes[..16].try_into().unwrap();

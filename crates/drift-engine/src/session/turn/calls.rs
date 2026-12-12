@@ -306,6 +306,10 @@ impl Engine {
             .take(&call.context.call_id)
             .filter(|_| !call.rewritten);
 
+        if crate::llm::antigravity::original(&call.input).is_some() {
+            drop(started);
+            return run_antigravity(scope, call).await;
+        }
         match started {
             Some(started) => tokio::select! {
                 result = started.finish(scope.files) => result,
@@ -414,6 +418,20 @@ impl Engine {
 fn named_files(call: &PreparedCall) -> Option<Vec<PathBuf>> {
     let touches = call.tool.touches(&call.context, &call.input)?;
     (!touches.is_empty()).then(|| touches.iter().map(|path| crate::tool::lock::path_key(path)).collect())
+}
+
+/// A call Antigravity's model made, run with Antigravity's behaviour (`tool::antigravity`); Stop ends it as Drift's.
+async fn run_antigravity(scope: &CallScope<'_>, call: &PreparedCall) -> Result<Output, ToolError> {
+    let aborted = || Err(ToolError("Aborted.".into()));
+    let running = crate::tool::antigravity::run(call.tool.as_ref(), &call.context, &call.input);
+    if call.tool.stops_itself() {
+        return running.await.unwrap_or_else(aborted);
+    }
+
+    tokio::select! {
+        result = running => result.unwrap_or_else(aborted),
+        () = scope.abort.cancelled() => aborted(),
+    }
 }
 
 fn invalid_input(tool: &dyn Tool, input: &Value) -> Option<String> {

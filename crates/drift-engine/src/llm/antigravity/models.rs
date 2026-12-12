@@ -278,7 +278,7 @@ fn model(offer: &Offered, known: &BTreeMap<String, Model>) -> Model {
             compact: 0,
         },
         cost: like.map(|like| like.cost.clone()).unwrap_or_default(),
-        profile: ToolProfile::Edit,
+        profile: ToolProfile::Antigravity,
         prompt: PromptFamily::Gemini,
         variants: variants.collect(),
         mode: None,

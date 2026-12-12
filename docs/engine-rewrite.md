@@ -2293,6 +2293,27 @@ code until he picks.
     - Tool schemas in Cloud Code's dialect (only the fields Google's `Schema` has, upper-case types,
       every schema typed, `null` as `nullable`, `allOf` folded in, exclusive bounds as bounds).
       Events arrive wrapped in `response`.
+    - Tools (`llm/antigravity/calls.rs`, `tool/antigravity/`): an Antigravity model has the
+      `antigravity` tool profile and is offered Antigravity's 18 declarations exactly as 2.40 sends
+      them (`tools.json`), then any MCP tool in Cloud Code's dialect. A call it makes arrives as the
+      Drift tool that runs it (`read_file` as `read`, `run_command` as `bash`, `manage_task` as
+      `process`, `update_steps` as `todowrite`, `send_message` as `task_message`,
+      `invoke_subagent` as `task`, `write_file` as `write`, `edit_file` as `edit`, `search_web` as
+      `websearch`, `ask_question` as `question`), with Drift's arguments for permissions and the UI
+      and the call as made under `_antigravity`; the request sends it back as made, and every error
+      with Antigravity's `Encountered error in tool execution: ` before it. Where the call runs
+      (`session/turn/calls.rs`), `tool::antigravity::run` gives it Antigravity's behaviour and
+      words, all checked against captured results: `read_file` reads 800 lines and 46,080 bytes of
+      the numbered range at most, with `ByteOffset` to go on; `write_file` refuses an existing file
+      without `Overwrite` or `Append` and answers `Created file.`; `edit_file` replaces every
+      match, several edits all or none; `run_command` runs in Windows PowerShell 5.1 and goes on
+      in the background once `WaitMsBeforeAsync` is up, whatever the hand-off setting, named
+      `{conversation}/task-{n}`; `manage_task` lists, checks, stops and types into those;
+      `invoke_subagent` answers with the worker's conversation id, which `send_message` and
+      `manage_subagents` take. `update_focus`, `list_plugin_accounts`, `search_marketplace`,
+      `manage_subagents`, `define_subagent` and one-shot `schedule` timers are Drift tools under
+      Antigravity's names (`tool/antigravity/natives.rs`); `run_workflow`, `swarm` and cron
+      schedules are declared but not yet run.
     - Not copied yet: the profile picture fetch at sign-in, the `<USER_SETTINGS_CHANGE>` note a
       prompt carries when the model was picked or changed, and its agent prompt and tools, which
       Drift's own replace.

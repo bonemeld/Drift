@@ -1,0 +1,171 @@
+//! Antigravity's tools run on Drift's, with what Antigravity's model expects of each: its limits, its refusals and
+//! its result text, as captured from Antigravity 2.40. A call arrives translated (`llm::antigravity::calls`), so the
+//! Drift tool it names has already asked its permissions; this runs it.
+
+use std::time::Instant;
+
+use serde_json::{Value, json};
+
+use super::{Context, Output, Tool, ToolError};
+use crate::llm::antigravity::original;
+
+mod agents;
+mod files;
+mod natives;
+mod tasks;
+
+pub(crate) use natives::{NAMES, all as natives};
+
+/// Runs a call Antigravity's model made, or `None` when `input` is Drift's own.
+pub(crate) async fn run(tool: &dyn Tool, ctx: &Context, input: &Value) -> Option<Result<Output, ToolError>> {
+    let (name, args) = original(input)?;
+    let args = args.clone();
+    let result = match name {
+        "read_file" => files::read(tool, ctx, input, &args).await,
+        "write_file" => files::write(tool, ctx, input, &args).await,
+        "edit_file" => files::edit(tool, ctx, input, &args).await,
+        "run_command" => tasks::command(tool, ctx, input).await,
+        "manage_task" => tasks::manage(tool, ctx, &args).await,
+        "send_message" => agents::message(tool, ctx, input, &args).await,
+        "invoke_subagent" => agents::invoke(tool, ctx, input, &args).await,
+        "update_steps" => tool.run(ctx, input.clone()).await.map(|done| saying(done, "OK")),
+        "search_web" => search(tool, ctx, input, &args).await,
+        "ask_question" => ask(tool, ctx, input).await,
+        _ => tool.run(ctx, input.clone()).await,
+    };
+
+    Some(result)
+}
+
+/// Drift's result with Antigravity's text in place of its own.
+fn saying(mut done: Output, text: impl Into<String>) -> Output {
+    done.output = text.into();
+    done
+}
+
+async fn search(tool: &dyn Tool, ctx: &Context, input: &Value, args: &Value) -> Result<Output, ToolError> {
+    let found = tool.run(ctx, input.clone()).await?;
+    let query = args["query"].as_str().unwrap_or_default();
+    let text = format!(
+        "The search for \"{query}\" returned the following summary:\n{}",
+        found.output
+    );
+
+    Ok(saying(found, text))
+}
+
+/// The answers as Antigravity reports them: how long the user took, then each answer in order.
+async fn ask(tool: &dyn Tool, ctx: &Context, input: &Value) -> Result<Output, ToolError> {
+    let asked = Instant::now();
+    let answered = tool.run(ctx, input.clone()).await?;
+    let mut lines = vec![format!("Duration: {}s", asked.elapsed().as_secs())];
+    let answers = answered.metadata.answers.clone().unwrap_or_default();
+    lines.extend(
+        answers
+            .iter()
+            .enumerate()
+            .map(|(index, picked)| format!("A{}: {}", index + 1, picked.join(", "))),
+    );
+
+    Ok(saying(answered, lines.join("\n")))
+}
+
+/// A path as the `file:///` address Antigravity names logs and transcripts by.
+fn file_uri(path: &std::path::Path) -> String {
+    let path = path.to_string_lossy().replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
+}
+
+/// A time as Antigravity writes it: UTC to the second.
+fn utc(ms: i64) -> String {
+    let at = time::OffsetDateTime::from_unix_timestamp(ms / 1000).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    at.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+
+/// A list of records as Antigravity's tools print one: compact JSON.
+fn listed(records: &[Value]) -> String {
+    json!(records).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::tool::tests::Sandbox;
+
+    /// Runs one of Antigravity's calls as the session would: translated, then on the Drift tool it names.
+    async fn call(sandbox: &Sandbox, name: &str, args: Value) -> Result<String, String> {
+        let input = crate::llm::antigravity::translated(name, &args);
+        let drift = crate::llm::antigravity::run_by(name).unwrap_or(name);
+        let tool = sandbox.ctx.engine.tools.get(drift).unwrap();
+        match super::run(tool.as_ref(), &sandbox.ctx, &input).await.unwrap() {
+            Ok(output) => Ok(output.output),
+            Err(error) => Err(error.0),
+        }
+    }
+
+    #[tokio::test]
+    async fn files_are_written_and_edited_with_antigravity_s_rules_and_words() {
+        let sandbox = Sandbox::new("antigravity-files");
+        let path = sandbox.ctx.workspace.join("a.txt");
+        let shown = path.to_string_lossy().into_owned();
+
+        let created = call(
+            &sandbox,
+            "write_file",
+            json!({ "Path": shown, "Content": "alpha\nbeta" }),
+        )
+        .await;
+        assert_eq!(created.unwrap(), "Created file.");
+        let refused = call(&sandbox, "write_file", json!({ "Path": shown, "Content": "x" })).await;
+        assert!(refused.unwrap_err().ends_with("already exists. To overwrite it, retry with Overwrite=true. To edit it, view its contents first and use a code edit tool. Otherwise, choose a different file name"));
+        call(
+            &sandbox,
+            "write_file",
+            json!({ "Path": shown, "Content": "gamma", "Append": true }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "alpha\nbeta\ngamma");
+
+        let one = call(
+            &sandbox,
+            "edit_file",
+            json!({ "Path": shown, "Target": "alpha", "Replacement": "ALPHA" }),
+        )
+        .await;
+        assert_eq!(
+            one.unwrap(),
+            format!("Made 1 replacement in {shown} starting at line 1 (+1/-1 lines).")
+        );
+        let both = json!({ "Path": shown, "Edits": [
+            { "Target": "beta", "Replacement": "BETA" },
+            { "Target": "gamma", "Replacement": "GAMMA" },
+        ] });
+        let applied = call(&sandbox, "edit_file", both).await.unwrap();
+        assert_eq!(
+            applied,
+            format!("Applied 2 edits (2 replacements) in {shown} (+2/-2 lines).")
+        );
+
+        let read = call(&sandbox, "read_file", json!({ "Path": shown })).await.unwrap();
+        assert_eq!(
+            read,
+            "Showing lines 1-3 of 3\n1: ALPHA\n2: BETA\n3: GAMMA\n(no newline at end of file)"
+        );
+        let missing = call(&sandbox, "read_file", json!({ "Path": format!("{shown}.none") })).await;
+        assert_eq!(missing.unwrap_err(), "file does not exist");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_command_runs_in_windows_powershell_and_reports_as_antigravity_s_do() {
+        let sandbox = Sandbox::new("antigravity-command");
+        let args =
+            json!({ "CommandLine": "Write-Output hi; exit 3", "WaitMsBeforeAsync": 5000, "toolSummary": "Say hi" });
+
+        let ran = call(&sandbox, "run_command", args).await.unwrap();
+        assert_eq!(ran, "Command exited with code 3.\n\nCommand output:\nhi\r\n");
+    }
+}
