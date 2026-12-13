@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use crate::llm::http::Timeouts;
-use crate::llm::{Chunk, ChunkStream, Error};
+use crate::http::Timeouts;
+use crate::{Chunk, ChunkStream, Error};
 
 mod cache;
 mod connection;
@@ -280,7 +280,7 @@ fn identity(request: &reqwest::Request, session: &str) -> String {
         update(value.as_bytes());
     }
 
-    crate::hex_bytes(&digest.finalize())
+    drift_base::hex_bytes(&digest.finalize())
 }
 
 #[cfg(test)]

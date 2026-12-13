@@ -19,7 +19,7 @@ pub mod limits;
 pub mod local;
 pub mod makers;
 pub mod mask;
-pub(crate) mod multipart;
+pub mod multipart;
 mod oauth_error;
 pub mod ollama;
 pub mod openai;
@@ -28,7 +28,9 @@ pub use oauth_error::OAuthError;
 mod retry_tests;
 /// Replays canned responses in order and records every request; tests and the conformance harness use it.
 pub mod scripted;
-pub(crate) mod sse;
+pub mod sse;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 pub(crate) mod tests;
 pub mod vertex;
@@ -40,7 +42,10 @@ use futures_util::Stream;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::session::types::{Refusal, Usage};
+use drift_types::session::{Refusal, Usage};
+
+/// The version requests name: every crate of the workspace carries the same one.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -82,7 +87,7 @@ const EXPIRY_MARGIN_MS: i64 = 60_000;
 
 impl Credential {
     pub fn is_expired(&self) -> bool {
-        matches!(self, Self::OAuth { expires_at, .. } if *expires_at < crate::id::now_ms() + EXPIRY_MARGIN_MS)
+        matches!(self, Self::OAuth { expires_at, .. } if *expires_at < drift_base::id::now_ms() + EXPIRY_MARGIN_MS)
     }
 }
 
@@ -108,7 +113,7 @@ pub struct ToolSpec {
 impl ToolSpec {
     /// The input schema as every wire sends it: with an object root, which providers require of a tool's arguments
     /// while an MCP server may declare `{}` or a bare `properties` map.
-    pub(crate) fn parameters(&self) -> Value {
+    pub fn parameters(&self) -> Value {
         let Some(fields) = self.input_schema.as_object() else {
             return serde_json::json!({ "type": "object" });
         };
@@ -531,7 +536,7 @@ impl Error {
 
 /// The wait from now until `at`, in ms since the epoch.
 fn wait_until(at: i64) -> std::time::Duration {
-    std::time::Duration::from_millis(u64::try_from(at - crate::id::now_ms()).unwrap_or(0))
+    std::time::Duration::from_millis(u64::try_from(at - drift_base::id::now_ms()).unwrap_or(0))
 }
 
 /// `retry-after-ms`, else `retry-after` as seconds or as an HTTP date. A wait too long to represent
@@ -647,7 +652,7 @@ pub fn mentions_safety_block(text: &str) -> bool {
 
 /// The readable message in an error body, from the layouts providers and gateways use (AWS's `Message`, RFC 9457's
 /// `detail`); the body itself when none holds one.
-pub(crate) fn error_message(text: &str) -> String {
+pub fn error_message(text: &str) -> String {
     let body: Value = serde_json::from_str(text).unwrap_or_default();
     let layouts = [
         &body["error"]["message"],
@@ -763,13 +768,13 @@ mod overflow_tests {
         assert!(too_large.is_context_overflow(), "Anthropic's 413");
 
         let streamed = Error::api(
-            crate::llm::STREAMED,
+            crate::STREAMED,
             "context_length_exceeded",
             "Your input exceeds the context window of this model.",
         );
         assert!(streamed.is_context_overflow(), "Codex reports it in response.failed");
         let throttled = Error::api(
-            crate::llm::STREAMED,
+            crate::STREAMED,
             "rate_limit_exceeded",
             "too many input tokens per minute",
         );

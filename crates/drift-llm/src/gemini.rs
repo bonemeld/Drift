@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::catalog::Reasoning;
 use super::sse;
 use super::{Block, ChatMessage, Chunk, ChunkStream, Credential, Error, Request, Role, StopReason};
-use crate::session::types::{Refusal, Usage};
+use drift_types::session::{Refusal, Usage};
 
 /// Finishes Gemini ends a sound request with now and then; a fresh attempt recovers, as opencode found.
 const MALFORMED: [&str; 2] = ["MALFORMED_FUNCTION_CALL", "MALFORMED_RESPONSE"];
@@ -423,7 +423,7 @@ impl StreamState {
         self.called_tools = true;
         let id = match call["id"].as_str().filter(|id| !id.is_empty()) {
             Some(id) if self.call_ids.insert(id.to_string()) => id.to_string(),
-            _ => crate::id::new("call"),
+            _ => drift_base::id::new("call"),
         };
         let arguments = Some(&call["args"]).filter(|args| !args.is_null());
 

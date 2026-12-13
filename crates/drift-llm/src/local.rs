@@ -314,7 +314,7 @@ mod tests {
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
 
         let models = discover(&client, "lmstudio", &base, &Shown::default(), None)
             .await
@@ -411,7 +411,7 @@ mod tests {
     #[tokio::test]
     async fn ollama_models_run_at_the_window_they_were_trained_for_with_what_they_can_do() {
         let (root, shows, build) = ollama("0.12.6").await;
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
         let shown = Shown::default();
 
         // An older drift.json names Ollama by its `/v1` root; either form reaches it.
@@ -457,7 +457,7 @@ mod tests {
     #[tokio::test]
     async fn the_users_limit_holds_every_window_and_fills_an_unknown_one() {
         let (root, _, _) = ollama("0.12.6").await;
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
 
         let models = discover(&client, "ollama", &root, &Shown::default(), Some(65_536))
             .await
@@ -470,7 +470,7 @@ mod tests {
     #[tokio::test]
     async fn another_server_on_ollamas_port_is_not_taken_for_ollama() {
         let (root, shows, _) = ollama("llama-fim shim").await;
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
 
         assert!(
             discover(&client, "ollama", &root, &Shown::default(), None)

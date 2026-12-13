@@ -122,7 +122,7 @@ async fn token_from(
 
     let file: Value = serde_json::from_str(&text).map_err(|e| Error::Malformed(format!("{}: {e}", path.display())))?;
     let (token, lifetime) = exchange(client, &file, timeouts).await?;
-    let expires = crate::id::now_ms() / 1000 + lifetime;
+    let expires = drift_base::id::now_ms() / 1000 + lifetime;
     CACHE.lock().unwrap().insert(
         path,
         Cached {
@@ -137,7 +137,7 @@ async fn token_from(
 
 /// The cached token if it came from these exact credentials and is not about to expire.
 fn cached(path: &PathBuf, contents: &str) -> Option<String> {
-    let now = crate::id::now_ms() / 1000;
+    let now = drift_base::id::now_ms() / 1000;
     let cache = CACHE.lock().unwrap();
 
     cache
@@ -162,7 +162,7 @@ async fn exchange(
     file: &Value,
     timeouts: &super::http::Timeouts,
 ) -> Result<(String, i64), Error> {
-    let now = crate::id::now_ms() / 1000;
+    let now = drift_base::id::now_ms() / 1000;
     let form = match file["type"].as_str() {
         Some("service_account") => vec![
             ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer".to_string()),
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn gclouds_own_config_folder_holds_the_application_default_credentials() {
-        let folder = crate::platform::temp::test_run().join(format!("drift-gcloud-{}", crate::random_hex(4)));
+        let folder = drift_base::platform::temp::test_run().join(format!("drift-gcloud-{}", drift_base::random_hex(4)));
         std::fs::create_dir_all(&folder).unwrap();
         let adc = folder.join("application_default_credentials.json");
         std::fs::write(&adc, "{}").unwrap();
@@ -357,7 +357,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use crate::llm::http::Timeouts;
+    use crate::http::Timeouts;
 
     /// A local token endpoint answering every exchange with `status` and `body` after `delay`;
     /// returns its URL and call count.
@@ -399,7 +399,7 @@ mod tests {
     }
 
     fn user_file(url: &str, refresh: &str) -> PathBuf {
-        let file = crate::platform::temp::test_run().join(format!("drift-adc-{}.json", crate::random_hex(4)));
+        let file = drift_base::platform::temp::test_run().join(format!("drift-adc-{}.json", drift_base::random_hex(4)));
         write_user(&file, url, refresh);
         file
     }
@@ -423,7 +423,7 @@ mod tests {
         )
         .await;
         let file = user_file(&url, "r1");
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
         let limits = Timeouts::default();
         let all = futures_util::future::join_all((0..5).map(|_| token_from(&client, file.clone(), &limits))).await;
         assert!(all.iter().all(|t| t.as_deref().ok() == Some("ya29.test")));
@@ -447,7 +447,7 @@ mod tests {
     #[tokio::test]
     async fn refused_credentials_and_googles_own_trouble_are_told_apart() {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
 
         let (url, _) = endpoint(
             400,

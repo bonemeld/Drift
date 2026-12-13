@@ -12,7 +12,7 @@ use super::sse;
 #[cfg(test)]
 use super::{Block, ChatMessage, Role};
 use super::{Chunk, ChunkStream, Credential, Error, Request, StopReason};
-use crate::session::types::{Refusal, Usage};
+use drift_types::session::{Refusal, Usage};
 #[cfg(test)]
 use request::block;
 use request::body;
@@ -291,7 +291,7 @@ fn usage(value: &Value) -> Usage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::llm::ToolSpec;
+    use crate::ToolSpec;
 
     mod requests {
         use super::*;
@@ -425,7 +425,7 @@ mod tests {
 
         #[test]
         fn a_claude_that_takes_system_messages_gets_engine_reminders_as_one_and_binds_its_thinking() {
-            use crate::llm::catalog::ClaudeFeatures;
+            use crate::catalog::ClaudeFeatures;
             let reminder = Block::Reminder("<system-reminder>\nBe thorough.\n</system-reminder>".into());
             let mut sent = request();
             sent.messages = vec![
@@ -493,7 +493,7 @@ mod tests {
         #[test]
         fn an_effort_mark_is_a_system_message_with_only_its_output_config() {
             let mut marked = request();
-            marked.effort_marks = vec![crate::llm::EffortMark {
+            marked.effort_marks = vec![crate::EffortMark {
                 after: 0,
                 effort: "low".into(),
             }];

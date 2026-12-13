@@ -6,7 +6,7 @@ use std::sync::{LazyLock, Mutex};
 
 use reqwest::header::HeaderMap;
 
-use crate::llm::Request;
+use crate::Request;
 
 pub(super) const HEADER: &str = "x-codex-turn-state";
 /// Conversations remembered at once; past this the map starts over, which costs one request its pin.

@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::llm::openai::oauth::encode;
-use crate::llm::{Credential, OAuthError};
+use crate::openai::oauth::encode;
+use crate::{Credential, OAuthError};
 
 /// xAI's public Grok CLI client.
 pub const CLIENT_ID: &str = "b1a00492-073a-47ea-816f-4c329264a828";
@@ -18,9 +18,9 @@ const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const DEFAULT_EXPIRES_IN: i64 = 3600;
 const DEFAULT_INTERVAL: Duration = Duration::from_secs(5);
 const MIN_INTERVAL: Duration = Duration::from_secs(1);
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const SLOW_DOWN: Duration = Duration::from_secs(5);
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const SLOW_DOWN: Duration = Duration::from_millis(50);
 const DEFAULT_LIFETIME: Duration = Duration::from_secs(5 * 60);
 
@@ -161,7 +161,7 @@ fn credential(json: &Value, previous_refresh: Option<&str>) -> Result<Credential
     Ok(Credential::OAuth {
         access,
         refresh,
-        expires_at: crate::id::now_ms() + expires_in * 1000,
+        expires_at: drift_base::id::now_ms() + expires_in * 1000,
         account: None,
     })
 }
@@ -175,16 +175,16 @@ async fn post(
         .iter()
         .map(|(key, value)| format!("{key}={}", encode(value)))
         .collect();
-    let timeouts = crate::llm::http::Timeouts::default();
+    let timeouts = crate::http::Timeouts::default();
     let request = client
         .post(url)
         .header("content-type", "application/x-www-form-urlencoded")
         .header("accept", "application/json")
         .body(body.join("&"));
 
-    let response = crate::llm::http::send(request, &timeouts).await?;
+    let response = crate::http::send(request, &timeouts).await?;
     let status = response.status();
-    let text = crate::llm::http::bounded_body(response, &timeouts).await;
+    let text = crate::http::bounded_body(response, &timeouts).await;
 
     Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
@@ -293,7 +293,7 @@ mod tests {
             panic!()
         };
         assert_eq!((access.as_str(), refresh.as_str()), ("a", "r"));
-        assert!(expires_at > crate::id::now_ms() + 7_000_000);
+        assert!(expires_at > drift_base::id::now_ms() + 7_000_000);
         assert!(started.elapsed() >= SLOW_DOWN, "slow_down lengthens the wait");
         assert_eq!(seen.lock().unwrap().len(), 3);
     }

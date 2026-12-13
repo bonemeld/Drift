@@ -4,7 +4,7 @@ mod accounts;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -22,14 +22,14 @@ pub enum CredentialError {
     File(#[from] FileError),
     #[error(transparent)]
     Unavailable(Arc<FileError>),
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     #[error(transparent)]
     TestFile(#[from] std::io::Error),
 }
 
 const SERVICE: &str = "dev.drift.app";
 const INDEX: &str = "__providers";
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const FALLBACK_FILE: &str = "credentials.json";
 /// Windows stores secrets as UTF-16 under 2560 bytes; OAuth tokens are longer, so they are split.
 const CHUNK_CHARS: usize = 1000;
@@ -53,13 +53,13 @@ enum Backend {
     Keyring(Box<dyn Entries>),
     Protected(super::credential_file::ProtectedFile),
     Unavailable(Arc<FileError>),
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     File(PathBuf),
 }
 
 impl Credentials {
     pub fn open(data_dir: &Path, prefer_file: bool) -> Self {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if prefer_file {
             return Self::open_test_file(data_dir.join(FALLBACK_FILE));
         }
@@ -75,12 +75,12 @@ impl Credentials {
         Self::loaded(backend)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn in_file(path: PathBuf) -> Self {
         Self::open_test_file(path)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     fn open_test_file(path: PathBuf) -> Self {
         Self::loaded(Backend::File(path))
     }
@@ -248,7 +248,7 @@ impl Credentials {
         self.delete(key)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn providers(&self) -> Vec<String> {
         self.index.lock().unwrap().iter().cloned().collect()
     }
@@ -261,7 +261,7 @@ impl Credentials {
             }
             Backend::Protected(file) => file.read().ok()?.get(key).and_then(Value::as_str).map(str::to_string),
             Backend::Unavailable(_) => None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Backend::File(path) => file_map(path).get(key).and_then(Value::as_str).map(str::to_string),
         }
     }
@@ -278,7 +278,7 @@ impl Credentials {
                 file.save(&map).map_err(CredentialError::File)
             }
             Backend::Unavailable(error) => Err(CredentialError::Unavailable(error.clone())),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Backend::File(path) => {
                 let mut map = file_map(path);
                 map.insert(key.into(), Value::String(value.into()));
@@ -299,7 +299,7 @@ impl Credentials {
                 file.save(&map).map_err(CredentialError::File)
             }
             Backend::Unavailable(error) => Err(CredentialError::Unavailable(error.clone())),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Backend::File(path) => {
                 let mut map = file_map(path);
                 map.remove(key);
@@ -392,7 +392,7 @@ fn write_split(entries: &dyn Entries, key: &str, value: &str) -> Result<(), keyr
         entries.put(key, value)?;
     } else {
         let taken = stale.as_ref().and_then(|stale| stale.generation.clone());
-        let generation = std::iter::repeat_with(|| crate::random_hex(4))
+        let generation = std::iter::repeat_with(|| drift_base::random_hex(4))
             .find(|generation| taken.as_ref() != Some(generation))
             .unwrap();
         let pieces = Pieces {
@@ -427,7 +427,7 @@ fn delete_split(entries: &dyn Entries, key: &str) -> Result<(), keyring::Error> 
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 fn file_map(path: &Path) -> serde_json::Map<String, Value> {
     std::fs::read_to_string(path)
         .ok()
@@ -436,9 +436,10 @@ fn file_map(path: &Path) -> serde_json::Map<String, Value> {
         .unwrap_or_default()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 fn save_file(path: &Path, map: &serde_json::Map<String, Value>) -> Result<(), CredentialError> {
-    crate::platform::private_file::write(path, &serde_json::to_vec(map).unwrap()).map_err(CredentialError::TestFile)
+    drift_base::platform::private_file::write(path, &serde_json::to_vec(map).unwrap())
+        .map_err(CredentialError::TestFile)
 }
 
 #[cfg(test)]
@@ -447,7 +448,8 @@ mod tests {
 
     #[test]
     fn file_backend_round_trips_and_indexes() {
-        let path = crate::platform::temp::test_run().join(format!("drift-cred-{}.json", crate::random_hex(4)));
+        let path =
+            drift_base::platform::temp::test_run().join(format!("drift-cred-{}.json", drift_base::random_hex(4)));
         let store = Credentials::in_file(path.clone());
         assert!(store.get("anthropic").is_none());
         store
@@ -463,7 +465,8 @@ mod tests {
 
     #[test]
     fn replace_if_yields_to_a_newer_login_or_logout() {
-        let path = crate::platform::temp::test_run().join(format!("drift-cred-{}.json", crate::random_hex(4)));
+        let path =
+            drift_base::platform::temp::test_run().join(format!("drift-cred-{}.json", drift_base::random_hex(4)));
         let store = Credentials::in_file(path.clone());
         let stale = Credential::OAuth {
             access: "old".into(),
@@ -504,7 +507,8 @@ mod tests {
     fn concurrent_logins_and_refreshes_never_resurrect_a_replaced_credential() {
         use std::sync::Arc;
 
-        let path = crate::platform::temp::test_run().join(format!("drift-cred-{}.json", crate::random_hex(4)));
+        let path =
+            drift_base::platform::temp::test_run().join(format!("drift-cred-{}.json", drift_base::random_hex(4)));
         let store = Arc::new(Credentials::in_file(path.clone()));
         let stale = Credential::OAuth {
             access: "old".into(),
@@ -542,7 +546,8 @@ mod tests {
 
     #[test]
     fn a_cloud_routes_variables_are_never_taken_for_an_api_key() {
-        let path = crate::platform::temp::test_run().join(format!("drift-cred-{}.json", crate::random_hex(4)));
+        let path =
+            drift_base::platform::temp::test_run().join(format!("drift-cred-{}.json", drift_base::random_hex(4)));
         let store = Credentials::in_file(path.clone());
         let env = [
             "AWS_ACCESS_KEY_ID".to_string(),
@@ -577,9 +582,10 @@ mod tests {
 
     #[test]
     fn env_var_is_the_fallback() {
-        let path = crate::platform::temp::test_run().join(format!("drift-cred-{}.json", crate::random_hex(4)));
+        let path =
+            drift_base::platform::temp::test_run().join(format!("drift-cred-{}.json", drift_base::random_hex(4)));
         let store = Credentials::in_file(path);
-        let unset = format!("DRIFT_TEST_KEY_{}", crate::random_hex(2));
+        let unset = format!("DRIFT_TEST_KEY_{}", drift_base::random_hex(2));
         assert!(store.resolve("x", std::slice::from_ref(&unset)).is_none());
 
         // PATH is always set, so the fallback is tested without changing the process environment.
@@ -718,7 +724,7 @@ mod keyring_tests {
         }
 
         let store = keychain(Box::new(Keychain));
-        let key = format!("probe-{}", crate::random_hex(3));
+        let key = format!("probe-{}", drift_base::random_hex(3));
         let long = Credential::OAuth {
             access: "a".repeat(2500),
             refresh: "r".repeat(700),

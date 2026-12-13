@@ -8,10 +8,10 @@ use std::sync::{Mutex, OnceLock};
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 
-use crate::llm::{Chunk, ChunkStream, ToolSpec};
+use crate::{Chunk, ChunkStream, ToolSpec};
 
 /// Where a Drift call keeps the Antigravity call it runs.
-pub(crate) const ORIGINAL: &str = "_antigravity";
+pub const ORIGINAL: &str = "_antigravity";
 /// How long a command runs in front before it goes on in the background, when the call does not say.
 const DEFAULT_WAIT_MS: u64 = 5_000;
 /// What Antigravity puts before every failed call's message.
@@ -31,7 +31,7 @@ const RUN_BY: [(&str, &str); 9] = [
 ];
 
 /// The Drift tool that runs one of Antigravity's.
-pub(crate) fn run_by(antigravity: &str) -> Option<&'static str> {
+pub fn run_by(antigravity: &str) -> Option<&'static str> {
     RUN_BY
         .iter()
         .find(|(name, _)| *name == antigravity)
@@ -39,12 +39,12 @@ pub(crate) fn run_by(antigravity: &str) -> Option<&'static str> {
 }
 
 /// Drift's tools a turn on an Antigravity model is offered, beside Antigravity's own that Drift runs as they are.
-pub(crate) fn drift_tools() -> impl Iterator<Item = &'static str> {
+pub fn drift_tools() -> impl Iterator<Item = &'static str> {
     RUN_BY.into_iter().map(|(_, drift)| drift)
 }
 
 /// The call Antigravity's model made, when Drift runs it.
-pub(crate) fn original(input: &Value) -> Option<(&str, &Value)> {
+pub fn original(input: &Value) -> Option<(&str, &Value)> {
     let made = &input[ORIGINAL];
     Some((made["name"].as_str()?, &made["args"]))
 }
@@ -146,7 +146,7 @@ pub(super) fn restore(contents: &mut Value) {
 }
 
 /// Drift's arguments for an Antigravity call, the call itself under [`ORIGINAL`].
-pub(crate) fn translated(name: &str, args: &Value) -> Value {
+pub fn translated(name: &str, args: &Value) -> Value {
     let mut input = drift_args(name, args);
     input[ORIGINAL] = json!({ "name": name, "args": args });
 

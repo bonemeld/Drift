@@ -1,5 +1,5 @@
-use crate::llm::catalog::Reasoning;
-use crate::llm::{Block, ChatMessage, Request, Role, TOOL_SEARCH, ToolSpec};
+use crate::catalog::Reasoning;
+use crate::{Block, ChatMessage, Request, Role, TOOL_SEARCH, ToolSpec};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -56,7 +56,7 @@ pub(super) fn body(request: &Request, subscription: bool) -> Value {
         }
     }
 
-    crate::llm::apply_mode(&mut body, request);
+    crate::apply_mode(&mut body, request);
 
     body
 }

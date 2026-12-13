@@ -11,7 +11,7 @@ use super::sse;
 #[cfg(test)]
 use super::{Block, ChatMessage, Role};
 use super::{Chunk, ChunkStream, Credential, Error, Request, StopReason};
-use crate::session::types::Usage;
+use drift_types::session::Usage;
 
 mod dialect;
 #[cfg(test)]
@@ -383,7 +383,7 @@ impl StreamState {
         let called = !calls.is_empty();
         for (_, call) in calls {
             let id = if call.id.is_empty() {
-                crate::id::new("call")
+                drift_base::id::new("call")
             } else {
                 call.id
             };

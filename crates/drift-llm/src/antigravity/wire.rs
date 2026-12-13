@@ -5,15 +5,15 @@
 use serde_json::{Map, Value, json};
 
 use super::models::{Backend, backend};
-use crate::llm::anthropic::oauth::sha256;
-use crate::llm::catalog::Reasoning;
-use crate::llm::gemini::{self, body_for, major_version};
-use crate::llm::limits::LIMIT_REACHED;
-use crate::llm::openai::oauth::random;
-use crate::llm::{ChunkStream, Credential, Error, Request};
+use crate::anthropic::oauth::sha256;
+use crate::catalog::Reasoning;
+use crate::gemini::{self, body_for, major_version};
+use crate::limits::LIMIT_REACHED;
+use crate::openai::oauth::random;
+use crate::{ChunkStream, Credential, Error, Request};
 
 /// Catalog keys for Antigravity's models are the backend's ids under this prefix.
-pub(crate) const PREFIX: &str = "antigravity-";
+pub const PREFIX: &str = "antigravity-";
 /// The model and instructions Antigravity names a new conversation with, as its 2.40 sends them.
 const CHECKPOINT_MODEL: &str = "gemini-3.5-flash-lite";
 /// The instructions Antigravity 2.40 asks a compaction's summary with, and the most that summary may be.
@@ -60,7 +60,7 @@ const ERROR_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 pub async fn stream(
     request: &Request,
     credential: &Credential,
-    timeouts: &crate::llm::http::Timeouts,
+    timeouts: &crate::http::Timeouts,
 ) -> Result<ChunkStream, Error> {
     stream_at(&super::client(), super::ENDPOINT, request, credential, timeouts).await
 }
@@ -70,13 +70,13 @@ pub(super) async fn stream_at(
     base: &str,
     request: &Request,
     credential: &Credential,
-    timeouts: &crate::llm::http::Timeouts,
+    timeouts: &crate::http::Timeouts,
 ) -> Result<ChunkStream, Error> {
     let Credential::OAuth { access, account, .. } = credential else {
         return Err(Error::Unauthenticated(String::new()));
     };
     let project = account.as_deref().unwrap_or(super::FALLBACK_PROJECT);
-    let (body, tasks) = envelope_and_tasks(request, project, crate::id::now_ms());
+    let (body, tasks) = envelope_and_tasks(request, project, drift_base::id::now_ms());
     let url = format!("{base}/v1internal:streamGenerateContent?alt=sse");
     let agent = super::user_agent().await;
     let sent = client.send(super::go_http::Outgoing {
@@ -226,7 +226,7 @@ fn has(content: &Value, field: &str) -> bool {
 }
 
 /// What a prompt says after its request: the local time it was sent, as Antigravity adds to every prompt.
-pub(crate) fn sent_at(ms: i64) -> String {
+pub fn sent_at(ms: i64) -> String {
     let utc = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
         .unwrap_or(time::OffsetDateTime::UNIX_EPOCH)
         .replace_nanosecond(0)
@@ -482,7 +482,7 @@ fn engine_turn(text: &str) -> bool {
 }
 
 /// The instructions a compaction's summary is asked with; `asked` when the user asked for the compaction.
-pub(crate) fn checkpoint_prompt(asked: bool) -> String {
+pub fn checkpoint_prompt(asked: bool) -> String {
     let base = CHECKPOINT_PROMPT.to_string();
     if asked {
         base + include_str!("checkpoint_asked.txt")
@@ -559,7 +559,7 @@ fn count(content: &Value, field: &str) -> usize {
 }
 
 /// The conversation id Antigravity knows a Drift session by, as its requests name it (`cascade_id`).
-pub(crate) fn conversation_id(session_id: &str) -> String {
+pub fn conversation_id(session_id: &str) -> String {
     uuid(&sha256(format!("cascade:{session_id}").as_bytes()))
 }
 
@@ -568,7 +568,7 @@ fn uuid(bytes: &[u8]) -> String {
     let mut bytes: [u8; 16] = bytes[..16].try_into().unwrap();
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = crate::hex_bytes(&bytes);
+    let hex = drift_base::hex_bytes(&bytes);
 
     format!(
         "{}-{}-{}-{}-{}",
@@ -749,7 +749,7 @@ pub(super) fn refused(status: u16, text: &str) -> Error {
     let error = &parsed["error"];
     let details = error["details"].as_array().map(Vec::as_slice).unwrap_or_default();
     let reason = details.iter().find_map(|detail| detail["reason"].as_str());
-    let message = crate::llm::error_message(text);
+    let message = crate::error_message(text);
 
     match status {
         401 => Error::Unauthenticated(message),

@@ -16,7 +16,7 @@ pub struct History {
 
 /// The opening of a compacted conversation's first turn, as Antigravity 2.40 writes it: the prompts the summary
 /// covers, the summary itself, and where its transcript logs would be.
-pub(crate) fn context_summary(summary: &str, generated_ms: i64, requests: &[String]) -> String {
+pub fn context_summary(summary: &str, generated_ms: i64, requests: &[String]) -> String {
     // The model wraps its summary in the tags Antigravity asked for; Antigravity keeps what is inside.
     let summary = summary.trim();
     let summary = summary
@@ -48,7 +48,7 @@ pub(crate) const OPEN: &str = "<CONTEXT_SUMMARY>";
 pub(crate) const MODEL_NOTE: &str = "<USER_SETTINGS_CHANGE>";
 
 /// The note on a prompt whose model changed, as Antigravity 2.40 writes it; `from` is `None` on a conversation's first.
-pub(crate) fn model_note(from: &str, to: &str) -> String {
+pub fn model_note(from: &str, to: &str) -> String {
     format!(
         "{MODEL_NOTE}\nThe user changed setting `Model Selection` from {from} to {to}. No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
     )

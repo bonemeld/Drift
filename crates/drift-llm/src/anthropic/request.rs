@@ -1,5 +1,5 @@
-use crate::llm::catalog::{Reasoning, THINKING_OFF, THINKING_ON};
-use crate::llm::{Block, ChatMessage, Request, Role};
+use crate::catalog::{Reasoning, THINKING_OFF, THINKING_ON};
+use crate::{Block, ChatMessage, Request, Role};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -61,7 +61,7 @@ pub(super) fn body(request: &Request) -> Value {
         body["thinking"]["block_binding"] = json!({ "prefix_mismatch_behavior": "drop_block" });
     }
 
-    crate::llm::apply_mode(&mut body, request);
+    crate::apply_mode(&mut body, request);
 
     body
 }
@@ -88,7 +88,7 @@ fn think(body: &mut Value, request: &Request) {
     }
 }
 
-fn tool_definition(tool: &crate::llm::ToolSpec) -> Value {
+fn tool_definition(tool: &crate::ToolSpec) -> Value {
     json!({ "name": tool.name, "description": tool.description, "input_schema": tool.parameters() })
 }
 

@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use super::anthropic::Anthropic;
 use super::{Block, ChatMessage, Chunk, Credential, Error, Request, Role, StopReason};
-use crate::session::types::Usage;
+use drift_types::session::Usage;
 
 struct Seen {
     headers: HeaderMap,
@@ -109,7 +109,7 @@ pub(crate) fn request() -> Request {
 
 #[tokio::test]
 async fn anthropic_streams_thinking_text_and_tool_use() {
-    let fixture = include_str!("../../fixtures/anthropic/tool_call.sse");
+    let fixture = include_str!("../fixtures/anthropic/tool_call.sse");
     let (fake, url) = fake(200, fixture).await;
     let provider = Anthropic::new(&url);
     let stream = provider
@@ -164,12 +164,12 @@ async fn anthropic_streams_thinking_text_and_tool_use() {
 async fn a_key_with_a_thinking_budget_and_tools_asks_for_interleaved_thinking() {
     let (fake, url) = fake(200, "event: message_stop\ndata: {}\n\n").await;
     let mut request = request();
-    request.tools = vec![crate::llm::ToolSpec {
+    request.tools = vec![crate::ToolSpec {
         name: "read".into(),
         description: "r".into(),
         input_schema: serde_json::json!({}),
     }];
-    request.reasoning = Some(crate::llm::catalog::Reasoning::Budget { tokens: 4096 });
+    request.reasoning = Some(crate::catalog::Reasoning::Budget { tokens: 4096 });
     let key = Credential::ApiKey { key: "k".into() };
 
     Anthropic::new(&url)
@@ -183,7 +183,7 @@ async fn a_key_with_a_thinking_budget_and_tools_asks_for_interleaved_thinking() 
         "interleaved-thinking-2025-05-14"
     );
 
-    request.reasoning = Some(crate::llm::catalog::Reasoning::Effort { level: "high".into() });
+    request.reasoning = Some(crate::catalog::Reasoning::Effort { level: "high".into() });
     Anthropic::new(&url)
         .stream(&request, &key)
         .await
@@ -218,7 +218,7 @@ async fn subscription_tokens_send_the_claude_code_shape_and_unprefix_tool_names(
         account: None,
     };
     let mut request = request();
-    request.tools = vec![crate::llm::ToolSpec {
+    request.tools = vec![crate::ToolSpec {
         name: "read".into(),
         description: "r".into(),
         input_schema: serde_json::json!({}),
@@ -253,7 +253,7 @@ async fn subscription_tokens_send_the_claude_code_shape_and_unprefix_tool_names(
 
 #[tokio::test]
 async fn a_fast_entry_sends_its_base_model_with_the_modes_field_and_beta_beside_the_routes_own() {
-    let catalog = crate::llm::catalog::Catalog::bundled();
+    let catalog = crate::catalog::Catalog::bundled();
     let fast = catalog.model("anthropic", "claude-opus-5-5-fast").unwrap();
     let (fake, url) = fake(200, "event: message_stop\ndata: {}\n\n").await;
     let mut request = request();
@@ -309,7 +309,7 @@ async fn a_fast_entry_sends_its_base_model_with_the_modes_field_and_beta_beside_
 fn a_modes_body_fields_merge_into_the_adapters_own() {
     let mut body = serde_json::json!({ "reasoning": { "effort": "high", "summary": "auto" } });
     let mut request = request();
-    request.mode = Some(crate::llm::catalog::ModelMode {
+    request.mode = Some(crate::catalog::ModelMode {
         name: "pro".into(),
         base: "gpt-6-sol".into(),
         body: serde_json::json!({ "reasoning": { "mode": "pro" }, "service_tier": "priority" })
@@ -328,25 +328,10 @@ fn a_modes_body_fields_merge_into_the_adapters_own() {
     );
 }
 
-/// A server that accepts connections and never answers.
-pub(crate) async fn silent_server() -> String {
-    let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
-        .await
-        .unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((socket, _)) = listener.accept().await {
-            held.push(socket);
-        }
-    });
-    url
-}
-
 #[tokio::test]
 async fn a_response_that_never_begins_is_a_transport_failure() {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let mut provider = Anthropic::new(&silent_server().await);
+    let mut provider = Anthropic::new(&crate::testing::silent_server().await);
     provider.timeouts.headers = std::time::Duration::from_millis(200);
     let started = std::time::Instant::now();
     let Err(error) = provider
@@ -494,7 +479,7 @@ async fn http_errors_become_api_errors() {
 #[tokio::test]
 async fn every_tool_schema_root_is_an_object_whatever_an_mcp_server_declared() {
     let (fake, url) = fake(200, "event: message_stop\ndata: {}\n\n").await;
-    let tool = |input_schema: Value| crate::llm::ToolSpec {
+    let tool = |input_schema: Value| crate::ToolSpec {
         name: "mcp_tool".into(),
         description: "d".into(),
         input_schema,

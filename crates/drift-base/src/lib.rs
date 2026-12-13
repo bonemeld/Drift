@@ -1,6 +1,7 @@
 //! What every crate of Drift stands on: ids, random hex, and the few places the operating system is touched directly.
 //! It knows nothing of conversations or models, so a change above it never rebuilds it.
 
+pub mod frontmatter;
 pub mod id;
 pub mod platform;
 

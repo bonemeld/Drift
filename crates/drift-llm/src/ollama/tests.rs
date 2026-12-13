@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 
 use super::request::body;
 use super::*;
-use crate::llm::catalog::Reasoning;
-use crate::llm::tests::request;
-use crate::llm::{Block, ChatMessage, Role, ToolSpec};
+use crate::catalog::Reasoning;
+use crate::tests::request;
+use crate::{Block, ChatMessage, Role, ToolSpec};
 
 #[test]
 fn either_form_of_the_address_reaches_the_server_root() {
@@ -308,14 +308,14 @@ async fn refusals_and_failures_are_errors_the_engine_can_tell_apart() {
     .await;
     assert!(matches!(
         chunks_of(&broken, &key("none")).await,
-        Err(Error::Api { status: crate::llm::STREAMED, message, .. }) if message.contains("failed to generate")
+        Err(Error::Api { status: crate::STREAMED, message, .. }) if message.contains("failed to generate")
     ));
 }
 
 #[test]
 fn both_routes_speak_the_native_api_at_their_roots() {
-    let route = |id: &str, api: Option<&str>| match crate::llm::provider_for(id, api) {
-        Some(crate::llm::Provider::Ollama(ollama)) => ollama.root,
+    let route = |id: &str, api: Option<&str>| match crate::provider_for(id, api) {
+        Some(crate::Provider::Ollama(ollama)) => ollama.root,
         _ => panic!("{id} is not on the native route"),
     };
 
@@ -326,7 +326,7 @@ fn both_routes_speak_the_native_api_at_their_roots() {
         "models.dev names its /v1"
     );
 
-    let cloud = &crate::llm::catalog::Catalog::bundled().providers["ollama-cloud"];
+    let cloud = &crate::catalog::Catalog::bundled().providers["ollama-cloud"];
     assert_eq!(cloud.env, ["OLLAMA_API_KEY"]);
     assert!(cloud.models.values().any(|model| model.limit.context > 0));
 }

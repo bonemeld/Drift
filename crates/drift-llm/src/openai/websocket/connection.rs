@@ -10,9 +10,9 @@ use tokio::time::Instant;
 
 use super::cache;
 use super::socket::{self, Socket};
-use crate::llm::http::Timeouts;
-use crate::llm::openai::stream::StreamState;
-use crate::llm::{Chunk, Error};
+use crate::http::Timeouts;
+use crate::openai::stream::StreamState;
+use crate::{Chunk, Error};
 
 /// One request and where its chunks go.
 pub(super) struct Job {

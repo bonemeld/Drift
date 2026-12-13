@@ -7,8 +7,8 @@ use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use crate::llm::anthropic::oauth::base64url;
-use crate::llm::{Credential, OAuthError};
+use crate::anthropic::oauth::base64url;
+use crate::{Credential, OAuthError};
 
 pub const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
 const ISSUER: &str = "https://auth.openai.com";
@@ -29,7 +29,7 @@ pub struct Started {
 
 pub fn start() -> Started {
     let verifier = base64url(&random(32));
-    let challenge = base64url(&crate::llm::anthropic::oauth::sha256(verifier.as_bytes()));
+    let challenge = base64url(&crate::anthropic::oauth::sha256(verifier.as_bytes()));
     let state = base64url(&random(32));
     let params = [
         ("response_type", "code"),
@@ -84,7 +84,7 @@ pub async fn wait_for_callback(expected_state: &str) -> Result<String, OAuthErro
 
 /// The first callback to `path` carrying `state` with a code or an `error`; other requests are answered and skipped.
 /// Connections are read side by side, at most `MAX_PENDING`, so a silent one cannot hold up the browser's.
-pub(crate) async fn next_answer(
+pub async fn next_answer(
     listener: &TcpListener,
     path: &str,
     state: &str,
@@ -131,7 +131,7 @@ async fn read_target(mut socket: tokio::net::TcpStream) -> (tokio::net::TcpStrea
 }
 
 /// Answers the browser with Drift's sign-in page.
-pub(crate) async fn respond(socket: &mut tokio::net::TcpStream, status: u16, text: &str) {
+pub async fn respond(socket: &mut tokio::net::TcpStream, status: u16, text: &str) {
     let reason = if status == 200 { "OK" } else { "Error" };
     let title = if status == 200 { "Signed in" } else { "Sign-in failed" };
     let body = include_str!("callback.html")
@@ -194,15 +194,15 @@ async fn token_request(client: &reqwest::Client, form: &[(&str, &str)]) -> Resul
         .iter()
         .map(|(key, value)| format!("{key}={}", encode(value)))
         .collect();
-    let timeouts = crate::llm::http::Timeouts::default();
+    let timeouts = crate::http::Timeouts::default();
     let request = client
         .post(format!("{ISSUER}/oauth/token"))
         .header("content-type", "application/x-www-form-urlencoded")
         .body(encoded.join("&"));
 
-    let response = crate::llm::http::send(request, &timeouts).await?;
+    let response = crate::http::send(request, &timeouts).await?;
     let status = response.status();
-    let text = crate::llm::http::bounded_body(response, &timeouts).await;
+    let text = crate::http::bounded_body(response, &timeouts).await;
     if !status.is_success() {
         return Err(OAuthError::TokenResponse { status, text });
     }
@@ -223,7 +223,7 @@ async fn token_request(client: &reqwest::Client, form: &[(&str, &str)]) -> Resul
     Ok(Credential::OAuth {
         access,
         refresh: field("refresh_token")?,
-        expires_at: crate::id::now_ms() + json["expires_in"].as_i64().unwrap_or(DEFAULT_EXPIRES_IN) * 1000,
+        expires_at: drift_base::id::now_ms() + json["expires_in"].as_i64().unwrap_or(DEFAULT_EXPIRES_IN) * 1000,
         account,
     })
 }

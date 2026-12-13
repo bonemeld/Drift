@@ -5,7 +5,7 @@ use tokio_tungstenite::tungstenite::handshake;
 
 use super::Prepared;
 use super::socket::{self, Socket};
-use crate::llm::Error;
+use crate::Error;
 
 /// The Codex backend accepts the upgrade only with this beta.
 const CODEX_BETA: &str = "responses_websockets=2026-02-06";
@@ -16,7 +16,7 @@ const NOT_SUPPORTED: [u16; 4] = [404, 405, 426, 501];
 /// The upgraded socket; `None` when the endpoint does not take WebSockets.
 pub(super) async fn connect(client: &reqwest::Client, prepared: &Prepared) -> Result<Option<Socket>, Error> {
     let key = handshake::client::generate_key();
-    let response = crate::llm::http::send(request(client, prepared, &key), &prepared.timeouts).await?;
+    let response = crate::http::send(request(client, prepared, &key), &prepared.timeouts).await?;
 
     // A refusal for any other reason (credentials, limits) is the request's own error, not a reason to fall back.
     let status = response.status();
@@ -26,8 +26,8 @@ pub(super) async fn connect(client: &reqwest::Client, prepared: &Prepared) -> Re
         }
 
         let headers = response.headers().clone();
-        let text = crate::llm::http::bounded_body(response, &prepared.timeouts).await;
-        return Err(crate::llm::openai::api_error(status.as_u16(), &text).with_headers(&headers));
+        let text = crate::http::bounded_body(response, &prepared.timeouts).await;
+        return Err(crate::openai::api_error(status.as_u16(), &text).with_headers(&headers));
     }
 
     validate(&response, &key)?;

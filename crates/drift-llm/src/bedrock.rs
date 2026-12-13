@@ -215,7 +215,7 @@ fn classify(status: u16, kind: &str, message: &str) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::llm::eventstream::frame;
+    use crate::eventstream::frame;
 
     fn chunk(event: &str) -> Vec<u8> {
         let wrapped =
@@ -251,7 +251,7 @@ mod tests {
         assert!(matches!(chunks[0], Chunk::Usage(ref u) if u.input == 12));
         assert_eq!(chunks[1], Chunk::TextStart);
         assert_eq!(chunks[2], Chunk::TextDelta("Hi".into()));
-        assert!(chunks.contains(&Chunk::Stop(crate::llm::StopReason::EndTurn)));
+        assert!(chunks.contains(&Chunk::Stop(crate::StopReason::EndTurn)));
     }
 
     #[tokio::test]
@@ -403,7 +403,7 @@ mod tests {
         .concat();
         let (url, seen) = fake(reply).await;
 
-        let mut request = crate::llm::tests::request();
+        let mut request = crate::tests::request();
         request.model = "us.anthropic.claude-sonnet-4-5-v1:0".into();
         let keys = aws::Keys {
             access_key: "AKIDEXAMPLE".into(),
@@ -433,12 +433,12 @@ mod tests {
 
         let (budget_url, budget_seen) = fake(Vec::new()).await;
         let mut budgeted = request.clone();
-        budgeted.tools = vec![crate::llm::ToolSpec {
+        budgeted.tools = vec![crate::ToolSpec {
             name: "read".into(),
             description: "r".into(),
             input_schema: serde_json::json!({}),
         }];
-        budgeted.reasoning = Some(crate::llm::catalog::Reasoning::Budget { tokens: 4096 });
+        budgeted.reasoning = Some(crate::catalog::Reasoning::Budget { tokens: 4096 });
         let _ = Bedrock::new(Some(budget_url))
             .stream(&budgeted, &Credential::ApiKey { key: "k".into() })
             .await;
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn the_body_has_no_model_or_stream_and_names_bedrocks_version() {
-        let request = crate::llm::tests::request();
+        let request = crate::tests::request();
         let (body, _) = anthropic::cloud_body(&request, VERSION, false);
         assert_eq!(body["anthropic_version"], VERSION);
         assert!(body.get("model").is_none() && body.get("stream").is_none());

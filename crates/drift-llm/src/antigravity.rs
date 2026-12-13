@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::llm::anthropic::oauth::{Started, base64url, sha256};
-use crate::llm::credentials::Profile;
-use crate::llm::openai::oauth::{encode, next_answer, random, respond};
-use crate::llm::{Credential, OAuthError};
+use crate::anthropic::oauth::{Started, base64url, sha256};
+use crate::credentials::Profile;
+use crate::openai::oauth::{encode, next_answer, random, respond};
+use crate::{Credential, OAuthError};
 
 mod calls;
 mod go_http;
@@ -26,20 +26,22 @@ mod proto;
 mod search;
 mod wire;
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use calls::{ORIGINAL, drift_tools, original};
-#[cfg(test)]
-pub(crate) use calls::{run_by, translated};
+pub use calls::{ORIGINAL, drift_tools, original};
+#[cfg(any(test, feature = "test-support"))]
+pub use calls::{run_by, translated};
 pub use history::History;
-pub(crate) use history::{context_summary, model_note};
-pub(crate) use models::Inventory;
-pub(crate) use notices::{TIMER, notice};
-pub(crate) use prompt::{Facts, render as system_prompt};
-pub(crate) use wire::checkpoint_prompt;
+pub use history::{context_summary, model_note};
+pub use models::Inventory;
+pub use notices::{TIMER, notice};
+pub use prompt::{Facts, render as system_prompt};
+pub use wire::checkpoint_prompt;
 pub use wire::stream;
-pub(crate) use wire::{PREFIX, conversation_id, sent_at};
+pub use wire::{PREFIX, conversation_id, sent_at};
 
 const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
 const CLIENT_SECRET: &str = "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";
@@ -362,7 +364,7 @@ async fn token(client: &go_http::Client, url: &str, form: &[(&str, &str)]) -> Re
     Ok(Tokens {
         access: access.to_string(),
         refresh: json["refresh_token"].as_str().map(str::to_string),
-        expires_at: crate::id::now_ms() + json["expires_in"].as_i64().unwrap_or(DEFAULT_EXPIRES_IN) * 1000,
+        expires_at: drift_base::id::now_ms() + json["expires_in"].as_i64().unwrap_or(DEFAULT_EXPIRES_IN) * 1000,
     })
 }
 
@@ -380,10 +382,10 @@ async fn email(client: &go_http::Client, url: &str, access: &str) -> Option<Stri
 }
 
 /// A request that has not begun to answer within the usual wait fails as a transport error.
-async fn timed<T>(sent: impl Future<Output = Result<T, crate::llm::Error>>) -> Result<T, crate::llm::Error> {
-    let wait = crate::llm::http::Timeouts::default().headers;
+async fn timed<T>(sent: impl Future<Output = Result<T, crate::Error>>) -> Result<T, crate::Error> {
+    let wait = crate::http::Timeouts::default().headers;
     tokio::time::timeout(wait, sent).await.unwrap_or_else(|_| {
-        Err(crate::llm::Error::Transport(format!(
+        Err(crate::Error::Transport(format!(
             "no response within {} s",
             wait.as_secs()
         )))
@@ -531,7 +533,7 @@ async fn read_json(response: go_http::Response) -> Option<Value> {
 }
 
 /// A path as the `file:///` address Antigravity names logs and transcripts by.
-pub(crate) fn file_uri(path: &str) -> String {
+pub fn file_uri(path: &str) -> String {
     let path = path.replace('\\', "/");
     format!("file:///{}", path.trim_start_matches('/'))
 }

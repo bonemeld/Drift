@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::Offer;
-use crate::llm::Credential;
+use crate::Credential;
 
 /// The list is a few kilobytes; anything far larger is not it.
 const MAX_BODY: usize = 2 * 1024 * 1024;
@@ -52,7 +52,7 @@ pub(super) async fn fetch(
 
     // The backend refuses the list without a client version.
     let request = client.get(format!("{base}/models?client_version={}", crate::VERSION));
-    let request = crate::llm::openai::signed_by_subscription(request, access, account.as_deref());
+    let request = crate::openai::signed_by_subscription(request, access, account.as_deref());
 
     let response = request.send().await.ok()?.error_for_status().ok()?;
     let body = bounded(response).await?;

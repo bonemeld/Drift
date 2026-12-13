@@ -10,12 +10,13 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 
 use super::models::{Inventory, offered};
+use super::testing::{model_list, signed_in};
 use super::wire::{envelope, refused, schema, stream_at};
 use super::*;
-use crate::llm::catalog::{Catalog, Reasoning};
-use crate::llm::tests::request;
-use crate::llm::{Block, ChatMessage, Chunk, Error, Request, Role, ToolSpec};
-use crate::session::types::Part;
+use crate::catalog::{Catalog, Reasoning};
+use crate::tests::request;
+use crate::{Block, ChatMessage, Chunk, Error, Request, Role, ToolSpec};
+use drift_types::session::Part;
 
 /// What one request to the fake carried.
 #[derive(Clone)]
@@ -80,15 +81,6 @@ fn endpoints(base: &str) -> Endpoints {
         cloudcode: base.into(),
         aicode: base.into(),
         business: base.into(),
-    }
-}
-
-fn signed_in(project: Option<&str>) -> Credential {
-    Credential::OAuth {
-        access: "access".into(),
-        refresh: "refresh".into(),
-        expires_at: crate::id::now_ms() + 3_600_000,
-        account: project.map(str::to_string),
     }
 }
 
@@ -520,7 +512,7 @@ async fn the_model_list_names_each_level_s_enum_thinking_and_output_limit() {
         "gemini-9-probe-xhigh": { "displayName": "Probe (XHigh)", "model": "MODEL_PLACEHOLDER_M2", "thinkingLevel": 100, "maxOutputTokens": 8192, "supportsThinking": true },
     } });
     let (_fake, base) = fake(vec![("/v1internal:fetchAvailableModels", 200, listing.to_string())]).await;
-    let dir = std::env::temp_dir().join(format!("drift-antigravity-{}", crate::random_hex(8)));
+    let dir = std::env::temp_dir().join(format!("drift-antigravity-{}", drift_base::random_hex(8)));
     std::fs::create_dir_all(&dir).unwrap();
     let inventory = Inventory::new(&dir);
     assert!(
@@ -711,29 +703,6 @@ fn spent_quota_says_when_it_frees_and_a_bare_429_is_not_retried() {
     assert!(!bare.limit_reached());
 }
 
-fn model_list() -> Value {
-    json!({
-        "models": {
-            "gemini-4-neon-high": { "displayName": "Gemini 4 Neon (High)", "maxTokens": 1000000, "maxOutputTokens": 262144, "supportsThinking": true },
-            "gemini-4-neon-xhigh": { "displayName": "Gemini 4 Neon (XHigh)", "supportsThinking": true },
-            "gemini-4-neon-low": { "displayName": "Gemini 4 Neon (Low)", "supportsThinking": true },
-            "gemini-4-hydrogen-tiered-high": { "displayName": "Gemini 4 Hydrogen (High)" },
-            "gemini-3.8-flash-high": { "displayName": "Gemini 3.8 Flash (High)", "supportsImages": false },
-            "gemini-3.5-flash-lite": { "displayName": "Gemini 3.5 Flash Lite" },
-            "gemini-pro-orchestrator": { "displayName": "Orchestrator (Carbon)" },
-            "gemini-3.1-flash-image": { "displayName": "Image" },
-            "gemini-3-flash": { "displayName": "Off", "disabled": true },
-            "claude-opus-5-5-high": { "displayName": "Claude Opus 5.5 (High)" },
-        },
-        "agentModelSorts": [{ "groups": [{ "modelIds": [
-            "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-low", "gemini-pro-orchestrator",
-            "gemini-3.8-flash-high", "gemini-3-flash", "claude-opus-5-5-high",
-        ] }] }],
-        "tieredModelIds": { "flashLite": ["gemini-3.5-flash-lite"], "pro": ["gemini-4-hydrogen-tiered-high"] },
-        "groupedModels": { "gemini-4-neon": { "displayName": "Gemini 4 Neon" } },
-    })
-}
-
 #[test]
 fn the_picker_models_are_offered_once_each_with_their_levels_in_order() {
     let offers = offered(&model_list());
@@ -774,7 +743,7 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
         model_list().to_string(),
     )])
     .await;
-    let dir = std::env::temp_dir().join(format!("drift-antigravity-{}", crate::random_hex(8)));
+    let dir = std::env::temp_dir().join(format!("drift-antigravity-{}", drift_base::random_hex(8)));
     std::fs::create_dir_all(&dir).unwrap();
     let inventory = Inventory::new(&dir);
 
@@ -836,11 +805,11 @@ async fn the_list_fetched_with_a_sign_in_becomes_catalog_models_and_survives_a_r
     Inventory::new(&dir).apply(&mut google, false);
     assert_eq!(google.models.len(), own + 2);
     let neon = &google.models["antigravity-gemini-4-neon"];
-    assert_eq!(neon.prompt, crate::llm::catalog::PromptFamily::Gemini);
+    assert_eq!(neon.prompt, crate::catalog::PromptFamily::Gemini);
     let levels: Vec<&str> = neon.variants.iter().map(|variant| variant.name.as_str()).collect();
     assert_eq!(levels, ["low", "high", "xhigh"]);
     assert_eq!(
-        crate::llm::catalog::default_reasoning("google", neon),
+        crate::catalog::default_reasoning("google", neon),
         Some(Reasoning::Effort { level: "high".into() })
     );
 
@@ -1575,115 +1544,6 @@ fn a_call_without_a_signature_carries_google_s_placeholder_in_base64_as_antigrav
     assert_eq!(
         sent["request"]["contents"][2]["parts"][0]["functionResponse"]["name"],
         "read_file"
-    );
-}
-
-/// A session harness signed in to Antigravity, its model list fetched.
-async fn signed_in_harness() -> crate::session::turn::tests::Harness {
-    let h = crate::session::turn::tests::harness().await;
-    let (_fake, base) = fake(vec![(
-        "/v1internal:fetchAvailableModels",
-        200,
-        model_list().to_string(),
-    )])
-    .await;
-    let credential = signed_in(Some("aicode-consumers"));
-    h.engine.credentials.set("google", &credential).unwrap();
-    h.engine
-        .antigravity_models
-        .refresh_at(&go_http::Client::default(), &endpoints(&base), &credential, true)
-        .await;
-
-    h
-}
-
-/// A conversation on Claude that read a file, compacted, then went on on Antigravity's Gemini and compacted again.
-#[tokio::test]
-async fn a_claude_conversation_compacted_then_continued_on_antigravity_reads_as_antigravity_s_own() {
-    use crate::session::turn::tests::{prompt, text, tool_call, until_idle};
-    let h = signed_in_harness().await;
-    let workspace = std::path::PathBuf::from(h.engine.store.workspace(&h.session.workspace_id).unwrap().unwrap().path);
-    std::fs::write(workspace.join("b.txt"), "blue yellow\n").unwrap();
-
-    h.provider
-        .push(tool_call("read", r#"{"path": "b.txt"}"#))
-        .push(text("It says blue yellow."))
-        .push(text("<summary>\nRead b.txt: blue yellow.\n</summary>"));
-    h.engine.submit(&h.session.id, prompt("Read b.txt")).await.unwrap();
-    until_idle(&h).await;
-    h.engine.start_compaction(&h.session.id, Default::default()).unwrap();
-    until_idle(&h).await;
-
-    let neon = crate::session::types::ModelRef {
-        provider: "google".into(),
-        model: "antigravity-gemini-4-neon".into(),
-    };
-    h.provider
-        .push(text("Blue yellow, as before."))
-        .push(text("<summary>\nAnswered from the summary.\n</summary>"));
-    let next = crate::session::turn::Prompt {
-        model: Some(neon),
-        variant: Some(Some("high".into())),
-        ..prompt("What did it say?")
-    };
-    h.engine.submit(&h.session.id, next).await.unwrap();
-    until_idle(&h).await;
-    h.engine.start_compaction(&h.session.id, Default::default()).unwrap();
-    until_idle(&h).await;
-
-    let requests = h.provider.requests.lock().unwrap().clone();
-    let wire: Vec<Value> = requests
-        .iter()
-        .filter(|request| request.model.starts_with("antigravity-"))
-        .map(|request| super::wire::envelope_and_tasks(request, "aicode-consumers", 0).0)
-        .collect();
-    assert_eq!(wire.len(), 2, "the step on Neon and Neon's compaction");
-
-    // Claude's compaction kept its last turns verbatim; they go on after the summary in Antigravity's words.
-    let step = &wire[0];
-    let contents = step["request"]["contents"].as_array().unwrap();
-    let opening = contents[0]["parts"][0]["text"].as_str().unwrap();
-    assert!(
-        opening.contains("<summary>\nRead b.txt: blue yellow.\n</summary>"),
-        "{opening}"
-    );
-    let calls: Vec<&Value> = contents
-        .iter()
-        .flat_map(|content| content["parts"].as_array().unwrap())
-        .filter_map(|part| part.get("functionCall"))
-        .collect();
-    assert!(calls.iter().all(|call| call["name"] == "read_file"), "{calls:?}");
-    let asked = contents.last().unwrap()["parts"][0]["text"].as_str().unwrap();
-    assert!(
-        asked.starts_with("<USER_REQUEST>\nWhat did it say?\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n"),
-        "{asked}"
-    );
-    assert!(
-        asked.ends_with("The user changed setting `Model Selection` from Claude Sonnet 4.5 (latest) to Gemini 4 Neon (High). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"),
-        "{asked}"
-    );
-    let labels = &step["request"]["labels"];
-    assert_eq!(labels["used_claude"], "true");
-    assert_ne!(
-        labels["last_step_index"], "1",
-        "steps count on from the history before the compaction"
-    );
-
-    let compaction = &wire[1];
-    assert_eq!(compaction["requestType"], "checkpoint");
-    let turns = compaction["request"]["contents"].as_array().unwrap();
-    let last = turns.last().unwrap()["parts"][0]["text"].as_str().unwrap();
-    assert!(
-        last.starts_with("You have been working on the task described above"),
-        "{last}"
-    );
-    assert_eq!(compaction["request"]["generationConfig"]["maxOutputTokens"], 32768);
-    let system = compaction["request"]["systemInstruction"]["parts"][0]["text"]
-        .as_str()
-        .unwrap();
-    assert!(
-        system.starts_with("<identity>\nYou are Antigravity"),
-        "the conversation's own prompt"
     );
 }
 

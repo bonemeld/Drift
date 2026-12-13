@@ -6,16 +6,17 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::config::{ProviderConfig, ProviderModel};
-use crate::session::types::ModelRef;
+use drift_types::session::ModelRef;
 
+mod configured;
 mod cost;
 mod raw;
 
+pub use configured::{ProviderConfig, ProviderModel};
 pub use cost::{Cost, CostTier};
 use raw::RawProvider;
 
-const SNAPSHOT: &str = include_str!("../../data/models.json");
+const SNAPSHOT: &str = include_str!("../data/models.json");
 /// `DRIFT_CATALOG_URL` overrides it for recorded runs, which must not depend on what models.dev lists today.
 const SOURCE_URL: &str = "https://models.dev/api.json";
 /// Renamed whenever the entries made from models.dev change, so a cache an older build wrote is not read.
@@ -119,7 +120,7 @@ fn is_zero(value: &u64) -> bool {
 }
 
 /// Of the reply room, what is kept below an input cap; the UI's meter uses the same (`compactionReserveTokens`).
-pub(crate) const INPUT_RESERVE: u64 = 20_000;
+pub const INPUT_RESERVE: u64 = 20_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Model {
@@ -482,12 +483,12 @@ mod overlay_tests {
         );
         assert!(
             matches!(
-                crate::llm::provider_for("gateway", gateway.api.as_deref()),
-                Some(crate::llm::Provider::Compat(_))
+                crate::provider_for("gateway", gateway.api.as_deref()),
+                Some(crate::Provider::Compat(_))
             ),
             "a new id is an OpenAI-compatible route"
         );
-        assert!(crate::llm::provider_for("unknown", None).is_none());
+        assert!(crate::provider_for("unknown", None).is_none());
         assert!(
             Catalog::bundled()
                 .providers

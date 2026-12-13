@@ -21,7 +21,7 @@ use rustls::crypto::aws_lc_rs::{cipher_suite as suite, default_provider, kx_grou
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::llm::Error;
+use crate::Error;
 
 /// As long as reqwest's own connect limit.
 const CONNECT: Duration = Duration::from_secs(15);

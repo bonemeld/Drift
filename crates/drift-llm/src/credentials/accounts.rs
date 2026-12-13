@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{CredentialError, Credentials, INDEX};
-use crate::llm::Credential;
+use crate::Credential;
 
 /// Where the account lists are kept, beside the provider index.
 pub(super) const ACCOUNTS: &str = "__accounts";
@@ -178,7 +178,7 @@ impl Credentials {
             .then(|| accounts.iter().position(|account| !self.signed_in(account)))
             .flatten()
             .unwrap_or(accounts.len());
-        let key = format!("{provider}~{}", crate::random_hex(3));
+        let key = format!("{provider}~{}", drift_base::random_hex(3));
         self.write(&key, &serde_json::to_string(credential).unwrap())?;
         accounts.insert(at, Account::signed_in(key.clone(), profile));
         self.save_accounts(provider, accounts)?;

@@ -19,14 +19,14 @@ use super::sse;
 use super::{Block, ChatMessage, Role, StopReason};
 use super::{Chunk, ChunkStream, Credential, Error, Request};
 #[cfg(test)]
-use crate::session::types::Usage;
+use drift_types::session::Usage;
 use request::body;
 #[cfg(test)]
 use request::items;
 use stream::StreamState;
 
 const API_BASE_URL: &str = "https://api.openai.com/v1";
-pub(crate) const CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
+pub const CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 /// The client identity the Codex backend expects on subscription traffic.
 const CODEX_ORIGINATOR: &str = "opencode";
 
@@ -166,7 +166,7 @@ impl OpenAi {
 }
 
 /// A request to the Codex backend signed by a ChatGPT sign-in, outside a conversation: the model list, images.
-pub(crate) fn signed_by_subscription(
+pub fn signed_by_subscription(
     request: reqwest::RequestBuilder,
     access: &str,
     account: Option<&str>,
@@ -257,11 +257,11 @@ fn api_error(status: u16, text: &str) -> Error {
 /// Codex says in a usage-limit refusal's body when the usage frees, as seconds from now or an epoch time.
 fn with_named_reset(mut refused: Error, body: &Value) -> Error {
     if let Error::Api { kind, retry_after, .. } = &mut refused
-        && kind == crate::llm::limits::LIMIT_REACHED
+        && kind == crate::limits::LIMIT_REACHED
     {
         let at = body["resets_at"]
             .as_f64()
-            .map(|at| at - crate::id::now_ms() as f64 / 1000.0);
+            .map(|at| at - drift_base::id::now_ms() as f64 / 1000.0);
         let seconds = body["resets_in_seconds"]
             .as_f64()
             .or(at)
@@ -275,7 +275,7 @@ fn with_named_reset(mut refused: Error, body: &Value) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::llm::ToolSpec;
+    use crate::ToolSpec;
 
     mod subscriptions {
         use super::requests::request;
@@ -522,7 +522,7 @@ mod tests {
         #[test]
         fn an_effort_mark_is_a_configuration_update_after_its_message() {
             let mut marked = request();
-            marked.effort_marks = vec![crate::llm::EffortMark {
+            marked.effort_marks = vec![crate::EffortMark {
                 after: 0,
                 effort: "low".into(),
             }];
@@ -545,20 +545,20 @@ mod tests {
 
         #[test]
         fn a_tool_search_goes_as_a_client_run_search_whose_output_loads_the_deferred_tools() {
-            let spec = |name: &str| crate::llm::ToolSpec {
+            let spec = |name: &str| crate::ToolSpec {
                 name: name.into(),
                 description: format!("{name} does it"),
                 input_schema: json!({ "type": "object" }),
             };
             let mut searched = request();
-            searched.tools = vec![spec("read"), spec(crate::llm::TOOL_SEARCH)];
+            searched.tools = vec![spec("read"), spec(crate::TOOL_SEARCH)];
             searched.deferred_tools = vec![spec("apophis_whoami"), spec("apophis_get_case")];
             searched.messages = vec![
                 ChatMessage {
                     role: Role::Assistant,
                     blocks: vec![Block::ToolUse {
                         id: "call_s".into(),
-                        name: crate::llm::TOOL_SEARCH.into(),
+                        name: crate::TOOL_SEARCH.into(),
                         input: json!({ "query": "who am i" }),
                     }],
                 },
@@ -673,7 +673,7 @@ mod tests {
         fn a_daybreak_mode_selects_the_program_without_changing_the_wire_model() {
             let mut request = request();
             assert!(body(&request, true).get("access_programs").is_none());
-            request.mode = Some(crate::llm::catalog::ModelMode {
+            request.mode = Some(crate::catalog::ModelMode {
                 name: "daybreak".into(),
                 base: request.model.clone(),
                 body: json!({ "access_programs": { "cyber": "daybreak_blue" } })
@@ -917,7 +917,7 @@ mod tests {
                 &mut state,
                 json!({ "type": "response.completed", "response": { "usage": { "input_tokens": 3, "output_tokens": 1 } } }),
             );
-            let refusal = Chunk::Refusal(crate::session::types::Refusal {
+            let refusal = Chunk::Refusal(drift_types::session::Refusal {
                 explanation: Some(said.into()),
                 ..Default::default()
             });
@@ -935,7 +935,7 @@ mod tests {
                 &mut whole,
                 json!({ "type": "response.completed", "response": { "usage": {} } }),
             );
-            assert!(recovered.contains(&Chunk::Refusal(crate::session::types::Refusal {
+            assert!(recovered.contains(&Chunk::Refusal(drift_types::session::Refusal {
                 explanation: Some("No.".into()),
                 ..Default::default()
             })));

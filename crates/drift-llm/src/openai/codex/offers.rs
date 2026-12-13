@@ -10,9 +10,9 @@ use base64::Engine as _;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::llm::Credential;
-use crate::llm::catalog::{Catalog, Model, ProviderInfo};
-use crate::session::types::ModelRef;
+use crate::Credential;
+use crate::catalog::{Catalog, Model, ProviderInfo};
+use drift_types::session::ModelRef;
 
 mod catalog;
 mod list;
@@ -36,7 +36,7 @@ pub(crate) struct Offer {
 }
 
 #[derive(Default)]
-pub(crate) struct Offers {
+pub struct Offers {
     state: RwLock<State>,
     /// Only one fetch at a time; the others wait and use its result.
     refreshing: tokio::sync::Mutex<()>,
@@ -84,7 +84,7 @@ impl State {
 
 impl Offers {
     /// Forgets every account's list; true when that changes what the catalog shows.
-    pub(crate) fn clear(&self) -> bool {
+    pub fn clear(&self) -> bool {
         let mut state = self.state.write().unwrap();
         state.generation += 1;
 
@@ -94,7 +94,7 @@ impl Offers {
 
     /// Drops speed modes no account can use and adds a Daybreak entry for every model any account offers a program
     /// for. `credentials` are the provider's accounts in the user's order. Nothing changes without a current list.
-    pub(crate) fn apply(&self, provider: &mut ProviderInfo, credentials: &[Credential]) {
+    pub fn apply(&self, provider: &mut ProviderInfo, credentials: &[Credential]) {
         let state = self.state.read().unwrap();
         let lists: Vec<_> = credentials
             .iter()
@@ -112,7 +112,7 @@ impl Offers {
 
     /// Whether this account offers what `model` asks for: its Daybreak program and its speed tier.
     /// `None` when the model asks for neither, or the account has no current list.
-    pub(crate) fn serves(&self, credential: &Credential, model: &Model) -> Option<bool> {
+    pub fn serves(&self, credential: &Credential, model: &Model) -> Option<bool> {
         let mode = model.mode.as_ref()?;
         let tier = mode.body.get("service_tier").and_then(|tier| tier.as_str());
         let daybreak = mode.name == catalog::DAYBREAK;
@@ -132,7 +132,7 @@ impl Offers {
 
     /// What small jobs (titles) run on under a ChatGPT sign-in to OpenAI: the cheapest plain model this account's own
     /// list names, else the conversation's own model, which the backend already takes. `None` for anything else.
-    pub(crate) fn small_model(&self, catalog: &Catalog, like: &ModelRef, credential: &Credential) -> Option<ModelRef> {
+    pub fn small_model(&self, catalog: &Catalog, like: &ModelRef, credential: &Credential) -> Option<ModelRef> {
         if like.provider != "openai" || !matches!(credential, Credential::OAuth { .. }) {
             return None;
         }
@@ -158,7 +158,7 @@ impl Offers {
     }
 
     /// Puts this account's own Daybreak program in `model`'s request body; accounts can be in different programs.
-    pub(crate) fn fit(&self, model: &mut Model, credential: &Credential) {
+    pub fn fit(&self, model: &mut Model, credential: &Credential) {
         let Some(mode) = model.mode.as_mut().filter(|mode| mode.name == catalog::DAYBREAK) else {
             return;
         };
@@ -175,7 +175,7 @@ impl Offers {
     }
 
     /// Fetches the account's list unless a current one is cached; true when what the catalog shows changed.
-    pub(crate) async fn refresh(&self, client: &reqwest::Client, base: &str, credential: &Credential) -> bool {
+    pub async fn refresh(&self, client: &reqwest::Client, base: &str, credential: &Credential) -> bool {
         let Some(identity) = identity(credential) else {
             return self.clear();
         };
@@ -254,7 +254,7 @@ fn identity(credential: &Credential) -> Option<String> {
     let account = account.clone().or_else(|| super::super::oauth::account_id(access));
 
     let scope = serde_json::to_vec(&(account, user.unwrap_or(access))).ok()?;
-    Some(crate::hex_bytes(&Sha256::digest(&scope)))
+    Some(drift_base::hex_bytes(&Sha256::digest(&scope)))
 }
 
 #[cfg(test)]

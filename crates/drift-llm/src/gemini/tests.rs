@@ -1,5 +1,5 @@
 use super::*;
-use crate::llm::ToolSpec;
+use crate::ToolSpec;
 
 #[test]
 fn a_pdf_is_inline_data() {
@@ -177,8 +177,6 @@ fn raw_json_schema_keeps_numeric_enums_and_all_union_types() {
         out["tools"][0]["functionDeclarations"][0]["parametersJsonSchema"],
         input
     );
-    assert!(crate::tool::schema::problems(&input, &json!({ "default":"x", "level":1, "examples":null })).is_empty());
-    assert!(!crate::tool::schema::problems(&input, &json!({ "default":"x", "level":"1" })).is_empty());
 
     let union = json!({ "type": ["string", "number", "null"] });
     request.tools[0].input_schema = union.clone();
@@ -274,7 +272,7 @@ fn a_malformed_finish_is_a_retryable_error_and_other_odd_finishes_are_not() {
         let finished = format!(r#"{{"candidates":[{{"content":{{"parts":[]}},"finishReason":"{reason}"}}]}}"#);
         let error = state.chunks(&finished).unwrap_err();
         assert!(
-            matches!(&error, Error::Api { retryable: true, status: crate::llm::STREAMED, message, .. } if message.contains(reason)),
+            matches!(&error, Error::Api { retryable: true, status: crate::STREAMED, message, .. } if message.contains(reason)),
             "{error:?}"
         );
     }
@@ -368,7 +366,7 @@ fn a_blocked_prompt_is_a_refusal_not_a_stream_without_a_stop() {
     assert_eq!(
         blocked[blocked.len() - 2..],
         [
-            Chunk::Refusal(crate::session::types::Refusal {
+            Chunk::Refusal(drift_types::session::Refusal {
                 category: Some("PROHIBITED_CONTENT".into()),
                 explanation: Some("Blocked.".into()),
                 model: None,

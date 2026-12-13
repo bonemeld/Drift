@@ -1,4 +1,4 @@
-use crate::llm::{Block, ChatMessage, Request, Role};
+use crate::{Block, ChatMessage, Request, Role};
 use serde_json::{Value, json};
 
 pub(super) fn body(request: &Request) -> Value {
@@ -30,7 +30,7 @@ pub(super) fn body(request: &Request) -> Value {
     body
 }
 
-fn tool_definition(tool: &crate::llm::ToolSpec) -> Value {
+fn tool_definition(tool: &crate::ToolSpec) -> Value {
     let function = json!({
         "name": tool.name, "description": tool.description, "parameters": tool.parameters(),
     });
@@ -91,7 +91,7 @@ pub(super) fn claude_call_ids(body: &mut Value) {
         if let Some(id) = id
             && let Some(text) = id.as_str()
         {
-            *id = json!(crate::llm::anthropic::wire_id(text));
+            *id = json!(crate::anthropic::wire_id(text));
         }
     };
 

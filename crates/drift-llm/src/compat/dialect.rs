@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::llm::catalog::{Reasoning, THINKING_OFF, THINKING_ON};
+use crate::catalog::{Reasoning, THINKING_OFF, THINKING_ON};
 
 /// How a route takes a reasoning level.
 #[derive(Clone, Copy, Debug, PartialEq)]

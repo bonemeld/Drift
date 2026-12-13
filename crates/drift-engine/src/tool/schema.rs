@@ -150,4 +150,20 @@ mod tests {
             "keywords it does not check pass"
         );
     }
+
+    #[test]
+    fn numeric_enums_and_union_types_are_checked_as_json_schema_reads_them() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "default": { "type": "string", "default": "x" },
+                "examples": { "type": ["integer", "null"], "examples": [1] },
+                "level": { "type": "integer", "enum": [1, 2] }
+            },
+            "required": ["default"]
+        });
+
+        assert!(problems(&schema, &json!({ "default": "x", "level": 1, "examples": null })).is_empty());
+        assert!(!problems(&schema, &json!({ "default": "x", "level": "1" })).is_empty());
+    }
 }

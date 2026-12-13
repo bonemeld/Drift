@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::llm::Role;
+use crate::Role;
 
 fn masks() -> Masks {
     Masks::new(vec![

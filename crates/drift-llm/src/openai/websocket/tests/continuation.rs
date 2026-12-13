@@ -68,7 +68,7 @@ async fn a_tool_result_continues_without_replaying_the_call_and_keeps_its_mode()
     // Ultrafast and Daybreak ride in the body, so they must survive the shortened request.
     let mut request = request();
     let body = json!({ "service_tier": "ultrafast", "access_programs": { "cyber": "daybreak_blue" } });
-    request.mode = Some(crate::llm::catalog::ModelMode {
+    request.mode = Some(crate::catalog::ModelMode {
         name: "ultrafast-daybreak".into(),
         base: request.model.clone(),
         body: body.as_object().unwrap().clone(),

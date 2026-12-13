@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use serde_json::json;
 
 use super::Offer;
-use crate::llm::catalog::{Model, ModelMode, ProviderInfo};
+use crate::catalog::{Model, ModelMode, ProviderInfo};
 
-pub(super) const DAYBREAK: &str = "daybreak";
+pub(crate) const DAYBREAK: &str = "daybreak";
 
 /// Removes modes whose `service_tier` the account's list does not offer for their model; Ultrafast from
 /// models.dev describes the API, and the Codex backend quietly serves it at standard speed. Models the
 /// list does not name are left as they are.
-pub(super) fn drop_unoffered_speeds(provider: &mut ProviderInfo, offers: &BTreeMap<String, Offer>) {
+pub(crate) fn drop_unoffered_speeds(provider: &mut ProviderInfo, offers: &BTreeMap<String, Offer>) {
     provider.models.retain(|_, model| {
         let Some(mode) = &model.mode else {
             return true;
@@ -29,7 +29,7 @@ pub(super) fn drop_unoffered_speeds(provider: &mut ProviderInfo, offers: &BTreeM
 
 /// Takes the list's word on which models load deferred tools through `tool_search`; models it does not name keep
 /// the catalog's.
-pub(super) fn mark_tool_search(provider: &mut ProviderInfo, offers: &BTreeMap<String, Offer>) {
+pub(crate) fn mark_tool_search(provider: &mut ProviderInfo, offers: &BTreeMap<String, Offer>) {
     for model in provider.models.values_mut() {
         if let Some(offer) = offers.get(model.wire(&model.id)) {
             model.tool_search = offer.tool_search;
@@ -38,7 +38,7 @@ pub(super) fn mark_tool_search(provider: &mut ProviderInfo, offers: &BTreeMap<St
 }
 
 /// Adds `<id>-daybreak`, named `<Name> Daybreak`, for every entry whose model the account offers a program for.
-pub(super) fn add_daybreak(provider: &mut ProviderInfo, offers: &BTreeMap<String, Offer>) {
+pub(crate) fn add_daybreak(provider: &mut ProviderInfo, offers: &BTreeMap<String, Offer>) {
     let additions: Vec<_> = provider
         .models
         .values()

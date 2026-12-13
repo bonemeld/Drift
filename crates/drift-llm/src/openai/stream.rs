@@ -1,6 +1,6 @@
-use crate::llm::limits::Limits;
-use crate::llm::{Chunk, Error, STREAMED, StopReason};
-use crate::session::types::Usage;
+use crate::limits::Limits;
+use crate::{Chunk, Error, STREAMED, StopReason};
+use drift_types::session::Usage;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -128,7 +128,7 @@ impl StreamState {
                 let id = item["call_id"]
                     .as_str()
                     .filter(|id| !id.is_empty())
-                    .map_or_else(|| crate::id::new("call"), str::to_string);
+                    .map_or_else(|| drift_base::id::new("call"), str::to_string);
                 vec![Chunk::ToolUseStart {
                     id,
                     name: item["name"].as_str().unwrap_or_default().into(),
@@ -182,7 +182,7 @@ impl StreamState {
         let id = item["call_id"]
             .as_str()
             .filter(|id| !id.is_empty())
-            .map_or_else(|| crate::id::new("call"), str::to_string);
+            .map_or_else(|| drift_base::id::new("call"), str::to_string);
         let arguments = match &item["arguments"] {
             Value::String(text) => text.clone(),
             other => other.to_string(),
@@ -191,7 +191,7 @@ impl StreamState {
         vec![
             Chunk::ToolUseStart {
                 id,
-                name: crate::llm::TOOL_SEARCH.into(),
+                name: crate::TOOL_SEARCH.into(),
             },
             Chunk::ToolInputDelta(arguments),
             Chunk::BlockStop,
@@ -224,7 +224,7 @@ impl StreamState {
             cache_write,
         })];
         if refused {
-            chunks.push(Chunk::Refusal(crate::session::types::Refusal {
+            chunks.push(Chunk::Refusal(drift_types::session::Refusal {
                 explanation: (!refusal.is_empty()).then_some(refusal),
                 ..Default::default()
             }));

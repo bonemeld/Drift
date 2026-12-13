@@ -9,13 +9,13 @@ const RULES_BYTES: usize = 24_000;
 const RULE_FILES: [&str; 2] = ["AGENTS.md", "GEMINI.md"];
 
 /// What a conversation's prompt says about where it is.
-pub(crate) struct Facts<'a> {
+pub struct Facts<'a> {
     pub workspace: &'a Path,
     pub session_id: &'a str,
 }
 
 /// The whole prompt for a conversation's own agent.
-pub(crate) fn render(facts: &Facts) -> String {
+pub fn render(facts: &Facts) -> String {
     include_str!("prompt.txt")
         .replace("{skills}", &skills(facts.workspace, true))
         .replace("{user_rules}", &rules(facts.workspace))
@@ -95,7 +95,7 @@ fn skills(workspace: &Path, builtin: bool) -> String {
 /// A skill's name, `SKILL.md` and description, unless it is one only the user may start.
 fn skill(file: &Path) -> Option<(String, String, String)> {
     let text = std::fs::read_to_string(file).ok()?;
-    let doc = crate::config::frontmatter::parse(&text);
+    let doc = drift_base::frontmatter::parse(&text);
     if doc.field("disable-model-invocation").as_deref() == Some("true") {
         return None;
     }
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn the_prompt_keeps_antigravity_s_sections_and_fills_its_user_s() {
-        let dir = std::env::temp_dir().join(format!("drift-antigravity-prompt-{}", crate::random_hex(4)));
+        let dir = std::env::temp_dir().join(format!("drift-antigravity-prompt-{}", drift_base::random_hex(4)));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("AGENTS.md"), "Be brief.\n").unwrap();
 

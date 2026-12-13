@@ -6,11 +6,7 @@ use super::*;
 async fn one_fetch_serves_concurrent_refreshes_and_the_cache_serves_the_next() {
     let calls = Arc::new(AtomicUsize::new(0));
     let (base, task) = server(list(), StatusCode::OK, calls.clone()).await;
-    let (offers, credential, client) = (
-        Offers::default(),
-        credential("user", "account"),
-        crate::llm::http::client(),
-    );
+    let (offers, credential, client) = (Offers::default(), credential("user", "account"), crate::http::client());
 
     let (first, second) = tokio::join!(
         offers.refresh(&client, &base, &credential),
@@ -49,7 +45,7 @@ async fn a_failed_or_unreadable_list_changes_nothing_and_waits_before_trying_aga
         let credential = credential("user", "account");
         let offers = cached(&credential);
         offers.state.write().unwrap().cached.values_mut().next().unwrap().until = Instant::now() - RETRY;
-        let client = crate::llm::http::client();
+        let client = crate::http::client();
 
         assert!(
             offers.refresh(&client, &base, &credential).await,
@@ -75,11 +71,7 @@ async fn an_api_key_is_never_sent_to_the_list() {
     let offers = Offers::default();
 
     offers
-        .refresh(
-            &crate::llm::http::client(),
-            &base,
-            &Credential::ApiKey { key: "key".into() },
-        )
+        .refresh(&crate::http::client(), &base, &Credential::ApiKey { key: "key".into() })
         .await;
 
     assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -106,11 +98,7 @@ async fn a_sign_out_during_a_fetch_leaves_the_cache_empty() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-    let (offers, credential, client) = (
-        Offers::default(),
-        credential("user", "account"),
-        crate::llm::http::client(),
-    );
+    let (offers, credential, client) = (Offers::default(), credential("user", "account"), crate::http::client());
     let (changed, ()) = tokio::join!(offers.refresh(&client, &base, &credential), async {
         entered.notified().await;
         offers.clear();

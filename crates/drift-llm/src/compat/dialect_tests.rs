@@ -1,6 +1,6 @@
 use super::*;
-use crate::llm::ToolSpec;
-use crate::llm::catalog::{THINKING_OFF, THINKING_ON};
+use crate::ToolSpec;
+use crate::catalog::{THINKING_OFF, THINKING_ON};
 
 fn level(name: &str) -> Option<Reasoning> {
     Some(Reasoning::Effort { level: name.into() })

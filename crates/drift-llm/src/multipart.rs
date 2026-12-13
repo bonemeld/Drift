@@ -1,14 +1,20 @@
 //! A multipart form, built by hand so the HTTP client needs no extra feature for a few small bodies.
 
-pub(crate) struct Form {
+pub struct Form {
     boundary: String,
     body: Vec<u8>,
 }
 
+impl Default for Form {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Form {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            boundary: format!("drift-{}", crate::random_hex(12)),
+            boundary: format!("drift-{}", drift_base::random_hex(12)),
             body: Vec::new(),
         }
     }
@@ -22,7 +28,7 @@ impl Form {
         self.body.extend_from_slice(head.as_bytes());
     }
 
-    pub(crate) fn text(mut self, name: &str, value: &str) -> Self {
+    pub fn text(mut self, name: &str, value: &str) -> Self {
         self.head(&format!("name=\"{name}\""), None);
         self.body.extend_from_slice(value.as_bytes());
         self.body.extend_from_slice(b"\r\n");
@@ -30,18 +36,18 @@ impl Form {
     }
 
     /// One field per value, named alike; none when there are none.
-    pub(crate) fn texts<'a>(self, name: &str, values: impl IntoIterator<Item = &'a String>) -> Self {
+    pub fn texts<'a>(self, name: &str, values: impl IntoIterator<Item = &'a String>) -> Self {
         values.into_iter().fold(self, |form, value| form.text(name, value))
     }
 
-    pub(crate) fn file(mut self, name: &str, filename: &str, mime: &str, bytes: &[u8]) -> Self {
+    pub fn file(mut self, name: &str, filename: &str, mime: &str, bytes: &[u8]) -> Self {
         self.head(&format!("name=\"{name}\"; filename=\"{filename}\""), Some(mime));
         self.body.extend_from_slice(bytes);
         self.body.extend_from_slice(b"\r\n");
         self
     }
 
-    pub(crate) fn attach(mut self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    pub fn attach(mut self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         self.body
             .extend_from_slice(format!("--{}--\r\n", self.boundary).as_bytes());
         request

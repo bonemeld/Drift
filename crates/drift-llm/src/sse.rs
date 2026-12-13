@@ -10,13 +10,13 @@ use futures_util::{Stream, StreamExt};
 const MAX_HELD: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct SseEvent {
+pub struct SseEvent {
     pub event: String,
     pub data: String,
 }
 
 #[derive(Default)]
-pub(crate) struct Parser {
+pub struct Parser {
     lines: LineReader,
     event: String,
     data: Vec<String>,
@@ -32,7 +32,7 @@ pub(crate) struct LineReader {
 
 impl Parser {
     /// Feeds bytes and returns every event completed by them.
-    pub(crate) fn feed(&mut self, chunk: &[u8]) -> Vec<SseEvent> {
+    pub fn feed(&mut self, chunk: &[u8]) -> Vec<SseEvent> {
         let lines = self.lines.feed(chunk);
 
         lines.into_iter().filter_map(|line| self.line(&line)).collect()
@@ -323,7 +323,7 @@ mod tests {
             socket.write_all(head).await.unwrap();
         });
 
-        let response = crate::llm::http::client().get(&url).send().await.unwrap();
+        let response = crate::http::client().get(&url).send().await.unwrap();
         let mut events = Box::pin(events(response.bytes_stream(), Duration::from_secs(5)));
         assert_eq!(events.next().await.unwrap().unwrap().data, "one");
         let error = events.next().await.unwrap().unwrap_err().to_string();

@@ -1,15 +1,15 @@
 //! What Antigravity tells its model between turns: a background task that ended, a timer that fired, a subagent's
 //! reply, each as a `<SYSTEM_MESSAGE>` written as Antigravity 2.40 writes them.
 
-use crate::session::types::Part;
+use drift_types::session::Part;
 
 /// What every one of them starts with.
 pub(crate) const PREAMBLE: &str = "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.";
 /// A schedule's wait, told apart from a command the model ran by this comment at its end.
-pub(crate) const TIMER: &str = "# schedule";
+pub const TIMER: &str = "# schedule";
 
 /// The notice for one of Drift's engine-made parts, or `None` for any other part.
-pub(crate) fn notice(part: &Part, at_ms: i64) -> Option<String> {
+pub fn notice(part: &Part, at_ms: i64) -> Option<String> {
     match part {
         Part::ProcessExit {
             process_id,

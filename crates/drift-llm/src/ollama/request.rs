@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use crate::llm::catalog::Reasoning;
-use crate::llm::{Block, ChatMessage, Request, Role, ToolSpec};
+use crate::catalog::Reasoning;
+use crate::{Block, ChatMessage, Request, Role, ToolSpec};
 
 /// The request as `/api/chat` takes it. `num_ctx` is the model's window, so a conversation is never cut at a
 /// smaller default the server loaded it with.
@@ -36,7 +36,7 @@ pub(super) fn body(request: &Request) -> Value {
         body["think"] = think;
     }
 
-    crate::llm::apply_mode(&mut body, request);
+    crate::apply_mode(&mut body, request);
     body
 }
 

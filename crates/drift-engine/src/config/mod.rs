@@ -552,7 +552,7 @@ impl Config {
             ));
         }
 
-        let (permissions, problem) = match document.permissions() {
+        let (permissions, problem) = match frontmatter::permissions(&document) {
             Ok(rules) => (rules, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         };

@@ -70,8 +70,8 @@ pub(super) fn websocket_client() -> reqwest::Client {
 /// drops it.
 pub(super) fn builder() -> reqwest::ClientBuilder {
     // The shell installs TLS in release builds; test processes install it before their first client.
-    #[cfg(test)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    #[cfg(any(test, feature = "test-support"))]
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     reqwest::Client::builder()
         .user_agent(USER_AGENT)

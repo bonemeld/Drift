@@ -36,7 +36,7 @@ async fn conversations_credentials_and_mode_headers_never_share_a_connection() {
 
     // The same conversation in a mode that sends its own header.
     let mut mode = request();
-    mode.mode = Some(crate::llm::catalog::ModelMode {
+    mode.mode = Some(crate::catalog::ModelMode {
         name: "fast".into(),
         base: mode.model.clone(),
         body: Default::default(),

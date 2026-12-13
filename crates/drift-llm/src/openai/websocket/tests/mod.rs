@@ -9,8 +9,8 @@ use futures_util::StreamExt;
 use serde_json::json;
 
 use super::*;
-use crate::llm::openai::OpenAi;
-use crate::llm::{Block, ChatMessage, Chunk, Credential, Request, Role};
+use crate::openai::OpenAi;
+use crate::{Block, ChatMessage, Chunk, Credential, Request, Role};
 
 mod connections;
 mod continuation;
@@ -134,7 +134,7 @@ fn accept(ws: WebSocketUpgrade, headers: HeaderMap, server: Arc<Server>, refuse:
     if let Some(pin) = pin {
         response
             .headers_mut()
-            .insert(crate::llm::openai::turn_state::HEADER, pin.parse().unwrap());
+            .insert(crate::openai::turn_state::HEADER, pin.parse().unwrap());
     }
 
     response

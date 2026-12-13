@@ -1,6 +1,8 @@
 use crate::permission::Rule;
 use crate::session::types::ModelRef;
 use serde::{Deserialize, Serialize};
+
+pub use crate::llm::catalog::{ProviderConfig, ProviderModel};
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
@@ -46,33 +48,6 @@ pub struct WorktreeFile {
     /// Shell commands run in a new worktree, in order, each asking like `bash` unless a rule allows it:
     /// copying `.env`, installing dependencies. The nearest file that sets the list wins.
     pub setup: Option<Vec<String>>,
-}
-
-/// A provider the user adds (any OpenAI-compatible server) or re-points (a gateway, a remote LM Studio).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ProviderConfig {
-    pub name: Option<String>,
-    /// Where its requests go: an OpenAI-compatible `/v1` root for a new provider or LM Studio, Ollama's own root.
-    pub base_url: Option<String>,
-    /// The environment variable holding its key. A new provider without one takes no key.
-    pub api_key_env: Option<String>,
-    pub models: BTreeMap<String, ProviderModel>,
-    /// The largest window its models run with, in tokens: Ollama allocates memory for the whole window a
-    /// request asks for, so a model trained for far more than the machine can hold is kept to this.
-    pub context_limit: Option<u64>,
-}
-
-/// A model of a user's provider, as the catalog needs it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ProviderModel {
-    pub name: Option<String>,
-    /// Context window in tokens; 0 when unknown.
-    pub context: u64,
-    /// Longest reply in tokens; 0 when unknown.
-    pub output: u64,
-    pub images: bool,
 }
 
 /// A route's time limits in seconds; either may be left out to keep the route's default.

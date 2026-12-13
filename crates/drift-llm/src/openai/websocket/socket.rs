@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 
 use super::IDLE;
-use crate::llm::{Chunk, Error};
+use crate::{Chunk, Error};
 
 pub(super) type Socket = WebSocketStream<reqwest::Upgraded>;
 type Frame = Option<Result<Message, tokio_tungstenite::tungstenite::Error>>;

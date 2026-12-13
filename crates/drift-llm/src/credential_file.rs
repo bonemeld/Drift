@@ -46,7 +46,7 @@ impl ProtectedFile {
 
         let legacy = dir.join("credentials.json");
         if legacy.exists() {
-            crate::platform::private_file::restrict(&legacy)?;
+            drift_base::platform::private_file::restrict(&legacy)?;
             file.migrate(&legacy)?;
         }
 
@@ -88,7 +88,7 @@ impl ProtectedFile {
         let plaintext = serde_json::to_vec(map)?;
         let encrypted = self.encrypt(&plaintext)?;
 
-        crate::platform::private_file::write(&self.path, &encrypted).map_err(FileError::Io)
+        drift_base::platform::private_file::write(&self.path, &encrypted).map_err(FileError::Io)
     }
 
     fn encrypt(&self, plaintext: &[u8]) -> Result<Vec<u8>, FileError> {
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn encrypted_files_authenticate_and_replace_atomically() {
-        let dir = crate::platform::temp::test_run().join(format!("drift-protected-{}", crate::random_hex(4)));
+        let dir = drift_base::platform::temp::test_run().join(format!("drift-protected-{}", drift_base::random_hex(4)));
         let file = ProtectedFile {
             path: dir.join("credentials.enc"),
             protection: Protection::Aes(aes_key(&[42u8; 32]).unwrap()),
@@ -250,7 +250,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn legacy_plaintext_is_removed_only_after_a_verified_encrypted_save() {
-        let dir = crate::platform::temp::test_run().join(format!("drift-migrate-secret-{}", crate::random_hex(4)));
+        let dir =
+            drift_base::platform::temp::test_run().join(format!("drift-migrate-secret-{}", drift_base::random_hex(4)));
         std::fs::create_dir_all(&dir).unwrap();
         let map = Map::from_iter([("p".into(), Value::String("legacy-private-key".into()))]);
         std::fs::write(dir.join("credentials.json"), serde_json::to_vec(&map).unwrap()).unwrap();
@@ -263,7 +264,8 @@ mod tests {
 
     #[test]
     fn legacy_keys_merge_into_an_existing_encrypted_store_which_wins_on_conflict() {
-        let dir = crate::platform::temp::test_run().join(format!("drift-merge-secret-{}", crate::random_hex(4)));
+        let dir =
+            drift_base::platform::temp::test_run().join(format!("drift-merge-secret-{}", drift_base::random_hex(4)));
         let file = ProtectedFile {
             path: dir.join("credentials.enc"),
             protection: Protection::Aes(aes_key(&[7u8; 32]).unwrap()),
@@ -290,7 +292,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn dpapi_protects_the_fallback_without_a_sidecar_key() {
-        let dir = crate::platform::temp::test_run().join(format!("drift-dpapi-{}", crate::random_hex(4)));
+        let dir = drift_base::platform::temp::test_run().join(format!("drift-dpapi-{}", drift_base::random_hex(4)));
         let file = ProtectedFile {
             path: dir.join("credentials.enc"),
             protection: Protection::Dpapi,

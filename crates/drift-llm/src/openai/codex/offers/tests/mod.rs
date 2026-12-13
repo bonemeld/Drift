@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde_json::json;
 
 use super::*;
-use crate::llm::catalog::{Model, ModelMode};
+use crate::catalog::{Model, ModelMode};
 
 mod catalog;
 mod refresh;
@@ -100,7 +100,7 @@ async fn server(body: Value, status: StatusCode, calls: Arc<AtomicUsize>) -> (St
             assert_eq!(query["client_version"], crate::VERSION);
             assert!(headers["authorization"].to_str().unwrap().starts_with("Bearer "));
             assert_eq!(headers["chatgpt-account-id"], "account");
-            assert_eq!(headers["originator"], crate::llm::openai::CODEX_ORIGINATOR);
+            assert_eq!(headers["originator"], crate::openai::CODEX_ORIGINATOR);
             assert_eq!(headers["x-openai-internal-codex-residency"], "us");
 
             (status, axum::Json(body))

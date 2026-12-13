@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 
-use crate::llm::credentials::Profile;
-use crate::llm::{Credential, OAuthError};
+use crate::credentials::Profile;
+use crate::{Credential, OAuthError};
 
 pub const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 const AUTHORIZE_MAX: &str = "https://claude.ai/oauth/authorize";
@@ -12,11 +12,11 @@ const REDIRECT_URI: &str = "https://platform.claude.com/oauth/code/callback";
 const TOKEN_URL: &str = "https://platform.claude.com/v1/oauth/token";
 
 /// A fake token endpoint for the engine's own tests; release builds always use `TOKEN_URL`.
-#[cfg(test)]
-pub(crate) static TEST_TOKEN_URL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+#[cfg(any(test, feature = "test-support"))]
+pub static TEST_TOKEN_URL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 fn token_url() -> String {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(url) = TEST_TOKEN_URL.lock().unwrap().clone() {
         return url;
     }
@@ -26,13 +26,13 @@ fn token_url() -> String {
 
 fn oauth_api_url(path: &str) -> Option<String> {
     // The engine's tests never ask the real endpoints; they record what an account reported instead.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         let _ = path;
         None
     }
 
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     Some(format!("https://api.anthropic.com/api/oauth/{path}"))
 }
 
@@ -49,7 +49,7 @@ pub async fn on_ultra(client: &reqwest::Client, access: &str) -> bool {
 }
 
 async fn oauth_get(client: &reqwest::Client, access: &str, path: &str) -> Option<Value> {
-    let timeouts = crate::llm::http::Timeouts {
+    let timeouts = crate::http::Timeouts {
         headers: std::time::Duration::from_secs(10),
         idle: std::time::Duration::from_secs(10),
     };
@@ -58,11 +58,11 @@ async fn oauth_get(client: &reqwest::Client, access: &str, path: &str) -> Option
         .bearer_auth(access)
         .header("anthropic-beta", "oauth-2025-04-20");
 
-    let response = crate::llm::http::send(request, &timeouts).await.ok()?;
+    let response = crate::http::send(request, &timeouts).await.ok()?;
     if !response.status().is_success() {
         return None;
     }
-    let text = crate::llm::http::bounded_body(response, &timeouts).await;
+    let text = crate::http::bounded_body(response, &timeouts).await;
 
     serde_json::from_str(&text).ok()
 }
@@ -89,7 +89,7 @@ pub struct Started {
 pub fn start(mode: Mode) -> Started {
     let verifier = base64url(&random_bytes(64));
     let challenge = base64url(&sha256(verifier.as_bytes()));
-    let state = crate::random_hex(16);
+    let state = drift_base::random_hex(16);
     let base = match mode {
         Mode::Max => AUTHORIZE_MAX,
         Mode::Console => AUTHORIZE_CONSOLE,
@@ -150,16 +150,16 @@ pub async fn refresh(client: &reqwest::Client, refresh_token: &str) -> Result<Cr
 }
 
 async fn token_request(client: &reqwest::Client, body: &Value) -> Result<(Credential, Profile), OAuthError> {
-    let timeouts = crate::llm::http::Timeouts::default();
+    let timeouts = crate::http::Timeouts::default();
     let request = client
         .post(token_url())
         .header("accept", "application/json, text/plain, */*")
         .header("user-agent", TOKEN_USER_AGENT)
         .json(body);
 
-    let response = crate::llm::http::send(request, &timeouts).await?;
+    let response = crate::http::send(request, &timeouts).await?;
     let status = response.status();
-    let text = crate::llm::http::bounded_body(response, &timeouts).await;
+    let text = crate::http::bounded_body(response, &timeouts).await;
     if !status.is_success() {
         return Err(OAuthError::TokenResponse { status, text });
     }
@@ -175,7 +175,7 @@ async fn token_request(client: &reqwest::Client, body: &Value) -> Result<(Creden
     let credential = Credential::OAuth {
         access: field("access_token")?,
         refresh: field("refresh_token")?,
-        expires_at: crate::id::now_ms() + expires_in * 1000,
+        expires_at: drift_base::id::now_ms() + expires_in * 1000,
         account: None,
     };
 
@@ -281,8 +281,8 @@ mod tests {
             expires_at,
             account: None,
         };
-        let live = token(crate::id::now_ms() + 10 * 60_000);
-        let ending = token(crate::id::now_ms() + 10_000);
+        let live = token(drift_base::id::now_ms() + 10 * 60_000);
+        let ending = token(drift_base::id::now_ms() + 10_000);
         let dead = token(1);
         assert!(!live.is_expired());
         assert!(

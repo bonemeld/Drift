@@ -81,7 +81,7 @@ mod tests {
     use futures_util::StreamExt;
 
     use super::*;
-    use crate::llm::Chunk;
+    use crate::Chunk;
 
     /// Each request: its path, its authorization and its `anthropic-beta`.
     type Seen = std::sync::Arc<std::sync::Mutex<Vec<(String, String, String)>>>;
@@ -154,7 +154,7 @@ mod tests {
                 .collect::<String>()
         };
 
-        let mut request = crate::llm::tests::request();
+        let mut request = crate::tests::request();
         request.model = "claude-sonnet-4-5@20250929".into();
         let claude: Vec<Chunk> = vertex
             .send(&request, "tok", &target)
@@ -189,12 +189,12 @@ mod tests {
         assert!(seen.iter().all(|(_, _, beta)| beta.is_empty()), "no budget, no beta");
 
         request.model = "claude-sonnet-4-5@20250929".into();
-        request.tools = vec![crate::llm::ToolSpec {
+        request.tools = vec![crate::ToolSpec {
             name: "read".into(),
             description: "r".into(),
             input_schema: serde_json::json!({}),
         }];
-        request.reasoning = Some(crate::llm::catalog::Reasoning::Budget { tokens: 4096 });
+        request.reasoning = Some(crate::catalog::Reasoning::Budget { tokens: 4096 });
         vertex
             .send(&request, "tok", &target)
             .await
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn an_hour_cache_keeps_every_breakpoint_for_an_hour_on_a_cloud_route() {
-        let mut request = crate::llm::tests::request();
+        let mut request = crate::tests::request();
         request.cache_hour = true;
         let (body, betas) = anthropic::cloud_body(&request, VERSION, true);
         assert_eq!(body["system"][0]["cache_control"]["ttl"], "1h");
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(vertex.base("global"), "https://aiplatform.googleapis.com");
         assert_eq!(vertex.base("us-east5"), "https://us-east5-aiplatform.googleapis.com");
         assert!(is_claude("claude-sonnet-4-5@20250929") && !is_claude("gemini-3.6-flash"));
-        let (body, _) = anthropic::cloud_body(&crate::llm::tests::request(), VERSION, true);
+        let (body, _) = anthropic::cloud_body(&crate::tests::request(), VERSION, true);
         assert_eq!(
             (body["anthropic_version"].as_str(), body["stream"].as_bool()),
             (Some(VERSION), Some(true))

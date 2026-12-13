@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::{MAX_CONNECTIONS, socket};
-use crate::llm::{ChunkStream, Error};
+use crate::{ChunkStream, Error};
 
 /// How long a conversation stays on SSE after its WebSocket failed.
 const REST: Duration = Duration::from_secs(2 * 60);

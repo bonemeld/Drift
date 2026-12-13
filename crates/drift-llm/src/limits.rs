@@ -199,7 +199,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 fn seconds_at(at: Option<f64>, after: Option<f64>) -> Option<i64> {
     let at = at.filter(|at| *at > 0.0).map(|at| (at * 1000.0) as i64);
 
-    at.or_else(|| after.map(|after| crate::id::now_ms() + (after * 1000.0) as i64))
+    at.or_else(|| after.map(|after| drift_base::id::now_ms() + (after * 1000.0) as i64))
 }
 
 /// Each account's last reported limits, by account key.

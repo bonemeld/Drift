@@ -9,7 +9,7 @@ async fn live_codex_continues_a_conversation_over_one_websocket() {
 
     // The sign-in is only read; this never refreshes or writes credentials.
     let data = std::path::PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join("dev.drift.app");
-    let credential = crate::llm::credentials::Credentials::open(&data, false)
+    let credential = crate::credentials::Credentials::open(&data, false)
         .get("openai")
         .expect("an OpenAI sign-in");
     assert!(!credential.is_expired(), "sign in to Drift again first");
@@ -20,7 +20,7 @@ async fn live_codex_continues_a_conversation_over_one_websocket() {
     };
 
     let mut first = request();
-    first.cache_key = Some(format!("websocket_probe_{}", crate::random_hex(4)));
+    first.cache_key = Some(format!("websocket_probe_{}", drift_base::random_hex(4)));
     first.connection.clone_from(&first.cache_key);
     first.messages = vec![text(Role::User, "Reply with exactly the word ok.")];
     let reply = collect(&provider, &first, &credential).await;
@@ -34,7 +34,7 @@ async fn live_codex_continues_a_conversation_over_one_websocket() {
         .push(text(Role::User, "Reply with exactly the word ok again."));
     let chunks = collect(&provider, &next, &credential).await;
 
-    let endpoint = format!("{}/responses", crate::llm::openai::CODEX_BASE_URL);
+    let endpoint = format!("{}/responses", crate::openai::CODEX_BASE_URL);
     assert!(chunks.iter().all(Result::is_ok));
     assert!(!provider.websockets.unsupported(&endpoint), "the upgrade was refused");
     assert_eq!(provider.websockets.entries.lock().unwrap().len(), 1);

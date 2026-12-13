@@ -71,6 +71,14 @@ above it changes:
 - `crates/drift-types`: the plain data every layer speaks, shapes and their conversions only.
   `session` is what was `session::types` (messages, parts, sessions, tool metadata) with the
   snapshot's `FileChange`, so the store and the model adapters can leave the engine next.
+- `crates/drift-llm`: what was `llm/` (the request shape, an adapter per wire protocol, the
+  catalog with its `data/models.json`, sign-ins and limits), reached as `drift_engine::llm` as
+  before. It stands on `drift-base` and `drift-types` only: the front matter reader moved to
+  `drift-base` for Antigravity's skill list, and `ProviderConfig` and `ProviderModel` moved beside
+  the catalog that reads them. What the engine's tests borrow sits behind its `test-support`
+  feature, which only the engine's dev-dependency turns on: sign-ins in a plain file, the fake
+  token endpoint, `testing::silent_server` and `antigravity::testing`. A test that drives a whole
+  turn lives in the engine (`session/turn/tests/antigravity.rs`), not with the adapter.
 
 The vendored opencode tree, its overlays, plugins and build scripts were deleted at M4.
 

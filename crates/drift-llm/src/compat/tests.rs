@@ -1,5 +1,5 @@
 use super::*;
-use crate::llm::ToolSpec;
+use crate::ToolSpec;
 
 #[test]
 fn a_pdf_is_a_file_part() {

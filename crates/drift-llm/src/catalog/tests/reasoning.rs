@@ -157,7 +157,7 @@ fn the_bundled_snapshot_carries_each_models_reasoning_levels() {
 
 #[test]
 fn per_message_effort_follows_opencode_v2s_model_rule() {
-    use crate::llm::catalog::effort_updates_for;
+    use crate::catalog::effort_updates_for;
     for (provider, id, takes) in [
         ("anthropic", "claude-opus-5", true),
         ("anthropic", "claude-sonnet-5-1", true),
@@ -176,7 +176,7 @@ fn per_message_effort_follows_opencode_v2s_model_rule() {
 
 #[test]
 fn newer_claude_features_follow_opencode_v2s_model_rule() {
-    use crate::llm::catalog::claude_features_for;
+    use crate::catalog::claude_features_for;
     let features = |id: &str| {
         let found = claude_features_for("anthropic", id);
         (found.system_messages, found.drop_stale_thinking)
@@ -198,7 +198,7 @@ fn newer_claude_features_follow_opencode_v2s_model_rule() {
 
 #[test]
 fn deferred_tools_go_to_claude_4_5_and_gpt_5_4_and_later_where_their_wire_carries_them() {
-    use crate::llm::catalog::tool_search_for;
+    use crate::catalog::tool_search_for;
     let defers = |id: &str| tool_search_for("anthropic", id);
     assert!(defers("claude-sonnet-4-5-20250929"));
     assert!(defers("claude-opus-5-5"));

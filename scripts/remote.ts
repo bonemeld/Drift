@@ -166,7 +166,12 @@ const timed = [
     `Write-Output ('${host}: {0:N1} s' -f $watch.Elapsed.TotalSeconds)`,
     "exit $code",
 ];
-onRemote([...environment, ...timed].join("; "));
+try {
+    onRemote([...environment, ...timed].join("; "));
+} catch {
+    // The job's own output said why; a stack trace of this script adds nothing.
+    process.exit(1);
+}
 if (job === "release") {
     const out = join(process.env.CARGO_TARGET_DIR ?? join(root, "target"), "release", "drift.exe");
     run(["scp", "-q", `${host}:${remote}/src/target/release/drift.exe`, out]);

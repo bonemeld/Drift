@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::wire::{LEVELS, PREFIX};
-use crate::llm::Credential;
-use crate::llm::catalog::{Limit, Model, PromptFamily, ProviderInfo, Reasoning, ToolProfile, Variant};
+use crate::Credential;
+use crate::catalog::{Limit, Model, PromptFamily, ProviderInfo, Reasoning, ToolProfile, Variant};
 
 /// A fetched list is trusted this long.
 const TTL_MS: i64 = 60 * 60 * 1000;
@@ -61,7 +61,7 @@ struct Listed {
     models: Vec<Offered>,
 }
 
-pub(crate) struct Inventory {
+pub struct Inventory {
     path: PathBuf,
     listed: RwLock<Option<Listed>>,
     /// Only one fetch at a time; the others wait and use its result.
@@ -70,7 +70,7 @@ pub(crate) struct Inventory {
 
 impl Inventory {
     /// The list last saved in `data_dir`, if any.
-    pub(crate) fn new(data_dir: &Path) -> Self {
+    pub fn new(data_dir: &Path) -> Self {
         let path = data_dir.join(FILE);
         let listed: Option<Listed> = std::fs::read(&path)
             .ok()
@@ -87,7 +87,7 @@ impl Inventory {
     }
 
     /// Forgets the list; true when the catalog showed any of it.
-    pub(crate) fn clear(&self) -> bool {
+    pub fn clear(&self) -> bool {
         let _ = std::fs::remove_file(&self.path);
 
         self.listed
@@ -98,7 +98,7 @@ impl Inventory {
     }
 
     /// Fetches the list with this sign-in unless a current one is kept (`force` fetches anyway); true when it changed.
-    pub(crate) async fn refresh(&self, credential: &Credential, force: bool) -> bool {
+    pub async fn refresh(&self, credential: &Credential, force: bool) -> bool {
         self.refresh_at(&super::client(), &super::Endpoints::google(), credential, force)
             .await
     }
@@ -114,7 +114,7 @@ impl Inventory {
             return false;
         }
         let _held = self.refreshing.lock().await;
-        let now = crate::id::now_ms();
+        let now = drift_base::id::now_ms();
         // A list kept before backend details were read is fetched again at once.
         let fresh = |listed: &Listed| {
             now - listed.fetched_at < TTL_MS && listed.models.iter().all(|offer| !offer.backends.is_empty())
@@ -126,9 +126,15 @@ impl Inventory {
         let Some(answer) = super::available_models_at(client, at, credential).await else {
             return false;
         };
+
+        self.keep(&answer, now)
+    }
+
+    /// Keeps a fetched list as the one on offer; true when it changed.
+    pub(super) fn keep(&self, answer: &Value, now: i64) -> bool {
         let listed = Listed {
             fetched_at: now,
-            models: offered(&answer),
+            models: offered(answer),
         };
 
         let _ = std::fs::write(&self.path, serde_json::to_vec(&listed).unwrap());
@@ -141,7 +147,7 @@ impl Inventory {
     }
 
     /// Adds the listed models to Google's; `alone` drops Google's own, which a sign-in cannot run.
-    pub(crate) fn apply(&self, provider: &mut ProviderInfo, alone: bool) {
+    pub fn apply(&self, provider: &mut ProviderInfo, alone: bool) {
         let listed = self.listed.read().unwrap();
         let Some(listed) = listed.as_ref().filter(|listed| !listed.models.is_empty()) else {
             return;

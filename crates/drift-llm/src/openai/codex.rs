@@ -1,10 +1,10 @@
 //! What a ChatGPT sign-in can use: the Codex backend takes only some models, with its own limits. They keep their API
 //! prices, so a turn shows what the plan saves.
 
-use crate::llm::catalog::{Limit, ProviderInfo};
+use crate::catalog::{Limit, ProviderInfo};
 
 mod offers;
-pub(crate) use offers::Offers;
+pub use offers::Offers;
 
 /// Accepted although their version alone would not be.
 const ALLOWED: [&str; 6] = [
@@ -83,7 +83,7 @@ mod tests {
             assert_eq!(accepted(id), offered, "{id}");
         }
 
-        let mut provider = crate::llm::catalog::Catalog::bundled().providers["openai"].clone();
+        let mut provider = crate::catalog::Catalog::bundled().providers["openai"].clone();
         shape(&mut provider);
         assert!(provider.models.keys().all(|id| accepted(id)) && !provider.models.is_empty());
         assert!(

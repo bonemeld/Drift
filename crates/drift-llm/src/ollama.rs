@@ -6,7 +6,7 @@ use futures_util::StreamExt;
 use serde_json::Value;
 
 use super::{Chunk, ChunkStream, Credential, Error, Request, StopReason};
-use crate::session::types::Usage;
+use drift_types::session::Usage;
 
 mod request;
 #[cfg(test)]
@@ -136,7 +136,7 @@ impl StreamState {
                 id: call["id"]
                     .as_str()
                     .filter(|id| !id.is_empty())
-                    .map_or_else(|| crate::id::new("call"), str::to_string),
+                    .map_or_else(|| drift_base::id::new("call"), str::to_string),
                 name: call["function"]["name"].as_str().unwrap_or_default().to_string(),
                 arguments: call["function"]["arguments"].clone(),
             });

@@ -1,7 +1,8 @@
 use super::*;
 
 fn store() -> (Credentials, std::path::PathBuf) {
-    let path = crate::platform::temp::test_run().join(format!("drift-accounts-{}.json", crate::random_hex(4)));
+    let path =
+        drift_base::platform::temp::test_run().join(format!("drift-accounts-{}.json", drift_base::random_hex(4)));
 
     (Credentials::in_file(path.clone()), path)
 }
