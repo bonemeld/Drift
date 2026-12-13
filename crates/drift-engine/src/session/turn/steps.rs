@@ -129,6 +129,15 @@ impl Engine {
                 message: message.clone(),
             });
             let reply = message.id.clone();
+            // A prompt steered in after the transcript was read sorts before this reply, unseen; read again with it.
+            if unseen_before(
+                answered.as_deref(),
+                &reply,
+                self.store.newest_prompt(&plan.session.id).ok().flatten(),
+            ) {
+                self.discard_refused_reply(&plan.session.id, reply);
+                continue;
+            }
 
             match self.step(plan, message, &request, abort).await {
                 Step::Done | Step::Continue if wrapping.is_some() => {
@@ -575,4 +584,9 @@ fn mark_ending(message: &mut Message, streamed: &mut Streamed, request: &Request
     };
 
     ending
+}
+
+/// Whether the newest prompt landed after the transcript that `answered` was read from, yet sorts before `reply`.
+pub(super) fn unseen_before(answered: Option<&str>, reply: &str, newest: Option<String>) -> bool {
+    newest.is_some_and(|newest| answered.is_none_or(|answered| newest.as_str() > answered) && newest.as_str() < reply)
 }
