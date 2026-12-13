@@ -165,6 +165,44 @@ async fn a_wait_ends_when_a_message_arrives_in_the_conversation() {
 }
 
 #[tokio::test]
+async fn a_message_that_landed_while_the_model_wrote_the_wait_ends_it_at_once() {
+    let mut sandbox = Sandbox::new("process-missed-arrival");
+    let store = &sandbox.ctx.engine.store;
+    let workspace = store
+        .add_workspace(&sandbox.ctx.workspace.to_string_lossy(), "ws", "")
+        .unwrap();
+    let session = store
+        .create_session(crate::store::NewSession {
+            workspace_id: &workspace.id,
+            parent_id: None,
+            visibility: crate::session::types::Visibility::Sibling,
+            title: "Missed",
+            agent: "build",
+            model: None,
+        })
+        .unwrap();
+    sandbox.ctx.session_id = session.id.clone();
+    let id = background(&sandbox, "sleep 30", "Start-Sleep 30").await;
+    let store = &sandbox.ctx.engine.store;
+    let reply = store
+        .create_message(&session.id, crate::session::types::Role::Assistant, None)
+        .unwrap();
+    sandbox.ctx.message_id = reply.id;
+    store
+        .create_message(&session.id, crate::session::types::Role::User, None)
+        .unwrap();
+
+    let started = std::time::Instant::now();
+    let waited = call(&sandbox, json!({ "action": "wait", "id": id, "wait_seconds": 60 }))
+        .await
+        .unwrap();
+    sandbox.ctx.engine.processes.stop_session(&sandbox.ctx.session_id);
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert!(waited.output.starts_with("A new message arrived"), "{}", waited.output);
+}
+
+#[tokio::test]
 async fn a_process_started_before_a_stop_is_not_waited_for_since_its_end_will_not_wake_the_session() {
     let mut sandbox = Sandbox::new("process-stopped-wait");
     let store = &sandbox.ctx.engine.store;

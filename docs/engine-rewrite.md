@@ -787,7 +787,9 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
   meant for real work.
 - A `task_output` or `process wait` call ends early when a message arrives in its conversation (a
   steer, another worker's result, a process's end; `session::arrivals`), so the model reads it at
-  once instead of after a wait of up to ten minutes.
+  once instead of after a wait of up to ten minutes. "Arrives" means after the call's own reply began
+  (`Store::prompt_after`), not after the call started: a process that ends while the model is still
+  writing the wait lands in neither its request nor a watch begun later, so the wait ends at once.
 - A stored part this build cannot parse (imported by `drift-migrate`, or written by a newer Drift)
   loads as `unknown` with its stored JSON in `raw` (`Part::from_stored`), instead of failing the
   whole conversation's read. It is never sent to a model, counts nothing toward compaction, and is

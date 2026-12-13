@@ -587,7 +587,7 @@ impl Tool for TaskOutput {
 
             let wait = std::time::Duration::from_secs(input["wait_seconds"].as_u64().unwrap_or(0)).min(ctx.wait_cap());
             let until = tokio::time::Instant::now() + wait;
-            let mut arrivals = ctx.engine.arrivals(&ctx.session_id);
+            let mut arrivals = ctx.engine.arrivals(&ctx.session_id, &ctx.message_id);
             let mut interrupted = false;
             while !tasks.iter().any(|task| task.state.is_terminal())
                 && tokio::time::Instant::now() < until

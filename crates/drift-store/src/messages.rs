@@ -249,6 +249,16 @@ impl Store {
             .optional()
     }
 
+    /// Whether a prompt landed in the session after `reply`, one of its messages; never for a message it lacks.
+    pub fn prompt_after(&self, session_id: &str, reply: &str) -> rusqlite::Result<bool> {
+        self.read()
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM message r JOIN message u ON u.session_id = r.session_id
+                 WHERE r.session_id = ?1 AND r.id = ?2 AND u.role = 'user' AND u.id > r.id)",
+            )?
+            .query_row([session_id, reply], |row| row.get(0))
+    }
+
     /// Nudges the engine sent since the user's newest prompt of their own (one with text or a file).
     pub fn nudges_since_prompt(&self, session_id: &str) -> rusqlite::Result<usize> {
         self.read().prepare_cached(
