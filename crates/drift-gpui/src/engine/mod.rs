@@ -1,0 +1,167 @@
+//! The only code that talks to the engine. Requests and the event socket go through a [`Transport`]: the engine
+//! linked into this process today, a connection to another computer's later, with the same API either way.
+
+mod local;
+
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use drift_engine::api::providers::ProviderStatus;
+use drift_engine::api::sessions::{Aborted, NewSessionBody};
+use drift_engine::api::{Answer, ErrorBody, Method};
+use drift_engine::session::turn::{Prompt, Receipt};
+use drift_engine::session::types::{MessageWithParts, Session};
+use drift_engine::store::Workspace;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+pub use drift_engine::api::{Control, Frame, LocalSocket as Socket};
+pub use local::Local;
+
+pub type Pending<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+pub trait Transport: Send + Sync + 'static {
+    /// One request to `path`, query included, with a JSON `body`; `Err` when the engine cannot be reached.
+    fn request(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Pending<Result<Answer, String>>;
+
+    /// An event socket: a hello, what `cursor` missed, then every event as it happens.
+    fn events(&self, cursor: Option<u64>) -> Socket;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Unreachable(String),
+    /// The engine said no: its status, and the code and message it gave.
+    Refused {
+        status: u16,
+        code: String,
+        message: String,
+    },
+    /// An answer that is not the shape this build expects.
+    Unreadable(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreachable(why) => write!(formatter, "the engine could not be reached: {why}"),
+            Self::Refused { message, .. } => write!(formatter, "{message}"),
+            Self::Unreadable(why) => write!(formatter, "the engine's answer could not be read: {why}"),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Client(Arc<dyn Transport>);
+
+impl Client {
+    pub fn new(transport: impl Transport) -> Self {
+        Self(Arc::new(transport))
+    }
+
+    pub fn events(&self, cursor: Option<u64>) -> Socket {
+        self.0.events(cursor)
+    }
+
+    async fn send<T: DeserializeOwned>(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Result<T, Error> {
+        let answer = self.0.request(method, path, body).await.map_err(Error::Unreachable)?;
+        if !answer.status.is_success() {
+            return Err(refusal(&answer));
+        }
+        // A route with nothing to say answers with no body, which reads as `()`.
+        let body: &[u8] = if answer.body.is_empty() { b"null" } else { &answer.body };
+
+        serde_json::from_slice(body).map_err(|error| Error::Unreadable(error.to_string()))
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: String) -> Result<T, Error> {
+        self.send(Method::GET, path, None).await
+    }
+
+    async fn post<T: DeserializeOwned>(&self, path: String, body: &impl Serialize) -> Result<T, Error> {
+        let body = serde_json::to_vec(body).map_err(|error| Error::Unreadable(error.to_string()))?;
+        self.send(Method::POST, path, Some(body)).await
+    }
+
+    pub async fn workspaces(&self) -> Result<Vec<Workspace>, Error> {
+        self.get("/workspaces".into()).await
+    }
+
+    /// A workspace's conversations, newest first: the user's own and the subagents still at work.
+    pub async fn sessions(&self, workspace_id: &str, limit: usize) -> Result<Vec<Session>, Error> {
+        let workspace = encoded(workspace_id);
+        self.get(format!(
+            "/sessions?workspace={workspace}&limit={limit}&subagents=active"
+        ))
+        .await
+    }
+
+    /// The newest `limit` messages, or those before `before`.
+    pub async fn messages(
+        &self,
+        session_id: &str,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<MessageWithParts>, Error> {
+        let before = before.map_or_else(String::new, |id| format!("&before={}", encoded(id)));
+        self.get(format!(
+            "/sessions/{}/messages?limit={limit}{before}",
+            encoded(session_id)
+        ))
+        .await
+    }
+
+    pub async fn create_session(&self, workspace_id: &str) -> Result<Session, Error> {
+        let body = NewSessionBody {
+            workspace_id: workspace_id.into(),
+            ..Default::default()
+        };
+        self.post("/sessions".into(), &body).await
+    }
+
+    /// Starts a turn, or steers the running one.
+    pub async fn submit(&self, session_id: &str, prompt: &Prompt) -> Result<Receipt, Error> {
+        self.post(format!("/sessions/{}/turns", encoded(session_id)), prompt)
+            .await
+    }
+
+    /// Stops the turn, its subagents and its background commands.
+    pub async fn abort(&self, session_id: &str) -> Result<Aborted, Error> {
+        self.post(format!("/sessions/{}/abort", encoded(session_id)), &()).await
+    }
+
+    pub async fn providers(&self) -> Result<Vec<ProviderStatus>, Error> {
+        self.get("/providers".into()).await
+    }
+}
+
+fn refusal(answer: &Answer) -> Error {
+    let status = answer.status.as_u16();
+    match serde_json::from_slice::<ErrorBody>(&answer.body) {
+        Ok(body) => Error::Refused {
+            status,
+            code: body.code,
+            message: body.message,
+        },
+        // Routes that fail before their handler runs (a body that does not parse) answer in plain text.
+        Err(_) => Error::Refused {
+            status,
+            code: String::new(),
+            message: String::from_utf8_lossy(&answer.body).trim().to_string(),
+        },
+    }
+}
+
+/// `value` as one path segment or query value.
+fn encoded(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}

@@ -17,9 +17,9 @@ use crate::llm::credentials::Account;
 use crate::llm::limits::Limits;
 
 /// One stored credential of a provider, in the order the engine uses them.
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ProviderAccount {
+pub struct ProviderAccount {
     pub id: String,
     /// What the user named it, else the email it signed in with.
     #[serde(skip_serializing_if = "Option::is_none")]

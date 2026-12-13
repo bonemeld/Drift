@@ -9,8 +9,12 @@ composer, and nothing else.
 - Lists workspaces and their conversations from the engine's store, newest first, with "Load more".
 - Opens a conversation: its newest 400 messages in a virtual list (GPUI Kit's `MessageScroller`), markdown through
   the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones pulse).
-- Follows the engine's event hub directly (no HTTP or WebSocket): new messages, parts and streamed text, session
-  status and titles.
+- Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is
+  the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
+  event socket over channels) and later a connection to another computer's. Views never reach into the engine's
+  store. At the socket's hello it reads everything it shows, and reads it again when told it fell too far behind.
+- A request the engine refuses (a send, a stop, a new conversation) is said in a line over the composer, and
+  text that could not be sent goes back into the box.
 - Sends from the composer (Enter; Shift+Enter for a new line), starts a conversation in the chosen workspace, and
   stops a running turn.
 - Draws its own frame: the header holds minimize, maximize and close, and the header and sidebar top drag the window.

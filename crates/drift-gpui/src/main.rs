@@ -2,8 +2,8 @@
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
-mod bridge;
 mod composer;
+mod engine;
 mod palette;
 mod sidebar;
 mod tools;
@@ -63,9 +63,9 @@ fn main() {
         eprintln!("drift-gpui: {message}");
         std::process::exit(2);
     });
-    let bridge = bridge::Bridge::open(&args.data_dir, args.app_accounts).unwrap_or_else(|error| {
+    let local = engine::Local::open(&args.data_dir, args.app_accounts).unwrap_or_else(|error| {
         eprintln!("drift-gpui: {error}");
         std::process::exit(1);
     });
-    app::run(bridge, args);
+    app::run(engine::Client::new(local), args);
 }

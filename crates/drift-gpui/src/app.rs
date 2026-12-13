@@ -1,11 +1,16 @@
 //! The window: sidebar, chat header, transcript and composer, kept in step with the engine's events.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::Args;
+use crate::engine::{Client, Control, Error, Frame};
+use crate::palette;
+use crate::transcript::Transcript;
 use drift_engine::event::{Event, SessionStatus};
-use drift_engine::session::types::{Session, Visibility};
+use drift_engine::session::turn::Prompt;
+use drift_engine::session::types::{Part, Session, Visibility};
 use drift_engine::store::Workspace;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
@@ -13,12 +18,6 @@ use gpui_kit::{
     ParentElement as _, Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds, WindowControlArea,
     WindowOptions, div, img, px, size, svg,
 };
-use tokio::sync::broadcast::error::RecvError;
-
-use crate::Args;
-use crate::bridge::Bridge;
-use crate::palette;
-use crate::transcript::Transcript;
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
 
@@ -30,9 +29,44 @@ pub struct WorkspaceEntry {
     pub shown: usize,
 }
 
+/// How many of a workspace's conversations are read at once.
+const SESSIONS: usize = 60;
+/// How many of a workspace's conversations the sidebar lists before "Load more".
+const SHOWN: usize = 5;
+
+/// What the engine holds that the window shows, read in one go: at start, and again after falling too far behind.
+struct Loaded {
+    workspaces: Vec<(Workspace, Vec<Session>)>,
+    /// Model names by `(provider, model)`.
+    models: HashMap<(String, String), String>,
+}
+
+impl Loaded {
+    async fn read(client: &Client) -> Result<Self, Error> {
+        let mut listed = client.workspaces().await?;
+        listed.sort_by_key(|workspace| std::cmp::Reverse(workspace.last_used));
+        let mut workspaces = Vec::with_capacity(listed.len());
+        for workspace in listed {
+            let sessions = client.sessions(&workspace.id, SESSIONS).await?;
+            workspaces.push((workspace, sessions));
+        }
+        let mut models = HashMap::new();
+        for provider in client.providers().await? {
+            for (id, model) in provider.models {
+                models.insert((provider.id.clone(), id), model.name);
+            }
+        }
+
+        Ok(Self { workspaces, models })
+    }
+}
+
 pub struct Shell {
-    pub bridge: Bridge,
+    pub client: Client,
     pub workspaces: Vec<WorkspaceEntry>,
+    models: HashMap<(String, String), String>,
+    /// What went wrong last, shown over the composer until the next send.
+    pub notice: Option<String>,
     pub selected_workspace: Option<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
@@ -43,7 +77,7 @@ pub struct Shell {
     _subscriptions: Vec<Subscription>,
 }
 
-pub fn run(bridge: Bridge, args: Args) {
+pub fn run(client: Client, args: Args) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
@@ -67,15 +101,15 @@ pub fn run(bridge: Bridge, args: Args) {
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Shell::new(bridge, &args, window, cx))
+                cx.new(|cx| Shell::new(client, &args, window, cx))
             })
             .expect("the window opens");
         });
 }
 
 impl Shell {
-    fn new(bridge: Bridge, args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let transcript = cx.new(|cx| Transcript::new(bridge.clone(), cx));
+    fn new(client: Client, args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let transcript = cx.new(|cx| Transcript::new(client.clone(), cx));
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Ask anything...")
@@ -88,38 +122,23 @@ impl Shell {
             }
         });
 
-        let workspaces = bridge
-            .workspaces()
-            .into_iter()
-            .map(|info| WorkspaceEntry {
-                icon: workspace_icon(&info.icon),
-                sessions: bridge.sessions(&info.id),
-                shown: 5,
-                info,
-            })
-            .collect::<Vec<_>>();
-        let running = workspaces
-            .iter()
-            .flat_map(|entry| &entry.sessions)
-            .filter(|session| bridge.is_running(&session.id))
-            .map(|session| session.id.clone())
-            .collect();
-
         let mut shell = Self {
-            bridge,
-            workspaces,
+            client,
+            workspaces: Vec::new(),
+            models: HashMap::new(),
+            notice: None,
             selected_workspace: None,
             transcript,
             composer,
-            running,
+            running: HashSet::new(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
             placeholder: "Ask anything...",
             _subscriptions: vec![submitted],
         };
         shell.listen(cx);
         if let Some(id) = args.session.clone() {
-            if let Some(prompt) = args.prompt.clone() {
-                shell.bridge.submit(&id, prompt);
+            if let Some(text) = args.prompt.clone() {
+                shell.submit(id.clone(), text, cx);
             }
             shell.open(Some(id), window, cx);
         }
@@ -129,26 +148,87 @@ impl Shell {
         shell
     }
 
-    /// Follows the engine's events for as long as the window lives.
+    /// Follows the engine for as long as the window lives: everything is read at the hello, and again
+    /// whenever the socket says too much went by to replay.
     fn listen(&self, cx: &mut Context<Self>) {
-        let mut events = self.bridge.events();
+        let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            loop {
-                let event = match events.recv().await {
-                    Ok(envelope) => Some(envelope.event),
-                    Err(RecvError::Lagged(_)) => None,
-                    Err(RecvError::Closed) => break,
+            let mut socket = client.events(None);
+            while let Some(frame) = socket.frames.recv().await {
+                let applied = match frame {
+                    Frame::Control(Control::Hello { .. } | Control::Resync { .. }) => {
+                        let loaded = Loaded::read(&client).await;
+                        this.update(cx, |this, cx| this.hydrate(loaded, cx))
+                    }
+                    Frame::Control(_) => Ok(()),
+                    Frame::Event(envelope) => this.update(cx, |this, cx| this.on_event(envelope.event, cx)),
                 };
-                let applied = this.update(cx, |this, cx| match event {
-                    Some(event) => this.on_event(event, cx),
-                    None => this.reopen(cx),
-                });
                 if applied.is_err() {
                     break;
                 }
             }
         })
         .detach();
+    }
+
+    fn hydrate(&mut self, loaded: Result<Loaded, Error>, cx: &mut Context<Self>) {
+        let loaded = match loaded {
+            Ok(loaded) => loaded,
+            Err(error) => return self.fail(&error, cx),
+        };
+        let again = !self.workspaces.is_empty();
+        let shown: HashMap<String, usize> = self
+            .workspaces
+            .drain(..)
+            .map(|entry| (entry.info.id, entry.shown))
+            .collect();
+        self.running = loaded
+            .workspaces
+            .iter()
+            .flat_map(|(_, sessions)| sessions)
+            .filter(|session| session.running)
+            .map(|session| session.id.clone())
+            .collect();
+        self.workspaces = loaded
+            .workspaces
+            .into_iter()
+            .map(|(info, sessions)| WorkspaceEntry {
+                icon: workspace_icon(&info.icon),
+                shown: shown.get(&info.id).copied().unwrap_or(SHOWN),
+                sessions: sessions.into_iter().filter(listed).collect(),
+                info,
+            })
+            .collect();
+        self.models = loaded.models;
+
+        let open = self.open_session(cx);
+        if self.selected_workspace.is_none()
+            && let Some(id) = &open
+        {
+            self.selected_workspace = self.session(id).map(|session| session.workspace_id.clone());
+        }
+        let running = open.as_deref().is_some_and(|id| self.running.contains(id));
+        self.transcript.update(cx, |transcript, cx| {
+            if again {
+                transcript.open(open, cx);
+            }
+            transcript.set_running(running, cx);
+        });
+        cx.notify();
+    }
+
+    /// Says what went wrong where the user is looking; the next send clears it.
+    fn fail(&mut self, error: &Error, cx: &mut Context<Self>) {
+        self.notice = Some(error.to_string());
+        cx.notify();
+    }
+
+    /// The catalog's name for a model, else its id.
+    pub fn model_name(&self, provider: &str, model: &str) -> String {
+        self.models
+            .get(&(provider.to_string(), model.to_string()))
+            .cloned()
+            .unwrap_or_else(|| model.to_string())
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -178,7 +258,7 @@ impl Shell {
                     info: workspace.clone(),
                     icon: workspace_icon(&workspace.icon),
                     sessions: Vec::new(),
-                    shown: 5,
+                    shown: SHOWN,
                 },
             ),
             _ => {
@@ -190,14 +270,8 @@ impl Shell {
         cx.notify();
     }
 
-    /// Too many events went by to apply one by one: reads the open conversation again.
-    fn reopen(&mut self, cx: &mut Context<Self>) {
-        let open = self.open_session(cx);
-        self.transcript.update(cx, |transcript, cx| transcript.open(open, cx));
-    }
-
     fn put_session(&mut self, session: &Session) {
-        if session.visibility != Visibility::Sibling || session.archived_at.is_some() {
+        if !listed(session) {
             return;
         }
         let Some(entry) = self
@@ -227,18 +301,7 @@ impl Shell {
 
     pub fn open(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = &id {
-            self.selected_workspace = self
-                .session(id)
-                .map(|session| session.workspace_id.clone())
-                .or_else(|| {
-                    self.bridge
-                        .engine
-                        .store
-                        .session(id)
-                        .ok()
-                        .flatten()
-                        .map(|session| session.workspace_id)
-                });
+            self.selected_workspace = self.session(id).map(|session| session.workspace_id.clone());
         }
         let running = id.as_deref().is_some_and(|id| self.running.contains(id));
         self.transcript.update(cx, |transcript, cx| {
@@ -262,34 +325,75 @@ impl Shell {
         }
     }
 
+    /// Sends what is typed to the open conversation, or to a new one in the chosen workspace.
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.composer.read(cx).value().trim().to_string();
-        if text.is_empty() {
+        let open = self.open_session(cx);
+        let workspace = self.selected_workspace.clone();
+        if text.is_empty() || (open.is_none() && workspace.is_none()) {
             return;
         }
-        let session = match self.open_session(cx) {
-            Some(id) => id,
-            None => {
-                let Some(workspace) = self.selected_workspace.clone() else {
-                    return;
-                };
-                let Some(created) = self.bridge.new_session(&workspace) else {
-                    return;
-                };
-                self.put_session(&created);
-                self.open(Some(created.id.clone()), window, cx);
-                created.id
-            }
-        };
         self.composer
             .update(cx, |composer, cx| composer.set_value("", window, cx));
-        self.bridge.submit(&session, text);
+        self.notice = None;
+        if let Some(id) = open {
+            return self.submit(id, text, cx);
+        }
+
+        let client = self.client.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let created = match workspace {
+                Some(workspace) => client.create_session(&workspace).await,
+                None => return,
+            };
+            this.update_in(cx, |this, window, cx| match created {
+                Ok(session) => {
+                    this.put_session(&session);
+                    this.open(Some(session.id.clone()), window, cx);
+                    this.submit(session.id, text, cx);
+                }
+                Err(error) => this.unsent(text, &error, window, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Starts a turn with `text`, or steers the running one; a refusal is said, never swallowed.
+    fn submit(&mut self, session_id: String, text: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let prompt = Prompt {
+                parts: vec![Part::Text { text }],
+                ..Default::default()
+            };
+            if let Err(error) = client.submit(&session_id, &prompt).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Puts back what could not be sent, unless something else was typed meanwhile, and says why.
+    fn unsent(&mut self, text: String, error: &Error, window: &mut Window, cx: &mut Context<Self>) {
+        if self.composer.read(cx).value().is_empty() {
+            self.composer
+                .update(cx, |composer, cx| composer.set_value(text, window, cx));
+        }
+        self.fail(error, cx);
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        if let Some(id) = self.open_session(cx) {
-            self.bridge.stop(&id);
-        }
+        let Some(id) = self.open_session(cx) else {
+            return;
+        };
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = client.abort(&id).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
     }
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -423,6 +527,11 @@ fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, 
             false => button.bg(palette::raised()),
         })
         .child(svg().path(path).size(px(13.)).text_color(palette::ink_faint()))
+}
+
+/// The conversations the sidebar lists: the user's own that are not archived, never a subagent's transcript.
+fn listed(session: &Session) -> bool {
+    session.visibility == Visibility::Sibling && session.archived_at.is_none()
 }
 
 /// A workspace's own icon from its `data:` URL, when it has one.

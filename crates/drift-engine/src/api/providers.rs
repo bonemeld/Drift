@@ -18,9 +18,9 @@ use crate::llm::makers::{self, ProviderFamily};
 use crate::llm::openai::oauth as codex;
 
 /// A catalog provider plus whether the engine can currently talk to it.
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ProviderStatus {
+pub struct ProviderStatus {
     pub id: String,
     pub name: String,
     pub connected: bool,

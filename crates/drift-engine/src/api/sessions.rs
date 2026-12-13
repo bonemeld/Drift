@@ -45,9 +45,9 @@ pub(super) enum SubagentFilter {
     Active,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct NewSessionBody {
+pub struct NewSessionBody {
     pub workspace_id: String,
     #[serde(default)]
     pub title: String,
@@ -88,8 +88,8 @@ pub(super) struct MessagesQuery {
     pub limit: Option<usize>,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct Aborted {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Aborted {
     pub aborted: bool,
 }
 

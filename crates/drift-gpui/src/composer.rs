@@ -33,7 +33,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let model = session
         .and_then(|session| session.model.as_ref())
         .map_or("Default".to_string(), |model| {
-            shell.bridge.model_name(&model.provider, &model.model)
+            shell.model_name(&model.provider, &model.model)
         });
     let variant = session
         .and_then(|session| session.variant.clone())
@@ -74,12 +74,25 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .child(icon_button("icons/paperclip.svg"))
         .child(send);
 
+    let notice = shell.notice.clone().map(|notice| {
+        div()
+            .w_full()
+            .max_w(px(COLUMN))
+            .px(px(16.))
+            .pb(px(8.))
+            .text_size(px(12.))
+            .text_color(palette::danger())
+            .child(notice)
+    });
+
     div()
         .flex_shrink_0()
         .px(px(16.))
         .pb(px(16.))
         .flex()
-        .justify_center()
+        .flex_col()
+        .items_center()
+        .children(notice)
         .child(
             div()
                 .w_full()

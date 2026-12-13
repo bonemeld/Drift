@@ -13,15 +13,18 @@ use gpui_kit::{
     Window, div, prelude::FluentBuilder as _, pulsating_between, px,
 };
 
-use crate::bridge::Bridge;
+use crate::engine::Client;
 use crate::palette;
 use crate::tools;
 
 /// The transcript's column, as Drift's `max-w-3xl`.
 pub const COLUMN: f32 = 768.;
 
+/// How many of a conversation's newest messages open with it; the most one request returns.
+const PAGE: usize = 200;
+
 pub struct Transcript {
-    bridge: Bridge,
+    client: Client,
     session_id: Option<String>,
     messages: Vec<MessageWithParts>,
     scroller: Entity<MessageScrollerState>,
@@ -31,9 +34,9 @@ pub struct Transcript {
 }
 
 impl Transcript {
-    pub fn new(bridge: Bridge, cx: &mut Context<Self>) -> Self {
+    pub fn new(client: Client, cx: &mut Context<Self>) -> Self {
         Self {
-            bridge,
+            client,
             session_id: None,
             messages: Vec::new(),
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
@@ -55,22 +58,20 @@ impl Transcript {
         self.session_id.as_deref()
     }
 
-    /// Shows `session_id`, read off the main thread; a newer open wins over a slower older one.
+    /// Shows `session_id`; a newer open wins over a slower older one.
     pub fn open(&mut self, session_id: Option<String>, cx: &mut Context<Self>) {
         self.session_id = session_id.clone();
         self.messages.clear();
-        self.running = session_id.as_deref().is_some_and(|id| self.bridge.is_running(id));
+        self.running = false;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
         cx.notify();
         let Some(id) = session_id else {
             return;
         };
 
-        let bridge = self.bridge.clone();
-        let reading = id.clone();
-        let read = cx.background_spawn(async move { bridge.messages(&reading) });
+        let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            let messages = read.await;
+            let messages = client.messages(&id, None, PAGE).await.unwrap_or_default();
             this.update(cx, |this, cx| {
                 if this.session_id.as_deref() != Some(id.as_str()) {
                     return;
