@@ -609,7 +609,10 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
   their results come first in that request. Before a turn ends it checks, under the same lock that
   admission holds, for a prompt newer than the last one it answered; if there is one it carries on
   with a fresh step budget, otherwise it stops taking prompts, so none can land unanswered. A Stop
-  still ends the turn; the steered prompt stays in the transcript for the next one. The shared
+  still ends the turn; the steered prompt stays in the transcript for the next one. One that lands
+  after a step read its transcript but before its reply row exists would sort before that reply
+  unseen, so the next request would end on the model's turn (Antigravity refuses it with 400); the
+  step drops its empty reply and reads the transcript again (`unseen_before`). The shared
   system prompt tells every model family that such a message steers the task in progress and
   replaces it only when it clearly cancels it. A session held
   by a job that is not a turn (a compaction, an undo) makes the prompt wait up to 30 s and then
