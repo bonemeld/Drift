@@ -13,6 +13,10 @@ composer, and nothing else.
   the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
   event socket over channels) and later a connection to another computer's. Views never reach into the engine's
   store. At the socket's hello it reads everything it shows, and reads it again when told it fell too far behind.
+- Draws from one design system (`src/design/`): `color` holds the ten bases of `src/styles/app.css` as tokens and
+  the one in use, read by name (`color::ink()`), so `--theme BASE` or a later change repaints everything;
+  `type_` the two faces; `motion` the few durations and the one curve every movement takes, with none at all
+  when Windows is set to show no animations. No view names a colour, a face or a duration of its own.
 - A request the engine refuses (a send, a stop, a new conversation) is said in a line over the composer, and
   text that could not be sent goes back into the box.
 - Sends from the composer (Enter; Shift+Enter for a new line), starts a conversation in the chosen workspace, and

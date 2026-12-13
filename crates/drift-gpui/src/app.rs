@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::Args;
+use crate::design::{color, type_};
 use crate::engine::{Client, Control, Error, Frame};
-use crate::palette;
 use crate::transcript::Transcript;
 use drift_engine::event::{Event, SessionStatus};
 use drift_engine::session::turn::Prompt;
@@ -82,7 +82,7 @@ pub fn run(client: Client, args: Args) {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            palette::apply(cx);
+            color::apply(&args.theme, cx);
             let options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some("Drift".into()),
@@ -414,14 +414,14 @@ impl Shell {
             .h(px(44.))
             .pl(px(16.))
             .border_b_1()
-            .border_color(palette::edge_soft())
+            .border_color(color::edge_soft())
             .children(title.map(|title| {
                 div()
                     .min_w_0()
                     .max_w(px(560.))
                     .truncate()
                     .text_size(px(14.))
-                    .text_color(palette::ink())
+                    .text_color(color::ink())
                     .child(title)
             }))
             .child(
@@ -460,10 +460,10 @@ impl Shell {
                 div()
                     .mt(px(16.))
                     .text_size(px(14.))
-                    .text_color(palette::ink())
+                    .text_color(color::ink())
                     .child(line),
             )
-            .child(div().text_size(px(12.)).text_color(palette::ink_faint()).child(tagline))
+            .child(div().text_size(px(12.)).text_color(color::ink_faint()).child(tagline))
     }
 }
 
@@ -476,7 +476,7 @@ impl Render for Shell {
             .flex_1()
             .min_w_0()
             .h_full()
-            .bg(palette::bg())
+            .bg(color::bg())
             .child(self.render_header(cx))
             .child(match open {
                 true => div()
@@ -491,9 +491,9 @@ impl Render for Shell {
         div()
             .flex()
             .size_full()
-            .font_family(palette::UI_FONT)
-            .text_color(palette::ink())
-            .bg(palette::bg())
+            .font_family(type_::UI_FONT)
+            .text_color(color::ink())
+            .bg(color::bg())
             .child(crate::sidebar::render(self, cx))
             .child(chat)
     }
@@ -508,8 +508,8 @@ fn header_icon(path: &'static str) -> impl IntoElement {
         .size(px(28.))
         .ml(px(8.))
         .rounded(px(6.))
-        .hover(|button| button.bg(palette::raised()))
-        .child(svg().path(path).size(px(14.)).text_color(palette::ink_faint()))
+        .hover(|button| button.bg(color::raised()))
+        .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
 }
 
 fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, danger: bool) -> impl IntoElement {
@@ -523,10 +523,10 @@ fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, 
         .h_full()
         .window_control_area(area)
         .hover(move |button| match danger {
-            true => button.bg(palette::danger()),
-            false => button.bg(palette::raised()),
+            true => button.bg(color::danger()),
+            false => button.bg(color::raised()),
         })
-        .child(svg().path(path).size(px(13.)).text_color(palette::ink_faint()))
+        .child(svg().path(path).size(px(13.)).text_color(color::ink_faint()))
 }
 
 /// The conversations the sidebar lists: the user's own that are not archived, never a subagent's transcript.

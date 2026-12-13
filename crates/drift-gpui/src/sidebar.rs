@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use crate::app::{Shell, WorkspaceEntry};
-use crate::palette;
+use crate::design::color;
 
 pub const WIDTH: f32 = 256.;
 
@@ -26,9 +26,9 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         .flex_shrink_0()
         .w(px(WIDTH))
         .h_full()
-        .bg(palette::surface())
+        .bg(color::sidebar())
         .border_r_1()
-        .border_color(palette::edge_soft())
+        .border_color(color::edge_soft())
         .child(
             div()
                 .id("sidebar-top")
@@ -44,7 +44,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .flex_1()
                         .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(palette::ink_faint())
+                        .text_color(color::ink_faint())
                         .child("Workspaces"),
                 )
                 .child(top_icon("icons/search.svg"))
@@ -72,17 +72,17 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .mb(px(4.))
                 .px(px(8.))
                 .rounded(px(6.))
-                .hover(|row| row.bg(palette::hover()))
+                .hover(|row| row.bg(color::hover()))
                 .child(
                     svg()
                         .path("icons/settings.svg")
                         .size(px(16.))
-                        .text_color(palette::ink_muted()),
+                        .text_color(color::ink_muted()),
                 )
                 .child(
                     div()
                         .text_size(px(14.))
-                        .text_color(palette::ink_muted())
+                        .text_color(color::ink_muted())
                         .child("Settings"),
                 ),
         )
@@ -96,8 +96,8 @@ fn top_icon(path: &'static str) -> impl IntoElement {
         .size(px(26.))
         .ml(px(4.))
         .rounded(px(6.))
-        .hover(|button| button.bg(palette::raised()))
-        .child(svg().path(path).size(px(14.)).text_color(palette::ink_faint()))
+        .hover(|button| button.bg(color::raised()))
+        .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
 }
 
 fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> AnyElement {
@@ -112,8 +112,8 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .px(px(8.))
         .rounded(px(6.))
         .cursor_pointer()
-        .when(chosen, |row| row.bg(palette::selected()))
-        .hover(|row| row.bg(palette::hover()))
+        .when(chosen, |row| row.bg(color::selected()))
+        .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.new_chat(id.clone(), window, cx)))
         .child(workspace_tile(entry))
         .child(
@@ -122,7 +122,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .min_w_0()
                 .truncate()
                 .text_size(px(14.))
-                .text_color(palette::ink())
+                .text_color(color::ink())
                 .child(entry.info.name.clone()),
         );
 
@@ -144,8 +144,8 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
             .rounded(px(6.))
             .cursor_pointer()
             .text_size(px(12.))
-            .text_color(palette::ink_faint())
-            .hover(|row| row.text_color(palette::ink_muted()))
+            .text_color(color::ink_faint())
+            .hover(|row| row.text_color(color::ink_muted()))
             .on_click(cx.listener(move |shell, _, _, cx| shell.show_more(&id, cx)))
             .child(format!("Load {} more", hidden.min(10)))
     });
@@ -175,7 +175,7 @@ fn workspace_tile(entry: &WorkspaceEntry) -> AnyElement {
         .bg(tile_color(&entry.info.name))
         .text_size(px(10.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(palette::ink())
+        .text_color(color::ink())
         .child(letter)
         .into_any_element()
 }
@@ -206,11 +206,11 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .pr(px(6.))
         .rounded(px(6.))
         .cursor_pointer()
-        .when(open, |row| row.bg(palette::selected()))
-        .hover(|row| row.bg(palette::hover()))
+        .when(open, |row| row.bg(color::selected()))
+        .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
         .when(running, |row| {
-            row.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(palette::accent()))
+            row.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color::accent()))
         })
         .child(
             div()
@@ -218,7 +218,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
                 .min_w_0()
                 .truncate()
                 .text_size(px(13.44))
-                .text_color(palette::ink())
+                .text_color(color::ink())
                 .when(open, |title| title.font_weight(FontWeight::MEDIUM))
                 .child(title),
         )
@@ -226,7 +226,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             div()
                 .flex_shrink_0()
                 .text_size(px(10.4))
-                .text_color(palette::ink_faint().opacity(0.75))
+                .text_color(color::ink_faint().opacity(0.75))
                 .child(age(session.updated_at)),
         )
         .into_any_element()

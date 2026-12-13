@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::palette;
+use crate::design::{color, motion};
 use crate::transcript::COLUMN;
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -47,16 +47,16 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .size(px(28.))
         .rounded(px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(palette::raised()))
+        .hover(|button| button.bg(color::raised()))
         .map(|button| match running && !typed {
             true => button
                 .on_click(cx.listener(|shell, _, _, cx| shell.stop(cx)))
-                .child(svg().path("icons/square.svg").size(px(12.)).text_color(palette::ink())),
+                .child(svg().path("icons/square.svg").size(px(12.)).text_color(color::ink())),
             false => button
                 .on_click(cx.listener(|shell, _, window, cx| shell.send(window, cx)))
                 .child(svg().path("icons/arrow-up.svg").size(px(16.)).text_color(match typed {
-                    true => palette::accent(),
-                    false => palette::ink_faint(),
+                    true => color::accent(),
+                    false => color::ink_faint(),
                 })),
         });
 
@@ -75,14 +75,15 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .child(send);
 
     let notice = shell.notice.clone().map(|notice| {
-        div()
+        let line = div()
             .w_full()
             .max_w(px(COLUMN))
             .px(px(16.))
             .pb(px(8.))
             .text_size(px(12.))
-            .text_color(palette::danger())
-            .child(notice)
+            .text_color(color::danger())
+            .child(notice);
+        motion::fade_in(line, "notice", motion::ENTER)
     });
 
     div()
@@ -100,10 +101,10 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .rounded(px(16.))
                 .border_1()
                 .border_color(match focused {
-                    true => palette::edge_strong(),
-                    false => palette::edge(),
+                    true => color::edge_strong(),
+                    false => color::edge(),
                 })
-                .bg(palette::surface())
+                .bg(color::surface())
                 .child(
                     div()
                         .px(px(16.))
@@ -125,16 +126,16 @@ fn chip(label: String) -> impl IntoElement {
         .h(px(24.))
         .px(px(8.))
         .rounded(px(6.))
-        .hover(|chip| chip.bg(palette::raised()))
+        .hover(|chip| chip.bg(color::raised()))
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(palette::ink_muted())
+        .text_color(color::ink_muted())
         .child(label)
         .child(
             svg()
                 .path("icons/chevron-down.svg")
                 .size(px(12.))
-                .text_color(palette::ink_faint()),
+                .text_color(color::ink_faint()),
         )
 }
 
@@ -145,8 +146,8 @@ fn icon_button(path: &'static str) -> impl IntoElement {
         .justify_center()
         .size(px(28.))
         .rounded(px(6.))
-        .hover(|button| button.bg(palette::raised()))
-        .child(svg().path(path).size(px(14.)).text_color(palette::ink_faint()))
+        .hover(|button| button.bg(color::raised()))
+        .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
 }
 
 fn capitalized(name: &str) -> String {

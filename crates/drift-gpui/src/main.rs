@@ -1,10 +1,10 @@
 //! Drift's window drawn with GPUI instead of a webview, on the engine linked in process: a prototype to judge a port.
-//! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--snapshot FILE.png [--wait SECONDS]]`
+//! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
 mod composer;
+mod design;
 mod engine;
-mod palette;
 mod sidebar;
 mod tools;
 mod transcript;
@@ -18,6 +18,8 @@ pub struct Args {
     pub session: Option<String>,
     /// Sent to the opened conversation at start, so a turn can be driven without typing.
     pub prompt: Option<String>,
+    /// The base the window is drawn in; an unknown name is the default.
+    pub theme: String,
     pub snapshot: Option<PathBuf>,
     /// How long after opening the snapshot is drawn.
     pub wait: u64,
@@ -29,6 +31,7 @@ fn parse() -> Result<Args, String> {
         app_accounts: false,
         session: None,
         prompt: None,
+        theme: String::new(),
         snapshot: None,
         wait: 4,
     };
@@ -40,6 +43,7 @@ fn parse() -> Result<Args, String> {
             "--app-accounts" => args.app_accounts = true,
             "--session" => args.session = Some(value()?),
             "--prompt" => args.prompt = Some(value()?),
+            "--theme" => args.theme = value()?,
             "--snapshot" => args.snapshot = Some(value()?.into()),
             "--wait" => args.wait = value()?.parse().map_err(|_| "--wait needs seconds".to_string())?,
             other => return Err(format!("unknown argument: {other}")),

@@ -1,20 +1,18 @@
 //! The open conversation: its messages kept in step with the engine's events, drawn in a virtual list.
 
-use std::time::Duration;
-
 use drift_engine::event::Event;
 use drift_engine::session::types::{MessageWithParts, Part, PartRow, Role, ToolStatus};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Context, Entity, FontWeight, HighlightStyle,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StyleRefinement, Styled as _,
-    Window, div, prelude::FluentBuilder as _, pulsating_between, px,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, HighlightStyle, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
+use crate::design::{color, motion, type_};
 use crate::engine::Client;
-use crate::palette;
 use crate::tools;
 
 /// The transcript's column, as Drift's `max-w-3xl`.
@@ -43,7 +41,7 @@ impl Transcript {
             running: false,
             style: TextViewStyle {
                 inline_code: HighlightStyle {
-                    color: Some(palette::accent()),
+                    color: Some(color::accent()),
                     ..Default::default()
                 },
                 is_dark: true,
@@ -208,7 +206,7 @@ impl Render for Transcript {
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {
             this.read(cx).render_message(index, index + 1 == count)
         })
-        .with_bottom_fade(palette::bg())
+        .with_bottom_fade(color::bg())
         .with_row_style(StyleRefinement::default().pb(px(0.)))
         .with_content_style(StyleRefinement::default().pt(px(20.)).pb(px(24.)));
 
@@ -254,13 +252,13 @@ fn user_message(message: &MessageWithParts) -> AnyElement {
                 .max_w(px(COLUMN * 0.85))
                 .rounded(px(8.))
                 .border_1()
-                .border_color(palette::edge())
-                .bg(palette::surface())
+                .border_color(color::edge())
+                .bg(color::surface())
                 .px(px(12.))
                 .py(px(6.))
                 .text_size(px(15.))
                 .line_height(px(24.75))
-                .text_color(palette::ink())
+                .text_color(color::ink())
                 .child(text),
         )
         .into_any_element()
@@ -272,10 +270,10 @@ fn notice(what: &str, description: &str) -> AnyElement {
         .items_center()
         .gap(px(8.))
         .text_size(px(12.8))
-        .child(div().text_color(palette::ink_faint()).child(what.to_string()))
+        .child(div().text_color(color::ink_faint()).child(what.to_string()))
         .child(
             div()
-                .text_color(palette::ink())
+                .text_color(color::ink())
                 .font_weight(FontWeight::MEDIUM)
                 .child(description.to_string()),
         )
@@ -286,11 +284,11 @@ fn file_chip(name: &str) -> AnyElement {
     div()
         .rounded(px(6.))
         .border_1()
-        .border_color(palette::edge())
+        .border_color(color::edge())
         .px(px(8.))
         .py(px(2.))
         .text_size(px(12.))
-        .text_color(palette::ink_muted())
+        .text_color(color::ink_muted())
         .child(name.to_string())
         .into_any_element()
 }
@@ -313,7 +311,7 @@ fn assistant_message(message: &MessageWithParts, streaming: bool, style: &TextVi
         column = column.child(
             div()
                 .text_size(px(14.))
-                .text_color(palette::danger())
+                .text_color(color::danger())
                 .child(error.clone()),
         );
     }
@@ -327,7 +325,7 @@ fn markdown(id: &str, text: &str, style: &TextViewStyle) -> AnyElement {
     div()
         .text_size(px(15.))
         .line_height(px(24.75))
-        .text_color(palette::ink())
+        .text_color(color::ink())
         .child(
             TextView::markdown(SharedString::from(id.to_string()), text.to_string())
                 .style(style.clone())
@@ -343,16 +341,16 @@ fn tool_row(id: &str, part: &Part) -> Option<AnyElement> {
         return None;
     };
     let title_color = match status {
-        ToolStatus::Error | ToolStatus::Denied => palette::danger(),
-        ToolStatus::Running | ToolStatus::Pending => palette::ink(),
-        ToolStatus::Done => palette::ink_muted(),
+        ToolStatus::Error | ToolStatus::Denied => color::danger(),
+        ToolStatus::Running | ToolStatus::Pending => color::ink(),
+        ToolStatus::Done => color::ink_muted(),
     };
     let subtitle = div()
         .min_w_0()
         .truncate()
         .text_size(px(12.8))
-        .text_color(palette::ink_faint())
-        .when(label.mono, |subtitle| subtitle.font_family(palette::CODE_FONT))
+        .text_color(color::ink_faint())
+        .when(label.mono, |subtitle| subtitle.font_family(type_::CODE_FONT))
         .child(label.subtitle);
     let row = div()
         .flex()
@@ -362,7 +360,7 @@ fn tool_row(id: &str, part: &Part) -> Option<AnyElement> {
         .px(px(4.))
         .rounded(px(6.))
         .overflow_hidden()
-        .hover(|row| row.bg(palette::hover()))
+        .hover(|row| row.bg(color::hover()))
         .child(
             div()
                 .flex_shrink_0()
@@ -376,31 +374,16 @@ fn tool_row(id: &str, part: &Part) -> Option<AnyElement> {
         .child(subtitle);
 
     if matches!(status, ToolStatus::Running | ToolStatus::Pending) {
-        return Some(
-            row.with_animation(
-                SharedString::from(format!("pulse-{id}")),
-                Animation::new(Duration::from_millis(1600))
-                    .repeat()
-                    .with_easing(pulsating_between(0.45, 1.)),
-                |row, delta| row.opacity(delta),
-            )
-            .into_any_element(),
-        );
+        let id = SharedString::from(format!("pulse-{id}"));
+        return Some(motion::breathe(row, id).into_any_element());
     }
     Some(row.into_any_element())
 }
 
 fn thinking() -> AnyElement {
-    div()
+    let label = div()
         .text_size(px(14.))
-        .text_color(palette::ink_faint())
-        .child("Thinking")
-        .with_animation(
-            "thinking",
-            Animation::new(Duration::from_millis(1600))
-                .repeat()
-                .with_easing(pulsating_between(0.35, 1.)),
-            |label, delta| label.opacity(delta),
-        )
-        .into_any_element()
+        .text_color(color::ink_faint())
+        .child("Thinking");
+    motion::breathe(label, "thinking").into_any_element()
 }
