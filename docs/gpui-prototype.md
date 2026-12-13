@@ -27,11 +27,17 @@ composer, and nothing else.
   when Windows is set to show no animations. No view names a colour, a face or a duration of its own.
 - A request the engine refuses (a send, a stop, a new conversation) is said in a line over the composer, and
   text that could not be sent goes back into the box.
+- Shows what waits on the user, from every conversation, as cards over the composer (`attention.rs`): a call
+  asking leave with its target, the reason it asks and the proposed change (`diff.rs`), answered Allow, Always,
+  Deny or Deny and stop; and a question with its options, a typed answer, steps for several questions, folding,
+  and a strip to step through several waiting requests. A conversation waiting on either shows an amber dot in
+  the sidebar, one at work a breathing accent dot. `--stage permission|question|async` (snapshot builds) draws a
+  made-up request so a card can be looked at without a model asking.
 - Sends from the composer (Enter; Shift+Enter for a new line), starts a conversation in the chosen workspace, and
   stops a running turn.
 - Draws its own frame: the header holds minimize, maximize and close, and the header and sidebar top drag the window.
 
-Everything else (settings, pickers, permissions, questions, docks, attachments, tool bodies, subagent views) is not
+Everything else (settings, pickers, docks, attachments, tool bodies, subagent views) is not
 there; its buttons are drawn but do nothing.
 
 ## Running it

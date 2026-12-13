@@ -867,6 +867,7 @@ export const drift = {
     "drift.count.file.other": "{{count}} files",
     "drift.count.line.one": "{{count}} line",
     "drift.count.line.other": "{{count}} lines",
+    "drift.count.line.more": "{{count}} more lines",
     "drift.count.match.one": "{{count}} match",
     "drift.count.match.other": "{{count}} matches",
     "drift.count.result.one": "{{count}} result",

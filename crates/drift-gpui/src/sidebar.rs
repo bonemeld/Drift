@@ -8,7 +8,8 @@ use gpui_kit::{
 };
 
 use crate::app::{Shell, WorkspaceEntry};
-use crate::design::color;
+use crate::attention::Waiting;
+use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
 
 /// How many more conversations "Load more" lists at a time.
@@ -295,9 +296,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .when(open, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
-        .when(running, |row| {
-            row.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color::accent()))
-        })
+        .children(status_dot(shell, session, running))
         .child(
             div()
                 .flex_1()
@@ -325,6 +324,32 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
                 .child(archive),
         )
         .into_any_element()
+}
+
+/// What a conversation is doing, as a dot before its title: waiting on the user, or at work.
+fn status_dot(shell: &Shell, session: &Session, running: bool) -> Option<AnyElement> {
+    let dot = |name: &str| {
+        div()
+            .id(SharedString::from(format!("{name}-{}", session.id)))
+            .size(px(6.))
+            .flex_shrink_0()
+            .rounded_full()
+    };
+    match (shell.attention.waiting(&session.id), running) {
+        (Some(waiting), _) => {
+            let what = match waiting {
+                Waiting::Permission => "drift.thread.waitingForPermission",
+                Waiting::Answer => "drift.thread.waitingForAnswer",
+            };
+            Some(control::hinted(dot("waiting").bg(color::warn()), t(what)).into_any_element())
+        }
+        (None, true) => {
+            let working = control::hinted(dot("working").bg(color::accent()), t("drift.thread.working"));
+            let id = SharedString::from(format!("pulse-{}", session.id));
+            Some(motion::breathe(working, id).into_any_element())
+        }
+        (None, false) => None,
+    }
 }
 
 fn age(updated_at: i64) -> String {

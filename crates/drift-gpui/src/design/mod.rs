@@ -2,5 +2,6 @@
 //! face or a duration of its own.
 
 pub mod color;
+pub mod control;
 pub mod motion;
 pub mod type_;

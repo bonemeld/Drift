@@ -9,9 +9,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use drift_engine::api::providers::ProviderStatus;
+use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{Aborted, NewSessionBody, PatchSession};
 use drift_engine::api::workspaces::NewWorkspace;
 use drift_engine::api::{Answer, ErrorBody, Method};
+use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
+use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, Session};
 use drift_engine::store::Workspace;
@@ -155,6 +158,38 @@ impl Client {
     /// Stops the turn, its subagents and its background commands.
     pub async fn abort(&self, session_id: &str) -> Result<Aborted, Error> {
         self.post(format!("/sessions/{}/abort", encoded(session_id)), &()).await
+    }
+
+    /// Every call waiting for the user's leave, oldest first.
+    pub async fn permissions(&self) -> Result<Vec<PermissionRequest>, Error> {
+        self.get("/permissions".into()).await
+    }
+
+    pub async fn reply_permission(&self, request_id: &str, reply: Reply) -> Result<(), Error> {
+        let body = ReplyBody {
+            reply,
+            pattern: None,
+            message: None,
+        };
+        self.post(format!("/permissions/{}/reply", encoded(request_id)), &body)
+            .await
+    }
+
+    /// Every question waiting for an answer, oldest first.
+    pub async fn questions(&self) -> Result<Vec<QuestionRequest>, Error> {
+        self.get("/questions".into()).await
+    }
+
+    /// One list of chosen labels per question, in order; `None` dismisses the request unanswered.
+    pub async fn answer_question(&self, request_id: &str, answers: Option<Vec<Vec<String>>>) -> Result<(), Error> {
+        let request = encoded(request_id);
+        match answers {
+            Some(answers) => {
+                self.post(format!("/questions/{request}/reply"), &AnswerBody { answers })
+                    .await
+            }
+            None => self.post(format!("/questions/{request}/reject"), &()).await,
+        }
     }
 
     pub async fn providers(&self) -> Result<Vec<ProviderStatus>, Error> {

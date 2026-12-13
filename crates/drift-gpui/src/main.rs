@@ -2,8 +2,10 @@
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
+mod attention;
 mod composer;
 mod design;
+mod diff;
 mod engine;
 mod i18n;
 mod sidebar;
@@ -24,6 +26,9 @@ pub struct Args {
     /// Opens the conversation at its oldest message, not its newest: a snapshot of what scrolling up reaches.
     pub top: bool,
     pub snapshot: Option<PathBuf>,
+    /// A made-up request to draw over the composer, so its card can be looked at: `permission` or `question`.
+    #[cfg(feature = "snapshot")]
+    pub stage: Option<String>,
     /// How long after opening the snapshot is drawn.
     pub wait: u64,
 }
@@ -37,6 +42,8 @@ fn parse() -> Result<Args, String> {
         theme: String::new(),
         top: false,
         snapshot: None,
+        #[cfg(feature = "snapshot")]
+        stage: None,
         wait: 4,
     };
     let mut given = std::env::args().skip(1);
@@ -50,6 +57,8 @@ fn parse() -> Result<Args, String> {
             "--theme" => args.theme = value()?,
             "--top" => args.top = true,
             "--snapshot" => args.snapshot = Some(value()?.into()),
+            #[cfg(feature = "snapshot")]
+            "--stage" => args.stage = Some(value()?),
             "--wait" => args.wait = value()?.parse().map_err(|_| "--wait needs seconds".to_string())?,
             other => return Err(format!("unknown argument: {other}")),
         }

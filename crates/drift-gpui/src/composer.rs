@@ -12,6 +12,7 @@ use crate::tools::agent_label;
 use crate::transcript::COLUMN;
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
+    let cards = crate::attention::render(shell, window, cx);
     let open = shell.open_session(cx);
     let running = open.as_deref().is_some_and(|id| shell.running.contains(id));
     let ready = open.is_some() || shell.selected_workspace.is_some();
@@ -95,6 +96,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex_col()
         .items_center()
         .children(notice)
+        .children(cards)
         .child(
             div()
                 .w_full()

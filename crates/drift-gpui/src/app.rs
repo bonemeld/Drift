@@ -5,11 +5,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::Args;
+use crate::attention::Attention;
 use crate::design::{color, type_};
 use crate::engine::{Client, Control, Error, Frame};
 use crate::i18n::t;
 use crate::transcript::Transcript;
 use drift_engine::event::{Event, SessionStatus};
+use drift_engine::permission::Request as PermissionRequest;
+use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::turn::Prompt;
 use drift_engine::session::types::{Part, Session, Visibility};
 use drift_engine::store::Workspace;
@@ -40,6 +43,8 @@ struct Loaded {
     workspaces: Vec<(Workspace, Vec<Session>)>,
     /// Model names by `(provider, model)`.
     models: HashMap<(String, String), String>,
+    permissions: Vec<PermissionRequest>,
+    questions: Vec<QuestionRequest>,
 }
 
 impl Loaded {
@@ -58,7 +63,12 @@ impl Loaded {
             }
         }
 
-        Ok(Self { workspaces, models })
+        Ok(Self {
+            workspaces,
+            models,
+            permissions: client.permissions().await?,
+            questions: client.questions().await?,
+        })
     }
 }
 
@@ -74,6 +84,10 @@ pub struct Shell {
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
     pub running: HashSet<String>,
+    /// The calls and questions waiting on the user, from every conversation.
+    pub attention: Attention,
+    #[cfg(feature = "snapshot")]
+    stage: Option<String>,
     pub logo: Arc<Image>,
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: &'static str,
@@ -125,6 +139,7 @@ impl Shell {
             }
         });
 
+        let (attention, typing) = Attention::new(window, cx);
         let mut shell = Self {
             client,
             workspaces: Vec::new(),
@@ -135,9 +150,12 @@ impl Shell {
             transcript,
             composer,
             running: HashSet::new(),
+            attention,
+            #[cfg(feature = "snapshot")]
+            stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
             placeholder: "Ask anything...",
-            _subscriptions: vec![submitted],
+            _subscriptions: vec![submitted, typing],
         };
         shell.listen(cx);
         if let Some(id) = args.session.clone() {
@@ -207,6 +225,11 @@ impl Shell {
             })
             .collect();
         self.models = loaded.models;
+        self.attention.set(loaded.permissions, loaded.questions);
+        #[cfg(feature = "snapshot")]
+        if let (Some(what), Some(session)) = (self.stage.clone(), self.open_session(cx)) {
+            self.attention.stage(&what, &session);
+        }
 
         let open = self.open_session(cx);
         if self.selected_workspace.is_none()
@@ -225,7 +248,7 @@ impl Shell {
     }
 
     /// Says what went wrong where the user is looking; the next send clears it.
-    fn fail(&mut self, error: &Error, cx: &mut Context<Self>) {
+    pub fn fail(&mut self, error: &Error, cx: &mut Context<Self>) {
         self.notice = Some(error.to_string());
         cx.notify();
     }
@@ -239,6 +262,9 @@ impl Shell {
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        if self.attention.apply(&event) {
+            return cx.notify();
+        }
         match &event {
             Event::SessionCreated { session } | Event::SessionUpdated { session } => self.put_session(session),
             Event::SessionDeleted { session_id } => {

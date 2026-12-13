@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::ApiError;
@@ -11,8 +11,8 @@ use crate::Engine;
 use crate::question::Request;
 use crate::session::clarify::AnswerError;
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct AnswerBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AnswerBody {
     /// One list of chosen labels per question, in order.
     pub answers: Vec<Vec<String>>,
 }

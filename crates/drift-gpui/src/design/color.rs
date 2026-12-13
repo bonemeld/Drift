@@ -23,6 +23,8 @@ pub struct Tokens {
     pub ink_faint: u32,
     pub accent: u32,
     pub accent_ink: u32,
+    pub ok: u32,
+    pub warn: u32,
     pub danger: u32,
     pub dark: bool,
 }
@@ -48,6 +50,8 @@ const fn dark(surfaces: [u32; 6], inks: [u32; 3], accent: u32) -> Tokens {
         ink_faint,
         accent,
         accent_ink: 0x111111,
+        ok: 0x7ccf8e,
+        warn: 0xe8c170,
         danger: 0xf07e7e,
         dark: true,
     }
@@ -56,6 +60,8 @@ const fn dark(surfaces: [u32; 6], inks: [u32; 3], accent: u32) -> Tokens {
 const fn light(surfaces: [u32; 6], inks: [u32; 3], accent: u32) -> Tokens {
     Tokens {
         accent_ink: 0xffffff,
+        ok: 0x24804a,
+        warn: 0x956b0c,
         danger: 0xc93a3a,
         dark: false,
         ..dark(surfaces, inks, accent)
@@ -129,6 +135,8 @@ pub const BASES: [Base; 10] = [
         id: "drift-plum",
         tokens: Tokens {
             accent_ink: 0x1d1120,
+            ok: 0x83c896,
+            warn: 0xdfb46e,
             danger: 0xe47e8a,
             ..dark(
                 [0x171119, 0x211824, 0x2d2031, 0x35263a, 0x3d2b43, 0x553a5e],
@@ -205,6 +213,15 @@ pub fn ink_faint() -> Hsla {
 }
 pub fn accent() -> Hsla {
     solid(now().accent)
+}
+pub fn accent_ink() -> Hsla {
+    solid(now().accent_ink)
+}
+pub fn ok() -> Hsla {
+    solid(now().ok)
+}
+pub fn warn() -> Hsla {
+    solid(now().warn)
 }
 pub fn danger() -> Hsla {
     solid(now().danger)

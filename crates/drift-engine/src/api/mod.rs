@@ -25,7 +25,7 @@ mod processes;
 mod prompts;
 pub mod provider_accounts;
 pub mod providers;
-mod questions;
+pub mod questions;
 mod queue;
 mod review;
 pub mod sessions;
