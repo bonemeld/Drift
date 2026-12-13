@@ -6,7 +6,11 @@ composer, and nothing else.
 
 ## What it does
 
-- Lists workspaces and their conversations from the engine's store, newest first, with "Load more".
+- Lists workspaces and their conversations, newest first. A workspace's row folds its conversations away, and
+  on hover offers a new thread; "Load more" and "Show less" page them; a conversation's row archives it on
+  hover; the plus adds a folder as a workspace through the system's folder picker.
+- Says everything in the web app's words: `build.rs` turns `src/i18n/en.ts` into a sorted table, and `i18n::t`
+  looks a key up in it, so the two apps share one dictionary and a missing key shows as itself.
 - Opens a conversation: its newest 400 messages in a virtual list (GPUI Kit's `MessageScroller`), markdown through
   the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones pulse).
 - Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is

@@ -58,9 +58,9 @@ pub struct NewSessionBody {
     pub agent: Option<String>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct PatchSession {
+pub struct PatchSession {
     pub title: Option<String>,
     pub model: Option<ModelRef>,
     pub agent: Option<String>,

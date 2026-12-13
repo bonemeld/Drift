@@ -5,6 +5,7 @@ mod app;
 mod composer;
 mod design;
 mod engine;
+mod i18n;
 mod sidebar;
 mod tools;
 mod transcript;

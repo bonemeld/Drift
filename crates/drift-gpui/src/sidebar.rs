@@ -9,6 +9,10 @@ use gpui_kit::{
 
 use crate::app::{Shell, WorkspaceEntry};
 use crate::design::color;
+use crate::i18n::{t, t_with};
+
+/// How many more conversations "Load more" lists at a time.
+const MORE: usize = 10;
 
 pub const WIDTH: f32 = 256.;
 
@@ -45,11 +49,15 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(color::ink_faint())
-                        .child("Workspaces"),
+                        .child(t("drift.sidebar.workspaces")),
                 )
                 .child(top_icon("icons/search.svg"))
                 .child(top_icon("icons/archive.svg"))
-                .child(top_icon("icons/plus.svg")),
+                .child(
+                    row_button("add-workspace", "icons/plus.svg")
+                        .ml(px(4.))
+                        .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
+                ),
         )
         .child(
             div()
@@ -83,7 +91,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                     div()
                         .text_size(px(14.))
                         .text_color(color::ink_muted())
-                        .child("Settings"),
+                        .child(t("sidebar.settings")),
                 ),
         )
 }
@@ -100,21 +108,50 @@ fn top_icon(path: &'static str) -> impl IntoElement {
         .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
 }
 
+/// A small square button of a row: quiet until the pointer is on it.
+fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id.into())
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .size(px(26.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|button| button.bg(color::raised()))
+        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()))
+}
+
 fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> AnyElement {
     let id = entry.info.id.clone();
-    let chosen = open.is_none() && shell.selected_workspace.as_deref() == Some(id.as_str());
+    let active = shell.selected_workspace.as_deref() == Some(id.as_str());
+    let collapsed = shell.collapsed.contains(&id);
+    let group = SharedString::from(format!("ws-{id}"));
+    let new_thread = row_button(SharedString::from(format!("new-{id}")), "icons/square-pen.svg").on_click({
+        let id = id.clone();
+        cx.listener(move |shell, _, window, cx| {
+            cx.stop_propagation();
+            shell.new_chat(id.clone(), window, cx);
+        })
+    });
     let header = div()
-        .id(SharedString::from(format!("ws-{id}")))
+        .id(group.clone())
+        .group(group.clone())
         .flex()
         .items_center()
         .gap(px(10.))
         .h(px(40.))
-        .px(px(8.))
+        .pl(px(8.))
+        .pr(px(6.))
         .rounded(px(6.))
         .cursor_pointer()
-        .when(chosen, |row| row.bg(color::selected()))
+        .when(active, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
-        .on_click(cx.listener(move |shell, _, window, cx| shell.new_chat(id.clone(), window, cx)))
+        .on_click({
+            let id = id.clone();
+            cx.listener(move |shell, _, _, cx| shell.toggle_collapsed(&id, cx))
+        })
         .child(workspace_tile(entry))
         .child(
             div()
@@ -122,9 +159,22 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .min_w_0()
                 .truncate()
                 .text_size(px(14.))
-                .text_color(color::ink())
+                .text_color(match active {
+                    true => color::ink(),
+                    false => color::ink_muted(),
+                })
                 .child(entry.info.name.clone()),
+        )
+        .child(
+            div()
+                .when(!active, |actions| {
+                    actions.invisible().group_hover(group, |actions| actions.visible())
+                })
+                .child(new_thread),
         );
+    if collapsed {
+        return div().mb(px(4.)).child(header).into_any_element();
+    }
 
     let hidden = entry.sessions.len().saturating_sub(entry.shown);
     let rows = entry
@@ -133,22 +183,28 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .take(entry.shown)
         .map(|session| session_row(shell, session, open == Some(session.id.as_str()), cx))
         .collect::<Vec<_>>();
-    let more = (hidden > 0).then(|| {
-        let id = entry.info.id.clone();
+    let empty = entry.sessions.is_empty().then(|| {
         div()
-            .id(SharedString::from(format!("more-{id}")))
-            .flex()
-            .items_center()
             .h(px(28.))
             .px(px(8.))
-            .rounded(px(6.))
-            .cursor_pointer()
+            .flex()
+            .items_center()
             .text_size(px(12.))
             .text_color(color::ink_faint())
-            .hover(|row| row.text_color(color::ink_muted()))
-            .on_click(cx.listener(move |shell, _, _, cx| shell.show_more(&id, cx)))
-            .child(format!("Load {} more", hidden.min(10)))
+            .child(t("drift.thread.empty"))
     });
+    let more = (hidden > 0).then(|| {
+        let count = hidden.min(MORE).to_string();
+        paging(
+            &id,
+            "more",
+            t_with("drift.thread.loadMore", &[("count", &count)]),
+            Some(MORE),
+            cx,
+        )
+    });
+    let less = (entry.shown > crate::app::SHOWN && entry.sessions.len() > crate::app::SHOWN)
+        .then(|| paging(&id, "less", t("drift.thread.showLess").to_string(), None, cx));
 
     div()
         .flex()
@@ -157,7 +213,27 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .mb(px(10.))
         .child(header)
         .children(rows)
-        .children(more)
+        .children(empty)
+        .child(div().flex().children(more).children(less))
+        .into_any_element()
+}
+
+/// "Load more" or "Show less" under a workspace's conversations.
+fn paging(workspace: &str, what: &str, label: String, more: Option<usize>, cx: &mut Context<Shell>) -> AnyElement {
+    let id = workspace.to_string();
+    div()
+        .id(SharedString::from(format!("{what}-{workspace}")))
+        .flex()
+        .items_center()
+        .h(px(28.))
+        .px(px(8.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .text_size(px(12.))
+        .text_color(color::ink_faint())
+        .hover(|row| row.text_color(color::ink_muted()))
+        .on_click(cx.listener(move |shell, _, _, cx| shell.show(&id, more, cx)))
+        .child(label)
         .into_any_element()
 }
 
@@ -193,11 +269,21 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
     let id = session.id.clone();
     let running = shell.running.contains(&session.id);
     let title = match session.title.as_str() {
-        "" => "New chat".to_string(),
+        "" => t("drift.thread.untitled").to_string(),
         title => title.to_string(),
     };
+    let group = SharedString::from(format!("s-{id}"));
+    let archive = row_button(SharedString::from(format!("archive-{id}")), "icons/archive.svg").on_click({
+        let id = id.clone();
+        cx.listener(move |shell, _, window, cx| {
+            cx.stop_propagation();
+            shell.archive(id.clone(), window, cx);
+        })
+    });
     div()
-        .id(SharedString::from(format!("s-{id}")))
+        .id(group.clone())
+        .group(group.clone())
+        .relative()
         .flex()
         .items_center()
         .gap(px(8.))
@@ -227,7 +313,16 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
                 .flex_shrink_0()
                 .text_size(px(10.4))
                 .text_color(color::ink_faint().opacity(0.75))
+                .group_hover(group.clone(), |age| age.invisible())
                 .child(age(session.updated_at)),
+        )
+        .child(
+            div()
+                .absolute()
+                .right(px(3.))
+                .invisible()
+                .group_hover(group, |actions| actions.visible())
+                .child(archive),
         )
         .into_any_element()
 }

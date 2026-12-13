@@ -9,7 +9,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use drift_engine::api::providers::ProviderStatus;
-use drift_engine::api::sessions::{Aborted, NewSessionBody};
+use drift_engine::api::sessions::{Aborted, NewSessionBody, PatchSession};
+use drift_engine::api::workspaces::NewWorkspace;
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, Session};
@@ -85,8 +86,32 @@ impl Client {
         self.send(Method::POST, path, Some(body)).await
     }
 
+    async fn patch<T: DeserializeOwned>(&self, path: String, body: &impl Serialize) -> Result<T, Error> {
+        let body = serde_json::to_vec(body).map_err(|error| Error::Unreadable(error.to_string()))?;
+        self.send(Method::PATCH, path, Some(body)).await
+    }
+
     pub async fn workspaces(&self) -> Result<Vec<Workspace>, Error> {
         self.get("/workspaces".into()).await
+    }
+
+    /// Adds the folder at `path` as a workspace named `name`; one already added comes back as it is.
+    pub async fn add_workspace(&self, path: String, name: String) -> Result<Workspace, Error> {
+        let body = NewWorkspace {
+            path,
+            name,
+            icon: String::new(),
+        };
+        self.post("/workspaces".into(), &body).await
+    }
+
+    /// Archives a conversation: it leaves the sidebar and is removed for good after seven days.
+    pub async fn archive(&self, session_id: &str) -> Result<Session, Error> {
+        let body = PatchSession {
+            archived: Some(true),
+            ..Default::default()
+        };
+        self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
     }
 
     /// A workspace's conversations, newest first: the user's own and the subagents still at work.

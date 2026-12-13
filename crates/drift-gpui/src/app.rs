@@ -7,6 +7,7 @@ use std::time::Duration;
 use crate::Args;
 use crate::design::{color, type_};
 use crate::engine::{Client, Control, Error, Frame};
+use crate::i18n::t;
 use crate::transcript::Transcript;
 use drift_engine::event::{Event, SessionStatus};
 use drift_engine::session::turn::Prompt;
@@ -15,8 +16,8 @@ use drift_engine::store::Workspace;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds, WindowControlArea,
-    WindowOptions, div, img, px, size, svg,
+    ParentElement as _, PathPromptOptions, Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowControlArea, WindowOptions, div, img, px, size, svg,
 };
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
@@ -32,7 +33,7 @@ pub struct WorkspaceEntry {
 /// How many of a workspace's conversations are read at once.
 const SESSIONS: usize = 60;
 /// How many of a workspace's conversations the sidebar lists before "Load more".
-const SHOWN: usize = 5;
+pub const SHOWN: usize = 5;
 
 /// What the engine holds that the window shows, read in one go: at start, and again after falling too far behind.
 struct Loaded {
@@ -68,6 +69,8 @@ pub struct Shell {
     /// What went wrong last, shown over the composer until the next send.
     pub notice: Option<String>,
     pub selected_workspace: Option<String>,
+    /// Workspaces whose conversations are folded away.
+    pub collapsed: HashSet<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
     pub running: HashSet<String>,
@@ -128,6 +131,7 @@ impl Shell {
             models: HashMap::new(),
             notice: None,
             selected_workspace: None,
+            collapsed: HashSet::new(),
             transcript,
             composer,
             running: HashSet::new(),
@@ -252,6 +256,7 @@ impl Shell {
                     }
                 });
             }
+            Event::WorkspaceCreated { workspace } if self.workspace(&workspace.id).is_some() => {}
             Event::WorkspaceCreated { workspace } => self.workspaces.insert(
                 0,
                 WorkspaceEntry {
@@ -271,6 +276,9 @@ impl Shell {
     }
 
     fn put_session(&mut self, session: &Session) {
+        for entry in &mut self.workspaces {
+            entry.sessions.retain(|known| known.id != session.id);
+        }
         if !listed(session) {
             return;
         }
@@ -281,11 +289,14 @@ impl Shell {
         else {
             return;
         };
-        entry.sessions.retain(|known| known.id != session.id);
         entry.sessions.push(session.clone());
         entry
             .sessions
             .sort_by_key(|session| std::cmp::Reverse(session.updated_at));
+    }
+
+    fn workspace(&self, id: &str) -> Option<&WorkspaceEntry> {
+        self.workspaces.iter().find(|entry| entry.info.id == id)
     }
 
     pub fn open_session(&self, cx: &Context<Self>) -> Option<String> {
@@ -318,11 +329,63 @@ impl Shell {
         self.open(None, window, cx);
     }
 
-    pub fn show_more(&mut self, workspace_id: &str, cx: &mut Context<Self>) {
+    /// Lists `more` further conversations of a workspace, or with `None` goes back to the first few.
+    pub fn show(&mut self, workspace_id: &str, more: Option<usize>, cx: &mut Context<Self>) {
         if let Some(entry) = self.workspaces.iter_mut().find(|entry| entry.info.id == workspace_id) {
-            entry.shown += 10;
+            entry.shown = more.map_or(SHOWN, |more| entry.shown + more);
             cx.notify();
         }
+    }
+
+    pub fn toggle_collapsed(&mut self, workspace_id: &str, cx: &mut Context<Self>) {
+        if !self.collapsed.remove(workspace_id) {
+            self.collapsed.insert(workspace_id.to_string());
+        }
+        cx.notify();
+    }
+
+    /// Archives a conversation; the engine's word that it is archived takes it off the list.
+    pub fn archive(&mut self, session_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open_session(cx).as_deref() == Some(session_id.as_str()) {
+            self.open(None, window, cx);
+        }
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = client.archive(&session_id).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Asks for a folder and adds it as a workspace, named after the folder.
+    pub fn add_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        let client = self.client.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else {
+                return;
+            };
+            let Some(folder) = paths.into_iter().next() else {
+                return;
+            };
+            let name = folder.file_name().map_or_else(
+                || folder.to_string_lossy().into_owned(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            let added = client.add_workspace(folder.to_string_lossy().into_owned(), name).await;
+            this.update_in(cx, |this, window, cx| match added {
+                Ok(workspace) => this.new_chat(workspace.id, window, cx),
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Sends what is typed to the open conversation, or to a new one in the chosen workspace.
@@ -442,11 +505,8 @@ impl Shell {
 
     fn render_empty(&self) -> impl IntoElement {
         let (line, tagline) = match self.selected_workspace {
-            Some(_) => ("What should we build?", "Ask anything below."),
-            None => (
-                "Add or select a workspace on the left to start.",
-                "Today's bug is tomorrow's war story.",
-            ),
+            Some(_) => (t("drift.chat.empty.quote2"), t("drift.chat.empty.promptHint")),
+            None => (t("drift.chat.empty.noWorkspace"), t("drift.chat.empty.quote3")),
         };
         div()
             .flex_1()

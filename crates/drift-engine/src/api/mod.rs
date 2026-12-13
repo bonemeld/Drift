@@ -32,7 +32,7 @@ pub mod sessions;
 mod settings;
 mod voice;
 mod websearch;
-mod workspaces;
+pub mod workspaces;
 
 use std::sync::Arc;
 

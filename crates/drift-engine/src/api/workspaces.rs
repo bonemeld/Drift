@@ -11,7 +11,7 @@ use crate::event::Event;
 use crate::store::Workspace;
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub(super) struct NewWorkspace {
+pub struct NewWorkspace {
     pub path: String,
     pub name: String,
     #[serde(default)]
