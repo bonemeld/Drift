@@ -111,7 +111,16 @@ impl Engine {
     async fn process_ended(self: Arc<Self>, handle: Arc<Handle>) {
         // A call waiting on it or reading it reports the end in its own result; only then is it known whether it did.
         handle.unwatched().await;
-        if handle.exit() == Some(Exit::Stopped) || !self.wakes_for(&handle) || !handle.claim_report() {
+        if handle.exit() == Some(Exit::Stopped) {
+            return;
+        }
+        if !self.wakes_for(&handle) {
+            if handle.wake {
+                self.steer_into_worker(&handle).await;
+            }
+            return;
+        }
+        if !handle.claim_report() {
             return;
         }
         let Some(scope) = self.scope_at(&handle.session_id, handle.generation) else {
@@ -121,6 +130,26 @@ impl Engine {
         let submission = format!("process:{}", handle.id);
         self.tell(&handle.session_id, vec![exit_part(&handle)], submission, &scope)
             .await;
+    }
+
+    /// A subagent's command it waits on ended while its turn runs: read at its next step, as Antigravity tells a task's
+    /// end. A worker between turns reads it as its next prompt instead (`tasks::waiting`).
+    async fn steer_into_worker(self: &Arc<Self>, handle: &Handle) {
+        if !handle.claim_report() {
+            return;
+        }
+        let prompt = Prompt {
+            parts: vec![exit_part(handle)],
+            submission_id: Some(format!("process:{}", handle.id)),
+            ..Prompt::default()
+        };
+        let how = Admission {
+            steer_only: true,
+            ..Admission::default()
+        };
+        if self.admit(&handle.session_id, prompt, how).await.is_err() {
+            handle.release_report();
+        }
     }
 
     /// Tells each conversation, once on startup, which of its background processes ended when Drift last

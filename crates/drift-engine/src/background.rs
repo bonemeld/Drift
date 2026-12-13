@@ -367,6 +367,11 @@ impl Handle {
         !self.reported.swap(true, Ordering::SeqCst)
     }
 
+    /// Gives back a claim whose telling failed, so the next to ask may tell it.
+    pub fn release_report(&self) {
+        self.reported.store(false, Ordering::SeqCst);
+    }
+
     /// Whether its end was already told to the conversation or claimed by a call; reading it claims nothing.
     pub fn reported(&self) -> bool {
         self.reported.load(Ordering::SeqCst)
