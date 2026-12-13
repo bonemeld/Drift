@@ -16,7 +16,6 @@ pub mod mcp;
 pub mod permission;
 pub mod question;
 pub mod session;
-pub mod store;
 pub mod tool;
 pub mod voice;
 pub mod websearch;
@@ -25,6 +24,7 @@ pub mod worktree;
 pub(crate) use drift_base::{hex_bytes, random_hex};
 pub use drift_base::{id, platform};
 pub use drift_llm as llm;
+pub use drift_store as store;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};

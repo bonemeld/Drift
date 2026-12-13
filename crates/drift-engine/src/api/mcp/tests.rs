@@ -150,7 +150,7 @@ fn assert_workspace_choice_saved(dir: &std::path::Path, re_path: &std::path::Pat
     let row = reopened.store.mcp_server("ida").unwrap().unwrap();
 
     assert!(
-        row.on_in(re_path) && !row.on_in(web_path),
+        crate::mcp::on_in(&row, re_path) && !crate::mcp::on_in(&row, web_path),
         "the choice outlives a restart"
     );
 }

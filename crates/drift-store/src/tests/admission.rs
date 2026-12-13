@@ -1,6 +1,6 @@
 use super::*;
-use crate::session::types::Visibility;
-use crate::store::{NewSession, tests::store};
+use crate::{NewSession, tests::store};
+use drift_types::session::Visibility;
 
 fn new(title: &str) -> NewSession<'_> {
     NewSession {

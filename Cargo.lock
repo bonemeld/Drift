@@ -1579,6 +1579,7 @@ dependencies = [
  "bytes",
  "drift-base",
  "drift-llm",
+ "drift-store",
  "drift-types",
  "flate2",
  "futures-util",
@@ -1715,6 +1716,20 @@ dependencies = [
  "tokio-rustls",
  "url",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "drift-store"
+version = "2.6.0"
+dependencies = [
+ "drift-base",
+ "drift-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "utoipa",
 ]
 
 [[package]]

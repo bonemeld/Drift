@@ -1,0 +1,23 @@
+[package]
+name = "drift-store"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+
+[lints]
+workspace = true
+
+[dependencies]
+drift-base = { path = "../drift-base" }
+drift-types = { path = "../drift-types" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Attachments and snapshots are stored by the hash of their content.
+sha2 = "0.10"
+# Waiting for a connection steps off the async workers.
+tokio = { workspace = true }
+utoipa = "6"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

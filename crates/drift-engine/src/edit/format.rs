@@ -300,7 +300,14 @@ mod tests {
     use super::*;
 
     async fn format(path: &Path, workspace: &Path, formatters: &[Formatter]) -> Option<String> {
-        super::format(path, workspace, formatters, &crate::store::tests::store(), &[]).await
+        super::format(
+            path,
+            workspace,
+            formatters,
+            &crate::store::open_in_memory().unwrap(),
+            &[],
+        )
+        .await
     }
 
     #[test]

@@ -598,7 +598,7 @@ mod tests {
         use crate::tool::SessionFiles;
         use std::path::Path;
         use std::sync::Arc;
-        let store = Arc::new(crate::store::tests::store());
+        let store = Arc::new(crate::store::open_in_memory().unwrap());
         let session = store
             .create_session(NewSession {
                 workspace_id: "w",

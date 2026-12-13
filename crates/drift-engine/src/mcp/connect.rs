@@ -33,7 +33,7 @@ pub(super) async fn open(
     let info = service.peer_info();
     let era = info
         .as_ref()
-        .map_or(Era::Legacy, |info| Era::of(&info.protocol_version));
+        .map_or(Era::Legacy, |info| super::era_of(&info.protocol_version));
     let instructions = info
         .as_ref()
         .and_then(|info| info.instructions.clone())

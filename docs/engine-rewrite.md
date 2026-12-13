@@ -70,7 +70,8 @@ above it changes:
   models. A registry root crosses its border as `Hive`, not as a raw handle.
 - `crates/drift-types`: the plain data every layer speaks, shapes and their conversions only.
   `session` is what was `session::types` (messages, parts, sessions, tool metadata) with the
-  snapshot's `FileChange`, so the store and the model adapters can leave the engine next.
+  snapshot's `FileChange`; `task` is a subagent's record, `turn` the prompt a client sends, `mcp`
+  a server as it is saved. Each is still named from its old place in the engine.
 - `crates/drift-llm`: what was `llm/` (the request shape, an adapter per wire protocol, the
   catalog with its `data/models.json`, sign-ins and limits), reached as `drift_engine::llm` as
   before. It stands on `drift-base` and `drift-types` only: the front matter reader moved to
@@ -79,6 +80,10 @@ above it changes:
   feature, which only the engine's dev-dependency turns on: sign-ins in a plain file, the fake
   token endpoint, `testing::silent_server` and `antigravity::testing`. A test that drives a whole
   turn lives in the engine (`session/turn/tests/antigravity.rs`), not with the adapter.
+- `crates/drift-store`: what was `store/`, the one database with its migrations, writer and
+  readers, reached as `drift_engine::store`. It stands on `drift-base` and `drift-types`. It
+  records the names MCP tools go by but does not choose them: `name_mcp_tools` is handed the
+  engine's `wire_names`. `open_in_memory()` is public, which is all a test above it needs.
 
 The vendored opencode tree, its overlays, plugins and build scripts were deleted at M4.
 

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -177,8 +177,7 @@ pub(crate) const RESERVED: [&str; 14] = [
     "mcp_read_resource",
 ];
 
-/// Names already given, by `(server, tool)`; a name once given is never given to another tool.
-pub(crate) type Given = HashMap<(String, String), String>;
+pub(crate) use crate::store::Given;
 
 /// Keeps previously assigned tool names so new connections cannot rename tools in existing transcripts.
 /// New tools use `<server>_<tool>` when available, otherwise [`wire_name`] adds a collision hash.
@@ -447,5 +446,43 @@ mod tests {
             &plain,
             &plain.clone().annotate(ToolAnnotations::new().destructive(false))
         ));
+    }
+
+    #[test]
+    fn tool_names_are_kept_across_calls() {
+        let store = crate::store::open_in_memory().unwrap();
+        assert_eq!(store.name_mcp_tools(&[("a", "b_c")], wire_names).unwrap(), ["a_b_c"]);
+        let both = store.name_mcp_tools(&[("a_b", "c"), ("a", "b_c")], wire_names).unwrap();
+        assert_eq!(both[1], "a_b_c", "the first keeps its name");
+        assert!(both[0].starts_with("a_b_c_"), "{both:?}");
+        assert_eq!(
+            store.name_mcp_tools(&[("a_b", "c")], wire_names).unwrap(),
+            [both[0].clone()],
+            "and so does the second, once given"
+        );
+        let config = crate::mcp::ServerConfig::Stdio {
+            command: "npx".into(),
+            args: vec![],
+            env: Default::default(),
+            cwd: None,
+            timeout_seconds: None,
+        };
+        store.save_mcp_server("a", &config).unwrap();
+        store.remove_mcp_server("a").unwrap();
+        assert_eq!(
+            store.name_mcp_tools(&[("a_b", "c")], wire_names).unwrap(),
+            [both[0].clone()],
+            "a name stays with its tool"
+        );
+        store.save_mcp_server("a_b", &config).unwrap();
+        assert!(matches!(
+            store.rename_mcp_server("a_b", "x").unwrap(),
+            Some(crate::store::Renamed::To(_))
+        ));
+        assert_eq!(
+            store.name_mcp_tools(&[("a", "b_c")], wire_names).unwrap(),
+            ["a_b_c"],
+            "removed and renamed servers free their names"
+        );
     }
 }

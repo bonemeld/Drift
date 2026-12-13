@@ -4,7 +4,7 @@ use rusqlite::params;
 
 use super::Store;
 use super::sessions::transaction;
-use crate::id;
+use drift_base::id;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StagedReplacement {

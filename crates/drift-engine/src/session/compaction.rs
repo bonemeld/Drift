@@ -55,7 +55,7 @@ pub struct ModelChoice {
     #[serde(default)]
     pub model: Option<ModelRef>,
     /// The reasoning level by variant name: absent keeps the conversation's, null asks for the model's default.
-    #[serde(default, deserialize_with = "super::turn::present")]
+    #[serde(default, deserialize_with = "drift_types::turn::present")]
     #[schema(value_type = Option<String>, nullable = true)]
     pub variant: Option<Option<String>>,
 }

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::*;
 
 /// Records a slow server's pid and its grandchild's pid so tests can verify process-tree cleanup.

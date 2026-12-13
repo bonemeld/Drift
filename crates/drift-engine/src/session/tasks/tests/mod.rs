@@ -1,7 +1,7 @@
 use crate::llm::Chunk;
 use crate::permission::{Reply, ReplyBody};
 use crate::session::turn::tests::{Harness, harness, prompt, text, tool, tool_call, until_idle};
-use crate::session::types::{MessageWithParts, ToolStatus};
+use crate::session::types::{MessageWithParts, Session, ToolStatus, Visibility};
 use crate::store::{NewSession, NewTask};
 use crate::tool::Tool;
 use serde_json::json;
@@ -18,6 +18,32 @@ mod recovery;
 mod restarts;
 mod scheduling;
 mod waiting;
+
+/// The hidden session a worker of `parent` gets.
+pub(crate) fn child<'a>(parent: &'a Session) -> NewSession<'a> {
+    NewSession {
+        workspace_id: &parent.workspace_id,
+        parent_id: Some(&parent.id),
+        visibility: Visibility::Hidden,
+        title: "worker",
+        agent: "general",
+        model: None,
+    }
+}
+
+/// A worker `call_id` launches, described by the call's own id.
+pub(crate) fn new_task<'a>(parent: &'a str, call_id: &'a str, mode: Mode) -> NewTask<'a> {
+    NewTask {
+        parent_session_id: parent,
+        call_id,
+        description: call_id,
+        agent: "general",
+        mode,
+        reason: "requested",
+        generation: 0,
+        tags: &[],
+    }
+}
 
 fn background(description: &str, child_prompt: &str) -> serde_json::Value {
     json!({ "description": description, "prompt": child_prompt, "run_in_background": true })
@@ -99,14 +125,10 @@ fn recorded(h: &Harness, call_id: &str, mode: Mode) -> TaskRecord {
     let (_, generation) = h.engine.worker_scope(&h.session.id);
     let new = NewTask {
         generation,
-        ..crate::store::tasks::tests::new_task(&h.session.id, call_id, mode)
+        ..new_task(&h.session.id, call_id, mode)
     };
 
-    h.engine
-        .store
-        .launch_task(new, crate::store::tasks::tests::child(&h.session))
-        .unwrap()
-        .task
+    h.engine.store.launch_task(new, child(&h.session)).unwrap().task
 }
 
 /// A request whose conversation starts with `text`: a worker's own, not its parent's quoting the launch.

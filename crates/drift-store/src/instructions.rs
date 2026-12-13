@@ -6,7 +6,7 @@ use sha2::Digest;
 
 use super::Store;
 use super::sessions::transaction;
-use crate::id;
+use drift_base::id;
 
 /// One source a session knows: its place in the baseline and the hashes of what the model was told.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +28,7 @@ pub struct Value<'a> {
 }
 
 fn put_value(conn: &Connection, text: &str) -> rusqlite::Result<String> {
-    let hash = crate::hex_bytes(&sha2::Sha256::digest(text.as_bytes()));
+    let hash = drift_base::hex_bytes(&sha2::Sha256::digest(text.as_bytes()));
     conn.prepare_cached("INSERT OR IGNORE INTO blob(hash, data, created_at) VALUES(?1, ?2, ?3)")?
         .execute(params![hash, text.as_bytes(), id::now_ms()])?;
 
@@ -155,7 +155,7 @@ impl Store {
 
 /// Applies one saved update to `session_id`'s sources, as `update_instructions` did when it was sent.
 fn replay(conn: &Connection, session_id: &str, json: &str) -> rusqlite::Result<()> {
-    let Ok(crate::session::types::Part::InstructionUpdate { generation, changes }) = serde_json::from_str(json) else {
+    let Ok(drift_types::session::Part::InstructionUpdate { generation, changes }) = serde_json::from_str(json) else {
         return Ok(());
     };
     let current: Option<String> = conn
@@ -181,8 +181,8 @@ fn replay(conn: &Connection, session_id: &str, json: &str) -> rusqlite::Result<(
 
 #[cfg(test)]
 mod tests {
-    use crate::store::tests::store;
-    use crate::store::tree::tests::plan;
+    use crate::tests::store;
+    use crate::tree::tests::plan;
 
     #[test]
     fn a_fork_replays_its_instruction_updates_without_scanning_every_part() {

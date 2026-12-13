@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::Store;
 use super::sessions::{role_str, session_in, status_str, transaction, visibility_str};
-use crate::id;
-use crate::session::types::{Message, MessageWithParts, Session, Todo};
+use drift_base::id;
+use drift_types::session::{Message, MessageWithParts, Session, Todo};
 
 /// While an import writes gigabytes, SQLite's automatic checkpoint (copying the log into the
 /// database every few MB) would run inside the shared connection's commits and hold everyone up.
@@ -213,7 +213,7 @@ fn insert_message(conn: &Connection, message: &Message) -> rusqlite::Result<()> 
         message.finished_at,
         message.summary,
         message.agent,
-        message.ending.map(crate::session::types::Ending::as_str),
+        message.ending.map(drift_types::session::Ending::as_str),
         message.generation_ms,
         message.account,
         message.refusal.as_ref().and_then(|refusal| serde_json::to_string(refusal).ok())
@@ -225,9 +225,9 @@ fn insert_message(conn: &Connection, message: &Message) -> rusqlite::Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::types::{MessageStatus, Part, PartRow, Role, TodoStatus, Usage, Visibility};
-    use crate::store::SessionFilter;
-    use crate::store::tests::store;
+    use crate::SessionFilter;
+    use crate::tests::store;
+    use drift_types::session::{MessageStatus, Part, PartRow, Role, TodoStatus, Usage, Visibility};
 
     fn session(id: &str) -> Session {
         Session {
@@ -352,8 +352,8 @@ mod tests {
 
     #[test]
     fn automatic_checkpoints_pause_for_an_import_and_resume_after_it() {
-        let dir = crate::platform::temp::test_run().join(format!("drift-import-{}", crate::random_hex(4)));
-        let store = crate::store::open(&dir).unwrap();
+        let dir = drift_base::platform::temp::test_run().join(format!("drift-import-{}", drift_base::random_hex(4)));
+        let store = crate::open(&dir).unwrap();
         let automatic = |store: &Store| {
             store
                 .lock()

@@ -25,7 +25,7 @@ pub use admission::{Admission, Admit, Admitted, Handover, Pick};
 pub use connections::blocking;
 pub use import::ImportCheckpoints;
 pub use instructions::{Instruction, Value as InstructionValue};
-pub use mcp::Renamed;
+pub use mcp::{Given, Renamed};
 pub use parts::EditCall;
 pub use processes::RunningProcess;
 pub use queued::QueuedPrompt;
@@ -54,7 +54,7 @@ pub struct Store {
     conn: Mutex<Connection>,
     readers: Readers,
     /// Open text and reasoning parts for transcript reads between disk checkpoints.
-    streaming: Mutex<std::collections::HashMap<String, crate::session::types::PartRow>>,
+    streaming: Mutex<std::collections::HashMap<String, drift_types::session::PartRow>>,
 }
 
 impl Store {
@@ -80,6 +80,15 @@ pub struct Workspace {
 pub fn open(dir: &Path) -> rusqlite::Result<Store> {
     std::fs::create_dir_all(dir).ok();
     open_file(&dir.join(DATABASE_FILE))
+}
+
+/// A store that lives in memory and goes with the process: no readers, so every read is on the writer.
+pub fn open_in_memory() -> rusqlite::Result<Store> {
+    let conn = Connection::open_in_memory()?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    migrations::apply(&conn)?;
+
+    Ok(Store::new(conn, Readers::none()))
 }
 
 pub fn open_file(file: &Path) -> rusqlite::Result<Store> {
@@ -227,11 +236,11 @@ fn map_workspace(row: &rusqlite::Row) -> rusqlite::Result<Workspace> {
 }
 
 fn now() -> i64 {
-    crate::id::now_ms()
+    drift_base::id::now_ms()
 }
 
 fn new_id() -> String {
-    crate::random_hex(12)
+    drift_base::random_hex(12)
 }
 
 #[cfg(test)]
@@ -239,10 +248,7 @@ pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn store() -> Store {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "foreign_keys", true).unwrap();
-        migrations::apply(&conn).unwrap();
-        Store::new(conn, Readers::none())
+        open_in_memory().unwrap()
     }
 
     #[test]

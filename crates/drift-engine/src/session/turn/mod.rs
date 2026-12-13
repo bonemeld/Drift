@@ -7,9 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 use utoipa::ToSchema;
+
+pub use drift_types::turn::Prompt;
 
 use super::assemble::Assembler;
 use super::attach::Attach;
@@ -85,28 +87,6 @@ const MAX_REQUESTED_WAIT: Duration = Duration::from_secs(10 * 60);
 pub const OUTPUT_LIMIT_ENDING: &str = "The reply stopped at the output limit";
 /// A finished reply's `error` when the provider's safety filter ended it, so it never ends in silence.
 pub const REFUSED_ENDING: &str = "The provider's safety filter ended the reply.";
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Prompt {
-    pub parts: Vec<Part>,
-    #[serde(default)]
-    pub model: Option<ModelRef>,
-    /// The model's reasoning level by variant name: absent keeps the session's, null asks for the model's default.
-    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
-    #[schema(value_type = Option<String>, nullable = true)]
-    pub variant: Option<Option<String>>,
-    /// The agent the session runs as from this prompt on; absent keeps the session's. Only a primary agent of the workspace.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent: Option<String>,
-    /// Client-chosen id; resubmitting with the same id returns the original receipt instead of a second turn.
-    #[serde(default)]
-    pub submission_id: Option<String>,
-    /// Starts the turn in a new worktree named from the prompt's first words. Only for a prompt that starts a
-    /// turn: one sent while the session runs is refused.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub worktree: bool,
-}
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -423,11 +403,6 @@ enum StreamError {
     Provider(llm::Error),
     /// The user moved the retried request to another model before it answered.
     Switched(Box<Switch>),
-}
-
-/// A field that is present, even as null, is `Some`; only an absent one stays `None`.
-pub(crate) fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(value).map(Some)
 }
 
 fn call_id_of(row: &PartRow) -> &str {

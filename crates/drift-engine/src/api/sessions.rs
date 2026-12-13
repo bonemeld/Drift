@@ -76,7 +76,7 @@ pub(super) struct PatchSession {
     pub keep_busy: Option<u8>,
     /// The provider account this chat uses while it has usage left, by account id; null leaves it to the account
     /// order. Left out, it stays as it is.
-    #[serde(default, deserialize_with = "crate::session::turn::present")]
+    #[serde(default, deserialize_with = "drift_types::turn::present")]
     #[schema(value_type = Option<String>, nullable = true)]
     pub account: Option<Option<String>>,
 }
@@ -296,7 +296,7 @@ pub(super) async fn abort(
 pub(super) struct RetryModelBody {
     pub model: ModelRef,
     /// The variant to retry at, by name: absent keeps the turn's, null asks for the model's default.
-    #[serde(default, deserialize_with = "crate::session::turn::present")]
+    #[serde(default, deserialize_with = "drift_types::turn::present")]
     #[schema(value_type = Option<String>, nullable = true)]
     pub variant: Option<Option<String>>,
 }

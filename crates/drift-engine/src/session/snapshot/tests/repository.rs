@@ -123,7 +123,12 @@ async fn a_repository_file_changed_after_capture_reads_back_from_the_repository_
         b"committed\n"
     );
     snapshots
-        .put(&crate::store::tests::store(), &workspace, "a.txt", Some(&blob))
+        .put(
+            &crate::store::open_in_memory().unwrap(),
+            &workspace,
+            "a.txt",
+            Some(&blob),
+        )
         .await
         .unwrap();
     assert_eq!(std::fs::read(workspace.join("a.txt")).unwrap(), b"committed\n");
@@ -166,7 +171,7 @@ async fn trees_hold_the_bytes_on_disk_whatever_the_attributes_say() {
 
         snapshots
             .put(
-                &crate::store::tests::store(),
+                &crate::store::open_in_memory().unwrap(),
                 &workspace,
                 &change.path,
                 change.before.as_deref(),

@@ -95,7 +95,7 @@ impl crate::Engine {
 
         for row in rows
             .into_iter()
-            .filter(|row| !row.config.is_remote() && row.on_in(workspace))
+            .filter(|row| !row.config.is_remote() && super::on_in(row, workspace))
         {
             self.begin_mcp(Key::of(&row.name, Some(workspace)));
         }

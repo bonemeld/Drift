@@ -11,6 +11,8 @@ drift-base = { path = "../drift-base" }
 drift-types = { path = "../drift-types" }
 # Models: one request shape, an adapter per wire protocol, the catalog and the sign-ins.
 drift-llm = { path = "../drift-llm" }
+# The one database: every table, its migrations, and the writer with the readers beside it.
+drift-store = { path = "../drift-store" }
 # Already in the tree through `ignore`; one pass over a whole request for every secret.
 aho-corasick = "1.1"
 axum = { workspace = true, features = ["ws"] }

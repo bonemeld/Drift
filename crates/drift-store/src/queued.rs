@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::Store;
-use crate::session::turn::Prompt;
+use drift_types::turn::Prompt;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -50,7 +50,7 @@ impl Store {
                 "INSERT INTO queued_prompt(id, session_id, position, prompt, created_at)
                  VALUES(?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM queued_prompt WHERE session_id = ?2), ?3, ?4)",
             )?
-            .execute(params![id, session_id, json, crate::id::now_ms()])?;
+            .execute(params![id, session_id, json, drift_base::id::now_ms()])?;
 
         Ok(())
     }

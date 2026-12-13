@@ -35,7 +35,7 @@ impl Servers {
             .map(|(key, tool, ..)| (key.server.as_str(), tool.name.as_ref()))
             .collect();
         let names = store
-            .name_mcp_tools(&pairs)
+            .name_mcp_tools(&pairs, wire_names)
             .unwrap_or_else(|_| wire_names(&Given::new(), &pairs));
         let mut tools: Vec<Arc<dyn crate::tool::Tool>> = listed
             .iter()

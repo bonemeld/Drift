@@ -8,11 +8,11 @@ async fn tasks_are_listed_read_and_stopped_and_background_can_be_turned_off() {
     let listed = json_response(harness.get(&format!("/sessions/{session_id}/tasks"))).await;
     assert_eq!(listed, json!([]));
     let parent = harness.engine.store.session(&session_id).unwrap().unwrap();
-    let new = crate::store::tasks::tests::new_task(&session_id, "c", Mode::Background);
+    let new = crate::session::tasks::tests::new_task(&session_id, "c", Mode::Background);
     let task = harness
         .engine
         .store
-        .launch_task(new, crate::store::tasks::tests::child(&parent))
+        .launch_task(new, crate::session::tasks::tests::child(&parent))
         .unwrap()
         .task;
 
@@ -83,9 +83,9 @@ async fn an_ended_worker_is_listed_with_the_files_it_changed_and_without_its_res
     let (_, session_id) = session_with_model(&harness).await;
     let store = &harness.engine.store;
     let parent = store.session(&session_id).unwrap().unwrap();
-    let new = crate::store::tasks::tests::new_task(&session_id, "c", Mode::Background);
+    let new = crate::session::tasks::tests::new_task(&session_id, "c", Mode::Background);
     let launch = store
-        .launch_task(new, crate::store::tasks::tests::child(&parent))
+        .launch_task(new, crate::session::tasks::tests::child(&parent))
         .unwrap();
     let message = store.create_message(&launch.child.id, Role::Assistant, None).unwrap();
     let change = json!({ "fileChanges": [{ "filePath": "C:/w/a.rs", "relativePath": "a.rs", "type": "update",

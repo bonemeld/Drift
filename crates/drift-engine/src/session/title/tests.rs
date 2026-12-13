@@ -161,7 +161,7 @@ async fn without_a_usable_title_model_the_first_message_stays_the_title() {
 
 #[test]
 fn a_rename_is_never_overwritten_by_a_late_title() {
-    let store = crate::store::tests::store();
+    let store = crate::store::open_in_memory().unwrap();
     let session = store
         .create_session(NewSession {
             workspace_id: "w",

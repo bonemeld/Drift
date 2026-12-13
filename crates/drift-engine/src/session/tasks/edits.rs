@@ -2,20 +2,11 @@
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use serde::Deserialize;
 
-use super::TaskRecord;
+use super::{TaskRecord, WorkerEdit};
 use crate::Engine;
 use crate::store::EditCall;
-
-/// One file a worker changed, with the lines its calls added and removed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub struct WorkerEdit {
-    pub path: String,
-    pub additions: usize,
-    pub deletions: usize,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

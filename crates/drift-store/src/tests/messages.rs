@@ -1,6 +1,6 @@
 use super::*;
-use crate::session::types::{ToolStatus, Visibility};
-use crate::store::{NewSession, tests::store};
+use crate::{NewSession, tests::store};
+use drift_types::session::{ToolStatus, Visibility};
 
 fn new(workspace: &str) -> NewSession<'_> {
     NewSession {
@@ -173,9 +173,9 @@ fn assistant_messages_stream_then_save() {
     assert_eq!(serde_json::to_value(&message).unwrap()["generationMs"], 2_500);
 
     for ending in [
-        crate::session::types::Ending::Length,
-        crate::session::types::Ending::Refused,
-        crate::session::types::Ending::Limit,
+        drift_types::session::Ending::Length,
+        drift_types::session::Ending::Refused,
+        drift_types::session::Ending::Limit,
     ] {
         message.ending = Some(ending);
         store.save_message(&message).unwrap();
@@ -302,7 +302,7 @@ fn parts_round_trip_through_json() {
 
 #[test]
 fn startup_closes_streaming_replies_without_reading_every_message() {
-    let plan = crate::store::tree::tests::plan(&store(), super::ABANDON_STREAMING, [0]);
+    let plan = crate::tree::tests::plan(&store(), super::ABANDON_STREAMING, [0]);
 
     assert!(
         plan.iter().any(|step| step.contains("idx_message_streaming")),
@@ -312,7 +312,7 @@ fn startup_closes_streaming_replies_without_reading_every_message() {
 
 #[test]
 fn a_transcript_sorts_only_each_messages_parts_not_every_row() {
-    let steps = crate::store::tree::tests::plan(&store(), PARTS_IN_RANGE, ["ses", "a", "z"]);
+    let steps = crate::tree::tests::plan(&store(), PARTS_IN_RANGE, ["ses", "a", "z"]);
 
     assert!(
         steps.iter().any(|step| step.contains("INDEX idx_part_message"))

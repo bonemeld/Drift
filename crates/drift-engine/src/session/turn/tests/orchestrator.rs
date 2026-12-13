@@ -105,13 +105,13 @@ async fn an_orchestrator_waiting_on_background_work_ends_its_turn_and_the_result
         .launch_task(
             crate::store::NewTask {
                 generation,
-                ..crate::store::tasks::tests::new_task(
+                ..crate::session::tasks::tests::new_task(
                     &h.session.id,
                     "call_bg",
                     crate::session::tasks::Mode::Background,
                 )
             },
-            crate::store::tasks::tests::child(&h.session),
+            crate::session::tasks::tests::child(&h.session),
         )
         .unwrap()
         .task;

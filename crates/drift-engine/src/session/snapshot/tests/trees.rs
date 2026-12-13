@@ -38,7 +38,7 @@ async fn blobs_round_trip_and_tree_diffs_name_each_changed_path() {
 
     assert_ne!(snapshots.current(&workspace, "a.txt").await.unwrap(), Some(one.clone()));
 
-    let store = crate::store::tests::store();
+    let store = crate::store::open_in_memory().unwrap();
     snapshots.put(&store, &workspace, "a.txt", Some(&one)).await.unwrap();
     snapshots.put(&store, &workspace, "new.txt", None).await.unwrap();
 
@@ -162,7 +162,7 @@ async fn a_bound_workspace_keeps_its_history_under_its_owner_wherever_its_direct
     assert!(!legacy.exists(), "the path-named repo was taken over");
 
     std::fs::write(workspace.join("a.txt"), "two\n").unwrap();
-    let store = crate::store::tests::store();
+    let store = crate::store::open_in_memory().unwrap();
     snapshots.put(&store, &workspace, "a.txt", Some(&old)).await.unwrap();
 
     assert_eq!(

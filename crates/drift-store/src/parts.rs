@@ -1,6 +1,6 @@
 use super::Store;
-use crate::id;
-use crate::session::types::{Part, PartRow};
+use drift_base::id;
+use drift_types::session::{Part, PartRow};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 // Both name the partial index's condition so SQLite answers from `idx_part_image` instead of scanning every part.
@@ -163,8 +163,8 @@ pub(super) fn map_part(row: &Row, message_id: &str) -> rusqlite::Result<PartRow>
 
 #[cfg(test)]
 mod tests {
-    use crate::store::tests::store;
-    use crate::store::tree::tests::plan;
+    use crate::tests::store;
+    use crate::tree::tests::plan;
 
     #[test]
     fn numbering_a_prompts_images_looks_up_the_session_in_its_index() {

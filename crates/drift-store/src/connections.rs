@@ -17,7 +17,6 @@ pub(super) struct Readers {
 }
 
 impl Readers {
-    #[cfg(test)]
     pub(super) fn none() -> Self {
         Self {
             slots: Vec::new(),
@@ -100,8 +99,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_reader_sees_what_the_writer_committed_while_the_writer_is_held() {
-        let dir = crate::platform::temp::test_run().join(format!("store-readers-{}", crate::random_hex(4)));
-        let store = crate::store::open(&dir).unwrap();
+        let dir = drift_base::platform::temp::test_run().join(format!("store-readers-{}", drift_base::random_hex(4)));
+        let store = crate::open(&dir).unwrap();
         store.add_workspace("C:/repo", "repo", "").unwrap();
 
         let held = store.lock();
@@ -113,10 +112,10 @@ mod tests {
 
     #[test]
     fn a_panic_inside_a_transaction_leaves_the_writer_able_to_begin_again() {
-        let store = crate::store::tests::store();
+        let store = crate::tests::store();
         let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let connection = store.lock();
-            let _ = crate::store::sessions::transaction(&connection, |connection| -> rusqlite::Result<()> {
+            let _ = crate::sessions::transaction(&connection, |connection| -> rusqlite::Result<()> {
                 connection.execute_batch("CREATE TABLE lost(x)")?;
                 panic!("a write went wrong");
             });
@@ -124,7 +123,7 @@ mod tests {
         assert!(panicked.is_err());
 
         let connection = store.lock();
-        crate::store::sessions::transaction(&connection, |connection| connection.execute_batch("SELECT 1"))
+        crate::sessions::transaction(&connection, |connection| connection.execute_batch("SELECT 1"))
             .expect("the open transaction was rolled back");
         let lost: i64 = connection
             .query_row("SELECT count(*) FROM sqlite_master WHERE name = 'lost'", [], |row| {

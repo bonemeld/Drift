@@ -4,9 +4,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::sessions::{insert_session, session_from, session_in, transaction};
 use super::{NewSession, Store};
-use crate::id;
-use crate::session::tasks::{Mode, TaskRecord, TaskState};
-use crate::session::types::{PartRow, Session};
+use drift_base::id;
+use drift_types::session::{PartRow, Session};
+use drift_types::task::{Mode, TaskRecord, TaskState};
 
 const COLUMNS: &str = "id, parent_session_id, session_id, call_id, description, agent, mode, reason, state, result, delivered, created_at, finished_at, generation, held, delivery_error, edits, tags";
 
@@ -375,8 +375,8 @@ fn row(row: &Row) -> rusqlite::Result<TaskRecord> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::session::types::Visibility;
-    use crate::store::tests::store;
+    use crate::tests::store;
+    use drift_types::session::Visibility;
 
     pub(crate) fn child<'a>(parent: &'a Session) -> NewSession<'a> {
         NewSession {
@@ -432,7 +432,7 @@ pub(crate) mod tests {
             "as it was launched, not as the replay asked"
         );
         let children = store
-            .sessions(crate::store::SessionFilter {
+            .sessions(crate::SessionFilter {
                 workspace_id: Some("w"),
                 archived: false,
                 before: None,

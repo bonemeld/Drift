@@ -1,6 +1,6 @@
 use super::Store;
-use crate::id;
-use crate::session::types::{ModelRef, Revert, Session, Visibility};
+use drift_base::id;
+use drift_types::session::{ModelRef, Revert, Session, Visibility};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 pub(super) use super::messages::{role_str, status_str};

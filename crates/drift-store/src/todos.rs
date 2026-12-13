@@ -1,8 +1,8 @@
 use rusqlite::{OptionalExtension, params};
 
 use super::Store;
-use crate::id;
-use crate::session::types::Todo;
+use drift_base::id;
+use drift_types::session::Todo;
 
 impl Store {
     pub fn todos(&self, session_id: &str) -> rusqlite::Result<Vec<Todo>> {
@@ -32,8 +32,8 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::types::{TodoStatus, Visibility};
-    use crate::store::{NewSession, tests::store};
+    use crate::{NewSession, tests::store};
+    use drift_types::session::{TodoStatus, Visibility};
 
     #[test]
     fn todos_replace_wholesale() {

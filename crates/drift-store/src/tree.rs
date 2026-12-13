@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::Store;
 use super::sessions::{NewSession, insert_session, session_from, transaction};
-use crate::id;
-use crate::session::types::{HistoryChange, Part, Session};
+use drift_base::id;
+use drift_types::session::{HistoryChange, Part, Session};
 
 // Names the partial index's condition and only its columns, so SQLite reads the index alone instead of every part.
 const RECORDED_CHANGES: &str =
@@ -279,12 +279,12 @@ fn copy_boundary(
 
 #[cfg(test)]
 pub(super) mod tests {
-    use crate::session::types::{MessageStatus, Part, Role, ToolStatus, Visibility};
-    use crate::store::NewSession;
-    use crate::store::tests::store;
+    use crate::NewSession;
+    use crate::tests::store;
+    use drift_types::session::{MessageStatus, Part, Role, ToolStatus, Visibility};
 
     /// SQLite's plan for `sql`, one line per step.
-    pub(in crate::store) fn plan(store: &crate::store::Store, sql: &str, args: impl rusqlite::Params) -> Vec<String> {
+    pub(crate) fn plan(store: &crate::Store, sql: &str, args: impl rusqlite::Params) -> Vec<String> {
         store
             .lock()
             .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))

@@ -214,7 +214,11 @@ fn parse_input(json: &str) -> Value {
 mod tests {
     use super::*;
     use crate::session::types::{Role, Visibility};
-    use crate::store::{NewSession, tests::store};
+    use crate::store::NewSession;
+
+    fn store() -> Store {
+        crate::store::open_in_memory().unwrap()
+    }
 
     fn session(store: &Store, workspace_id: &str) -> crate::session::types::Session {
         store

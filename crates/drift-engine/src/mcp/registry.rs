@@ -212,7 +212,7 @@ impl Servers {
         if !key
             .workspace
             .as_deref()
-            .map_or(row.on_anywhere(), |workspace| row.on_in(workspace))
+            .map_or(row.on_anywhere(), |workspace| super::on_in(&row, workspace))
         {
             return Err(if row.on_anywhere() {
                 Error::OffWorkspace

@@ -2,21 +2,28 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::Store;
 use super::sessions::transaction;
-use crate::id;
-use crate::mcp::{Era, Given, ServerConfig, ServerRow, WorkspaceChoice, wire_names};
+use drift_base::id;
+use drift_types::mcp::{Era, ServerConfig, ServerRow, WorkspaceChoice};
+
+/// Names already given, by `(server, tool)`; a name once given is never given to another tool.
+pub type Given = std::collections::HashMap<(String, String), String>;
 
 const COLUMNS: &str = "name, config_json, enabled, updated_at, era, read_only_trusted, bundle";
 
 impl Store {
-    /// The names the model calls these `(server, tool)` pairs by, keeping every name given before
-    /// and recording the new ones, under one lock so two turns never hand one name out twice.
-    pub fn name_mcp_tools(&self, tools: &[(&str, &str)]) -> rusqlite::Result<Vec<String>> {
+    /// The names the model calls these `(server, tool)` pairs by: `assign` picks them from every name given
+    /// before, and the new ones are recorded, under one lock so two turns never hand one name out twice.
+    pub fn name_mcp_tools(
+        &self,
+        tools: &[(&str, &str)],
+        assign: impl FnOnce(&Given, &[(&str, &str)]) -> Vec<String>,
+    ) -> rusqlite::Result<Vec<String>> {
         let conn = self.lock();
         let given: Given = conn
             .prepare_cached("SELECT server, tool, name FROM mcp_tool_name")?
             .query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
-        let names = wire_names(&given, tools);
+        let names = assign(&given, tools);
         let mut keep =
             conn.prepare_cached("INSERT OR IGNORE INTO mcp_tool_name(server, tool, name) VALUES(?1, ?2, ?3)")?;
         for ((server, tool), name) in tools.iter().zip(&names) {
@@ -200,7 +207,7 @@ fn config_hash(config: &ServerConfig) -> String {
     let json = serde_json::to_string(config).unwrap();
     let digest = sha2::Sha256::digest(json.as_bytes());
 
-    crate::hex_bytes(&digest[..8])
+    drift_base::hex_bytes(&digest[..8])
 }
 
 /// A saved server, or the name of one whose definition does not parse.
@@ -280,7 +287,7 @@ fn map_row(row: &Row) -> rusqlite::Result<ServerRow> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::tests::store;
+    use crate::tests::store;
 
     #[test]
     fn a_workspace_keeps_only_a_choice_that_differs_from_the_switch_and_the_switch_clears_them() {
@@ -331,44 +338,6 @@ mod tests {
                 .query_row("SELECT count(*) FROM mcp_workspace", [], |row| row.get::<_, i64>(0))
                 .unwrap(),
             0
-        );
-    }
-
-    #[test]
-    fn tool_names_are_kept_across_calls() {
-        let store = store();
-        assert_eq!(store.name_mcp_tools(&[("a", "b_c")]).unwrap(), ["a_b_c"]);
-        let both = store.name_mcp_tools(&[("a_b", "c"), ("a", "b_c")]).unwrap();
-        assert_eq!(both[1], "a_b_c", "the first keeps its name");
-        assert!(both[0].starts_with("a_b_c_"), "{both:?}");
-        assert_eq!(
-            store.name_mcp_tools(&[("a_b", "c")]).unwrap(),
-            [both[0].clone()],
-            "and so does the second, once given"
-        );
-        let config = ServerConfig::Stdio {
-            command: "npx".into(),
-            args: vec![],
-            env: Default::default(),
-            cwd: None,
-            timeout_seconds: None,
-        };
-        store.save_mcp_server("a", &config).unwrap();
-        store.remove_mcp_server("a").unwrap();
-        assert_eq!(
-            store.name_mcp_tools(&[("a_b", "c")]).unwrap(),
-            [both[0].clone()],
-            "a name stays with its tool"
-        );
-        store.save_mcp_server("a_b", &config).unwrap();
-        assert!(matches!(
-            store.rename_mcp_server("a_b", "x").unwrap(),
-            Some(Renamed::To(_))
-        ));
-        assert_eq!(
-            store.name_mcp_tools(&[("a", "b_c")]).unwrap(),
-            ["a_b_c"],
-            "removed and renamed servers free their names"
         );
     }
 

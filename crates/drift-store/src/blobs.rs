@@ -6,12 +6,12 @@ use sha2::Digest;
 
 use super::Store;
 use super::sessions::transaction;
-use crate::id;
+use drift_base::id;
 
 impl Store {
     /// Stores `data` once, however often it is put, and records that `message_id` names it; returns its hash.
     pub fn put_blob(&self, message_id: &str, data: &[u8]) -> rusqlite::Result<String> {
-        let hash = crate::hex_bytes(&sha2::Sha256::digest(data));
+        let hash = drift_base::hex_bytes(&sha2::Sha256::digest(data));
 
         transaction(&self.lock(), |conn| {
             conn.prepare_cached("INSERT OR IGNORE INTO blob(hash, data, created_at) VALUES(?1, ?2, ?3)")?
@@ -44,9 +44,9 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use crate::session::types::{Role, Visibility};
-    use crate::store::NewSession;
-    use crate::store::tests::store;
+    use crate::NewSession;
+    use crate::tests::store;
+    use drift_types::session::{Role, Visibility};
 
     fn new(workspace: &str) -> NewSession<'_> {
         NewSession {
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn images_stored_before_references_existed_are_kept_by_the_backfill() {
-        use crate::session::types::{Part, ToolStatus};
+        use drift_types::session::{Part, ToolStatus};
         let store = store();
         let session = store.create_session(new("w")).unwrap();
         let message = store.create_message(&session.id, Role::Assistant, None).unwrap();
@@ -109,7 +109,7 @@ mod tests {
         let conn = store.lock();
         conn.execute("DELETE FROM blob_ref", []).unwrap();
         // Migration 23, the backfill, run again by itself.
-        conn.execute_batch(crate::store::migrations::MIGRATIONS[22]).unwrap();
+        conn.execute_batch(crate::migrations::MIGRATIONS[22]).unwrap();
         drop(conn);
         assert_eq!(store.prune_blobs().unwrap(), 0, "the part's image is named again");
         assert!(store.blob(&hash).unwrap().is_some());
@@ -120,7 +120,7 @@ mod tests {
         let store = store();
         let source = store.create_session(new("w")).unwrap();
         let mut message = store.create_message(&source.id, Role::Assistant, None).unwrap();
-        message.status = crate::session::types::MessageStatus::Done;
+        message.status = drift_types::session::MessageStatus::Done;
         store.save_message(&message).unwrap();
         let hash = store.put_blob(&message.id, b"screenshot").unwrap();
         let fork = store

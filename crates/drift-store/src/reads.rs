@@ -9,7 +9,7 @@ impl Store {
     pub fn mark_read(&self, session_id: &str, path: &str) -> rusqlite::Result<()> {
         self.lock()
             .prepare_cached("INSERT OR IGNORE INTO read_file(session_id, path, at) VALUES(?1, ?2, ?3)")?
-            .execute(params![session_id, path, crate::id::stamp()])?;
+            .execute(params![session_id, path, drift_base::id::stamp()])?;
 
         Ok(())
     }
@@ -51,7 +51,7 @@ pub(super) fn copy_reads(conn: &Connection, source_id: &str, fork_id: &str, thro
     let next: Option<String> = conn
         .prepare_cached("SELECT MIN(id) FROM message WHERE session_id = ?1 AND id > ?2")?
         .query_row(params![source_id, through], |row| row.get(0))?;
-    let before = next.as_deref().and_then(crate::id::stamp_of).unwrap_or(i64::MAX);
+    let before = next.as_deref().and_then(drift_base::id::stamp_of).unwrap_or(i64::MAX);
 
     conn.prepare_cached("INSERT INTO read_file(session_id, path, at) SELECT ?2, path, at FROM read_file WHERE session_id = ?1 AND at < ?3")?
         .execute(params![source_id, fork_id, before])?;
@@ -61,9 +61,9 @@ pub(super) fn copy_reads(conn: &Connection, source_id: &str, fork_id: &str, thro
 
 #[cfg(test)]
 mod tests {
-    use crate::session::types::Visibility;
-    use crate::store::NewSession;
-    use crate::store::tests::store;
+    use crate::NewSession;
+    use crate::tests::store;
+    use drift_types::session::Visibility;
 
     #[test]
     fn reads_are_kept_per_session_and_go_with_it() {

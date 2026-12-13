@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::store::tests::store;
+use crate::store::{Store, open_in_memory};
+
+fn store() -> Store {
+    open_in_memory().unwrap()
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Fault {

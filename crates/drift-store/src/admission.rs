@@ -2,8 +2,8 @@ use super::Store;
 use super::messages::{NewMessage, insert_message};
 use super::parts::insert_part;
 use super::sessions::{session_in, transaction};
-use crate::id;
-use crate::session::types::{Message, ModelRef, Part, PartRow, Revert, Session};
+use drift_base::id;
+use drift_types::session::{Message, ModelRef, Part, PartRow, Revert, Session};
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[cfg(test)]

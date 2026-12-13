@@ -1,6 +1,6 @@
 use super::*;
-use crate::session::types::{Part, Visibility};
-use crate::store::tests::store;
+use crate::tests::store;
+use drift_types::session::{Part, Visibility};
 
 fn new(workspace: &str) -> NewSession<'_> {
     NewSession {
@@ -71,8 +71,8 @@ fn create_list_update_archive() {
 
 #[test]
 fn a_lean_listing_keeps_threads_and_working_subagents_and_a_parent_lists_its_own() {
-    use crate::session::tasks::{Mode, TaskState};
-    use crate::store::tasks::tests::{child, new_task};
+    use crate::tasks::tests::{child, new_task};
+    use drift_types::task::{Mode, TaskState};
     let store = store();
     let parent = store.create_session(new("w")).unwrap();
     let launch = |call| {

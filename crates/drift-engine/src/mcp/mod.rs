@@ -15,7 +15,7 @@ mod tool;
 mod view;
 mod watch;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, Weak};
@@ -36,85 +36,13 @@ use client::lifecycle;
 use connect::attempts;
 pub(crate) use tool::{Given, wire_names};
 
+pub use drift_types::mcp::{Era, OAuthClient, ServerConfig, ServerRow, WorkspaceChoice};
 pub use error::Error;
 pub use oauth::{SignInError, forget as forget_sign_in, forget_if_moved, move_sign_in};
 pub use tool::McpTool;
 pub use view::{ServerConfigInput, ServerConfigView, ServerView};
 #[cfg(test)]
 use watch::after_loss;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum ServerConfig {
-    Stdio {
-        command: String,
-        #[serde(default)]
-        args: Vec<String>,
-        #[serde(default)]
-        env: BTreeMap<String, String>,
-        /// Where the server runs; Drift's own directory when unset.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        cwd: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        timeout_seconds: Option<u64>,
-    },
-    /// Streamable HTTP, the current transport.
-    Http {
-        url: String,
-        #[serde(default)]
-        headers: BTreeMap<String, String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        oauth: Option<OAuthClient>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        timeout_seconds: Option<u64>,
-    },
-    /// The older HTTP+SSE transport some servers still speak.
-    Sse {
-        url: String,
-        #[serde(default)]
-        headers: BTreeMap<String, String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        oauth: Option<OAuthClient>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        timeout_seconds: Option<u64>,
-    },
-}
-
-/// An app registered with the server's authorization server beforehand, for servers Drift cannot register with.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthClient {
-    pub client_id: String,
-    /// A confidential app's secret; never sent to clients.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<String>,
-    /// Scopes to ask for; none lets the server's own metadata decide.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub scopes: Vec<String>,
-}
-
-impl ServerConfig {
-    /// Spoken to over HTTP, so a sign-in can apply.
-    pub fn is_remote(&self) -> bool {
-        !matches!(self, Self::Stdio { .. })
-    }
-
-    /// Where a remote server is, and the app it signs in as when it has one; `None` for stdio.
-    pub fn remote(&self) -> Option<(&str, Option<&OAuthClient>)> {
-        match self {
-            Self::Http { url, oauth, .. } | Self::Sse { url, oauth, .. } => Some((url, oauth.as_ref())),
-            Self::Stdio { .. } => None,
-        }
-    }
-
-    /// How long one tool call may take before it fails; unset, it runs until done or stopped.
-    pub fn timeout(&self) -> Option<Duration> {
-        let (Self::Stdio { timeout_seconds, .. }
-        | Self::Http { timeout_seconds, .. }
-        | Self::Sse { timeout_seconds, .. }) = self;
-        timeout_seconds.filter(|s| *s > 0).map(Duration::from_secs)
-    }
-}
 
 /// A server whose saved definition does not parse: shown empty and failed, so the editor can save a new one over it.
 fn unreadable(name: String) -> ServerStatus {
@@ -150,57 +78,6 @@ fn unreadable(name: String) -> ServerStatus {
         needs_sign_in: false,
         signed_in: false,
         unreadable: true,
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ServerRow {
-    pub name: String,
-    pub config: ServerConfig,
-    pub enabled: bool,
-    /// The config's identity, secrets included, so a connection knows the definition it serves; never sent to clients.
-    #[serde(skip)]
-    pub hash: String,
-    pub updated_at: i64,
-    /// The era it last answered in, so a reconnect skips the probe; a save forgets it.
-    #[serde(skip)]
-    pub era: Option<Era>,
-    /// The user lets read-only agents (plan, explore) use the tools it marks read-only. A save that
-    /// changes its definition, env and headers included, takes this back.
-    pub read_only_trusted: bool,
-    /// Workspaces that chose otherwise than `enabled`, which is the choice everywhere else.
-    pub workspaces: Vec<WorkspaceChoice>,
-    /// The bundle that brought it; that bundle's state decides its switch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bundle: Option<String>,
-}
-
-/// A workspace's own choice for a server: on there though off elsewhere, or the reverse.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceChoice {
-    pub workspace_id: String,
-    /// The workspace's folder as stored; matched against a connection's folder, never sent to clients.
-    #[serde(skip)]
-    pub path: String,
-    pub enabled: bool,
-}
-
-impl ServerRow {
-    /// Whether turns in `workspace` (a canonical folder) are offered this server.
-    pub fn on_in(&self, workspace: &Path) -> bool {
-        let chosen = self
-            .workspaces
-            .iter()
-            .find(|choice| crate::tool::canonical(Path::new(&choice.path)) == workspace);
-
-        chosen.map_or(self.enabled, |choice| choice.enabled)
-    }
-
-    /// On somewhere: by its switch, or in a workspace that turned it on.
-    pub fn on_anywhere(&self) -> bool {
-        self.enabled || self.workspaces.iter().any(|choice| choice.enabled)
     }
 }
 
@@ -258,41 +135,21 @@ impl Transport {
     }
 }
 
-/// Which generation of MCP a server speaks: 2026-07-28 and later, with no handshake and no session, or the `initialize` handshake before it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Era {
-    Stateless,
-    Legacy,
+/// Whether turns in `workspace` (a canonical folder) are offered this server.
+pub fn on_in(row: &ServerRow, workspace: &Path) -> bool {
+    let chosen = row
+        .workspaces
+        .iter()
+        .find(|choice| crate::tool::canonical(Path::new(&choice.path)) == workspace);
+
+    chosen.map_or(row.enabled, |choice| choice.enabled)
 }
 
-impl Era {
-    fn of(version: &ProtocolVersion) -> Self {
-        if version.as_str() >= ProtocolVersion::V_2026_07_28.as_str() {
-            Self::Stateless
-        } else {
-            Self::Legacy
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Stateless => "stateless",
-            Self::Legacy => "legacy",
-        }
-    }
-
-    pub fn parse(text: &str) -> Option<Self> {
-        [Self::Stateless, Self::Legacy]
-            .into_iter()
-            .find(|era| era.as_str() == text)
-    }
-
-    fn other(self) -> Self {
-        match self {
-            Self::Stateless => Self::Legacy,
-            Self::Legacy => Self::Stateless,
-        }
+fn era_of(version: &ProtocolVersion) -> Era {
+    if version.as_str() >= ProtocolVersion::V_2026_07_28.as_str() {
+        Era::Stateless
+    } else {
+        Era::Legacy
     }
 }
 
@@ -560,7 +417,7 @@ impl Shown {
 
         Self(Some(
             rows.into_iter()
-                .filter(|row| workspace.map_or(row.on_anywhere(), |workspace| row.on_in(workspace)))
+                .filter(|row| workspace.map_or(row.on_anywhere(), |workspace| on_in(row, workspace)))
                 .map(|row| row.name)
                 .collect(),
         ))

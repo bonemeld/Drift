@@ -1,8 +1,8 @@
 use super::Store;
 use super::parts::{insert_part, map_part};
 use super::sessions::transaction;
-use crate::id;
-use crate::session::types::{Message, MessageStatus, MessageWithParts, ModelRef, Part, PartRow, Role, Usage};
+use drift_base::id;
+use drift_types::session::{Message, MessageStatus, MessageWithParts, ModelRef, Part, PartRow, Role, Usage};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
 
@@ -401,7 +401,7 @@ fn map_message(row: &Row) -> rusqlite::Result<Message> {
         ending: row
             .get::<_, Option<String>>(13)?
             .as_deref()
-            .and_then(crate::session::types::Ending::parse),
+            .and_then(drift_types::session::Ending::parse),
     })
 }
 
@@ -468,7 +468,7 @@ fn parse_status(status: &str) -> MessageStatus {
 fn save_message_in(connection: &Connection, message: &Message) -> rusqlite::Result<()> {
     connection.prepare_cached("UPDATE message SET status = ?2, usage_json = ?3, cost = ?4, error = ?5, finished_at = ?6, ending = ?7, generation_ms = ?8, account = ?9, refusal_json = ?10, cache_miss = ?11 WHERE id = ?1")?
         .execute(params![message.id, status_str(message.status), serde_json::to_string(&message.usage).unwrap(),
-            message.cost, message.error, message.finished_at, message.ending.map(crate::session::types::Ending::as_str), message.generation_ms, message.account,
+            message.cost, message.error, message.finished_at, message.ending.map(drift_types::session::Ending::as_str), message.generation_ms, message.account,
             message.refusal.as_ref().and_then(|refusal| serde_json::to_string(refusal).ok()), message.cache_miss])?;
     Ok(())
 }

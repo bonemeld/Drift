@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::*;
 
 /// The HTTP method, JSON-RPC method and headers recorded for one stateless request.
