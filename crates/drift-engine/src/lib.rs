@@ -11,7 +11,6 @@ pub mod edit;
 pub mod event;
 pub mod hook;
 pub mod imagegen;
-pub mod llm;
 pub mod lsp;
 pub mod mcp;
 pub mod permission;
@@ -25,6 +24,7 @@ pub mod worktree;
 
 pub(crate) use drift_base::{hex_bytes, random_hex};
 pub use drift_base::{id, platform};
+pub use drift_llm as llm;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -530,7 +530,8 @@ impl Engine {
 
     /// Pulls a fresh catalog from models.dev when the cached one is stale; the bundled snapshot covers failure.
     pub async fn refresh_catalog(&self) {
-        if Catalog::cache_is_fresh(&self.data_dir) {
+        // This crate's tests keep the bundled snapshot: what models.dev lists today must not decide whether they pass.
+        if cfg!(test) || Catalog::cache_is_fresh(&self.data_dir) {
             return;
         }
 

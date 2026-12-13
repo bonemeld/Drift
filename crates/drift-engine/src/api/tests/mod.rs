@@ -173,12 +173,13 @@ fn script_replies(harness: &Harness, text: &str, count: usize) -> crate::llm::sc
 }
 
 async fn submit_and_wait(harness: &Harness, session_id: &str, text: &str) {
-    harness
+    let answer = harness
         .post(&format!("/sessions/{session_id}/turns"))
         .json(&json!({ "parts": [{ "type": "text", "text": text }] }))
         .send()
         .await
         .unwrap();
+    let answer = format!("{} {}", answer.status(), answer.text().await.unwrap_or_default());
 
     let asked = |message: &crate::session::types::MessageWithParts| {
         message
@@ -198,7 +199,25 @@ async fn submit_and_wait(harness: &Harness, session_id: &str, text: &str) {
         if landed && !harness.engine.turns.is_running(session_id) {
             return;
         }
-        assert!(std::time::Instant::now() < deadline, "{text:?} never finished its turn");
+        if std::time::Instant::now() >= deadline {
+            let messages = harness.engine.store.messages(session_id, None, 1000).unwrap();
+            let seen: Vec<String> = messages
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{:?}/{:?}/{:?} {} parts",
+                        m.info.role,
+                        m.info.status,
+                        m.info.error,
+                        m.parts.len()
+                    )
+                })
+                .collect();
+            panic!(
+                "{text:?} never finished its turn: answered {answer}, landed {landed}, running {}, messages {seen:?}",
+                harness.engine.turns.is_running(session_id)
+            );
+        }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
