@@ -11,7 +11,7 @@ use crate::session::tree::TreeError;
 use crate::session::turn::TurnError;
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub(super) struct ErrorBody {
+pub struct ErrorBody {
     pub code: String,
     pub message: String,
 }

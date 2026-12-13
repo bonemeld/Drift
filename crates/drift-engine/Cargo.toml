@@ -61,6 +61,8 @@ tokio-util = "0.7"
 time = { version = "0.3", features = ["parsing", "formatting", "local-offset"] }
 # Responses WebSocket framing; the shared reqwest client performs its authenticated TLS upgrade.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# `oneshot`, to answer a request in process with no listener; already in the tree through axum.
+tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["cors"] }
 utoipa = { version = "6", features = ["axum_extras"] }
 utoipa-axum = "0.3"

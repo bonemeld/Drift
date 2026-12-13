@@ -69,6 +69,11 @@ making a stored tool call unreadable. No SQLite migration or Tauri IPC change is
 - Every event carries a monotonic `seq`. A client reconnects with `cursor`, the engine replays
   what it missed from a bounded window, and a client too far behind gets `resync` and hydrates
   again. A socket that falls behind while connected does the same.
+- A client in the engine's own process (the native window) uses the same API without a listener:
+  `api::Local` answers a request through the router directly, and `Local::events` opens the same
+  socket over channels, so frames and replies cross as values and nothing is serialised. The
+  socket loop is one function over a `Wire`, which a WebSocket and those channels both are, so a
+  client in process and one across a network cannot drift apart.
 - Questions the agent asks (async by default), permission asks and their replies, tasks and
   workers, undo and redo, compaction and retries are all engine features; engine-rewrite.md
   documents each.

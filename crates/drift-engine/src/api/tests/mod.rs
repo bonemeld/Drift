@@ -9,6 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 mod events;
 mod http;
+mod local;
 mod mcp;
 mod permissions;
 mod review;

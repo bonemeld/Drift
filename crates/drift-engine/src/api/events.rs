@@ -13,16 +13,16 @@ use crate::Engine;
 use crate::event::{Envelope, Replay};
 
 /// Everything the server writes to the socket.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(untagged)]
-pub(super) enum Frame {
+pub enum Frame {
     Control(Control),
     Event(Box<Envelope>),
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type")]
-pub(super) enum Control {
+pub enum Control {
     /// First frame. A client without a cursor, or one that knew another `instance`, hydrates and then trusts events after `seq`.
     #[serde(rename = "hello")]
     Hello {
@@ -85,25 +85,91 @@ pub(super) async fn get(
     })
 }
 
-struct Client {
-    socket: WebSocket,
+/// What carries a socket's frames: a WebSocket to a client elsewhere, or channels to one in this process.
+trait Wire: Send {
+    /// False once the client has gone.
+    fn send(&mut self, frame: Frame) -> impl Future<Output = bool> + Send;
+    /// The client's next message; `None` once it has gone.
+    fn recv(&mut self) -> impl Future<Output = Option<Incoming>> + Send;
+}
+
+impl Wire for WebSocket {
+    async fn send(&mut self, frame: Frame) -> bool {
+        let text = serde_json::to_string(&frame).expect("frames are always serialisable");
+        WebSocket::send(self, Message::Text(text.into())).await.is_ok()
+    }
+
+    async fn recv(&mut self) -> Option<Incoming> {
+        loop {
+            match WebSocket::recv(self).await? {
+                Ok(Message::Text(text)) => {
+                    if let Ok(incoming) = serde_json::from_str(&text) {
+                        return Some(incoming);
+                    }
+                }
+                Ok(Message::Close(_)) | Err(_) => return None,
+                Ok(_) => {}
+            }
+        }
+    }
+}
+
+/// The engine's end of a socket held in this process: frames cross as values, nothing is serialised.
+struct Channels {
+    frames: mpsc::Sender<Frame>,
+    incoming: mpsc::UnboundedReceiver<Incoming>,
+}
+
+impl Wire for Channels {
+    async fn send(&mut self, frame: Frame) -> bool {
+        self.frames.send(frame).await.is_ok()
+    }
+
+    async fn recv(&mut self) -> Option<Incoming> {
+        self.incoming.recv().await
+    }
+}
+
+/// A client's end of an event socket in the engine's own process; dropping it closes the socket.
+pub struct LocalSocket {
+    pub frames: mpsc::Receiver<Frame>,
+    pub incoming: mpsc::UnboundedSender<Incoming>,
+}
+
+/// Frames waiting for a client in this process before the socket waits for it, as a full TCP buffer would.
+const LOCAL_BUFFER: usize = 1024;
+
+/// Opens an event socket for a client in this process: the same hello, replay and live events a WebSocket gets.
+pub(super) fn attach(engine: Arc<Engine>, cursor: Option<u64>) -> LocalSocket {
+    let (frames, client_frames) = mpsc::channel(LOCAL_BUFFER);
+    let (client_incoming, incoming) = mpsc::unbounded_channel();
+    let wire = Channels { frames, incoming };
+    tokio::spawn(run(engine, wire, cursor, tokio_util::sync::CancellationToken::new()));
+
+    LocalSocket {
+        frames: client_frames,
+        incoming: client_incoming,
+    }
+}
+
+struct Client<W> {
+    wire: W,
     last: u64,
 }
 
-impl Client {
-    async fn send(&mut self, frame: &Frame) -> bool {
-        let text = serde_json::to_string(frame).expect("frames are always serialisable");
-        self.socket.send(Message::Text(text.into())).await.is_ok()
+impl<W: Wire> Client<W> {
+    async fn send(&mut self, frame: Frame) -> bool {
+        self.wire.send(frame).await
     }
 
     async fn send_event(&mut self, envelope: Envelope) -> bool {
         self.last = envelope.seq;
-        self.send(&Frame::Event(Box::new(envelope))).await
+        self.send(Frame::Event(Box::new(envelope))).await
     }
 
     async fn resync(&mut self, seq: u64) -> bool {
         self.last = seq;
-        self.send(&Frame::Control(Control::Resync { seq })).await
+        self.send(Frame::Control(Control::Resync { seq })).await
     }
 
     /// Delivers a replay batch, or tells the client to hydrate if the batch is gone.
@@ -137,7 +203,7 @@ impl Drop for Opened {
     }
 }
 
-async fn run(engine: Arc<Engine>, socket: WebSocket, cursor: Option<u64>, lease: tokio_util::sync::CancellationToken) {
+async fn run<W: Wire>(engine: Arc<Engine>, wire: W, cursor: Option<u64>, lease: tokio_util::sync::CancellationToken) {
     let opened = Opened {
         engine: engine.clone(),
         socket: SOCKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -147,7 +213,7 @@ async fn run(engine: Arc<Engine>, socket: WebSocket, cursor: Option<u64>, lease:
     let attached = engine.hub.attach(cursor);
     let mut rx = attached.rx;
     let mut client = Client {
-        socket,
+        wire,
         last: cursor.unwrap_or(attached.seq),
     };
     let hello = Control::Hello {
@@ -155,7 +221,7 @@ async fn run(engine: Arc<Engine>, socket: WebSocket, cursor: Option<u64>, lease:
         instance: engine.hub.instance.clone(),
         seq: attached.seq,
     };
-    if !client.send(&Frame::Control(hello)).await || !client.catch_up(attached.seq, attached.replay).await {
+    if !client.send(Frame::Control(hello)).await || !client.catch_up(attached.seq, attached.replay).await {
         return;
     }
 
@@ -163,7 +229,7 @@ async fn run(engine: Arc<Engine>, socket: WebSocket, cursor: Option<u64>, lease:
     loop {
         tokio::select! {
             () = lease.cancelled() => return,
-            Some(result) = finished.recv() => if !client.send(&Frame::Control(result)).await { return },
+            Some(result) = finished.recv() => if !client.send(Frame::Control(result)).await { return },
             received = rx.recv() => match received {
                 Ok(envelope) => if !client.send_event(envelope).await { return },
                 Err(RecvError::Lagged(_)) => {
@@ -173,19 +239,18 @@ async fn run(engine: Arc<Engine>, socket: WebSocket, cursor: Option<u64>, lease:
                 }
                 Err(RecvError::Closed) => return,
             },
-            incoming = client.socket.recv() => match incoming {
-                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
-                Some(Ok(Message::Text(text))) => handle(&engine, opened.socket, &text, &results),
-                Some(Ok(_)) => {}
+            incoming = client.wire.recv() => match incoming {
+                Some(incoming) => handle(&engine, opened.socket, incoming, &results),
+                None => return,
             },
         }
     }
 }
 
 /// Replies can ride the socket so a permission prompt never waits on a new HTTP connection.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type")]
-pub(super) enum Incoming {
+pub enum Incoming {
     #[serde(rename = "permission.reply", rename_all = "camelCase")]
     PermissionReply {
         request_id: String,
@@ -203,10 +268,7 @@ pub(super) enum Incoming {
     WorkspaceOpen { directory: Option<String> },
 }
 
-fn handle(engine: &Arc<Engine>, socket: u64, text: &str, results: &mpsc::UnboundedSender<Control>) {
-    let Ok(incoming) = serde_json::from_str::<Incoming>(text) else {
-        return;
-    };
+fn handle(engine: &Arc<Engine>, socket: u64, incoming: Incoming, results: &mpsc::UnboundedSender<Control>) {
     match incoming {
         Incoming::PermissionReply { request_id, body } => {
             let _ = engine.permissions.reply(&engine.hub, &request_id, body);
