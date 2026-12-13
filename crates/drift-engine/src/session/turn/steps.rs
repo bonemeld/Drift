@@ -118,26 +118,12 @@ impl Engine {
             let wrap_up = wrapping.map(WrapUp::instruction);
             let request;
             (request, answered) = self.step_request(plan, transcript, started, wrap_up);
-            let Ok(message) = self
-                .store
-                .create_reply(&plan.session.id, &plan.model_ref, &plan.session.agent)
-            else {
-                break;
+            let message = match self.open_reply(plan, answered.as_deref()) {
+                Ok(Some(message)) => message,
+                Ok(None) => continue,
+                Err(_) => break,
             };
-
-            self.hub.publish(Event::MessageCreated {
-                message: message.clone(),
-            });
             let reply = message.id.clone();
-            // A prompt steered in after the transcript was read sorts before this reply, unseen; read again with it.
-            if unseen_before(
-                answered.as_deref(),
-                &reply,
-                self.store.newest_prompt(&plan.session.id).ok().flatten(),
-            ) {
-                self.discard_refused_reply(&plan.session.id, reply);
-                continue;
-            }
 
             match self.step(plan, message, &request, abort).await {
                 Step::Done | Step::Continue if wrapping.is_some() => {
@@ -250,6 +236,28 @@ impl Engine {
     }
 
     /// A refused request leaves an empty reply; once recovered, it goes, so no error stays in the transcript.
+    /// The step's reply row, or none when a prompt steered in after the transcript was read would sort before it
+    /// unseen, so the step reads the transcript again with it.
+    fn open_reply(&self, plan: &Plan, answered: Option<&str>) -> rusqlite::Result<Option<types::Message>> {
+        let session_id = plan.session.id.as_str();
+        let message = self
+            .store
+            .create_reply(session_id, &plan.model_ref, &plan.session.agent)?;
+        self.hub.publish(Event::MessageCreated {
+            message: message.clone(),
+        });
+        if unseen_before(
+            answered,
+            &message.id,
+            self.store.newest_prompt(session_id).ok().flatten(),
+        ) {
+            self.discard_refused_reply(session_id, message.id);
+            return Ok(None);
+        }
+
+        Ok(Some(message))
+    }
+
     pub(super) fn discard_refused_reply(&self, session_id: &str, reply: String) {
         if self.store.discard_empty_reply(&reply).unwrap_or(false) {
             self.hub.publish(Event::MessageRemoved {
