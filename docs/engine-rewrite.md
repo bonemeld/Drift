@@ -1053,7 +1053,10 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   (`tags_to_take`) instead of waiting on it forever. `task`'s description of `tags`
   names the caps set, so the model knows which tags matter.
 - Waiting on a command without a slot: a background worker's `bash` call may set `wake: true`
-  with `background: true` (the field is offered only to background subagents). When its turn
+  with `background: true` (the field is offered only to background subagents). One that ends while
+  the worker's turn runs is steered into that turn (`steer_into_worker`) and read at its next step,
+  as Antigravity tells a task's end; before, it was held until the worker had answered and then
+  woke it again with every such end at once. A command the model stopped is never news. When its turn
   replies and such a command still runs, the worker gives back its slot and tag caps (`Hold`
   drops), stops its other commands and browsers, and is marked `waiting` (migration 58 widens the
   state check; waiting counts as live everywhere queued and running do). It sleeps until the first

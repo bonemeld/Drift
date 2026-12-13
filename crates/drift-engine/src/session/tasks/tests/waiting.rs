@@ -165,3 +165,48 @@ async fn a_conversation_that_keeps_workers_busy_is_told_when_fewer_are_working_b
     until_started("setting it again tells it again", || nudges().len() == 2).await;
     assert!(nudges()[1].starts_with("Keep busy: 0 of the 3"), "{}", nudges()[1]);
 }
+
+#[tokio::test]
+async fn a_command_that_ends_while_the_worker_runs_is_read_at_its_next_step_not_after_its_answer() {
+    let h = harness().await;
+    let flag = h._dir.join("ws").join("during.flag");
+    h.provider
+        .push_for("PARENT", launches(&[background("Works", "CHILD works")]))
+        .push_for("PARENT", text("launched"))
+        .push_for("PARENT", text("result noted"))
+        .push_for("CHILD works", waits_for(&flag))
+        .push_slow_for("CHILD works", Duration::from_secs(8), text("still working"))
+        .push_for("CHILD works", text("saw it end"));
+    h.engine.submit(&h.session.id, prompt("PARENT go")).await.unwrap();
+    until_started("the worker started its command and asked again", || {
+        let asked = h.provider.requests.lock().unwrap().clone();
+        asked
+            .iter()
+            .filter(|request| format!("{:?}", request.messages.first()).contains("CHILD works"))
+            .count()
+            >= 2
+    })
+    .await;
+
+    std::fs::write(&flag, "").unwrap();
+    let worker = tasks(&h)[0].clone();
+    let command = h.engine.processes.of(&worker.session_id)[0].clone();
+    until_started("the command ends", || command.exit().is_some()).await;
+    assert!(
+        h.engine.turns.is_running(&worker.session_id),
+        "while the worker's turn runs"
+    );
+    until_started("it replies", || tasks(&h)[0].state == TaskState::Replied).await;
+
+    let worker = tasks(&h)[0].clone();
+    assert_eq!(
+        worker.result.as_deref(),
+        Some("saw it end"),
+        "read in the turn, not after the answer"
+    );
+    let exits = parts_of(&h, &worker.session_id)
+        .into_iter()
+        .filter(|part| matches!(part, Part::ProcessExit { .. }))
+        .count();
+    assert_eq!(exits, 1, "told once");
+}

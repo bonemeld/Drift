@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Hold, Mode, STOPPED, TaskRecord, TaskState};
 use crate::Engine;
-use crate::background::{Handle, Waited};
+use crate::background::{Exit, Handle, Waited};
 use crate::session::processes::exit_part;
 use crate::session::turn::{Admission, Plan, Prompt};
 use crate::session::types::{Part, Session};
@@ -23,12 +23,13 @@ const BUSY_EVERY: Duration = Duration::from_secs(10 * 60);
 type End = (TaskState, String, &'static str);
 
 impl Engine {
-    /// The commands a worker started with `wake` whose end it has not read: still running, or ended unread.
+    /// The commands a worker started with `wake` whose end it has not read: still running, or ended unread. One that
+    /// was stopped (by the model, or with its turn) is not news.
     pub(super) fn waits_on(&self, session_id: &str) -> Vec<Arc<Handle>> {
         self.processes
             .of(session_id)
             .into_iter()
-            .filter(|handle| handle.wake && (handle.exit().is_none() || !handle.reported()))
+            .filter(|handle| handle.wake && unread(handle))
             .collect()
     }
 
@@ -215,12 +216,21 @@ async fn first_end(commands: &[Arc<Handle>], token: &CancellationToken) -> bool 
     }
 }
 
+/// Still running, or ended on its own with nobody told yet.
+fn unread(handle: &Handle) -> bool {
+    match handle.exit() {
+        None => true,
+        Some(Exit::Stopped) => false,
+        Some(_) => !handle.reported(),
+    }
+}
+
 /// How the commands that ended did, as the prompt that runs the worker again; one woken by a message or a result
 /// may have none.
 fn exits(commands: &[Arc<Handle>], told: bool) -> Vec<Part> {
     let parts: Vec<Part> = commands
         .iter()
-        .filter(|handle| handle.exit().is_some() && handle.claim_report())
+        .filter(|handle| !matches!(handle.exit(), None | Some(Exit::Stopped)) && handle.claim_report())
         .map(|handle| exit_part(handle))
         .collect();
     if parts.is_empty() && !told {
