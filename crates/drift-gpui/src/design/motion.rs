@@ -7,6 +7,8 @@ use gpui_kit::{Animation, AnimationExt as _, ElementId, IntoElement, Styled, pul
 
 /// Content arriving in place: a row, a card, a notice.
 pub const ENTER: Duration = Duration::from_millis(220);
+/// Something opening over the rest: a list, a menu.
+pub const POP: Duration = Duration::from_millis(130);
 /// One breath of something at work.
 pub const BREATH: Duration = Duration::from_millis(1400);
 

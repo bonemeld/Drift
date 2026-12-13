@@ -3,11 +3,14 @@
 
 mod app;
 mod attention;
+mod choice;
 mod composer;
 mod design;
 mod diff;
 mod engine;
 mod i18n;
+mod picker;
+mod prefs;
 mod sidebar;
 mod tools;
 mod transcript;

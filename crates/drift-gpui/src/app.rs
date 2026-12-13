@@ -6,15 +6,20 @@ use std::time::Duration;
 
 use crate::Args;
 use crate::attention::Attention;
+use crate::choice::{self, Choice, Pick};
 use crate::design::{color, type_};
 use crate::engine::{Client, Control, Error, Frame};
 use crate::i18n::t;
+use crate::picker::{Picker, PickerEvent};
+use crate::prefs::Prefs;
 use crate::transcript::Transcript;
+use drift_engine::api::providers::ProviderStatus;
+use drift_engine::config::Agent;
 use drift_engine::event::{Event, SessionStatus};
 use drift_engine::permission::Request as PermissionRequest;
 use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::turn::Prompt;
-use drift_engine::session::types::{Part, Session, Visibility};
+use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
 use drift_engine::store::Workspace;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
@@ -41,8 +46,7 @@ pub const SHOWN: usize = 5;
 /// What the engine holds that the window shows, read in one go: at start, and again after falling too far behind.
 struct Loaded {
     workspaces: Vec<(Workspace, Vec<Session>)>,
-    /// Model names by `(provider, model)`.
-    models: HashMap<(String, String), String>,
+    providers: Vec<ProviderStatus>,
     permissions: Vec<PermissionRequest>,
     questions: Vec<QuestionRequest>,
 }
@@ -56,16 +60,9 @@ impl Loaded {
             let sessions = client.sessions(&workspace.id, SESSIONS).await?;
             workspaces.push((workspace, sessions));
         }
-        let mut models = HashMap::new();
-        for provider in client.providers().await? {
-            for (id, model) in provider.models {
-                models.insert((provider.id.clone(), id), model.name);
-            }
-        }
-
         Ok(Self {
             workspaces,
-            models,
+            providers: client.providers().await?,
             permissions: client.permissions().await?,
             questions: client.questions().await?,
         })
@@ -75,12 +72,19 @@ impl Loaded {
 pub struct Shell {
     pub client: Client,
     pub workspaces: Vec<WorkspaceEntry>,
-    models: HashMap<(String, String), String>,
+    /// Every provider with its models, as the catalog lists them now.
+    pub providers: Vec<ProviderStatus>,
+    /// The agents each workspace defines, read when it is first chosen.
+    agents: HashMap<String, Vec<Agent>>,
+    pub prefs: Prefs,
+    /// What was picked in the composer for a conversation and not yet sent with a prompt.
+    picks: HashMap<String, Pick>,
+    pub agent_picker: Entity<Picker>,
+    pub model_picker: Entity<Picker>,
+    pub level_picker: Entity<Picker>,
     /// What went wrong last, shown over the composer until the next send.
     pub notice: Option<String>,
     pub selected_workspace: Option<String>,
-    /// Workspaces whose conversations are folded away.
-    pub collapsed: HashSet<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
     pub running: HashSet<String>,
@@ -140,13 +144,37 @@ impl Shell {
         });
 
         let (attention, typing) = Attention::new(window, cx);
+        let mut subscriptions = vec![submitted, typing];
+        let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
+            let picker = cx.new(|cx| Picker::new(name, t(label), window, cx));
+            let chosen = move |this: &mut Self,
+                               _: &Entity<Picker>,
+                               event: &PickerEvent,
+                               window: &mut Window,
+                               cx: &mut Context<Self>| {
+                match event {
+                    PickerEvent::Picked(id) => picked(this, id, cx),
+                    PickerEvent::Closed => this.composer.update(cx, |composer, cx| composer.focus(window, cx)),
+                }
+            };
+            subscriptions.push(cx.subscribe_in(&picker, window, chosen));
+            picker
+        };
+        let agent_picker = picker("pick-agent", "command.category.agent", Self::pick_agent, cx);
+        let model_picker = picker("pick-model", "command.category.model", Self::pick_model, cx);
+        let level_picker = picker("pick-level", "drift.composer.thinkingLevel", Self::pick_level, cx);
         let mut shell = Self {
             client,
             workspaces: Vec::new(),
-            models: HashMap::new(),
+            providers: Vec::new(),
+            agents: HashMap::new(),
+            prefs: Prefs::load(&args.data_dir),
+            picks: HashMap::new(),
+            agent_picker,
+            model_picker,
+            level_picker,
             notice: None,
             selected_workspace: None,
-            collapsed: HashSet::new(),
             transcript,
             composer,
             running: HashSet::new(),
@@ -155,7 +183,7 @@ impl Shell {
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
             placeholder: "Ask anything...",
-            _subscriptions: vec![submitted, typing],
+            _subscriptions: subscriptions,
         };
         shell.listen(cx);
         if let Some(id) = args.session.clone() {
@@ -167,6 +195,8 @@ impl Shell {
                 shell.transcript.update(cx, Transcript::seek_top);
             }
         }
+        #[cfg(feature = "snapshot")]
+        shell.stage_picker(window, cx);
         if let Some(path) = args.snapshot.clone() {
             snapshot(path, args.wait, window, cx);
         }
@@ -224,7 +254,7 @@ impl Shell {
                 info,
             })
             .collect();
-        self.models = loaded.models;
+        self.providers = loaded.providers;
         self.attention.set(loaded.permissions, loaded.questions);
         #[cfg(feature = "snapshot")]
         if let (Some(what), Some(session)) = (self.stage.clone(), self.open_session(cx)) {
@@ -244,7 +274,25 @@ impl Shell {
             }
             transcript.set_running(running, cx);
         });
+        self.read_agents(cx);
+        self.refresh_pickers(cx);
         cx.notify();
+    }
+
+    /// `--stage agents|models|levels`: opens that picker once the catalog is read, so its list can be looked at.
+    #[cfg(feature = "snapshot")]
+    fn stage_picker(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let picker = match self.stage.as_deref() {
+            Some("agents") => self.agent_picker.clone(),
+            Some("models") => self.model_picker.clone(),
+            Some("levels") => self.level_picker.clone(),
+            _ => return,
+        };
+        cx.spawn_in(window, async move |_, cx| {
+            cx.background_executor().timer(Duration::from_millis(1200)).await;
+            picker.update_in(cx, |picker, window, cx| picker.show(window, cx)).ok();
+        })
+        .detach();
     }
 
     /// Says what went wrong where the user is looking; the next send clears it.
@@ -254,11 +302,94 @@ impl Shell {
     }
 
     /// The catalog's name for a model, else its id.
-    pub fn model_name(&self, provider: &str, model: &str) -> String {
-        self.models
-            .get(&(provider.to_string(), model.to_string()))
-            .cloned()
-            .unwrap_or_else(|| model.to_string())
+    pub fn model_name(&self, model: &ModelRef) -> String {
+        choice::find(&self.providers, model).map_or_else(|| model.model.clone(), |known| known.name.clone())
+    }
+
+    /// What a prompt to `session`, or to a new conversation, would run with now.
+    pub fn choice(&self, session: Option<&str>) -> Choice {
+        let pick = session.and_then(|id| self.picks.get(id));
+        let session = session.and_then(|id| self.session(id));
+        Choice::resolve(pick, session, &self.prefs, &self.providers)
+    }
+
+    /// Reads the chosen workspace's agents again: its files may have changed since it was last chosen.
+    fn read_agents(&mut self, cx: &mut Context<Self>) {
+        let Some(workspace) = self.selected_workspace.clone() else {
+            return;
+        };
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let config = client.workspace_config(&workspace).await;
+            this.update(cx, |this, cx| match config {
+                Ok(config) => {
+                    this.agents.insert(workspace, config.agents);
+                    this.refresh_pickers(cx);
+                }
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Puts what can be chosen, and what is, into the composer's three pickers.
+    fn refresh_pickers(&mut self, cx: &mut Context<Self>) {
+        let open = self.open_session(cx);
+        let now = self.choice(open.as_deref());
+        let agents = self
+            .selected_workspace
+            .as_ref()
+            .and_then(|workspace| self.agents.get(workspace))
+            .map_or_else(Vec::new, |agents| choice::agent_items(agents));
+        let agent = crate::tools::agent_label(&now.agent);
+        self.agent_picker
+            .update(cx, |picker, cx| picker.set(agents, Some(now.agent.clone()), agent, cx));
+
+        let models = choice::model_items(&self.providers);
+        let model = now.model.as_ref();
+        let (chosen, name) = (model.map(choice::model_id), model.map(|model| self.model_name(model)));
+        self.model_picker.update(cx, |picker, cx| {
+            picker.set(models, chosen, name.unwrap_or_default(), cx)
+        });
+
+        let levels = choice::level_items(model.and_then(|model| choice::find(&self.providers, model)));
+        let level = now.level(&self.providers);
+        let label = choice::level_label(&level);
+        self.level_picker
+            .update(cx, |picker, cx| picker.set(levels, Some(level), label, cx));
+    }
+
+    /// Records a pick: for the open conversation until its next prompt carries it, and as this device's choice
+    /// for conversations to come.
+    fn picked(&mut self, pick: impl Fn(&mut Pick), cx: &mut Context<Self>) {
+        if let Some(open) = self.open_session(cx) {
+            pick(self.picks.entry(open).or_default());
+        }
+        self.prefs.update(|prefs| {
+            let mut last = Pick::default();
+            pick(&mut last);
+            prefs.model = last.model.or(prefs.model.take());
+            prefs.agent = last.agent.or(prefs.agent.take());
+            prefs.variant = last.variant.or(prefs.variant.take());
+        });
+        self.refresh_pickers(cx);
+        cx.notify();
+    }
+
+    fn pick_agent(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.picked(|pick| pick.agent = Some(id.to_string()), cx);
+    }
+
+    fn pick_model(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(model) = choice::model_ref(id) {
+            self.picked(|pick| pick.model = Some(model.clone()), cx);
+        }
+    }
+
+    fn pick_level(&mut self, id: &str, cx: &mut Context<Self>) {
+        let level = Some(id.to_string()).filter(|id| id != choice::DEFAULT_LEVEL);
+        self.picked(|pick| pick.variant = Some(level.clone()), cx);
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -266,7 +397,13 @@ impl Shell {
             return cx.notify();
         }
         match &event {
-            Event::SessionCreated { session } | Event::SessionUpdated { session } => self.put_session(session),
+            Event::SessionCreated { session } | Event::SessionUpdated { session } => {
+                self.put_session(session);
+                if self.open_session(cx).as_deref() == Some(session.id.as_str()) {
+                    self.refresh_pickers(cx);
+                }
+            }
+            Event::CatalogUpdated {} => return self.read_providers(cx),
             Event::SessionDeleted { session_id } => {
                 for entry in &mut self.workspaces {
                     entry.sessions.retain(|session| session.id != *session_id);
@@ -302,6 +439,24 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    /// Reads the providers and their models again after the engine says the catalog changed.
+    fn read_providers(&mut self, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let providers = client.providers().await;
+            this.update(cx, |this, cx| match providers {
+                Ok(providers) => {
+                    this.providers = providers;
+                    this.refresh_pickers(cx);
+                    cx.notify();
+                }
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn put_session(&mut self, session: &Session) {
@@ -340,6 +495,7 @@ impl Shell {
     }
 
     pub fn open(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.selected_workspace.clone();
         if let Some(id) = &id {
             self.selected_workspace = self.session(id).map(|session| session.workspace_id.clone());
         }
@@ -349,13 +505,21 @@ impl Shell {
             transcript.set_running(running, cx);
         });
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
+        if self.selected_workspace != before {
+            self.read_agents(cx);
+        }
+        self.refresh_pickers(cx);
         cx.notify();
     }
 
     /// A workspace with no conversation open: the composer starts a new one there.
     pub fn new_chat(&mut self, workspace_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let changed = self.selected_workspace.as_deref() != Some(workspace_id.as_str());
         self.selected_workspace = Some(workspace_id);
         self.open(None, window, cx);
+        if changed {
+            self.read_agents(cx);
+        }
     }
 
     /// Lists `more` further conversations of a workspace, or with `None` goes back to the first few.
@@ -367,9 +531,11 @@ impl Shell {
     }
 
     pub fn toggle_collapsed(&mut self, workspace_id: &str, cx: &mut Context<Self>) {
-        if !self.collapsed.remove(workspace_id) {
-            self.collapsed.insert(workspace_id.to_string());
-        }
+        self.prefs.update(|prefs| {
+            if !prefs.collapsed.remove(workspace_id) {
+                prefs.collapsed.insert(workspace_id.to_string());
+            }
+        });
         cx.notify();
     }
 
@@ -433,13 +599,25 @@ impl Shell {
         }
 
         let client = self.client.clone();
+        let first = self.choice(None);
         cx.spawn_in(window, async move |this, cx| {
             let created = match workspace {
-                Some(workspace) => client.create_session(&workspace).await,
+                Some(workspace) => {
+                    client
+                        .create_session(&workspace, first.model.clone(), Some(first.agent.clone()))
+                        .await
+                }
                 None => return,
             };
             this.update_in(cx, |this, window, cx| match created {
                 Ok(session) => {
+                    // The new conversation starts with what the composer showed, whatever is picked next.
+                    let seeded = Pick {
+                        model: first.model,
+                        agent: Some(first.agent),
+                        variant: first.variant,
+                    };
+                    this.picks.insert(session.id.clone(), seeded);
                     this.put_session(&session);
                     this.open(Some(session.id.clone()), window, cx);
                     this.submit(session.id, text, cx);
@@ -454,11 +632,16 @@ impl Shell {
     /// Starts a turn with `text`, or steers the running one; a refusal is said, never swallowed.
     fn submit(&mut self, session_id: String, text: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let now = self.choice(Some(&session_id));
+        let prompt = Prompt {
+            parts: vec![Part::Text { text }],
+            variant: now.sendable_level(&self.providers),
+            model: now.model,
+            // Before the catalog is read nothing is known to choose from, and the conversation keeps its own.
+            agent: (!self.providers.is_empty()).then_some(now.agent),
+            ..Default::default()
+        };
         cx.spawn(async move |this, cx| {
-            let prompt = Prompt {
-                parts: vec![Part::Text { text }],
-                ..Default::default()
-            };
             if let Err(error) = client.submit(&session_id, &prompt).await {
                 this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }

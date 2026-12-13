@@ -10,7 +10,7 @@ pub struct Agent {
     pub description: String,
     /// A subagent's goes in its system prompt; a primary agent's rides on the prompts of the turns it
     /// runs, so switching agents mid-conversation keeps the cached prefix.
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prompt: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelRef>,

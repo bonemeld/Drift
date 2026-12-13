@@ -193,6 +193,9 @@ pub fn sidebar() -> Hsla {
 pub fn raised() -> Hsla {
     solid(now().raised)
 }
+pub fn overlay() -> Hsla {
+    solid(now().overlay)
+}
 pub fn edge() -> Hsla {
     solid(now().edge)
 }

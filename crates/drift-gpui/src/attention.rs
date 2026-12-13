@@ -161,7 +161,7 @@ impl Attention {
                 "always": [{ "grant": "exact", "kind": "edit", "target": "src/ui/sidebar.rs" }],
             }));
             self.permissions = serde_json::from_value(json!([request])).expect("a staged permission");
-        } else {
+        } else if matches!(what, "question" | "async") {
             let request = with(json!({
                 "async": what == "async",
                 "questions": [

@@ -17,6 +17,7 @@ hot = ["gpui/hot-reload"]
 [dependencies]
 base64 = "0.22"
 drift-engine = { path = "../drift-engine" }
+drift-types = { path = "../drift-types" }
 gpui-kit = { version = "0.12", features = ["syntect"] }
 # Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
 gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
@@ -25,7 +26,7 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 # on any other machine.
 rust-embed = { version = "8.7", features = ["debug-embed"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 

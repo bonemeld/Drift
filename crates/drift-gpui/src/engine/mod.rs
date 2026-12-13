@@ -13,10 +13,11 @@ use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{Aborted, NewSessionBody, PatchSession};
 use drift_engine::api::workspaces::NewWorkspace;
 use drift_engine::api::{Answer, ErrorBody, Method};
+use drift_engine::config::Config;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
 use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::turn::{Prompt, Receipt};
-use drift_engine::session::types::{MessageWithParts, Session};
+use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
 use drift_engine::store::Workspace;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -141,9 +142,22 @@ impl Client {
         .await
     }
 
-    pub async fn create_session(&self, workspace_id: &str) -> Result<Session, Error> {
+    /// What a workspace resolves to from the user's and the project's files: its agents, commands and rules.
+    pub async fn workspace_config(&self, workspace_id: &str) -> Result<Config, Error> {
+        self.get(format!("/workspaces/{}/config", encoded(workspace_id))).await
+    }
+
+    /// A new conversation in a workspace, to run as `agent` on `model`; either left out is the workspace's own.
+    pub async fn create_session(
+        &self,
+        workspace_id: &str,
+        model: Option<ModelRef>,
+        agent: Option<String>,
+    ) -> Result<Session, Error> {
         let body = NewSessionBody {
             workspace_id: workspace_id.into(),
+            model,
+            agent,
             ..Default::default()
         };
         self.post("/sessions".into(), &body).await

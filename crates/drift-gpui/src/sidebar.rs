@@ -127,7 +127,7 @@ fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stat
 fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> AnyElement {
     let id = entry.info.id.clone();
     let active = shell.selected_workspace.as_deref() == Some(id.as_str());
-    let collapsed = shell.collapsed.contains(&id);
+    let collapsed = shell.prefs.collapsed.contains(&id);
     let group = SharedString::from(format!("ws-{id}"));
     let new_thread = row_button(SharedString::from(format!("new-{id}")), "icons/square-pen.svg").on_click({
         let id = id.clone();

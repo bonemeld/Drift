@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, motion};
-use crate::tools::agent_label;
+use crate::i18n::t;
 use crate::transcript::COLUMN;
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -30,16 +30,11 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let typed = !shell.composer.read(cx).value().trim().is_empty();
     let focused = shell.composer.read(cx).focus_handle(cx).is_focused(window);
 
-    let session = open.as_deref().and_then(|id| shell.session(id));
-    let agent = session.map_or_else(|| agent_label("build"), |session| agent_label(&session.agent));
-    let model = session
-        .and_then(|session| session.model.as_ref())
-        .map_or("Default".to_string(), |model| {
-            shell.model_name(&model.provider, &model.model)
-        });
-    let variant = session
-        .and_then(|session| session.variant.clone())
-        .map_or("Default".to_string(), |variant| capitalized(&variant));
+    let connected = shell.choice(open.as_deref()).model.is_some() || shell.providers.is_empty();
+    let model = match connected {
+        true => shell.model_picker.clone().into_any_element(),
+        false => connect_model().into_any_element(),
+    };
 
     let send = div()
         .id("send")
@@ -68,9 +63,9 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .gap(px(2.))
         .px(px(10.))
         .pb(px(8.))
-        .child(chip(agent))
-        .child(chip(model))
-        .child(chip(variant))
+        .child(shell.agent_picker.clone())
+        .child(model)
+        .child(shell.level_picker.clone())
         .child(div().flex_1())
         .child(icon_button("icons/shield-check.svg"))
         .child(icon_button("icons/paperclip.svg"))
@@ -121,7 +116,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         )
 }
 
-fn chip(label: String) -> impl IntoElement {
+/// Stands where the model picker would when no provider is connected.
+fn connect_model() -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -132,14 +128,9 @@ fn chip(label: String) -> impl IntoElement {
         .hover(|chip| chip.bg(color::raised()))
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(color::ink_muted())
-        .child(label)
-        .child(
-            svg()
-                .path("icons/chevron-down.svg")
-                .size(px(12.))
-                .text_color(color::ink_faint()),
-        )
+        .text_color(color::accent())
+        .child(svg().path("icons/plug.svg").size(px(14.)).text_color(color::accent()))
+        .child(t("drift.chat.empty.connectModel"))
 }
 
 fn icon_button(path: &'static str) -> impl IntoElement {
@@ -151,11 +142,4 @@ fn icon_button(path: &'static str) -> impl IntoElement {
         .rounded(px(6.))
         .hover(|button| button.bg(color::raised()))
         .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
-}
-
-fn capitalized(name: &str) -> String {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }

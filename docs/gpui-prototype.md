@@ -33,11 +33,16 @@ composer, and nothing else.
   and a strip to step through several waiting requests. A conversation waiting on either shows an amber dot in
   the sidebar, one at work a breathing accent dot. `--stage permission|question|async` (snapshot builds) draws a
   made-up request so a card can be looked at without a model asking.
+- Chooses the agent, model and thinking level from the composer's three pickers (`picker.rs`: a chip opening a
+  list with a search box, groups, and the arrow keys, Enter and Escape). What a prompt runs with (`choice.rs`)
+  is what the conversation picked, else what it last ran with, else what this device last chose; the model list
+  is each connected provider's newest of a family from the last half year. The device's last choices and the
+  sidebar's folded workspaces are kept in `ui.json` in the data dir (`prefs.rs`).
 - Sends from the composer (Enter; Shift+Enter for a new line), starts a conversation in the chosen workspace, and
   stops a running turn.
 - Draws its own frame: the header holds minimize, maximize and close, and the header and sidebar top drag the window.
 
-Everything else (settings, pickers, docks, attachments, tool bodies, subagent views) is not
+Everything else (settings, docks, attachments, tool bodies, subagent views) is not
 there; its buttons are drawn but do nothing.
 
 ## Running it

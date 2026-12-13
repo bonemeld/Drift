@@ -2226,6 +2226,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "drift-engine",
+ "drift-types",
  "gpui-kit",
  "gpui-pre",
  "image",
