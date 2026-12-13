@@ -123,6 +123,8 @@ const environment = [
     `$env:RUSTC_WRAPPER = '${remote}/tools/sccache.exe'`,
     `$env:SCCACHE_DIR = '${remote}/sccache'`,
     "$env:SCCACHE_CACHE_SIZE = '40G'",
+    // Its own server: one shared on the default port dies with whichever other build's session started it.
+    "$env:SCCACHE_SERVER_PORT = '4236'",
     // Programs the gates run: bun itself, and any the machine lacks (node), copied there by sendNode.
     `$env:PATH = '${remote}/tools;' + "$env:USERPROFILE/.bun/bin;" + $env:PATH`,
     // An ssh logon has no Windows credential vault or DPAPI user key, which these need.
