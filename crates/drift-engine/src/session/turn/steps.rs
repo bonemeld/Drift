@@ -108,17 +108,17 @@ impl Engine {
                 break;
             }
 
+            let seen = self.store.newest_prompt(&plan.session.id).ok().flatten();
             let Some(mut transcript) = self.transcript_for_step(plan, abort).await else {
                 break;
             };
             if self.cache_cold(plan) {
                 self.clear_old_results(&mut transcript);
             }
-
             let wrap_up = wrapping.map(WrapUp::instruction);
             let request;
             (request, answered) = self.step_request(plan, transcript, started, wrap_up);
-            let message = match self.open_reply(plan, answered.as_deref()) {
+            let message = match self.open_reply(plan, seen.as_deref()) {
                 Ok(Some(message)) => message,
                 Ok(None) => continue,
                 Err(_) => break,
@@ -248,9 +248,9 @@ impl Engine {
     }
 
     /// A refused request leaves an empty reply; once recovered, it goes, so no error stays in the transcript.
-    /// The step's reply row, or none when a prompt steered in after the transcript was read would sort before it
-    /// unseen, so the step reads the transcript again with it.
-    fn open_reply(&self, plan: &Plan, answered: Option<&str>) -> rusqlite::Result<Option<types::Message>> {
+    /// The step's reply row, or none when a prompt steered in after `seen`, the newest when the transcript was read,
+    /// would sort before it unseen, so the step reads the transcript again with it.
+    fn open_reply(&self, plan: &Plan, seen: Option<&str>) -> rusqlite::Result<Option<types::Message>> {
         let session_id = plan.session.id.as_str();
         let message = self
             .store
@@ -258,11 +258,7 @@ impl Engine {
         self.hub.publish(Event::MessageCreated {
             message: message.clone(),
         });
-        if unseen_before(
-            answered,
-            &message.id,
-            self.store.newest_prompt(session_id).ok().flatten(),
-        ) {
+        if unseen_before(seen, &message.id, self.store.newest_prompt(session_id).ok().flatten()) {
             self.discard_refused_reply(session_id, message.id);
             return Ok(None);
         }
@@ -606,7 +602,7 @@ fn mark_ending(message: &mut Message, streamed: &mut Streamed, request: &Request
     ending
 }
 
-/// Whether the newest prompt landed after the transcript that `answered` was read from, yet sorts before `reply`.
-pub(super) fn unseen_before(answered: Option<&str>, reply: &str, newest: Option<String>) -> bool {
-    newest.is_some_and(|newest| answered.is_none_or(|answered| newest.as_str() > answered) && newest.as_str() < reply)
+/// Whether the newest prompt is newer than `seen`, the newest when the transcript was read, yet sorts before `reply`.
+pub(super) fn unseen_before(seen: Option<&str>, reply: &str, newest: Option<String>) -> bool {
+    newest.is_some_and(|newest| seen.is_none_or(|seen| newest.as_str() > seen) && newest.as_str() < reply)
 }
