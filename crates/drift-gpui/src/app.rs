@@ -145,6 +145,9 @@ impl Shell {
                 shell.submit(id.clone(), text, cx);
             }
             shell.open(Some(id), window, cx);
+            if args.top {
+                shell.transcript.update(cx, Transcript::seek_top);
+            }
         }
         if let Some(path) = args.snapshot.clone() {
             snapshot(path, args.wait, window, cx);

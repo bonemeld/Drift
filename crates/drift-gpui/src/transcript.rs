@@ -25,6 +25,12 @@ pub struct Transcript {
     client: Client,
     session_id: Option<String>,
     messages: Vec<MessageWithParts>,
+    /// Whether the conversation may hold messages older than the first one here.
+    earlier: bool,
+    /// A page of older messages is being read.
+    reading_earlier: bool,
+    /// Stay at the oldest message as pages arrive, until there are no more.
+    seek_top: bool,
     scroller: Entity<MessageScrollerState>,
     running: bool,
     /// Markdown as Drift draws it, with the dark code theme the kit picked.
@@ -37,6 +43,9 @@ impl Transcript {
             client,
             session_id: None,
             messages: Vec::new(),
+            earlier: false,
+            reading_earlier: false,
+            seek_top: false,
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             running: false,
             style: TextViewStyle {
@@ -60,6 +69,8 @@ impl Transcript {
     pub fn open(&mut self, session_id: Option<String>, cx: &mut Context<Self>) {
         self.session_id = session_id.clone();
         self.messages.clear();
+        self.earlier = false;
+        self.reading_earlier = false;
         self.running = false;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
         cx.notify();
@@ -75,16 +86,71 @@ impl Transcript {
                     return;
                 }
                 let count = messages.len();
+                this.earlier = count == PAGE;
                 this.messages = messages;
+                let seeking = this.seek_top;
                 this.scroller.update(cx, |scroller, cx| {
                     scroller.reset(count, cx);
-                    scroller.scroll_to_end(cx);
+                    match seeking {
+                        true => drop(scroller.scroll_to_item(0, cx)),
+                        false => scroller.scroll_to_end(cx),
+                    }
                 });
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Reads the page before the oldest message here and puts it above, the view staying where it is. The list
+    /// asks as it draws its first row, so scrolling up through a long conversation never reaches an end early.
+    fn read_earlier(&mut self, cx: &mut Context<Self>) {
+        if !self.earlier || self.reading_earlier {
+            return;
+        }
+        let (Some(session), Some(first)) = (self.session_id.clone(), self.messages.first()) else {
+            return;
+        };
+        let first = first.info.id.clone();
+        self.reading_earlier = true;
+
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let page = client.messages(&session, Some(&first), PAGE).await;
+            this.update(cx, |this, cx| {
+                let still = this.session_id.as_deref() == Some(session.as_str())
+                    && this.messages.first().is_some_and(|message| message.info.id == first);
+                if !still {
+                    return;
+                }
+                this.reading_earlier = false;
+                // A page that cannot be read ends the paging rather than asking again on every frame.
+                let page = page.unwrap_or_default();
+                this.earlier = page.len() == PAGE;
+                let count = page.len();
+                this.messages.splice(0..0, page);
+                let seeking = this.seek_top;
+                this.scroller.update(cx, |scroller, cx| {
+                    scroller.prepend(count, cx);
+                    if seeking {
+                        scroller.scroll_to_item(0, cx);
+                    }
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Goes to the conversation's first message, reading every older page on the way.
+    pub fn seek_top(&mut self, cx: &mut Context<Self>) {
+        self.seek_top = true;
+        self.scroller.update(cx, |scroller, cx| {
+            scroller.scroll_to_item(0, cx);
+        });
+        cx.notify();
     }
 
     pub fn set_running(&mut self, running: bool, cx: &mut Context<Self>) {
@@ -203,7 +269,12 @@ impl Render for Transcript {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity();
         let count = self.messages.len();
+        let more = self.earlier && !self.reading_earlier;
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {
+            if index == 0 && more {
+                let this = this.clone();
+                cx.defer(move |cx| this.update(cx, Self::read_earlier));
+            }
             this.read(cx).render_message(index, index + 1 == count)
         })
         .with_bottom_fade(color::bg())

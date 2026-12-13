@@ -11,7 +11,9 @@ composer, and nothing else.
   hover; the plus adds a folder as a workspace through the system's folder picker.
 - Says everything in the web app's words: `build.rs` turns `src/i18n/en.ts` into a sorted table, and `i18n::t`
   looks a key up in it, so the two apps share one dictionary and a missing key shows as itself.
-- Opens a conversation: its newest 400 messages in a virtual list (GPUI Kit's `MessageScroller`), markdown through
+- Opens a conversation at its newest 200 messages and reads the page before as the list draws its first row,
+  the view staying where it is, so scrolling up reaches the first message of any conversation (`--top` opens
+  there, for a snapshot). The messages sit in a virtual list (GPUI Kit's `MessageScroller`), markdown through
   the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones pulse).
 - Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is
   the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
