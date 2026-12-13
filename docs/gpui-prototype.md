@@ -14,7 +14,9 @@ composer, and nothing else.
 - Opens a conversation at its newest 200 messages and reads the page before as the list draws its first row,
   the view staying where it is, so scrolling up reaches the first message of any conversation (`--top` opens
   there, for a snapshot). The messages sit in a virtual list (GPUI Kit's `MessageScroller`), markdown through
-  the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones pulse).
+  the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones pulse) worded as
+  the web app words them (`tools.rs` is `src/ui/tool-labels.ts`: a read's file and lines, a search's count, a
+  patch's file or how many, a command's description or the command itself).
 - Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is
   the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
   event socket over channels) and later a connection to another computer's. Views never reach into the engine's

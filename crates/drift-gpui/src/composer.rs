@@ -8,6 +8,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, motion};
+use crate::tools::agent_label;
 use crate::transcript::COLUMN;
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -29,7 +30,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let focused = shell.composer.read(cx).focus_handle(cx).is_focused(window);
 
     let session = open.as_deref().and_then(|id| shell.session(id));
-    let agent = session.map_or("Build".to_string(), |session| capitalized(&session.agent));
+    let agent = session.map_or_else(|| agent_label("build"), |session| agent_label(&session.agent));
     let model = session
         .and_then(|session| session.model.as_ref())
         .map_or("Default".to_string(), |model| {

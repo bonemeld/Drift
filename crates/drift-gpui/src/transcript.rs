@@ -440,6 +440,9 @@ fn tool_row(id: &str, part: &Part) -> Option<AnyElement> {
                 .text_size(px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(title_color)
+                .when(label.title_mono, |title| {
+                    title.font_family(type_::CODE_FONT).text_size(px(type_::CODE_SIZE))
+                })
                 .child(label.title),
         )
         .child(subtitle);
