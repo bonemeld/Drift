@@ -38,7 +38,12 @@ token at the same moment as a running Drift, whose renewal then fails. `--app-ac
 turn on real providers, and is for when Drift is closed.
 
 `--snapshot FILE.png [--wait SECONDS]` (in a build with `--features snapshot`) draws the window offscreen through the
-kit's test support after the wait and quits, which is how its look is checked without capturing the screen.
+kit's test support and quits, which is how its look is checked without capturing the screen. The window never
+shows and takes no focus; since a hidden window gets no frames of its own, the snapshot draws one every 150 ms
+through the wait and keeps the last, so lists and icons have settled. It needs a process that can show windows:
+over SSH GPUI starts headless and opens none, so the build comes from the builder and the snapshot is drawn on a
+desktop. A debug build embeds the kit's icons (`rust-embed`'s `debug-embed`), or it would look for them on the
+builder's disk.
 
 ## Measured
 

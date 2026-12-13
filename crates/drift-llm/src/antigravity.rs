@@ -31,9 +31,7 @@ pub mod testing;
 #[cfg(test)]
 mod tests;
 
-pub use calls::{ORIGINAL, drift_tools, original};
-#[cfg(any(test, feature = "test-support"))]
-pub use calls::{run_by, translated};
+pub use calls::{ORIGINAL, drift_tools, original, run_by, translated};
 pub use history::History;
 pub use history::{context_summary, model_note};
 pub use models::Inventory;

@@ -61,6 +61,9 @@ pub fn run(bridge: Bridge, args: Args) {
                     cx,
                 ))),
                 window_min_size: Some(size(px(900.), px(560.))),
+                // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
+                show: args.snapshot.is_none(),
+                focus: args.snapshot.is_none(),
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, move |window, cx| {
@@ -441,20 +444,30 @@ fn workspace_icon(icon: &str) -> Option<Arc<Image>> {
 /// `--snapshot`: draws the window offscreen to a PNG once the conversation has loaded, then quits.
 #[cfg(feature = "snapshot")]
 fn snapshot(path: std::path::PathBuf, wait: u64, window: &mut Window, cx: &mut Context<Shell>) {
+    /// A window that never shows is drawn only when asked, and lists and icons settle over a few frames.
+    const FRAME: Duration = Duration::from_millis(150);
+
     cx.spawn_in(window, async move |_, cx| {
-        cx.background_executor().timer(Duration::from_secs(wait)).await;
-        cx.update(|window, cx| {
-            window.refresh();
-            match window.render_to_image() {
-                Ok(image) => match image.save(&path) {
-                    Ok(()) => println!("snapshot {}", path.display()),
-                    Err(error) => eprintln!("drift-gpui: snapshot: {error}"),
-                },
+        let mut drawn = None;
+        for _ in 0..(wait * 1000).div_ceil(FRAME.as_millis() as u64).max(1) {
+            cx.background_executor().timer(FRAME).await;
+            drawn = cx
+                .update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                    window.render_to_image()
+                })
+                .ok();
+        }
+        match drawn {
+            Some(Ok(image)) => match image.save(&path) {
+                Ok(()) => println!("snapshot {}", path.display()),
                 Err(error) => eprintln!("drift-gpui: snapshot: {error}"),
-            }
-            cx.quit();
-        })
-        .ok();
+            },
+            Some(Err(error)) => eprintln!("drift-gpui: snapshot: {error}"),
+            None => {}
+        }
+        cx.update(|_, cx| cx.quit()).ok();
     })
     .detach();
 }

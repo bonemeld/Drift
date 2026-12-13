@@ -21,6 +21,9 @@ gpui-kit = { version = "0.12", features = ["syntect"] }
 # Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
 gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+# Only for `debug-embed`: without it a debug build reads the kit's icons from the builder's disk, so it shows none
+# on any other machine.
+rust-embed = { version = "8.7", features = ["debug-embed"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
