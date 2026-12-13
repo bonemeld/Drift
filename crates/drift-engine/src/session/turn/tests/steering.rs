@@ -235,9 +235,18 @@ fn a_prompt_steered_in_between_reading_the_transcript_and_making_the_reply_is_re
     use super::super::steps::unseen_before;
     let newest = |id: &str| Some(id.to_string());
 
-    assert!(unseen_before(Some("msg_1"), "msg_3", newest("msg_2")), "landed in the gap");
-    assert!(!unseen_before(Some("msg_1"), "msg_3", newest("msg_1")), "already in the request");
-    assert!(!unseen_before(Some("msg_1"), "msg_3", newest("msg_4")), "after the reply: the next step takes it");
+    assert!(
+        unseen_before(Some("msg_1"), "msg_3", newest("msg_2")),
+        "landed in the gap"
+    );
+    assert!(
+        !unseen_before(Some("msg_1"), "msg_3", newest("msg_1")),
+        "already in the request"
+    );
+    assert!(
+        !unseen_before(Some("msg_1"), "msg_3", newest("msg_4")),
+        "after the reply: the next step takes it"
+    );
     assert!(unseen_before(None, "msg_3", newest("msg_2")));
     assert!(!unseen_before(None, "msg_3", None));
 }
