@@ -618,7 +618,10 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
   by a job that is not a turn (a compaction, an undo) makes the prompt wait up to 30 s and then
   start a turn of its own; past that it is 409 `busy`. A turn still planning (waiting on MCP
   servers, renewing a sign-in, running plugin prompt hooks) is not such a job: the prompt joins it
-  the moment it starts taking prompts (`Turns::steerable`). Before this, a prompt or an answer sent
+  the moment it starts taking prompts (`Turns::steerable`). The claim a planning turn holds is a
+  `Claim` guard, freed if the admission is dropped before the turn starts: a phone that hung up
+  mid-planning once left its session claimed with no turn, refusing every prompt as busy until restart.
+  Before this, a prompt or an answer sent
   in that window waited for the whole turn, often one a background result had just started, and
   showed "Sending..." for up to 30 s.
 - A prompt may switch the model, agent or level mid-turn, as in opencode. It is admitted like any

@@ -11,6 +11,7 @@ struct StartingTurn<'a> {
     abort: CancellationToken,
     payload_hash: &'a str,
     admission: Admission<'a>,
+    claim: state::Claim<'a>,
 }
 
 impl Engine {
@@ -72,48 +73,34 @@ impl Engine {
         if abort.is_cancelled() {
             return Err(TurnError::Stopped);
         }
-        if !self.turns.claim(session_id, &abort) {
+        let Some(claim) = self.turns.hold(session_id, &abort) else {
             if !how.bootstrap.is_empty() || how.turn_only || how.new_turn_only || prompt.worktree {
                 return Err(TurnError::Busy);
             }
             return self.steer_or_wait(session_id, prompt, how, &payload_hash).await;
-        }
+        };
         if how.steer_only {
-            self.turns.release(session_id);
             return Err(TurnError::Stopped);
         }
 
-        let planned = tokio::select! {
-            planned = self.plan_for(session_id, &prompt, how.turn_only, how.config) => planned,
-            () = abort.cancelled() => Err(TurnError::Stopped),
+        let mut plan = tokio::select! {
+            planned = self.plan_for(session_id, &prompt, how.turn_only, how.config) => planned?,
+            () = abort.cancelled() => return Err(TurnError::Stopped),
         };
-        match planned {
-            Ok(mut plan) => {
-                plan.bootstrap = how.bootstrap.to_vec();
-                if prompt.worktree {
-                    plan.bootstrap.extend(command::worktree_calls(&prompt.parts));
-                }
-                let prompt = match self.hook_prompt(&plan, prompt, &how).await {
-                    Ok(prompt) => prompt,
-                    Err(error) => {
-                        self.turns.release(session_id);
-                        return Err(error);
-                    }
-                };
-                let start = StartingTurn {
-                    plan,
-                    abort,
-                    payload_hash: &payload_hash,
-                    admission: how,
-                };
-
-                self.start(session_id, prompt, start)
-            }
-            Err(error) => {
-                self.turns.release(session_id);
-                Err(error)
-            }
+        plan.bootstrap = how.bootstrap.to_vec();
+        if prompt.worktree {
+            plan.bootstrap.extend(command::worktree_calls(&prompt.parts));
         }
+        let prompt = self.hook_prompt(&plan, prompt, &how).await?;
+        let start = StartingTurn {
+            plan,
+            abort,
+            payload_hash: &payload_hash,
+            admission: how,
+            claim,
+        };
+
+        self.start(session_id, prompt, start)
     }
 
     /// Starts a turn on a queued worker's plan as admitted; only the credential is looked up afresh.
@@ -126,23 +113,19 @@ impl Engine {
     ) -> Result<Receipt, TurnError> {
         let (prompt, mut plan) = planned;
         let abort = parent.child_token();
-        loop {
+        let claim = loop {
             if abort.is_cancelled() {
                 return Err(TurnError::Stopped);
             }
-            if self.turns.claim(session_id, &abort) {
-                break;
+            if let Some(claim) = self.turns.hold(session_id, &abort) {
+                break claim;
             }
             self.turns.wait_idle(session_id, &abort).await;
-        }
-
-        let ready = tokio::select! {
-            ready = self.refresh_plan(&mut plan) => ready,
-            () = abort.cancelled() => Err(TurnError::Stopped),
         };
-        if let Err(error) = ready {
-            self.turns.release(session_id);
-            return Err(error);
+
+        tokio::select! {
+            ready = self.refresh_plan(&mut plan) => ready?,
+            () = abort.cancelled() => return Err(TurnError::Stopped),
         }
 
         let hash = payload_hash(&prompt);
@@ -154,6 +137,7 @@ impl Engine {
                 from_agent,
                 ..Admission::default()
             },
+            claim,
         };
         self.start(session_id, prompt, start)
     }
@@ -170,6 +154,7 @@ impl Engine {
             abort,
             payload_hash,
             admission: how,
+            claim,
         } = start;
         let attach = Attach {
             engine: self,
@@ -201,13 +186,7 @@ impl Engine {
 
             Ok(admitted)
         });
-        let admitted = match admitted {
-            Ok(admitted) => admitted,
-            Err(error) => {
-                self.turns.release(session_id);
-                return Err(error);
-            }
-        };
+        let admitted = admitted?;
 
         let receipt = self.announce(session_id, admitted);
         self.turns
@@ -221,6 +200,7 @@ impl Engine {
             .unwrap()
             .insert(session_id.into(), Steering::of(&plan));
         self.turns.steerable.notify_waiters();
+        claim.hand_over();
         let engine = self.clone();
         self.spawn_job(session_id, async move { engine.run(plan, abort).await });
 

@@ -250,3 +250,27 @@ fn a_prompt_steered_in_between_reading_the_transcript_and_making_the_reply_is_re
     assert!(unseen_before(None, "msg_3", newest("msg_2")));
     assert!(!unseen_before(None, "msg_3", None));
 }
+
+#[tokio::test]
+async fn an_admission_dropped_before_its_turn_starts_frees_the_session() {
+    let h = harness().await;
+    let abort = CancellationToken::new();
+    let id = h.session.id.as_str();
+
+    let claim = h.engine.turns.hold(id, &abort).expect("idle");
+    assert!(h.engine.turns.hold(id, &abort).is_none(), "held while admitting");
+    assert!(
+        h.engine.turns.is_running(id),
+        "a refused hold leaves the first claim alone"
+    );
+    drop(claim);
+    assert!(
+        !h.engine.turns.is_running(id),
+        "a client hanging up mid-admission leaves no claim"
+    );
+
+    h.provider.push(text("answered"));
+    h.engine.submit(id, prompt("again")).await.await_ok();
+    until_idle(&h).await;
+    assert_eq!(h.provider.responses_left(), 0, "the next prompt runs");
+}

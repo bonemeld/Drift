@@ -22,6 +22,16 @@ impl Turns {
         true
     }
 
+    /// Claims the session as [`Turns::claim`] does, freed when the claim drops unless it is handed to a turn. An
+    /// admission dropped mid-way, as when a client hangs up, so never leaves the session held.
+    pub(in crate::session) fn hold<'a>(&'a self, session_id: &'a str, abort: &CancellationToken) -> Option<Claim<'a>> {
+        self.claim(session_id, abort).then(|| Claim {
+            turns: self,
+            session_id,
+            held: true,
+        })
+    }
+
     /// Frees a claim whose turn never started; anyone waiting for the session to go idle wakes.
     pub(in crate::session) fn release(&self, session_id: &str) {
         self.active.lock().unwrap().remove(session_id);
@@ -151,6 +161,28 @@ impl Turns {
             () = finished => {}
             () = steerable => {}
             () = abort.cancelled() => {}
+        }
+    }
+}
+
+/// A session claimed for a turn that has not started yet; see [`Turns::hold`].
+pub(in crate::session) struct Claim<'a> {
+    turns: &'a Turns,
+    session_id: &'a str,
+    held: bool,
+}
+
+impl Claim<'_> {
+    /// The turn started and frees the session itself when it ends.
+    pub(in crate::session) fn hand_over(mut self) {
+        self.held = false;
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        if self.held {
+            self.turns.release(self.session_id);
         }
     }
 }
