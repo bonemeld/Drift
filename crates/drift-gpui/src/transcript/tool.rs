@@ -1,0 +1,511 @@
+//! Tool calls in the transcript: one call's row, and the rows that stand for several ("Read 3 files", "Ran 2
+//! commands"), each opening to what is inside.
+
+use drift_types::session::{PartRow, ToolStatus};
+use gpui_kit::{
+    AnyElement, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+};
+
+use super::groups::At;
+use super::{Scene, body};
+use crate::design::{color, control, motion, type_};
+use crate::i18n::{find, t, t_with};
+use crate::tools::{Call, Kind, capitalized, file_name};
+
+/// How long a command runs before its output opens by itself, so quick ones never flash open.
+const SHELL_OPEN_AFTER_MS: i64 = 5000;
+/// The hover group every row's header is, so its title and chevron answer the pointer.
+const HEAD: &str = "tool-head";
+
+/// The time a call took, or has taken so far; `None` before it starts.
+fn elapsed(call: &Call, now: i64) -> Option<i64> {
+    let start = call.started_at.filter(|_| call.status != ToolStatus::Pending)?;
+    let end = match call.active() {
+        true => now,
+        false => call.finished_at.unwrap_or(start),
+    };
+    Some((end - start).max(0))
+}
+
+/// `12s`, `3m 07s`, `1h 02m`; under a second says nothing worth the space.
+pub fn duration_label(ms: i64) -> Option<String> {
+    let seconds = ms / 1000;
+    let padded = |value: i64| format!("{value:02}");
+    match seconds {
+        ..1 => None,
+        1..60 => Some(t_with(
+            "drift.message.duration.seconds",
+            &[("seconds", &seconds.to_string())],
+        )),
+        60..3600 => Some(t_with(
+            "drift.message.duration.minutes",
+            &[
+                ("minutes", &(seconds / 60).to_string()),
+                ("seconds", &padded(seconds % 60)),
+            ],
+        )),
+        _ => Some(t_with(
+            "drift.message.duration.hours",
+            &[
+                ("hours", &(seconds / 3600).to_string()),
+                ("minutes", &padded(seconds / 60 % 60)),
+            ],
+        )),
+    }
+}
+
+/// Wall time at least one call ran: calls side by side count once, the gaps between them not at all.
+fn covered(calls: &[Call], now: i64) -> Option<i64> {
+    let mut spans: Vec<(i64, i64)> = calls
+        .iter()
+        .filter_map(|call| {
+            let start = call.started_at.filter(|_| call.status != ToolStatus::Pending)?;
+            let end = match call.active() {
+                true => now,
+                false => call.finished_at?,
+            };
+            Some((start, end.max(start)))
+        })
+        .collect();
+    spans.sort_unstable();
+    let (mut from, mut to) = *spans.first()?;
+    let mut total = 0;
+    for (start, end) in spans.into_iter().skip(1) {
+        if start <= to {
+            to = to.max(end);
+            continue;
+        }
+        total += to - from;
+        (from, to) = (start, end);
+    }
+    Some(total + to - from)
+}
+
+fn timing(ms: Option<i64>) -> Option<AnyElement> {
+    let label = duration_label(ms?)?;
+    Some(
+        div()
+            .flex_shrink_0()
+            .font_family(type_::CODE_FONT)
+            .text_size(px(12.))
+            .text_color(color::ink_faint())
+            .child(label)
+            .into_any_element(),
+    )
+}
+
+/// A row's clickable line: what it holds, and whether it is open.
+fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id)
+        .group(HEAD)
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_h(px(28.))
+        .min_w_0()
+        .px(px(4.))
+        .rounded(px(6.))
+        .overflow_hidden()
+        .cursor_pointer()
+        .text_size(px(14.))
+        .when(open, |header| header.bg(color::raised().opacity(0.35)))
+        .hover(|header| header.bg(color::raised().opacity(0.35)))
+}
+
+/// What a row is: muted until the pointer is on its header, breathing while it is at work.
+fn title(id: &str, text: String, active: bool, mono: bool, shrink: bool) -> AnyElement {
+    let title = div()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(color::ink_muted())
+        .group_hover(HEAD, |title| title.text_color(color::ink()))
+        .map(|title| match shrink {
+            true => title.min_w_0().truncate(),
+            false => title.flex_shrink_0(),
+        })
+        .when(mono, |title| title.font_family(type_::CODE_FONT).text_size(px(12.)))
+        .child(text);
+    match active {
+        true => motion::breathe(title, SharedString::from(format!("at-work-{id}"))).into_any_element(),
+        false => title.into_any_element(),
+    }
+}
+
+fn subtitle(text: String, mono: bool) -> AnyElement {
+    div()
+        .min_w_0()
+        .truncate()
+        .text_color(color::ink_faint())
+        .map(|subtitle| match mono {
+            true => subtitle.font_family(type_::CODE_FONT).text_size(px(12.)),
+            false => subtitle.text_size(px(12.8)),
+        })
+        .child(text)
+        .into_any_element()
+}
+
+fn chevron(open: bool) -> AnyElement {
+    let icon = match open {
+        true => "icons/chevron-down.svg",
+        false => "icons/chevron-right.svg",
+    };
+    div()
+        .flex_shrink_0()
+        .when(!open, |chevron| {
+            chevron.invisible().group_hover(HEAD, |chevron| chevron.visible())
+        })
+        .child(svg().path(icon).size(px(12.)).text_color(color::ink_faint()))
+        .into_any_element()
+}
+
+fn waiting_dot(id: &str) -> AnyElement {
+    let dot = div()
+        .id(SharedString::from(format!("waits-{id}")))
+        .size(px(6.))
+        .flex_shrink_0()
+        .rounded_full()
+        .bg(color::warn());
+    control::hinted(dot, t("drift.status.waitingForPermission")).into_any_element()
+}
+
+/// `+12 -3`: how much a change added and took away.
+fn stats(diff: &str) -> AnyElement {
+    let body = diff
+        .lines()
+        .filter(|line| !line.starts_with("+++") && !line.starts_with("---"));
+    let (mut added, mut removed) = (0, 0);
+    for line in body {
+        match line.as_bytes().first() {
+            Some(b'+') => added += 1,
+            Some(b'-') => removed += 1,
+            _ => {}
+        }
+    }
+    div()
+        .flex()
+        .flex_shrink_0()
+        .gap(px(6.))
+        .font_family(type_::CODE_FONT)
+        .text_size(px(12.))
+        .child(div().text_color(color::ok()).child(format!("+{added}")))
+        .child(div().text_color(color::danger()).child(format!("-{removed}")))
+        .into_any_element()
+}
+
+/// Whether a call's row is open when the user has not said: a command that has run a while shows its output.
+fn opens_itself(call: &Call, now: i64) -> bool {
+    let running_for = call.started_at.map_or(0, |start| now - start);
+    call.name == "bash" && call.status == ToolStatus::Running && running_for >= SHELL_OPEN_AFTER_MS
+}
+
+/// One call: its title, what it acted on, how it went, and under it what it returned.
+pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
+    let call = Call::of(&row.part)?;
+    if call.hidden() {
+        return None;
+    }
+    let label = call.label();
+    let waiting = scene.transcript.awaits(&row.part);
+    let active = call.active() && !waiting;
+    let open = scene
+        .transcript
+        .opened(&row.id)
+        .unwrap_or_else(|| opens_itself(&call, scene.now));
+    let shell = call.name == "bash";
+    let said = match &label.called {
+        Some(name) => format!("{} {name}", t("drift.tool.called")),
+        None => label.title.clone(),
+    };
+
+    let failed = call.status == ToolStatus::Error;
+    let error = failed.then(|| {
+        svg()
+            .path("icons/ban.svg")
+            .size(px(14.))
+            .flex_shrink_0()
+            .text_color(color::danger())
+    });
+    let shows_subtitle = !label.subtitle.is_empty() && !(shell && open);
+    let asking = waiting.then(|| {
+        div()
+            .flex_shrink_0()
+            .text_size(px(12.))
+            .text_color(color::warn().opacity(0.9))
+            .child(t("drift.status.waitingForPermission"))
+    });
+
+    let entity = scene.entity.clone();
+    let key = row.id.clone();
+    let head = header(SharedString::from(format!("call-{}", row.id)), open)
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx));
+        })
+        .children(error)
+        .children(waiting.then(|| waiting_dot(&row.id)))
+        .child(title(&row.id, said, active, label.title_mono, shell))
+        .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
+        .children(call.diff().map(stats))
+        .children(asking)
+        .children(timing(elapsed(&call, scene.now)))
+        .children((!active).then(|| chevron(open)));
+
+    let inside = open.then(|| body::render(scene, row, &call)).flatten();
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .min_w_0()
+            .child(head)
+            .children(inside)
+            .into_any_element(),
+    )
+}
+
+/// The rows of a group's calls, inset under its header.
+fn children(scene: &Scene, members: &[At]) -> AnyElement {
+    let rows = members.iter().filter_map(|at| {
+        let row = scene.transcript.part(*at)?;
+        call_row(scene, *at, row)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .ml(px(12.))
+        .children(rows)
+        .into_any_element()
+}
+
+/// The calls a group holds, with the row each lives in.
+fn calls<'a>(scene: &'a Scene, members: &[At]) -> Vec<(&'a PartRow, Call<'a>)> {
+    members
+        .iter()
+        .filter_map(|at| {
+            let row = scene.transcript.part(*at)?;
+            Some((row, Call::of(&row.part)?))
+        })
+        .collect()
+}
+
+/// A group's own line and, open, its calls. `key` names the group for as long as its first call does.
+struct GroupRow<'a> {
+    key: String,
+    members: &'a [At],
+    heading: String,
+    /// What comes after the heading: the call running now, or the one thing the group touched.
+    detail: Option<AnyElement>,
+    waiting: bool,
+    running: bool,
+    failed: bool,
+    took: Option<i64>,
+}
+
+impl GroupRow<'_> {
+    fn render(self, scene: &Scene) -> AnyElement {
+        let said_open = scene.transcript.opened(&self.key).unwrap_or(false);
+        let open = said_open || self.waiting;
+        let message = self.members.first().map_or(0, |at| at.message);
+        let entity = scene.entity.clone();
+        let key = self.key.clone();
+        let asking = self.waiting.then(|| {
+            div()
+                .flex_shrink_0()
+                .text_size(px(12.))
+                .text_color(color::warn().opacity(0.9))
+                .child(t("notification.permission.title"))
+        });
+        let failed = self.failed.then(|| {
+            div()
+                .flex_shrink_0()
+                .text_size(px(12.))
+                .text_color(color::danger())
+                .child(t("drift.run.failed"))
+        });
+        let head = header(SharedString::from(format!("group-{}", self.key)), open)
+            .on_click(move |_, _, cx| {
+                entity.update(cx, |transcript, cx| transcript.toggle(&key, said_open, message, cx));
+            })
+            .children(self.waiting.then(|| waiting_dot(&self.key)))
+            .child(title(
+                &self.key,
+                self.heading,
+                self.running && !self.waiting,
+                false,
+                false,
+            ))
+            .children(self.detail)
+            .children(failed)
+            .children(asking)
+            .children(timing(self.took))
+            .child(chevron(open));
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .min_w_0()
+            .child(head)
+            .children(open.then(|| children(scene, self.members)))
+            .into_any_element()
+    }
+}
+
+/// What a looking call looked at: a file or folder by name, a search by its pattern.
+fn explored_target(call: &Call) -> String {
+    match call.name {
+        "read" => file_name(call.text("filePath")),
+        "list" => match file_name(call.text("path")) {
+            name if name.is_empty() => call.text("path").to_string(),
+            name => name,
+        },
+        _ => call.text("pattern").to_string(),
+    }
+}
+
+/// The three ways of looking, in the order a summary names them, with what each touched.
+fn explored_counts(calls: &[(&PartRow, Call)]) -> Vec<(&'static str, Vec<String>)> {
+    let mut seen: Vec<(&'static str, Vec<String>)> =
+        vec![("read", Vec::new()), ("search", Vec::new()), ("list", Vec::new())];
+    for (row, call) in calls {
+        let (kind, key) = match call.name {
+            // A file or folder counts once however often it was read, by its full path.
+            "read" => (0, call.text("filePath").to_string()),
+            "list" => (2, call.text("path").to_string()),
+            _ => (1, row.id.clone()),
+        };
+        let key = if key.is_empty() { row.id.clone() } else { key };
+        if !seen[kind].1.contains(&key) {
+            seen[kind].1.push(key);
+        }
+    }
+    seen.retain(|(_, targets)| !targets.is_empty());
+    seen
+}
+
+/// A phrase such as `read 2 files` in the past, or the present while a call still runs.
+fn counted_phrase(family: &str, kind: &str, running: bool, count: usize) -> String {
+    let tense = if running { "running" } else { "done" };
+    let number = if count == 1 { "one" } else { "other" };
+    let key = format!("drift.{family}.{kind}.{tense}.{number}");
+    find(&key).map_or(key.clone(), |phrase| phrase.replace("{{count}}", &count.to_string()))
+}
+
+/// Reads, searches and listings in a row: "Read 3 files, searched 2 patterns", or the one thing by name.
+pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
+    if let [only] = members {
+        return call_row(scene, *only, scene.transcript.part(*only)?);
+    }
+    let calls = calls(scene, members);
+    let (first, _) = calls.first()?;
+    let running = calls.iter().any(|(_, call)| call.active());
+    let waiting = calls.iter().any(|(row, _)| scene.transcript.awaits(&row.part));
+    let counts = explored_counts(&calls);
+    let current = calls
+        .iter()
+        .rev()
+        .find(|(_, call)| call.active())
+        .or(calls.last())
+        .map(|(_, call)| explored_target(call))
+        .unwrap_or_default();
+
+    // A run that touched one file, folder or search names it: "Read drift.wit".
+    let single = match counts.as_slice() {
+        [(kind, targets)] if targets.len() == 1 && !current.is_empty() => Some(*kind),
+        _ => None,
+    };
+    let (heading, detail) = match single {
+        Some(kind) => {
+            let tense = if running { "running" } else { "done" };
+            let phrase = find(&format!("drift.explored.{kind}.{tense}.single")).unwrap_or("{{target}}");
+            let before = phrase.split("{{target}}").next().unwrap_or_default().trim();
+            (capitalized(before), Some(subtitle(current, false)))
+        }
+        None => {
+            let phrases: Vec<String> = counts
+                .iter()
+                .map(|(kind, targets)| counted_phrase("explored", kind, running, targets.len()))
+                .collect();
+            let detail = (!current.is_empty()).then(|| subtitle(format!("· {current}"), false));
+            (capitalized(&phrases.join(", ")), detail)
+        }
+    };
+    let only_calls: Vec<Call> = calls.iter().map(|(_, call)| *call).collect();
+
+    Some(
+        GroupRow {
+            key: format!("explored:{}", first.id),
+            members,
+            heading,
+            detail,
+            waiting,
+            running,
+            failed: false,
+            took: covered(&only_calls, scene.now),
+        }
+        .render(scene),
+    )
+}
+
+/// Calls of the kinds that group, in a row: "Ran 2 commands, fetched 1 page".
+pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
+    let calls = calls(scene, members);
+    let (first, _) = calls.first()?;
+    let current = calls.iter().rev().find(|(_, call)| call.active());
+    let running = current.is_some();
+    let waiting = calls.iter().any(|(row, _)| scene.transcript.awaits(&row.part));
+    let failed = calls.iter().any(|(_, call)| call.failed());
+
+    // How many of each kind the run holds; edits count distinct files.
+    let mut counts: Vec<(Kind, usize)> = Vec::new();
+    let mut files: Vec<&str> = Vec::new();
+    for (_, call) in &calls {
+        match call.kind() {
+            Some(Kind::Edits) => {
+                for path in call.edited_paths() {
+                    if !files.contains(&path) {
+                        files.push(path);
+                    }
+                }
+            }
+            Some(kind) => match counts.iter_mut().find(|(known, _)| *known == kind) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((kind, 1)),
+            },
+            None => {}
+        }
+    }
+    if !files.is_empty() {
+        counts.push((Kind::Edits, files.len()));
+    }
+    counts.sort_unstable_by_key(|(kind, _)| *kind);
+    let phrases: Vec<String> = counts
+        .iter()
+        .map(|(kind, count)| counted_phrase("run", kind.key(), running, *count))
+        .collect();
+
+    // While a call runs the row says which; a finished run shows only its summary.
+    let detail = current
+        .map(|(_, call)| match call.name {
+            "bash" => call.command_label().0.lines().next().unwrap_or_default().to_string(),
+            _ => call.label().subtitle,
+        })
+        .filter(|detail| !detail.is_empty())
+        .map(|detail| subtitle(format!("· {detail}"), false));
+    let only_calls: Vec<Call> = calls.iter().map(|(_, call)| *call).collect();
+
+    Some(
+        GroupRow {
+            key: format!("run:{}", first.id),
+            members,
+            heading: capitalized(&phrases.join(", ")),
+            detail,
+            waiting,
+            running,
+            failed,
+            took: covered(&only_calls, scene.now),
+        }
+        .render(scene),
+    )
+}

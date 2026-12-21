@@ -1,5 +1,5 @@
 //! Drift's window drawn with GPUI instead of a webview, on the engine linked in process: a prototype to judge a port.
-//! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top] [--snapshot FILE.png [--wait SECONDS]]`
+//! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
 mod attention;
@@ -26,8 +26,9 @@ pub struct Args {
     pub prompt: Option<String>,
     /// The base the window is drawn in; an unknown name is the default.
     pub theme: String,
-    /// Opens the conversation at its oldest message, not its newest: a snapshot of what scrolling up reaches.
-    pub top: bool,
+    /// Opens the conversation at this message, counted from its first, not at its newest: a snapshot of what
+    /// scrolling up reaches. `--top` is `--at 0`.
+    pub at: Option<usize>,
     pub snapshot: Option<PathBuf>,
     /// A made-up request to draw over the composer, so its card can be looked at: `permission` or `question`.
     #[cfg(feature = "snapshot")]
@@ -43,7 +44,7 @@ fn parse() -> Result<Args, String> {
         session: None,
         prompt: None,
         theme: String::new(),
-        top: false,
+        at: None,
         snapshot: None,
         #[cfg(feature = "snapshot")]
         stage: None,
@@ -58,7 +59,8 @@ fn parse() -> Result<Args, String> {
             "--session" => args.session = Some(value()?),
             "--prompt" => args.prompt = Some(value()?),
             "--theme" => args.theme = value()?,
-            "--top" => args.top = true,
+            "--top" => args.at = Some(0),
+            "--at" => args.at = Some(value()?.parse().map_err(|_| "--at takes a message number")?),
             "--snapshot" => args.snapshot = Some(value()?.into()),
             #[cfg(feature = "snapshot")]
             "--stage" => args.stage = Some(value()?),

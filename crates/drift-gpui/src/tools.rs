@@ -1,7 +1,9 @@
-//! A tool call's one-line title and subtitle, worded as the web app's `src/ui/tool-labels.ts` words them.
+//! A tool call as its row shows it: what it was given, what it recorded, and the title and subtitle the web
+//! app's `src/ui/tool-labels.ts` words for it.
 
 use drift_engine::session::types::{Part, ToolStatus};
-use serde_json::{Map, Value};
+use drift_types::session::{MetadataFile, ToolFileChange, ToolMetadata};
+use serde_json::Value;
 
 use crate::i18n::{t, t_with};
 
@@ -11,103 +13,418 @@ const MAX_ARGS_PREVIEW: usize = 120;
 #[derive(Default)]
 pub struct Label {
     pub title: String,
-    /// The title is a command or a tool's own name, set in the code face.
+    /// The title is a command, set in the code face.
     pub title_mono: bool,
+    /// A tool with no wording of its own: its row says "Called" and this name.
+    pub called: Option<String>,
     pub subtitle: String,
     pub mono: bool,
 }
 
-/// What one call shows of itself: what it was given, what it recorded, and its output once done.
-struct Call<'a> {
-    name: &'a str,
-    input: Map<String, Value>,
-    meta: Map<String, Value>,
-    output: &'a str,
-    title: Option<&'a str>,
-    done: bool,
+/// Which of the grouping settings covers a tool.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Commands,
+    Edits,
+    Fetches,
+    Mcp,
+    Other,
 }
 
-impl Call<'_> {
-    fn text(&self, key: &str) -> &str {
-        self.input.get(key).and_then(Value::as_str).unwrap_or_default()
+impl Kind {
+    /// The kind's name in the dictionary's keys.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Commands => "commands",
+            Self::Edits => "edits",
+            Self::Fetches => "fetches",
+            Self::Mcp => "mcp",
+            Self::Other => "other",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Call<'a> {
+    pub name: &'a str,
+    pub input: &'a Value,
+    pub meta: Option<&'a ToolMetadata>,
+    pub status: ToolStatus,
+    output: Option<&'a str>,
+    title: Option<&'a str>,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+}
+
+impl<'a> Call<'a> {
+    pub fn of(part: &'a Part) -> Option<Self> {
+        let Part::ToolCall {
+            name,
+            input,
+            status,
+            title,
+            output,
+            metadata,
+            started_at,
+            finished_at,
+            ..
+        } = part
+        else {
+            return None;
+        };
+        Some(Self {
+            name,
+            input,
+            meta: metadata.as_deref(),
+            status: *status,
+            output: output.as_deref(),
+            title: title.as_deref(),
+            started_at: *started_at,
+            finished_at: *finished_at,
+        })
     }
 
-    /// ` · 3 files`, with a `+` when the engine cut the list short; nothing when it recorded no count.
-    fn count(&self, key: &str, one: &'static str, other: &'static str) -> String {
-        counted(self.meta.get(key).and_then(Value::as_u64), self.truncated(), one, other)
+    /// An argument as text, under the names the rows read: file tools name their file `filePath` whatever the
+    /// model called it, and a patch its text `patchText`.
+    pub fn text(&self, key: &str) -> &'a str {
+        let given = |key: &str| self.input.get(key).and_then(Value::as_str);
+        let found = match key {
+            "filePath" => given(key).or_else(|| self.file_asked()),
+            "patchText" => given(key).or_else(|| given("patch")),
+            _ => given(key),
+        };
+        found.unwrap_or_default()
+    }
+
+    /// The file a read, edit or write was asked for as `path`, as the engine recorded it when it did.
+    fn file_asked(&self) -> Option<&'a str> {
+        if !matches!(self.name, "read" | "edit" | "write") {
+            return None;
+        }
+        let asked = self.input.get("path").and_then(Value::as_str)?;
+        let written = self.meta.and_then(|meta| meta.files.as_deref()).and_then(|files| {
+            files.iter().find_map(|file| match file {
+                MetadataFile::Path(path) => Some(path.as_str()),
+                MetadataFile::Imported(_) => None,
+            })
+        });
+        Some(written.unwrap_or(asked))
+    }
+
+    pub fn active(&self) -> bool {
+        matches!(self.status, ToolStatus::Running | ToolStatus::Pending)
+    }
+
+    pub fn failed(&self) -> bool {
+        matches!(self.status, ToolStatus::Error | ToolStatus::Denied)
+    }
+
+    /// What the call returned, or said went wrong; what it has printed so far while it runs.
+    pub fn output(&self) -> &'a str {
+        let so_far = || self.meta.and_then(|meta| meta.output.as_deref());
+        match self.active() {
+            true => so_far().unwrap_or_default(),
+            false => self.output.unwrap_or_default(),
+        }
+    }
+
+    /// Todo lists never show as a row.
+    pub fn hidden(&self) -> bool {
+        matches!(self.name, "todowrite" | "todoread")
+    }
+
+    /// Reads, searches and listings: looking, which folds into one "explored" row.
+    pub fn explores(&self) -> bool {
+        matches!(self.name, "read" | "glob" | "grep" | "list")
+    }
+
+    /// The grouping setting that covers this tool; `None` for those that never group. An unknown name is an MCP tool.
+    pub fn kind(&self) -> Option<Kind> {
+        Some(match self.name {
+            "bash" => Kind::Commands,
+            "edit" | "write" | "apply_patch" => Kind::Edits,
+            "webfetch" | "websearch" => Kind::Fetches,
+            "process" | "save_image" | "generate_image" | "skill" | "task_output" | "task_stop" | "read_thread" => {
+                Kind::Other
+            }
+            "read" | "glob" | "grep" | "list" | "task" | "spawn_thread" | "question" | "report_findings"
+            | "todowrite" | "todoread" => return None,
+            _ => Kind::Mcp,
+        })
+    }
+
+    /// The files a patch changed, as the engine recorded them once it ran.
+    pub fn file_changes(&self) -> &'a [ToolFileChange] {
+        self.meta
+            .and_then(|meta| meta.file_changes.as_deref())
+            .unwrap_or_default()
+    }
+
+    /// The change the call made to its one file, as a unified diff.
+    pub fn diff(&self) -> Option<&'a str> {
+        let recorded = self.meta.and_then(|meta| meta.diff.as_deref());
+        let only = match (self.name, self.file_changes()) {
+            ("apply_patch", [only]) => Some(only.patch.as_str()),
+            _ => None,
+        };
+        recorded.or(only).filter(|diff| !diff.trim().is_empty())
+    }
+
+    /// The files a writing call changes, for counting files rather than calls.
+    pub fn edited_paths(&self) -> Vec<&'a str> {
+        let recorded: Vec<&str> = self.file_changes().iter().map(|file| file.file_path.as_str()).collect();
+        if !recorded.is_empty() {
+            return recorded;
+        }
+        let named: Vec<&str> = self.patch_headers().into_iter().map(|(_, path)| path).collect();
+        if !named.is_empty() {
+            return named;
+        }
+        Some(self.text("filePath"))
+            .filter(|path| !path.is_empty())
+            .into_iter()
+            .collect()
+    }
+
+    /// Each `*** Add File: path` style header of a patch still being written, as `(kind, path)`.
+    fn patch_headers(&self) -> Vec<(&'static str, &'a str)> {
+        let kinds = [("Add", "add"), ("Update", "update"), ("Delete", "delete")];
+        self.text("patchText")
+            .lines()
+            .filter_map(|line| {
+                let (verb, path) = line.strip_prefix("*** ")?.split_once(" File: ")?;
+                let kind = kinds.iter().find(|(known, _)| *known == verb)?.1;
+                Some((kind, path.trim()))
+            })
+            .collect()
     }
 
     fn truncated(&self) -> bool {
-        self.meta.get("truncated").and_then(Value::as_bool).unwrap_or(false)
+        self.meta.and_then(|meta| meta.truncated).unwrap_or(false)
+    }
+
+    /// ` · 3 files`, with a `+` when the engine cut the list short; nothing when it recorded no count.
+    fn count(&self, value: Option<usize>, one: &'static str, other: &'static str) -> String {
+        counted(value, self.truncated(), one, other)
+    }
+
+    fn recorded_count(&self) -> Option<usize> {
+        self.meta.and_then(|meta| meta.count)
+    }
+
+    pub fn label(&self) -> Label {
+        self.context()
+            .or_else(|| self.acting())
+            .unwrap_or_else(|| self.delegated())
+    }
+
+    /// The tools that only look: each names what it looked at and how much it found.
+    fn context(&self) -> Option<Label> {
+        Some(match self.name {
+            "read" => self.read(),
+            "list" => {
+                let suffix = self.count(
+                    self.recorded_count(),
+                    "drift.count.entry.one",
+                    "drift.count.entry.other",
+                );
+                let path = file_name(self.text("path"));
+                plain(t("settings.permissions.tool.list.title"), format!("{path}{suffix}"))
+            }
+            "glob" => {
+                let suffix = self.count(self.recorded_count(), "drift.count.file.one", "drift.count.file.other");
+                let pattern = self.text("pattern");
+                mono(t("settings.permissions.tool.glob.title"), format!("{pattern}{suffix}"))
+            }
+            "grep" => {
+                let matches = self
+                    .meta
+                    .and_then(|meta| meta.extra.get("matches"))
+                    .and_then(Value::as_u64);
+                let suffix = self.count(
+                    matches.map(|matches| matches as usize),
+                    "drift.count.match.one",
+                    "drift.count.match.other",
+                );
+                let pattern = self.text("pattern");
+                mono(t("settings.permissions.tool.grep.title"), format!("{pattern}{suffix}"))
+            }
+            "websearch" => {
+                let suffix = self.count(
+                    self.recorded_count(),
+                    "drift.count.result.one",
+                    "drift.count.result.other",
+                );
+                let query = match self.text("query") {
+                    "" => self.text("site"),
+                    query => query,
+                };
+                plain(t("common.search.placeholder"), format!("{query}{suffix}"))
+            }
+            _ => return None,
+        })
+    }
+
+    /// A read names its file and the lines it showed, or that the file was unchanged since an earlier read.
+    fn read(&self) -> Label {
+        // The output also holds the read's paging note and reminders, so its own count comes first.
+        let shown = self.meta.and_then(|meta| meta.shown);
+        let output = self
+            .output
+            .filter(|_| self.status == ToolStatus::Done)
+            .unwrap_or_default();
+        let lines = shown.or_else(|| (!output.is_empty()).then(|| output.split('\n').count()));
+        let unchanged = self.meta.and_then(|meta| meta.unchanged).unwrap_or(false);
+        let suffix = match unchanged {
+            true => format!(" · {}", t("drift.tool.read.unchanged")),
+            false => counted(
+                lines,
+                self.truncated(),
+                "drift.count.line.one",
+                "drift.count.line.other",
+            ),
+        };
+        let path = file_name(self.text("filePath"));
+
+        plain(t("settings.permissions.tool.read.title"), format!("{path}{suffix}"))
+    }
+
+    /// The tools that act on the machine or the web.
+    fn acting(&self) -> Option<Label> {
+        Some(match self.name {
+            "bash" => self.shell(),
+            "edit" | "write" => plain(self.change_title(), file_name(self.text("filePath"))),
+            "apply_patch" => plain(self.change_title(), self.patch_subtitle()),
+            "webfetch" => mono(t("drift.tool.fetch"), self.text("url").to_string()),
+            "generate_image" => plain(t("drift.tool.generateImage"), self.text("prompt").to_string()),
+            _ => return None,
+        })
+    }
+
+    /// What the model said a command does, or the command itself when it said nothing.
+    pub fn command_label(&self) -> (&'a str, bool) {
+        match self.text("description").trim() {
+            "" => (self.text("command"), true),
+            described => (described, false),
+        }
+    }
+
+    fn shell(&self) -> Label {
+        match self.command_label() {
+            ("", _) => plain(t("prompt.mode.shell"), String::new()),
+            (command, true) => Label {
+                title: command.lines().next().unwrap_or_default().into(),
+                title_mono: true,
+                ..Default::default()
+            },
+            (described, false) => plain(described, String::new()),
+        }
+    }
+
+    /// What a writing call does to its files, whatever the tool is called: Create, Delete, or Edit for anything else.
+    fn change_title(&self) -> &'static str {
+        let edit = t("settings.permissions.tool.edit.title");
+        if self.name == "write" {
+            let created = self.meta.and_then(|meta| meta.created) != Some(false);
+            return if created { t("drift.tool.create") } else { edit };
+        }
+        if self.name != "apply_patch" {
+            return edit;
+        }
+
+        let recorded: Vec<&str> = self.file_changes().iter().map(|file| file.kind.as_str()).collect();
+        let kinds = match recorded.is_empty() {
+            true => self.patch_headers().into_iter().map(|(kind, _)| kind).collect(),
+            false => recorded,
+        };
+        let all = |kind: &str| !kinds.is_empty() && kinds.iter().all(|known| *known == kind);
+        match (all("add"), all("delete")) {
+            (true, _) => t("drift.tool.create"),
+            (_, true) => t("drift.tool.delete"),
+            _ => edit,
+        }
+    }
+
+    /// The one file a patch touches, or how many.
+    fn patch_subtitle(&self) -> String {
+        let files = self.file_changes();
+        if let [only] = files {
+            let path = match only.relative_path.as_str() {
+                "" => &only.file_path,
+                relative => relative,
+            };
+            return file_name(path);
+        }
+        let paths = self.patch_headers();
+        if let (true, [(_, only)]) = (files.is_empty(), paths.as_slice()) {
+            return file_name(only);
+        }
+
+        let count = [files.len(), paths.len()].into_iter().find(|count| *count > 0);
+        count.map_or_else(String::new, |count| {
+            let key = match count {
+                1 => "drift.count.file.one",
+                _ => "drift.count.file.other",
+            };
+            t_with(key, &[("count", &count.to_string())])
+        })
+    }
+
+    /// Delegation, questions and everything else, down to a tool this build has never heard of.
+    fn delegated(&self) -> Label {
+        let done = self.status == ToolStatus::Done;
+        let title_when_done = || self.title.filter(|_| done).unwrap_or_default().to_string();
+        match self.name {
+            "task" => plain(
+                &task_heading(self.text("subagent_type"), self.text("description")),
+                String::new(),
+            ),
+            "spawn_thread" => {
+                let spawn = t("drift.tool.spawn");
+                match self.text("title") {
+                    "" => plain(spawn, String::new()),
+                    title => plain(&format!("{spawn} {title}"), String::new()),
+                }
+            }
+            "read_thread" => plain(t("drift.tool.readThread"), title_when_done()),
+            "question" => self.question(),
+            "skill" => match self.text("name") {
+                "" => plain(t("prompt.slash.badge.skill"), String::new()),
+                name => plain(name, String::new()),
+            },
+            "report_findings" => plain(t("drift.findings.title"), title_when_done()),
+            other => Label {
+                called: Some(other.into()),
+                subtitle: args_preview(self.input),
+                mono: true,
+                ..Default::default()
+            },
+        }
+    }
+
+    fn question(&self) -> Label {
+        let asked_async = self.meta.and_then(|meta| meta.asynchronous) == Some(true)
+            || self.input.get("async").and_then(Value::as_bool) == Some(true);
+        let title = match asked_async {
+            true => t("drift.tool.asyncQuestion"),
+            false => t("notification.question.title"),
+        };
+        let header = self
+            .input
+            .get("questions")
+            .and_then(|questions| questions.get(0))
+            .and_then(|first| first.get("header"))
+            .and_then(Value::as_str);
+        let subtitle = match self.text("question") {
+            "" => header.unwrap_or_default(),
+            question => question,
+        };
+
+        plain(title, subtitle.to_string())
     }
 }
 
-/// None for calls that never show as a row (todo lists).
-pub fn label(part: &Part) -> Option<Label> {
-    let Part::ToolCall {
-        name,
-        input,
-        status,
-        title,
-        output,
-        metadata,
-        ..
-    } = part
-    else {
-        return None;
-    };
-    if matches!(name.as_str(), "todowrite" | "todoread") {
-        return None;
-    }
-    let meta = metadata
-        .as_deref()
-        .and_then(|metadata| serde_json::to_value(metadata).ok())
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default();
-    let done = *status == ToolStatus::Done;
-    let call = Call {
-        name,
-        input: normalized(name, input, &meta),
-        meta,
-        output: output.as_deref().filter(|_| done).unwrap_or_default(),
-        title: title.as_deref(),
-        done,
-    };
-
-    Some(
-        context(&call)
-            .or_else(|| acting(&call))
-            .unwrap_or_else(|| delegated(&call)),
-    )
-}
-
-/// The input under the names the labels read: file tools name their file `filePath`, a patch its text `patchText`.
-fn normalized(name: &str, input: &Value, meta: &Map<String, Value>) -> Map<String, Value> {
-    let mut fields = match input {
-        Value::Object(fields) => fields.clone(),
-        other => Map::from_iter([("value".to_string(), other.clone())]),
-    };
-    let written = meta
-        .get("files")
-        .and_then(Value::as_array)
-        .and_then(|files| files.iter().find_map(Value::as_str));
-    if matches!(name, "read" | "edit" | "write")
-        && !fields.contains_key("filePath")
-        && let Some(path) = fields.get("path").and_then(Value::as_str)
-    {
-        let path = written.unwrap_or(path).to_string();
-        fields.insert("filePath".into(), path.into());
-    }
-    if name == "apply_patch"
-        && !fields.contains_key("patchText")
-        && let Some(patch) = fields.get("patch").cloned()
-    {
-        fields.insert("patchText".into(), patch);
-    }
-    fields
-}
-
-fn counted(value: Option<u64>, truncated: bool, one: &'static str, other: &'static str) -> String {
+fn counted(value: Option<usize>, truncated: bool, one: &'static str, other: &'static str) -> String {
     let Some(value) = value else {
         return String::new();
     };
@@ -131,211 +448,6 @@ fn mono(title: &str, subtitle: String) -> Label {
     }
 }
 
-/// The tools that only look: each names what it looked at and how much it found.
-fn context(call: &Call) -> Option<Label> {
-    Some(match call.name {
-        "read" => read(call),
-        "list" => {
-            let suffix = call.count("count", "drift.count.entry.one", "drift.count.entry.other");
-            let path = file_name(call.text("path"));
-            plain(t("settings.permissions.tool.list.title"), format!("{path}{suffix}"))
-        }
-        "glob" => {
-            let suffix = call.count("count", "drift.count.file.one", "drift.count.file.other");
-            let pattern = call.text("pattern");
-            mono(t("settings.permissions.tool.glob.title"), format!("{pattern}{suffix}"))
-        }
-        "grep" => {
-            let suffix = call.count("matches", "drift.count.match.one", "drift.count.match.other");
-            let pattern = call.text("pattern");
-            mono(t("settings.permissions.tool.grep.title"), format!("{pattern}{suffix}"))
-        }
-        "websearch" => {
-            let suffix = call.count("count", "drift.count.result.one", "drift.count.result.other");
-            let query = match call.text("query") {
-                "" => call.text("site"),
-                query => query,
-            };
-            plain(t("common.search.placeholder"), format!("{query}{suffix}"))
-        }
-        _ => return None,
-    })
-}
-
-/// A read names its file and the lines it showed, or that the file was unchanged since an earlier read.
-fn read(call: &Call) -> Label {
-    // The output also holds the read's paging note and reminders, so its own count comes first.
-    let shown = call.meta.get("shown").and_then(Value::as_u64);
-    let lines = shown.or_else(|| (!call.output.is_empty()).then(|| call.output.split('\n').count() as u64));
-    let unchanged = call.meta.get("unchanged").and_then(Value::as_bool).unwrap_or(false);
-    let suffix = match unchanged {
-        true => format!(" · {}", t("drift.tool.read.unchanged")),
-        false => counted(
-            lines,
-            call.truncated(),
-            "drift.count.line.one",
-            "drift.count.line.other",
-        ),
-    };
-    let path = file_name(call.text("filePath"));
-
-    plain(t("settings.permissions.tool.read.title"), format!("{path}{suffix}"))
-}
-
-/// The tools that act on the machine or the web.
-fn acting(call: &Call) -> Option<Label> {
-    Some(match call.name {
-        "bash" => shell(call),
-        "edit" | "write" => plain(change_title(call), file_name(call.text("filePath"))),
-        "apply_patch" => plain(change_title(call), patch_subtitle(call)),
-        "webfetch" => mono(t("drift.tool.fetch"), call.text("url").to_string()),
-        "generate_image" => plain(t("drift.tool.generateImage"), call.text("prompt").to_string()),
-        _ => return None,
-    })
-}
-
-/// What the model said a command does, or the command itself when it said nothing.
-fn shell(call: &Call) -> Label {
-    match (call.text("description").trim(), call.text("command")) {
-        ("", "") => plain(t("prompt.mode.shell"), String::new()),
-        ("", command) => Label {
-            title: command.lines().next().unwrap_or_default().into(),
-            title_mono: true,
-            ..Default::default()
-        },
-        (described, _) => plain(described, String::new()),
-    }
-}
-
-/// What a writing call does to its files, whatever the tool is called: Create, Delete, or Edit for anything else.
-fn change_title(call: &Call) -> &'static str {
-    let edit = t("settings.permissions.tool.edit.title");
-    if call.name == "write" {
-        let created = call.meta.get("created").and_then(Value::as_bool) != Some(false);
-        return if created { t("drift.tool.create") } else { edit };
-    }
-    if call.name != "apply_patch" {
-        return edit;
-    }
-
-    let recorded: Vec<String> = patch_files(call)
-        .iter()
-        .filter_map(|file| file.get("type").and_then(Value::as_str))
-        .map(str::to_string)
-        .collect();
-    let kinds = if recorded.is_empty() {
-        patch_input_kinds(call)
-    } else {
-        recorded
-    };
-    let all = |kind: &str| !kinds.is_empty() && kinds.iter().all(|known| known == kind);
-    match (all("add"), all("delete")) {
-        (true, _) => t("drift.tool.create"),
-        (_, true) => t("drift.tool.delete"),
-        _ => edit,
-    }
-}
-
-/// The files a patch changed, as the engine recorded them once it ran.
-fn patch_files<'a>(call: &'a Call) -> Vec<&'a Map<String, Value>> {
-    let recorded = call.meta.get("fileChanges").or_else(|| call.meta.get("files"));
-    recorded
-        .and_then(Value::as_array)
-        .map(|files| files.iter().filter_map(Value::as_object).collect())
-        .unwrap_or_default()
-}
-
-/// Each `*** Add File: path` style header of a patch still being written, as `(kind, path)`.
-fn patch_headers(call: &Call) -> Vec<(String, String)> {
-    let kinds = [("Add", "add"), ("Update", "update"), ("Delete", "delete")];
-    call.text("patchText")
-        .lines()
-        .filter_map(|line| {
-            let (verb, path) = line.strip_prefix("*** ")?.split_once(" File: ")?;
-            let kind = kinds.iter().find(|(known, _)| *known == verb)?.1;
-            Some((kind.to_string(), path.trim().to_string()))
-        })
-        .collect()
-}
-
-fn patch_input_kinds(call: &Call) -> Vec<String> {
-    patch_headers(call).into_iter().map(|(kind, _)| kind).collect()
-}
-
-/// The one file a patch touches, or how many.
-fn patch_subtitle(call: &Call) -> String {
-    let files = patch_files(call);
-    if let [only] = files.as_slice() {
-        let path = only.get("relativePath").or_else(|| only.get("filePath"));
-        return file_name(path.and_then(Value::as_str).unwrap_or_default());
-    }
-    let paths = patch_headers(call);
-    if let (true, [(_, only)]) = (files.is_empty(), paths.as_slice()) {
-        return file_name(only);
-    }
-
-    let count = [files.len(), paths.len()].into_iter().find(|count| *count > 0);
-    count.map_or_else(String::new, |count| {
-        let key = if count == 1 {
-            "drift.count.file.one"
-        } else {
-            "drift.count.file.other"
-        };
-        t_with(key, &[("count", &count.to_string())])
-    })
-}
-
-/// Delegation, questions and everything else, down to a tool this build has never heard of.
-fn delegated(call: &Call) -> Label {
-    let title_when_done = || call.title.filter(|_| call.done).unwrap_or_default().to_string();
-    match call.name {
-        "task" => plain(
-            &task_heading(call.text("subagent_type"), call.text("description")),
-            String::new(),
-        ),
-        "spawn_thread" => {
-            let spawn = t("drift.tool.spawn");
-            match call.text("title") {
-                "" => plain(spawn, String::new()),
-                title => plain(&format!("{spawn} {title}"), String::new()),
-            }
-        }
-        "read_thread" => plain(t("drift.tool.readThread"), title_when_done()),
-        "question" => question(call),
-        "skill" => match call.text("name") {
-            "" => plain(t("prompt.slash.badge.skill"), String::new()),
-            name => plain(name, String::new()),
-        },
-        "report_findings" => plain(t("drift.findings.title"), title_when_done()),
-        other => Label {
-            title: other.into(),
-            title_mono: true,
-            subtitle: args_preview(&call.input),
-            mono: true,
-        },
-    }
-}
-
-fn question(call: &Call) -> Label {
-    let flagged = |fields: &Map<String, Value>| fields.get("async").and_then(Value::as_bool) == Some(true);
-    let title = match flagged(&call.meta) || flagged(&call.input) {
-        true => t("drift.tool.asyncQuestion"),
-        false => t("notification.question.title"),
-    };
-    let header = call
-        .input
-        .get("questions")
-        .and_then(|questions| questions.get(0))
-        .and_then(|first| first.get("header"))
-        .and_then(Value::as_str);
-    let subtitle = match call.text("question") {
-        "" => header.unwrap_or_default(),
-        question => question,
-    };
-
-    plain(title, subtitle.to_string())
-}
-
 pub fn task_heading(agent: &str, description: &str) -> String {
     let label = match agent {
         "" => t("drift.tool.task").to_string(),
@@ -354,16 +466,18 @@ pub fn agent_label(name: &str) -> String {
         "plan" => t("drift.agent.plan").into(),
         "general" => t("drift.agent.general").into(),
         "explore" => t("drift.agent.explore").into(),
-        _ => {
-            let mut chars = name.chars();
-            chars
-                .next()
-                .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
-        }
+        _ => capitalized(name),
     }
 }
 
-fn file_name(path: &str) -> String {
+pub fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+}
+
+pub fn file_name(path: &str) -> String {
     path.rsplit(['/', '\\'])
         .find(|piece| !piece.is_empty())
         .unwrap_or_default()
@@ -371,8 +485,11 @@ fn file_name(path: &str) -> String {
 }
 
 /// `key=value` for each argument, cut short.
-fn args_preview(input: &Map<String, Value>) -> String {
-    let joined = input
+fn args_preview(input: &Value) -> String {
+    let Some(fields) = input.as_object() else {
+        return String::new();
+    };
+    let joined = fields
         .iter()
         .map(|(key, value)| match value {
             Value::String(text) => format!("{key}={text}"),

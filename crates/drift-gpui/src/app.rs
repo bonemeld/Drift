@@ -25,7 +25,7 @@ use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
-    WindowControlArea, WindowOptions, div, img, px, size, svg,
+    WindowControlArea, WindowOptions, div, img, point, px, size, svg,
 };
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
@@ -110,11 +110,11 @@ pub fn run(client: Client, args: Args) {
                     appears_transparent: true,
                     traffic_light_position: None,
                 }),
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(1280.), px(820.)),
-                    cx,
-                ))),
+                // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
+                window_bounds: Some(WindowBounds::Windowed(match args.snapshot {
+                    Some(_) => Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(820.))),
+                    None => Bounds::centered(None, size(px(1280.), px(820.)), cx),
+                })),
                 window_min_size: Some(size(px(900.), px(560.))),
                 // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
                 show: args.snapshot.is_none(),
@@ -191,12 +191,16 @@ impl Shell {
                 shell.submit(id.clone(), text, cx);
             }
             shell.open(Some(id), window, cx);
-            if args.top {
-                shell.transcript.update(cx, Transcript::seek_top);
+            if let Some(at) = args.at {
+                shell.transcript.update(cx, |transcript, cx| transcript.seek(at, cx));
             }
         }
         #[cfg(feature = "snapshot")]
         shell.stage_picker(window, cx);
+        #[cfg(feature = "snapshot")]
+        if shell.stage.as_deref() == Some("open") {
+            shell.transcript.update(cx, |transcript, _| transcript.open_all = true);
+        }
         if let Some(path) = args.snapshot.clone() {
             snapshot(path, args.wait, window, cx);
         }
@@ -260,6 +264,7 @@ impl Shell {
         if let (Some(what), Some(session)) = (self.stage.clone(), self.open_session(cx)) {
             self.attention.stage(&what, &session);
         }
+        self.show_waiting(cx);
 
         let open = self.open_session(cx);
         if self.selected_workspace.is_none()
@@ -394,6 +399,7 @@ impl Shell {
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         if self.attention.apply(&event) {
+            self.show_waiting(cx);
             return cx.notify();
         }
         match &event {
@@ -439,6 +445,18 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    /// Tells the transcript which calls wait for the user's leave.
+    fn show_waiting(&self, cx: &mut Context<Self>) {
+        let calls = self
+            .attention
+            .permissions
+            .iter()
+            .map(|request| request.call_id.clone())
+            .collect();
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_waiting(calls, cx));
     }
 
     /// Reads the providers and their models again after the engine says the catalog changed.

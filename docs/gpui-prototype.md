@@ -14,9 +14,17 @@ composer, and nothing else.
 - Opens a conversation at its newest 200 messages and reads the page before as the list draws its first row,
   the view staying where it is, so scrolling up reaches the first message of any conversation (`--top` opens
   there, for a snapshot). The messages sit in a virtual list (GPUI Kit's `MessageScroller`), markdown through
-  the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones pulse) worded as
+  the kit's `TextView` with syntect highlighting, tool calls as one-line rows (running ones breathe) worded as
   the web app words them (`tools.rs` is `src/ui/tool-labels.ts`: a read's file and lines, a search's count, a
   patch's file or how many, a command's description or the command itself).
+- Folds a turn's calls as the web app does (`transcript/groups.rs`): reads, searches and listings into one
+  "Read 3 files, searched 2 patterns" row, runs of commands, fetches and other grouped kinds into one "Ran 2
+  commands" row, across the steps of a turn; a step whose calls all joined the row above draws nothing. A row
+  opens to its calls, and a call to its body (`transcript/body.rs`): a command and its output, a change as a
+  diff, a read's lines, a subagent's prompt and answer, or any other tool's input and output. Each row says how
+  long it took, counting on while it runs; a command that runs past five seconds opens by itself; a call waiting
+  for leave says so. The turn's newest message shows "Thinking" with the heading of what the model reasons
+  about. `--at N` opens at message N (`--top` is `--at 0`); `--stage open` opens every row, for a snapshot.
 - Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is
   the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
   event socket over channels) and later a connection to another computer's. Views never reach into the engine's

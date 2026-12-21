@@ -294,3 +294,16 @@ pub fn agent_items(agents: &[Agent]) -> Vec<Item> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::days;
+
+    #[test]
+    fn dates_count_days_since_1970() {
+        assert_eq!(days("1970-01-01"), Some(0));
+        assert_eq!(days("2000-03-01"), Some(11_017));
+        assert_eq!(days("2026-12-21"), Some(20_808));
+        assert_eq!(days("soon"), None);
+    }
+}
