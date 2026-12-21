@@ -31,7 +31,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `search=words`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `search=words`, `archive`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -51,6 +51,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             shell.toggle_search(window, cx);
             shell.stage_search(&stage["search=".len()..], window, cx);
         }
+        "archive" => shell.open_archive(window, cx),
         "rename" => {
             if let Some(session) = open {
                 shell.start_rename(session, window, cx);

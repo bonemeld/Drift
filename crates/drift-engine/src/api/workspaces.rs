@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 
 use crate::Engine;
 use crate::event::Event;
-use crate::store::Workspace;
+use crate::store::{RemovedWorkspace, Workspace};
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct NewWorkspace {
@@ -74,6 +74,15 @@ pub(super) async fn list(State(engine): State<Arc<Engine>>) -> Result<Json<Vec<W
         .workspaces()
         .map(Json)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// Workspaces taken off the sidebar whose conversations are not yet purged, most recently removed first; adding
+/// one's folder again brings it back.
+#[utoipa::path(get, path = "/workspaces/removed", operation_id = "listRemovedWorkspaces", responses((status = 200, body = Vec<RemovedWorkspace>)))]
+pub(super) async fn removed(
+    State(engine): State<Arc<Engine>>,
+) -> Result<Json<Vec<RemovedWorkspace>>, crate::api::error::ApiError> {
+    Ok(Json(engine.store.removed_workspaces()?))
 }
 
 #[utoipa::path(

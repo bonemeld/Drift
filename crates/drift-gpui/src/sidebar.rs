@@ -1,8 +1,10 @@
 //! The sidebar: workspaces with their conversations, newest first, and Settings at the foot.
 
+use std::sync::Arc;
+
 use drift_engine::session::types::Session;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    AnyElement, Context, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, WindowControlArea, div, img, prelude::FluentBuilder as _, px, svg,
 };
 
@@ -63,7 +65,12 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .child(t("drift.sidebar.workspaces")),
                 )
                 .child(control::hinted(search, t("drift.search.sessions.placeholder")))
-                .child(top_icon("icons/archive.svg"))
+                .child(control::hinted(
+                    row_button("archive-open", "icons/archive.svg")
+                        .ml(px(4.))
+                        .on_click(cx.listener(|shell, _, window, cx| shell.open_archive(window, cx))),
+                    t("drift.sidebar.archived"),
+                ))
                 .child(
                     row_button("add-workspace", "icons/plus.svg")
                         .ml(px(4.))
@@ -106,18 +113,6 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .child(t("sidebar.settings")),
                 ),
         )
-}
-
-fn top_icon(path: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(26.))
-        .ml(px(4.))
-        .rounded(px(6.))
-        .hover(|button| button.bg(color::raised()))
-        .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
 }
 
 /// A small square button of a row: quiet until the pointer is on it.
@@ -257,21 +252,29 @@ fn paging(workspace: &str, what: &str, label: String, more: Option<usize>, cx: &
 }
 
 fn workspace_tile(entry: &WorkspaceEntry) -> AnyElement {
-    if let Some(icon) = &entry.icon {
-        return img(icon.clone()).size(px(20.)).rounded(px(5.)).into_any_element();
+    tile(&entry.info.name, &entry.info.path, entry.icon.as_ref(), 20.)
+}
+
+/// A workspace's image, or its initials on its folder's hue, `size` points square.
+pub fn tile(name: &str, path: &str, icon: Option<&Arc<Image>>, size: f32) -> AnyElement {
+    if let Some(icon) = icon {
+        return img(icon.clone())
+            .size(px(size))
+            .rounded(px(size / 4.))
+            .into_any_element();
     }
     div()
         .flex()
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .size(px(20.))
-        .rounded(px(5.))
-        .bg(tile_color(&entry.info.path))
-        .text_size(px(9.3))
+        .size(px(size))
+        .rounded(px(size / 4.))
+        .bg(tile_color(path))
+        .text_size(px(size * 0.465))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(gpui_kit::white().opacity(0.85))
-        .child(initials(&entry.info.name))
+        .child(initials(name))
         .into_any_element()
 }
 

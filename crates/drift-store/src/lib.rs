@@ -79,6 +79,15 @@ pub struct Workspace {
     pub last_used: i64,
 }
 
+/// A workspace off the sidebar, kept with its conversations until the purge.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedWorkspace {
+    #[serde(flatten)]
+    pub workspace: Workspace,
+    pub removed_at: i64,
+}
+
 pub fn open(dir: &Path) -> rusqlite::Result<Store> {
     std::fs::create_dir_all(dir).ok();
     open_file(&dir.join(DATABASE_FILE))
@@ -131,6 +140,22 @@ impl Store {
             "SELECT {WORKSPACE_COLUMNS} FROM workspace WHERE removed_at IS NULL ORDER BY last_used DESC"
         ))?;
         let rows = stmt.query_map([], map_workspace)?;
+
+        rows.collect()
+    }
+
+    /// Workspaces taken off the sidebar and not yet purged, most recently removed first.
+    pub fn removed_workspaces(&self) -> rusqlite::Result<Vec<RemovedWorkspace>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {WORKSPACE_COLUMNS}, removed_at FROM workspace WHERE removed_at IS NOT NULL ORDER BY removed_at DESC"
+        ))?;
+        let rows = stmt.query_map([], |row| {
+            Ok(RemovedWorkspace {
+                workspace: map_workspace(row)?,
+                removed_at: row.get(5)?,
+            })
+        })?;
 
         rows.collect()
     }
@@ -377,7 +402,12 @@ pub(crate) mod tests {
         assert!(store.remove_workspace(&added.id).unwrap());
         assert!(!store.remove_workspace(&added.id).unwrap(), "already removed");
         assert!(store.workspaces().unwrap().is_empty());
+        let removed = store.removed_workspaces().unwrap();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].workspace, added);
+        assert!(removed[0].removed_at > 0);
         assert_eq!(store.add_workspace("C:/repo", "again", "").unwrap().id, added.id);
+        assert!(store.removed_workspaces().unwrap().is_empty());
     }
 
     #[test]

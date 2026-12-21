@@ -179,4 +179,7 @@ async fn a_workspace_is_renamed_then_removed() {
     assert_eq!(response_status(harness.delete(&format!("/workspaces/{id}"))).await, 404);
     let listed = json_response(harness.get("/workspaces")).await;
     assert!(listed.as_array().unwrap().iter().all(|workspace| workspace["id"] != id));
+    let removed = json_response(harness.get("/workspaces/removed")).await;
+    assert_eq!(removed[0]["id"].as_str(), Some(id));
+    assert!(removed[0]["removedAt"].as_i64().unwrap() > 0);
 }

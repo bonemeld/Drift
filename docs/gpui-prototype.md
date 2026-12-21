@@ -74,6 +74,10 @@ composer, and nothing else.
   conversations whose text holds the words, each with the excerpt around the match highlighted and an Archived
   badge where it applies. The engine answers through `GET /search` a moment after typing stops; Up, Down and Enter
   pick a hit, which opens at the matching message (`seek_message`); Escape closes it. `--stage search=words`.
+- Opens the archive from the sidebar's archive button (`archive.rs`): removed workspaces and archived threads,
+  each with when it goes for good (seven days on) and a restore. Restoring a thread whose workspace was removed
+  brings the workspace back too, then opens the thread. The engine gained `GET /workspaces/removed`; archived
+  threads come from `GET /sessions?archived=true`. `--stage archive`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

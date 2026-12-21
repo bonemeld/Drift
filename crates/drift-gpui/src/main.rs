@@ -2,6 +2,7 @@
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
+mod archive;
 mod attach;
 mod attention;
 mod choice;

@@ -26,7 +26,7 @@ use drift_engine::session::revert::Undone;
 use drift_engine::session::tasks::TaskRecord;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
-use drift_engine::store::{QueuedPrompt, SearchHit, Workspace};
+use drift_engine::store::{QueuedPrompt, RemovedWorkspace, SearchHit, Workspace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -122,13 +122,24 @@ impl Client {
         self.post("/workspaces".into(), &body).await
     }
 
-    /// Archives a conversation: it leaves the sidebar and is removed for good after seven days.
-    pub async fn archive(&self, session_id: &str) -> Result<Session, Error> {
+    /// Workspaces off the sidebar whose conversations are not yet purged, most recently removed first.
+    pub async fn removed_workspaces(&self) -> Result<Vec<RemovedWorkspace>, Error> {
+        self.get("/workspaces/removed".into()).await
+    }
+
+    /// Archives a conversation, or brings it back: archived, it leaves the sidebar and is removed for good after
+    /// seven days.
+    pub async fn archive(&self, session_id: &str, archived: bool) -> Result<Session, Error> {
         let body = PatchSession {
-            archived: Some(true),
+            archived: Some(archived),
             ..Default::default()
         };
         self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
+    }
+
+    /// Every archived conversation of every workspace, newest first, subagents' left out.
+    pub async fn archived_sessions(&self) -> Result<Vec<Session>, Error> {
+        self.every("archived=true&subagents=active").await
     }
 
     pub async fn rename(&self, session_id: &str, title: String) -> Result<Session, Error> {
@@ -184,16 +195,18 @@ impl Client {
 
     /// Every live conversation of a workspace, its own and its spawned threads, read a page at a time.
     pub async fn every_session(&self, workspace_id: &str) -> Result<Vec<Session>, Error> {
+        self.every(&format!("workspace={}", encoded(workspace_id))).await
+    }
+
+    /// Every conversation the session list's `filter` holds, read a page at a time.
+    async fn every(&self, filter: &str) -> Result<Vec<Session>, Error> {
         const PAGE: usize = 200;
-        let workspace = encoded(workspace_id);
         let mut every: Vec<Session> = Vec::new();
         loop {
             let before = every
                 .last()
                 .map_or_else(String::new, |last| format!("&before={}", encoded(&last.id)));
-            let page: Vec<Session> = self
-                .get(format!("/sessions?workspace={workspace}&limit={PAGE}{before}"))
-                .await?;
+            let page: Vec<Session> = self.get(format!("/sessions?{filter}&limit={PAGE}{before}")).await?;
             let full = page.len() == PAGE;
             every.extend(page);
             if !full {

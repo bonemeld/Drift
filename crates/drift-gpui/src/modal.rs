@@ -7,7 +7,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, FontWeight, Image, InteractiveElement as _, IntoElement,
     KeyDownEvent, MouseButton, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    black, div, img, px,
+    black, div, img, prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::app::Shell;
@@ -27,6 +27,7 @@ pub enum Modal {
         icon: String,
         preview: Option<Arc<Image>>,
     },
+    Archive(crate::archive::Archive),
 }
 
 pub struct ModalState {
@@ -100,6 +101,7 @@ impl Shell {
     pub fn confirm_modal(&mut self, cx: &mut Context<Self>) {
         match self.modal.open.take() {
             Some(Modal::RemoveWorkspace { id, .. }) => self.remove_workspace(id, cx),
+            Some(Modal::Archive(_)) | None => {}
             Some(Modal::EditWorkspace { id, icon, .. }) => {
                 let name = self.modal.name.read(cx).value().trim().to_string();
                 let patch = WorkspacePatch {
@@ -109,7 +111,6 @@ impl Shell {
                 };
                 self.patch_workspace(id, patch, cx);
             }
-            None => {}
         }
         cx.notify();
     }
@@ -222,22 +223,29 @@ fn remove_body(name: &str, cx: &mut Context<Shell>) -> AnyElement {
 }
 
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let body = match shell.modal.open.as_ref()? {
+    let modal = shell.modal.open.as_ref()?;
+    let body = match modal {
         Modal::RemoveWorkspace { name, .. } => remove_body(name, cx),
         Modal::EditWorkspace {
             path, icon, preview, ..
         } => edit_body(shell, path, icon, preview.as_ref(), cx),
+        Modal::Archive(archive) => crate::archive::render(shell, archive, cx),
     };
+    let listing = matches!(modal, Modal::Archive(_));
     let card = div()
         .id("modal-card")
         .occlude()
-        .w(px(384.))
+        .flex()
+        .flex_col()
+        .w(px(if listing { 512. } else { 384. }))
+        .max_h(relative(0.7))
+        .overflow_hidden()
         .rounded(px(12.))
         .border_1()
         .border_color(color::edge())
         .bg(color::overlay())
         .shadow_lg()
-        .p(px(16.))
+        .when(!listing, |card| card.p(px(16.)))
         .text_color(color::ink())
         .child(body);
     let overlay = div()

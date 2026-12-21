@@ -42,7 +42,7 @@ pub struct WorkspaceEntry {
 }
 
 /// How many of a workspace's conversations are read at once.
-const SESSIONS: usize = 60;
+pub const SESSIONS: usize = 60;
 /// How many of a workspace's conversations the sidebar lists before "Load more".
 pub const SHOWN: usize = 5;
 
@@ -681,16 +681,7 @@ impl Shell {
                     self.transcript.update(cx, |transcript, cx| transcript.open(None, cx));
                 }
             }
-            Event::WorkspaceCreated { workspace } if self.workspace(&workspace.id).is_some() => {}
-            Event::WorkspaceCreated { workspace } => self.workspaces.insert(
-                0,
-                WorkspaceEntry {
-                    info: workspace.clone(),
-                    icon: workspace_icon(&workspace.icon),
-                    sessions: Vec::new(),
-                    shown: SHOWN,
-                },
-            ),
+            Event::WorkspaceCreated { workspace } => self.put_workspace(workspace),
             _ => {
                 self.transcript
                     .update(cx, |transcript, cx| transcript.apply(&event, cx));
@@ -749,6 +740,19 @@ impl Shell {
         entry
             .sessions
             .sort_by_key(|session| std::cmp::Reverse(session.updated_at));
+    }
+
+    /// Lists a workspace at the top of the sidebar, unless it is already listed.
+    pub fn put_workspace(&mut self, workspace: &Workspace) {
+        if self.workspace(&workspace.id).is_none() {
+            let entry = WorkspaceEntry {
+                info: workspace.clone(),
+                icon: workspace_icon(&workspace.icon),
+                sessions: Vec::new(),
+                shown: SHOWN,
+            };
+            self.workspaces.insert(0, entry);
+        }
     }
 
     fn workspace(&self, id: &str) -> Option<&WorkspaceEntry> {
@@ -825,7 +829,7 @@ impl Shell {
         }
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            if let Err(error) = client.archive(&session_id).await {
+            if let Err(error) = client.archive(&session_id, true).await {
                 this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }
         })
