@@ -365,7 +365,9 @@ impl Shell {
         self.attention.set(loaded.permissions, loaded.questions);
         #[cfg(feature = "snapshot")]
         if let (Some(what), Some(session)) = (self.stage.clone(), self.open_session(cx)) {
-            self.attention.stage(&what, &session);
+            for part in what.split('+') {
+                self.attention.stage(part, &session);
+            }
         }
         self.show_waiting(cx);
 

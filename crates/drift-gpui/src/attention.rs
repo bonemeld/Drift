@@ -7,7 +7,10 @@ use drift_engine::event::Event;
 use drift_engine::permission::{Grant, Reply, Request as PermissionRequest};
 use drift_engine::question::{Question, Request as QuestionRequest};
 use drift_engine::tool::Reason;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
@@ -602,13 +605,7 @@ fn stack_strip(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         "drift.question.stack.position",
         &[("current", &position.to_string()), ("total", &total.to_string())],
     );
-    let waits = (!shown.is_async).then(|| {
-        div()
-            .ml_auto()
-            .text_size(px(12.))
-            .text_color(color::ink_faint())
-            .child(t("drift.question.blocking"))
-    });
+    let picker = stack_picker(shell, &shown.id, cx);
 
     Some(
         div()
@@ -629,9 +626,80 @@ fn stack_strip(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                     .child(place),
             )
             .child(next)
-            .children(waits)
+            .child(div().ml_auto().min_w_0().child(picker))
             .into_any_element(),
     )
+}
+
+/// The waiting requests, each by what it asks and the thread it came from, any of which can come forward.
+fn stack_picker(shell: &Shell, shown: &str, cx: &mut Context<Shell>) -> AnyElement {
+    let items: Vec<(String, String, String)> = shell
+        .attention
+        .questions
+        .iter()
+        .map(|request| {
+            let title = request
+                .questions
+                .first()
+                .map(|question| question.header.clone())
+                .filter(|header| !header.is_empty())
+                .unwrap_or_else(|| t_with("drift.question.number", &[("number", "1")]));
+            let thread = shell
+                .session(&request.session_id)
+                .map(|session| session.title.clone())
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| t("drift.composer.anotherThread").to_string());
+            let detail = match request.is_async {
+                true => thread,
+                false => format!("{} · {thread}", t("drift.question.blocking")),
+            };
+            (request.id.clone(), title, detail)
+        })
+        .collect();
+    let current = items
+        .iter()
+        .find(|(id, ..)| id == shown)
+        .map(|(_, title, _)| title.clone())
+        .unwrap_or_default();
+    let (shell, shown) = (cx.entity().downgrade(), shown.to_string());
+    Button::new("ask-pick")
+        .ghost()
+        .xsmall()
+        .label(current)
+        .dropdown_caret(true)
+        .tooltip(t("drift.question.stack.pick"))
+        .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
+            let menu = menu.min_w(px(352.)).max_w(px(352.)).scrollable(true);
+            items.iter().fold(menu, |menu, (id, title, detail)| {
+                let (title, detail) = (title.clone(), detail.clone());
+                let (shell, id) = (shell.clone(), id.clone());
+                let item = PopupMenuItem::element(move |_, _| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .child(div().truncate().child(title.clone()))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(color::ink_faint())
+                                .child(detail.clone()),
+                        )
+                })
+                .checked(id == shown)
+                .on_click(move |_, _, cx| {
+                    shell
+                        .update(cx, |shell, cx| {
+                            shell.attention.focused = Some(id.clone());
+                            cx.notify();
+                        })
+                        .ok();
+                });
+                menu.item(item)
+            })
+        })
+        .into_any_element()
 }
 
 fn question_header(

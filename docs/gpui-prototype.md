@@ -132,6 +132,9 @@ composer, and nothing else.
   web shell: in the editor the environment names or the first usual one installed (VS Code, Cursor, Windsurf, Zed,
   Sublime Text, Notepad++) at the line, else with the system's handler, and a program or script is only shown in
   its folder. A shell output's Open full output goes the same way.
+- The question card's stack strip, with several requests waiting, ends with a picker of them all (what each asks,
+  whether a turn waits on it, its thread) that brings any one forward. Attention stages chain too
+  (`question+click=X,Y`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
