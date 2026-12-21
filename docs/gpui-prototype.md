@@ -56,6 +56,12 @@ composer, and nothing else.
   data URLs, archives, binaries and files over the web app's size limits are refused in the notice line. Staged
   files show over the text box with a thumbnail or icon, their size, and a remove button. A sent prompt shows its
   images as thumbnails (each decoded once, as it is first drawn) and other files as chips with their kind.
+- Marks each sidebar row with what its conversation is doing (`sidebar.rs`, `work.rs`): amber while it waits on the
+  user, an hourglass while it waits only on its background workers and commands (named on hover), a breathing dot at
+  work, a ring for a queued worker, red after a refused prompt. Subagents' conversations nest under their parent,
+  indented by depth, while they work, wait in the queue, wait on the user, or are open; a background worker shows
+  the layers mark. Rows fork or archive from hover buttons; workspace tiles take two initials and the web app's
+  hue for the folder. `--stage workers` draws a made-up worker tree.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

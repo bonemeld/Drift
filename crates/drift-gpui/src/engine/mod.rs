@@ -15,11 +15,13 @@ use drift_engine::api::sessions::{
 };
 use drift_engine::api::workspaces::NewWorkspace;
 use drift_engine::api::{Answer, ErrorBody, Method};
+use drift_engine::background::ProcessRecord;
 use drift_engine::config::Config;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
 use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::revert::Undone;
+use drift_engine::session::tasks::TaskRecord;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
 use drift_engine::store::{QueuedPrompt, Workspace};
@@ -149,6 +151,21 @@ impl Client {
             encoded(session_id)
         ))
         .await
+    }
+
+    /// The conversations `parent_id` launched or spawned, newest first.
+    pub async fn children(&self, parent_id: &str) -> Result<Vec<Session>, Error> {
+        self.get(format!("/sessions?parent={}&limit=200", encoded(parent_id)))
+            .await
+    }
+
+    /// Every worker a conversation launched, oldest first, each without its result.
+    pub async fn tasks(&self, session_id: &str) -> Result<Vec<TaskRecord>, Error> {
+        self.get(format!("/sessions/{}/tasks", encoded(session_id))).await
+    }
+
+    pub async fn processes(&self, session_id: &str) -> Result<Vec<ProcessRecord>, Error> {
+        self.get(format!("/sessions/{}/processes", encoded(session_id))).await
     }
 
     /// Workspace paths matching what follows an `@`, best first; folders end in `/`.

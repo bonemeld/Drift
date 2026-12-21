@@ -3,14 +3,14 @@
 use drift_engine::session::types::Session;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, WindowControlArea, div, img, prelude::FluentBuilder as _, px, rgb,
-    svg,
+    StatefulInteractiveElement as _, Styled as _, WindowControlArea, div, img, prelude::FluentBuilder as _, px, svg,
 };
 
 use crate::app::{Shell, WorkspaceEntry};
 use crate::attention::Waiting;
 use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
+use crate::work::Background;
 
 /// How many more conversations "Load more" lists at a time.
 const MORE: usize = 10;
@@ -178,12 +178,11 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     }
 
     let hidden = entry.sessions.len().saturating_sub(entry.shown);
-    let rows = entry
-        .sessions
-        .iter()
-        .take(entry.shown)
-        .map(|session| session_row(shell, session, open == Some(session.id.as_str()), cx))
-        .collect::<Vec<_>>();
+    let mut rows = Vec::new();
+    for session in entry.sessions.iter().take(entry.shown) {
+        rows.push(session_row(shell, session, open == Some(session.id.as_str()), cx));
+        rows.extend(child_rows(shell, &session.id, 0, open, cx));
+    }
     let empty = entry.sessions.is_empty().then(|| {
         div()
             .h(px(28.))
@@ -242,38 +241,60 @@ fn workspace_tile(entry: &WorkspaceEntry) -> AnyElement {
     if let Some(icon) = &entry.icon {
         return img(icon.clone()).size(px(20.)).rounded(px(5.)).into_any_element();
     }
-    let letter = entry.info.name.chars().next().unwrap_or('?').to_uppercase().to_string();
     div()
         .flex()
+        .flex_shrink_0()
         .items_center()
         .justify_center()
         .size(px(20.))
         .rounded(px(5.))
-        .bg(tile_color(&entry.info.name))
-        .text_size(px(10.))
+        .bg(tile_color(&entry.info.path))
+        .text_size(px(9.3))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::ink())
-        .child(letter)
+        .text_color(gpui_kit::white().opacity(0.85))
+        .child(initials(&entry.info.name))
         .into_any_element()
 }
 
-/// A muted colour picked by the name, so a workspace keeps its tile colour.
-fn tile_color(name: &str) -> gpui_kit::Hsla {
-    const TILES: [u32; 6] = [0x4b3a6e, 0x2f5d57, 0x6b4a32, 0x34506e, 0x5d3550, 0x4d5a2e];
-    let hash = name
-        .bytes()
-        .fold(0u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(byte.into()));
-    rgb(TILES[hash as usize % TILES.len()]).into()
+/// The first letters of a workspace name's first two words, as its tile shows them.
+pub fn initials(name: &str) -> String {
+    let words = name.split([' ', '-', '_', '.']).filter(|word| !word.is_empty());
+    let letters: String = words.take(2).filter_map(|word| word.chars().next()).collect();
+    match letters.is_empty() {
+        true => name.chars().take(1).collect::<String>().to_uppercase(),
+        false => letters.to_uppercase(),
+    }
+}
+
+/// A muted hue picked by the folder, as the web app picks it, so a workspace keeps its tile colour.
+fn tile_color(path: &str) -> gpui_kit::Hsla {
+    const HUES: [f32; 6] = [212., 262., 330., 24., 96., 168.];
+    let hash = path
+        .encode_utf16()
+        .fold(0i32, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()));
+    let hue = HUES[hash.unsigned_abs() as usize % HUES.len()];
+    gpui_kit::hsla(hue / 360., 0.24, 0.31, 1.)
+}
+
+fn title(session: &Session) -> String {
+    match session.title.as_str() {
+        "" => t("drift.thread.untitled").to_string(),
+        title => title.to_string(),
+    }
 }
 
 fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Shell>) -> AnyElement {
     let id = session.id.clone();
-    let running = shell.running.contains(&session.id);
-    let title = match session.title.as_str() {
-        "" => t("drift.thread.untitled").to_string(),
-        title => title.to_string(),
-    };
+    let title = title(session);
     let group = SharedString::from(format!("s-{id}"));
+    let fork = row_button(SharedString::from(format!("fork-{id}")), "icons/git-branch.svg").on_click({
+        let id = id.clone();
+        cx.listener(move |shell, _, window, cx| {
+            cx.stop_propagation();
+            shell.fork_session(id.clone(), None, window, cx);
+        })
+    });
+    let fork = control::hinted(fork, t("drift.slash.fork.active.description"));
     let archive = row_button(SharedString::from(format!("archive-{id}")), "icons/archive.svg").on_click({
         let id = id.clone();
         cx.listener(move |shell, _, window, cx| {
@@ -281,6 +302,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             shell.archive(id.clone(), window, cx);
         })
     });
+    let archive = control::hinted(archive, t("command.session.archive"));
     div()
         .id(group.clone())
         .group(group.clone())
@@ -296,15 +318,17 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .when(open, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
-        .children(status_dot(shell, session, running))
+        .children(status_dot(shell, &session.id))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
                 .text_size(px(13.44))
-                .text_color(color::ink())
-                .when(open, |title| title.font_weight(FontWeight::MEDIUM))
+                .text_color(match open {
+                    true => color::ink(),
+                    false => color::ink_muted(),
+                })
                 .child(title),
         )
         .child(
@@ -319,37 +343,155 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             div()
                 .absolute()
                 .right(px(3.))
+                .flex()
                 .invisible()
                 .group_hover(group, |actions| actions.visible())
+                .child(fork)
                 .child(archive),
         )
         .into_any_element()
 }
 
-/// What a conversation is doing, as a dot before its title: waiting on the user, or at work.
-fn status_dot(shell: &Shell, session: &Session, running: bool) -> Option<AnyElement> {
+/// The subagents' conversations under `parent` worth seeing now: at work, queued, waiting on the user, open, or
+/// over one that is, nested by depth.
+fn child_rows(
+    shell: &Shell,
+    parent: &str,
+    depth: usize,
+    open: Option<&str>,
+    cx: &mut Context<Shell>,
+) -> Vec<AnyElement> {
+    let mut rows = Vec::new();
+    for child in shell.work.children(parent) {
+        let nested = child_rows(shell, &child.id, depth + 1, open, cx);
+        let shown = !nested.is_empty()
+            || open == Some(child.id.as_str())
+            || shell.running.contains(&child.id)
+            || shell.work.working(&child.id)
+            || shell.attention.waiting(&child.id).is_some();
+        if shown {
+            rows.push(child_row(shell, child, depth, open == Some(child.id.as_str()), cx));
+            rows.extend(nested);
+        }
+    }
+    rows
+}
+
+fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut Context<Shell>) -> AnyElement {
+    let id = child.id.clone();
+    let mark = match shell.work.background_worker(&child.id) {
+        true => control::hinted(
+            div()
+                .id(SharedString::from(format!("bg-{id}")))
+                .flex()
+                .justify_center()
+                .w(px(12.))
+                .child(
+                    svg()
+                        .path("icons/layers.svg")
+                        .size(px(12.))
+                        .text_color(color::accent().opacity(0.8)),
+                ),
+            t("drift.task.background"),
+        )
+        .into_any_element(),
+        false => div()
+            .w(px(12.))
+            .flex_shrink_0()
+            .text_center()
+            .text_size(px(11.2))
+            .text_color(color::ink_faint())
+            .child("\u{21b3}")
+            .into_any_element(),
+    };
+    div()
+        .id(SharedString::from(format!("child-{id}")))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .h(px(28.))
+        .pl(px(20. + depth as f32 * 14.))
+        .pr(px(8.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .when(open, |row| row.bg(color::selected()))
+        .hover(|row| row.bg(color::hover()))
+        .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
+        .child(mark)
+        .children(status_dot(shell, &child.id))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(12.))
+                .text_color(match open {
+                    true => color::ink(),
+                    false => color::ink_faint(),
+                })
+                .child(title(child)),
+        )
+        .into_any_element()
+}
+
+/// What a conversation is doing, as a mark before its title: waiting on the user, waiting on its background work,
+/// at work, queued, or refused.
+fn status_dot(shell: &Shell, session_id: &str) -> Option<AnyElement> {
     let dot = |name: &str| {
         div()
-            .id(SharedString::from(format!("{name}-{}", session.id)))
+            .id(SharedString::from(format!("{name}-{session_id}")))
             .size(px(6.))
             .flex_shrink_0()
             .rounded_full()
     };
-    match (shell.attention.waiting(&session.id), running) {
-        (Some(waiting), _) => {
-            let what = match waiting {
-                Waiting::Permission => "drift.thread.waitingForPermission",
-                Waiting::Answer => "drift.thread.waitingForAnswer",
-            };
-            Some(control::hinted(dot("waiting").bg(color::warn()), t(what)).into_any_element())
-        }
-        (None, true) => {
-            let working = control::hinted(dot("working").bg(color::accent()), t("drift.thread.working"));
-            let id = SharedString::from(format!("pulse-{}", session.id));
-            Some(motion::breathe(working, id).into_any_element())
-        }
-        (None, false) => None,
+    if let Some(waiting) = shell.attention.waiting(session_id) {
+        let what = match waiting {
+            Waiting::Permission => "drift.thread.waitingForPermission",
+            Waiting::Answer => "drift.thread.waitingForAnswer",
+        };
+        return Some(control::hinted(dot("waiting").bg(color::warn()), t(what)).into_any_element());
     }
+    let running = shell.running.contains(session_id);
+    let background = shell.work.background(session_id);
+    if !running && background != Background::default() {
+        let hourglass = div()
+            .id(SharedString::from(format!("hourglass-{session_id}")))
+            .flex_shrink_0()
+            .child(
+                svg()
+                    .path("icons/hourglass.svg")
+                    .size(px(12.))
+                    .text_color(color::accent()),
+            );
+        return Some(control::hinted(hourglass, waiting_text(background)).into_any_element());
+    }
+    if running {
+        let working = control::hinted(dot("working").bg(color::accent()), t("drift.thread.working"));
+        let id = SharedString::from(format!("pulse-{session_id}"));
+        return Some(motion::breathe(working, id).into_any_element());
+    }
+    if shell.work.queued(session_id) {
+        let ring = dot("queued").border_1().border_color(color::accent().opacity(0.7));
+        return Some(control::hinted(ring, t("drift.task.queued.description")).into_any_element());
+    }
+    shell.failed.contains(session_id).then(|| {
+        control::hinted(dot("failed").bg(color::danger()), t("notification.session.error.title")).into_any_element()
+    })
+}
+
+/// "Waiting on 2 workers, 1 command".
+pub fn waiting_text(work: Background) -> String {
+    let count = |count: usize, one: &'static str, other: &'static str| {
+        t_with(if count == 1 { one } else { other }, &[("count", &count.to_string())])
+    };
+    let workers = count(work.workers, "drift.stop.workers.one", "drift.stop.workers.other");
+    let commands = count(work.commands, "drift.stop.commands.one", "drift.stop.commands.other");
+    let what = match (work.workers, work.commands) {
+        (0, 0) => return t("drift.waiting").to_string(),
+        (_, 0) => workers,
+        (0, _) => commands,
+        _ => t_with("drift.stop.both", &[("workers", &workers), ("commands", &commands)]),
+    };
+    t_with("drift.waiting.on", &[("work", &what)])
 }
 
 fn age(updated_at: i64) -> String {
@@ -357,10 +499,24 @@ fn age(updated_at: i64) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64);
     let seconds = (now - updated_at).max(0) / 1000;
-    match seconds {
-        0..60 => "Just now".into(),
-        60..3600 => format!("{}m ago", seconds / 60),
-        3600..86_400 => format!("{}h ago", seconds / 3600),
-        _ => format!("{}d ago", seconds / 86_400),
+    let (key, count) = match seconds {
+        0..60 => return t("common.time.justNow").to_string(),
+        60..3600 => ("common.time.minutesAgo.short", seconds / 60),
+        3600..86_400 => ("common.time.hoursAgo.short", seconds / 3600),
+        _ => ("common.time.daysAgo.short", seconds / 86_400),
+    };
+    t_with(key, &[("count", &count.to_string())])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::initials;
+
+    #[test]
+    fn a_tile_takes_the_first_letters_of_two_words() {
+        assert_eq!(initials("drift-gpui"), "DG");
+        assert_eq!(initials("Gta6"), "G");
+        assert_eq!(initials("my big project"), "MB");
+        assert_eq!(initials("..."), ".");
     }
 }

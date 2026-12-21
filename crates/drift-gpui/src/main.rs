@@ -20,6 +20,7 @@ mod sidebar;
 mod slash;
 mod tools;
 mod transcript;
+mod work;
 
 use std::path::PathBuf;
 

@@ -104,6 +104,9 @@ pub struct Shell {
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
     pub running: HashSet<String>,
+    /// Conversations whose last prompt the engine refused, until the next is sent.
+    pub failed: HashSet<String>,
+    pub work: crate::work::Work,
     /// The calls and questions waiting on the user, from every conversation.
     pub attention: Attention,
     pub queue: crate::queue::Queue,
@@ -228,6 +231,8 @@ impl Shell {
             transcript,
             composer,
             running: HashSet::new(),
+            failed: HashSet::new(),
+            work: crate::work::Work::default(),
             attention,
             queue,
             #[cfg(feature = "snapshot")]
@@ -262,6 +267,14 @@ impl Shell {
                     this.mention_edited(window, cx);
                 })
                 .ok();
+            })
+            .detach();
+        }
+        #[cfg(feature = "snapshot")]
+        if shell.stage.as_deref() == Some("workers") {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(1200)).await;
+                this.update(cx, |this, cx| this.stage_workers(cx)).ok();
             })
             .detach();
         }
@@ -357,6 +370,12 @@ impl Shell {
             .filter(|session| session.running)
             .map(|session| session.id.clone())
             .collect();
+        let mut parents = HashSet::new();
+        for session in loaded.workspaces.iter().flat_map(|(_, sessions)| sessions) {
+            if self.work.put_child(session) {
+                parents.extend(session.parent_id.clone());
+            }
+        }
         self.workspaces = loaded
             .workspaces
             .into_iter()
@@ -367,6 +386,9 @@ impl Shell {
                 info,
             })
             .collect();
+        for parent in parents {
+            self.read_work(parent, cx);
+        }
         self.providers = loaded.providers;
         self.share_models(cx);
         self.attention.set(loaded.permissions, loaded.questions);
@@ -547,16 +569,27 @@ impl Shell {
 
     /// A new conversation with the open one's history through `message_id`, opened if the user is still here.
     pub fn fork(&mut self, message_id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(source) = self.open_session(cx) else {
-            return;
-        };
+        if let Some(source) = self.open_session(cx) {
+            self.fork_session(source, message_id, window, cx);
+        }
+    }
+
+    /// Forks `source` and opens the copy, unless the user has moved to another conversation meanwhile.
+    pub fn fork_session(
+        &mut self,
+        source: String,
+        message_id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let was = self.open_session(cx);
         let client = self.client.clone();
         cx.spawn_in(window, async move |this, cx| {
             let forked = client.fork(&source, message_id.as_deref()).await;
             this.update_in(cx, |this, window, cx| match forked {
                 Ok(session) => {
                     this.put_session(&session);
-                    if this.open_session(cx).as_deref() == Some(source.as_str()) {
+                    if this.open_session(cx) == was {
                         this.open(Some(session.id), window, cx);
                     }
                 }
@@ -660,6 +693,9 @@ impl Shell {
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        if self.work.apply(&event) {
+            return cx.notify();
+        }
         if self.attention.apply(&event) {
             self.show_waiting(cx);
             return cx.notify();
@@ -678,6 +714,7 @@ impl Shell {
                 for entry in &mut self.workspaces {
                     entry.sessions.retain(|session| session.id != *session_id);
                 }
+                self.work.drop_session(session_id);
             }
             Event::SessionStatusChanged { session_id, status } => {
                 let running = *status == SessionStatus::Running;
@@ -746,7 +783,7 @@ impl Shell {
         for entry in &mut self.workspaces {
             entry.sessions.retain(|known| known.id != session.id);
         }
-        if !listed(session) {
+        if self.work.put_child(session) || !listed(session) {
             return;
         }
         let Some(entry) = self
@@ -775,6 +812,7 @@ impl Shell {
             .iter()
             .flat_map(|entry| &entry.sessions)
             .find(|session| session.id == id)
+            .or_else(|| self.work.child(id))
     }
 
     pub fn open(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -785,6 +823,7 @@ impl Shell {
         let running = id.as_deref().is_some_and(|id| self.running.contains(id));
         if let Some(id) = &id {
             self.read_queue(id.clone(), cx);
+            self.read_work(id.clone(), cx);
         }
         self.transcript.update(cx, |transcript, cx| {
             transcript.open(id, cx);
@@ -945,13 +984,18 @@ impl Shell {
             agent: (!self.providers.is_empty()).then_some(now.agent),
             ..Default::default()
         };
+        self.failed.remove(&session_id);
         cx.spawn(async move |this, cx| {
             let sent = match queue {
                 true => client.queue(&session_id, &prompt).await.map(drop),
                 false => client.submit(&session_id, &prompt).await.map(drop),
             };
             if let Err(error) = sent {
-                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+                this.update(cx, |this, cx| {
+                    this.failed.insert(session_id);
+                    this.fail(&error, cx);
+                })
+                .ok();
             }
         })
         .detach();
