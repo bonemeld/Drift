@@ -21,6 +21,12 @@ pub struct Prefs {
     pub theme: Option<String>,
     /// Workspaces whose conversations are folded away in the sidebar.
     pub collapsed: BTreeSet<String>,
+    /// Workspaces in the order the user dragged them into; one this does not name sits above them.
+    pub order: Vec<String>,
+    /// The sidebar's width in points, once the user has dragged its edge.
+    pub sidebar_width: Option<f32>,
+    /// Day headings between each workspace's conversations.
+    pub day_dividers: bool,
     #[serde(skip)]
     path: PathBuf,
 }

@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 
 use drift_engine::background::{ProcessRecord, ProcessState};
-use drift_engine::event::Event;
+use drift_engine::event::{Event, SessionStatus};
 use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
-use drift_engine::session::types::{Session, Visibility};
+use drift_engine::session::types::{Part, PartRow, Session, ToolStatus, Visibility};
 use gpui_kit::Context;
 
 use crate::app::Shell;
@@ -19,6 +19,8 @@ pub struct Work {
     processes: HashMap<String, Vec<ProcessRecord>>,
     /// Subagents' conversations, by their parent's id, newest first.
     children: HashMap<String, Vec<Session>>,
+    /// Each running turn's open tool calls by part id, and whether each only waits on background work.
+    calls: HashMap<String, HashMap<String, bool>>,
 }
 
 /// The background work a conversation has going: workers launched in the background, and commands.
@@ -30,6 +32,15 @@ pub struct Background {
 
 fn active(state: TaskState) -> bool {
     matches!(state, TaskState::Queued | TaskState::Running | TaskState::Waiting)
+}
+
+/// A call that only waits on background work: a `process` wait, or a `task_output` that waits.
+fn waits_on_background(name: &str, input: &serde_json::Value) -> bool {
+    match name {
+        "process" => input["action"] == "wait",
+        "task_output" => input["wait_seconds"].as_f64().is_some_and(|seconds| seconds > 0.),
+        _ => false,
+    }
 }
 
 fn upsert<T>(list: &mut Vec<T>, item: T, same: impl Fn(&T) -> bool) {
@@ -54,6 +65,42 @@ impl Work {
             _ => return false,
         }
         true
+    }
+
+    /// Follows the tool calls open in each turn; the event still goes on to whoever else takes it.
+    pub fn note(&mut self, event: &Event) {
+        match event {
+            Event::PartCreated { part } | Event::PartUpdated { part } => self.note_part(part),
+            Event::SessionStatusChanged { session_id, status } if *status != SessionStatus::Running => {
+                self.calls.remove(session_id);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn note_part(&mut self, row: &PartRow) {
+        let Part::ToolCall {
+            name, input, status, ..
+        } = &row.part
+        else {
+            return;
+        };
+        let calls = self.calls.entry(row.session_id.clone()).or_default();
+        match status {
+            ToolStatus::Pending | ToolStatus::Running => {
+                calls.insert(row.id.clone(), waits_on_background(name, input));
+            }
+            _ => {
+                calls.remove(&row.id);
+            }
+        }
+    }
+
+    /// The turn has calls open and every one of them only waits on background work.
+    pub fn only_waits(&self, session_id: &str) -> bool {
+        self.calls
+            .get(session_id)
+            .is_some_and(|calls| !calls.is_empty() && calls.values().all(|waits| *waits))
     }
 
     /// Keeps a subagent's conversation under its parent; `false` for one listed in its own right.
@@ -175,6 +222,24 @@ impl Shell {
         cx.notify();
     }
 
+    /// Reads the calls open in a running turn's newest message, which live events only report as they change.
+    pub fn read_calls(&mut self, session_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let Ok(newest) = client.messages(&session_id, None, 1).await else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                for row in newest.iter().flat_map(|message| &message.parts) {
+                    this.work.note_part(row);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Reads a conversation's workers, commands and subagents' conversations, as opening it or a restart needs.
     pub fn read_work(&mut self, session_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
@@ -191,8 +256,8 @@ impl Shell {
                 }
                 for child in children.iter().flatten() {
                     this.work.put_child(child);
-                    if child.running {
-                        this.running.insert(child.id.clone());
+                    if child.running && this.running.insert(child.id.clone()) {
+                        this.read_calls(child.id.clone(), cx);
                     }
                 }
                 cx.notify();
@@ -200,5 +265,50 @@ impl Shell {
             .ok();
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use drift_engine::event::{Event, SessionStatus};
+    use drift_engine::session::types::PartRow;
+
+    use super::Work;
+
+    fn call(id: &str, name: &str, input: serde_json::Value, status: &str) -> Event {
+        let part: PartRow = serde_json::from_value(serde_json::json!({
+            "id": id, "messageId": "m", "sessionId": "s", "type": "tool_call", "callId": id, "name": name,
+            "input": input, "status": status,
+        }))
+        .expect("a tool call part");
+        Event::PartUpdated { part }
+    }
+
+    #[test]
+    fn a_turn_only_waits_while_every_open_call_waits_on_background_work() {
+        let mut work = Work::default();
+        assert!(!work.only_waits("s"), "no calls open");
+        work.note(&call(
+            "a",
+            "process",
+            serde_json::json!({ "action": "wait" }),
+            "running",
+        ));
+        assert!(work.only_waits("s"));
+        work.note(&call("b", "bash", serde_json::json!({ "command": "ls" }), "running"));
+        assert!(!work.only_waits("s"), "a call that works");
+        work.note(&call("b", "bash", serde_json::json!({ "command": "ls" }), "done"));
+        work.note(&call(
+            "c",
+            "task_output",
+            serde_json::json!({ "wait_seconds": 30 }),
+            "pending",
+        ));
+        assert!(work.only_waits("s"));
+        work.note(&Event::SessionStatusChanged {
+            session_id: "s".into(),
+            status: SessionStatus::Idle,
+        });
+        assert!(!work.only_waits("s"), "the turn ended");
     }
 }

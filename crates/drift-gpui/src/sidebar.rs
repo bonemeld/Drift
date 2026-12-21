@@ -20,8 +20,6 @@ use crate::work::Background;
 /// How many more conversations "Load more" lists at a time.
 const MORE: usize = 10;
 
-pub const WIDTH: f32 = 256.;
-
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     let open = shell.open_session(cx);
     let list = match shell.search.showing() {
@@ -38,10 +36,11 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         .on_click(cx.listener(|shell, _, window, cx| shell.toggle_search(window, cx)));
 
     div()
+        .relative()
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .w(px(WIDTH))
+        .w(px(shell.sidebar_width))
         .h_full()
         .bg(color::sidebar())
         .border_r_1()
@@ -113,6 +112,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .child(t("sidebar.settings")),
                 ),
         )
+        .child(crate::arrange::resize_handle(cx))
 }
 
 /// A small square button of a row: quiet until the pointer is on it.
@@ -182,18 +182,26 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .child(crate::menus::workspace_more(&id, cx))
                 .child(new_thread),
         );
+    let at = shell
+        .workspaces
+        .iter()
+        .position(|known| known.info.id == id)
+        .unwrap_or_default();
     let header = {
         let shell = cx.entity().downgrade();
         let id = id.clone();
-        header.context_menu(move |menu, _, _| crate::menus::workspace_menu(menu, &shell, &id))
+        crate::arrange::draggable(header, entry, at)
+            .context_menu(move |menu, _, _| crate::menus::workspace_menu(menu, &shell, &id))
     };
     if collapsed {
-        return div().mb(px(4.)).child(header).into_any_element();
+        return crate::arrange::drop_target(div().mb(px(4.)).child(header), at, 4., cx).into_any_element();
     }
 
     let hidden = entry.sessions.len().saturating_sub(entry.shown);
     let mut rows = Vec::new();
+    let mut days = shell.prefs.day_dividers.then(crate::arrange::Days::new);
     for session in entry.sessions.iter().take(entry.shown) {
+        rows.extend(days.as_mut().and_then(|days| days.heading(session.updated_at)));
         rows.push(session_row(shell, session, open == Some(session.id.as_str()), cx));
         rows.extend(child_rows(shell, &session.id, 0, open, cx));
     }
@@ -220,7 +228,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     let less = (entry.shown > crate::app::SHOWN && entry.sessions.len() > crate::app::SHOWN)
         .then(|| paging(&id, "less", t("drift.thread.showLess").to_string(), None, cx));
 
-    div()
+    let block = div()
         .flex()
         .flex_col()
         .gap(px(2.))
@@ -228,8 +236,8 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .child(header)
         .children(rows)
         .children(empty)
-        .child(div().flex().children(more).children(less))
-        .into_any_element()
+        .child(div().flex().children(more).children(less));
+    crate::arrange::drop_target(block, at, 10., cx).into_any_element()
 }
 
 /// "Load more" or "Show less" under a workspace's conversations.
@@ -494,7 +502,11 @@ fn status_dot(shell: &Shell, session_id: &str) -> Option<AnyElement> {
     }
     let running = shell.running.contains(session_id);
     let background = shell.work.background(session_id);
-    if !running && background != Background::default() {
+    let waits = match running {
+        true => shell.work.only_waits(session_id),
+        false => background != Background::default(),
+    };
+    if waits {
         let hourglass = div()
             .id(SharedString::from(format!("hourglass-{session_id}")))
             .flex_shrink_0()

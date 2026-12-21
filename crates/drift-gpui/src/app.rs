@@ -91,6 +91,8 @@ pub struct Shell {
     /// The base the window is drawn in.
     theme: String,
     pub prefs: Prefs,
+    /// The sidebar's width now, which follows a drag of its edge before it is kept.
+    pub sidebar_width: f32,
     /// What was picked in the composer for a conversation and not yet sent with a prompt.
     picks: HashMap<String, Pick>,
     pub agent_picker: Entity<Picker>,
@@ -214,6 +216,7 @@ impl Shell {
         let agent_picker = picker("pick-agent", "command.category.agent", Self::pick_agent, cx);
         let model_picker = picker("pick-model", "command.category.model", Self::pick_model, cx);
         let level_picker = picker("pick-level", "drift.composer.thinkingLevel", Self::pick_level, cx);
+        let prefs = Prefs::load(&args.data_dir);
         let mut shell = Self {
             client,
             workspaces: Vec::new(),
@@ -226,7 +229,8 @@ impl Shell {
             next_attachment: 0,
             dropping: false,
             theme: args.theme.clone(),
-            prefs: Prefs::load(&args.data_dir),
+            sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
+            prefs,
             picks: HashMap::new(),
             agent_picker,
             model_picker,
@@ -325,8 +329,12 @@ impl Shell {
                 info,
             })
             .collect();
+        self.arrange();
         for parent in parents {
             self.read_work(parent, cx);
+        }
+        for running in self.running.clone() {
+            self.read_calls(running, cx);
         }
         self.providers = loaded.providers;
         self.share_models(cx);
@@ -632,6 +640,7 @@ impl Shell {
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        self.work.note(&event);
         if self.work.apply(&event) {
             return cx.notify();
         }
@@ -1070,7 +1079,7 @@ impl Render for Shell {
             })
             .child(crate::composer::render(self, window, cx));
 
-        div()
+        let root = div()
             .relative()
             .flex()
             .size_full()
@@ -1086,7 +1095,8 @@ impl Render for Shell {
             .on_drop(cx.listener(|shell, paths: &ExternalPaths, _, cx| {
                 shell.dropping = false;
                 shell.attach_paths(paths.paths().to_vec(), cx)
-            }))
+            }));
+        crate::arrange::follow_resize(root, cx)
             .child(crate::sidebar::render(self, cx))
             .child(chat)
             .children(crate::modal::render(self, cx))

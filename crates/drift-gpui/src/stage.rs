@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
-use gpui_kit::{Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Window, point, px};
+use gpui_kit::{
+    App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Window,
+    point, px,
+};
 
 use crate::app::Shell;
 
@@ -31,8 +34,8 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `search=words`, `archive`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
-/// `hover=X,Y` and `rclick=X,Y` (window points, as the snapshot's pixels).
+/// `/draft`, `@draft`, `search=words`, `archive`, `dividers`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `hover=X,Y` and `rclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
     let workspace = shell.workspaces.first().map(|entry| entry.info.id.clone());
@@ -52,6 +55,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             shell.stage_search(&stage["search=".len()..], window, cx);
         }
         "archive" => shell.open_archive(window, cx),
+        "dividers" => shell.stage_dividers(cx),
         "rename" => {
             if let Some(session) = open {
                 shell.start_rename(session, window, cx);
@@ -67,39 +71,69 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
     cx.notify();
 }
 
-/// `hover=X,Y` rests the pointer there; `rclick=X,Y` also right-clicks, opening a context menu.
+/// `hover=X,Y` rests the pointer there; `rclick=X,Y` also right-clicks, opening a context menu; `drag=` presses at
+/// the first point and moves to the second, `drop=` also lets go there.
 fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let Some((what, at)) = stage.split_once('=') else {
         return;
     };
-    let Some((x, y)) = at
-        .split_once(',')
-        .and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?)))
-    else {
+    let numbers: Vec<f32> = at.split(',').filter_map(|number| number.parse().ok()).collect();
+    let [x, y, rest @ ..] = numbers.as_slice() else {
         return;
     };
-    let position = point(px(x), px(y));
-    let rest = MouseMoveEvent {
+    let position = point(px(*x), px(*y));
+    let to = match rest {
+        [x, y] => Some(point(px(*x), px(*y))),
+        _ => None,
+    };
+    let what = what.to_string();
+    // After the shell's update, so a listener the pointer reaches can update it.
+    window.defer(cx, move |window, cx| {
+        move_to(position, None, window, cx);
+        match (what.as_str(), to) {
+            ("rclick", _) => {
+                press(MouseButton::Right, position, window, cx);
+                release(MouseButton::Right, position, window, cx);
+            }
+            ("drag" | "drop", Some(to)) => {
+                press(MouseButton::Left, position, window, cx);
+                move_to((position + to) / 2., Some(MouseButton::Left), window, cx);
+                move_to(to, Some(MouseButton::Left), window, cx);
+                if what == "drop" {
+                    release(MouseButton::Left, to, window, cx);
+                }
+            }
+            _ => {}
+        }
+    });
+}
+
+fn move_to(position: Point<Pixels>, pressed_button: Option<MouseButton>, window: &mut Window, cx: &mut App) {
+    let event = MouseMoveEvent {
         position,
-        pressed_button: None,
+        pressed_button,
         modifiers: Default::default(),
     };
-    window.dispatch_event(PlatformInput::MouseMove(rest), cx);
-    if what == "rclick" {
-        let down = MouseDownEvent {
-            button: MouseButton::Right,
-            position,
-            modifiers: Default::default(),
-            click_count: 1,
-            first_mouse: false,
-        };
-        window.dispatch_event(PlatformInput::MouseDown(down), cx);
-        let up = MouseUpEvent {
-            button: MouseButton::Right,
-            position,
-            modifiers: Default::default(),
-            click_count: 1,
-        };
-        window.dispatch_event(PlatformInput::MouseUp(up), cx);
-    }
+    window.dispatch_event(PlatformInput::MouseMove(event), cx);
+}
+
+fn press(button: MouseButton, position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let down = MouseDownEvent {
+        button,
+        position,
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    window.dispatch_event(PlatformInput::MouseDown(down), cx);
+}
+
+fn release(button: MouseButton, position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let up = MouseUpEvent {
+        button,
+        position,
+        modifiers: Default::default(),
+        click_count: 1,
+    };
+    window.dispatch_event(PlatformInput::MouseUp(up), cx);
 }

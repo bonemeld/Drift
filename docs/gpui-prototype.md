@@ -78,6 +78,12 @@ composer, and nothing else.
   each with when it goes for good (seven days on) and a restore. Restoring a thread whose workspace was removed
   brings the workspace back too, then opens the thread. The engine gained `GET /workspaces/removed`; archived
   threads come from `GET /sessions?archived=true`. `--stage archive`.
+- Lets the sidebar be arranged (`arrange.rs`): drag its edge between 192 and 480 points (double-click for 256),
+  drag a workspace by its header to another place (a line shows the side it lands on; ones the saved order does not
+  name sit above it), and, with the `dayDividers` preference, head each day's conversations Today, Yesterday, a
+  weekday, or the date. Width, order and folds are kept in `ui.json`. A running turn whose open calls only wait on
+  background work (a `process` wait, a waiting `task_output`) shows the hourglass, not the working dot. Stages:
+  `dividers`, `drag=X,Y,X2,Y2` (held) and `drop=X,Y,X2,Y2`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

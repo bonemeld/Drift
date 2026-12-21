@@ -3,6 +3,7 @@
 
 mod app;
 mod archive;
+mod arrange;
 mod attach;
 mod attention;
 mod choice;
