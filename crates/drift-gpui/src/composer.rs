@@ -1,18 +1,19 @@
 //! The composer: the text box, and under it the agent, model and level, then attach and send or stop.
 
 use gpui_kit::base::Popup;
-use gpui_kit::component::input::Textarea;
+use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MoveUp, Paste, Textarea};
 use gpui_kit::{
-    Anchor, AnyElement, Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
+    Anchor, AnyElement, Context, Div, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, svg,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, motion};
 use crate::i18n::{t, t_with};
-use crate::slash;
 use crate::transcript::COLUMN;
+use crate::{mention, slash};
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
     let cards = crate::attention::render(shell, window, cx);
@@ -30,7 +31,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             .composer
             .update(cx, |composer, cx| composer.set_placeholder(placeholder, window, cx));
     }
-    let typed = !shell.composer.read(cx).value().trim().is_empty();
+    let typed = !shell.composer.read(cx).value().trim().is_empty() || !shell.attachments.is_empty();
     let focused = shell.composer.read(cx).focus_handle(cx).is_focused(window);
 
     let connected = shell.choice(open.as_deref()).model.is_some() || shell.providers.is_empty();
@@ -71,7 +72,13 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .child(shell.level_picker.clone())
         .child(div().flex_1())
         .child(icon_button("icons/shield-check.svg"))
-        .child(icon_button("icons/paperclip.svg"))
+        .child(control::hinted(
+            icon_button("icons/paperclip.svg")
+                .id("attach")
+                .cursor_pointer()
+                .on_click(cx.listener(|shell, _, window, cx| shell.pick_files(window, cx))),
+            t("prompt.action.attachFile"),
+        ))
         .child(send);
 
     let notice = shell.notice.as_ref().map(|notice| {
@@ -91,8 +98,29 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let undone = undone_card(shell, cx);
 
     let menu = shell.slash_menu(cx).filter(slash::Menu::open);
-    let panel = menu.as_ref().map(|menu| slash::render(shell, menu, cx));
+    let panel = match shell.mention.open() {
+        true => Some(mention::render(shell, cx)),
+        false => menu.as_ref().map(|menu| slash::render(shell, menu, cx)),
+    };
+    let drop = (shell.dropping && ready).then(|| {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(16.))
+            .border_2()
+            .border_dashed()
+            .border_color(color::accent())
+            .bg(color::surface().opacity(0.85))
+            .text_size(px(14.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(color::accent())
+            .child(t("drift.composer.dropFiles"))
+    });
     let field = div()
+        .relative()
         .w_full()
         .max_w(px(COLUMN))
         .rounded(px(16.))
@@ -102,6 +130,12 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             false => color::edge(),
         })
         .bg(color::surface())
+        .capture_action(cx.listener(|shell, _: &Paste, _, cx| {
+            if shell.paste_image(cx) {
+                cx.stop_propagation();
+            }
+        }))
+        .children(crate::attach::chips(shell, cx))
         .child(
             div()
                 .px(px(16.))
@@ -111,9 +145,10 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .line_height(px(22.2))
                 .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready)),
         )
-        .child(toolbar);
-    let field = match menu.is_some() {
-        true => slash::keys(field, cx),
+        .child(toolbar)
+        .children(drop);
+    let field = match panel.is_some() {
+        true => menu_keys(field, cx),
         false => field,
     };
 
@@ -135,6 +170,41 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                     .when_some(panel, |popup, panel| popup.content(panel)),
             ),
         )
+}
+
+/// The keys a list over the composer takes while it is up: Up, Down, Tab and Escape; Enter comes through `send`.
+fn menu_keys(field: Div, cx: &mut Context<Shell>) -> Div {
+    field
+        .capture_action(cx.listener(|shell, _: &MoveUp, _, cx| {
+            cx.stop_propagation();
+            match shell.mention.open() {
+                true => shell.mention_step(-1, cx),
+                false => shell.slash_step(-1, cx),
+            }
+        }))
+        .capture_action(cx.listener(|shell, _: &MoveDown, _, cx| {
+            cx.stop_propagation();
+            match shell.mention.open() {
+                true => shell.mention_step(1, cx),
+                false => shell.slash_step(1, cx),
+            }
+        }))
+        .capture_action(cx.listener(|shell, _: &IndentInline, window, cx| {
+            cx.stop_propagation();
+            if !shell.mention_accept(window, cx) {
+                shell.slash_complete(window, cx);
+            }
+        }))
+        .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
+            cx.stop_propagation();
+            match shell.mention.open() {
+                true => shell.mention_dismiss(cx),
+                false => {
+                    shell.slash.dismissed = true;
+                    cx.notify();
+                }
+            }
+        }))
 }
 
 /// The prompts an undo hid, newest first, each one click from coming back.
@@ -235,7 +305,7 @@ fn connect_model() -> impl IntoElement {
         .child(t("drift.chat.empty.connectModel"))
 }
 
-fn icon_button(path: &'static str) -> impl IntoElement {
+fn icon_button(path: &'static str) -> Div {
     div()
         .flex()
         .items_center()

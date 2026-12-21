@@ -2,6 +2,7 @@
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod app;
+mod attach;
 mod attention;
 mod choice;
 mod clock;
@@ -10,6 +11,7 @@ mod design;
 mod diff;
 mod engine;
 mod i18n;
+mod mention;
 mod picker;
 mod prefs;
 mod sidebar;
@@ -33,7 +35,7 @@ pub struct Args {
     pub at: Option<usize>,
     pub snapshot: Option<PathBuf>,
     /// Something made up to draw, so it can be looked at: a request card (`permission`, `question`, `async`), an open
-    /// picker (`agents`, `models`, `levels`), every row open (`open`), or a draft (`/...`).
+    /// picker (`agents`, `models`, `levels`), every row open (`open`), or a draft (`/...`, `@...`).
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
     /// How long after opening the snapshot is drawn.

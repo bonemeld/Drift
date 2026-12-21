@@ -3,7 +3,6 @@
 
 use drift_engine::config::Command as WorkspaceCommand;
 use drift_engine::session::compaction::ModelChoice;
-use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MoveUp};
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
@@ -249,7 +248,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn slash_step(&mut self, by: isize, cx: &mut Context<Self>) {
+    pub fn slash_step(&mut self, by: isize, cx: &mut Context<Self>) {
         let Some(menu) = self.slash_menu(cx) else {
             return;
         };
@@ -259,7 +258,7 @@ impl Shell {
     }
 
     /// Tab: fills in the highlighted command, or the highlighted choice of a settled one.
-    fn slash_complete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn slash_complete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.slash_menu(cx) else {
             return;
         };
@@ -322,11 +321,7 @@ impl Shell {
 
     /// Puts `text` in the composer with the caret after it.
     fn fill(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.composer.update(cx, |composer, cx| {
-            composer.set_value(text.to_string(), window, cx);
-            composer.focus(window, cx);
-        });
-        self.slash_edited(cx);
+        self.set_draft(text, None, window, cx);
     }
 
     fn run_slash(&mut self, command: &Command, args: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -553,26 +548,4 @@ fn about(text: String) -> Div {
         .text_size(px(12.))
         .text_color(color::ink_faint())
         .child(text)
-}
-
-/// The keys the menu takes from the composer while it is up: Up, Down, Tab and Escape.
-pub fn keys(composer: Div, cx: &mut Context<Shell>) -> Div {
-    composer
-        .capture_action(cx.listener(|shell, _: &MoveUp, _, cx| {
-            cx.stop_propagation();
-            shell.slash_step(-1, cx);
-        }))
-        .capture_action(cx.listener(|shell, _: &MoveDown, _, cx| {
-            cx.stop_propagation();
-            shell.slash_step(1, cx);
-        }))
-        .capture_action(cx.listener(|shell, _: &IndentInline, window, cx| {
-            cx.stop_propagation();
-            shell.slash_complete(window, cx);
-        }))
-        .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
-            cx.stop_propagation();
-            shell.slash.dismissed = true;
-            cx.notify();
-        }))
 }

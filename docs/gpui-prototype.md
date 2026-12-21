@@ -49,6 +49,12 @@ composer, and nothing else.
 - Lists commands when the composer starts with `/` (`slash.rs`): Drift's own (new, fork, spawn, archive, undo,
   redo, compact, theme) and the workspace's, a settled command's choices next, Up, Down, Tab, Enter and Escape
   as in the web app. A workspace command runs in the open conversation, or in a new one.
+- Lists the workspace's files and folders after an `@` (`mention.rs`), ranked by the engine; a chosen file goes
+  with the prompt as a mention the engine reads, a folder narrows the list.
+- Attaches files (`attach.rs`) from the paperclip, a drop anywhere on the window, or an image pasted into the
+  composer. Each is sniffed by its first bytes, then its name: text and tables go as text, images and PDFs as
+  data URLs, archives, binaries and files over the web app's size limits are refused in the notice line. Staged
+  files show over the text box with a thumbnail or icon, their size, and a remove button.
 - Chooses the agent, model and thinking level from the composer's three pickers (`picker.rs`: a chip opening a
   list with a search box, groups, and the arrow keys, Enter and Escape). What a prompt runs with (`choice.rs`)
   is what the conversation picked, else what it last ran with, else what this device last chose; the model list

@@ -10,6 +10,7 @@ use crate::choice::{self, Choice, Pick};
 use crate::design::{color, type_};
 use crate::engine::{Client, Control, Error, Frame};
 use crate::i18n::{t, t_with};
+use crate::mention::MentionState;
 use crate::picker::{Picker, PickerEvent};
 use crate::prefs::Prefs;
 use crate::slash::SlashState;
@@ -23,11 +24,11 @@ use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::Prompt;
 use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
 use drift_engine::store::Workspace;
-use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::input::{InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathPromptOptions, Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
-    WindowControlArea, WindowOptions, div, img, point, px, size, svg,
+    AppContext as _, Bounds, Context, DragMoveEvent, Entity, ExternalPaths, Image, ImageFormat,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render, Styled as _, Subscription,
+    TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, div, img, point, px, size, svg,
 };
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
@@ -81,6 +82,12 @@ pub struct Shell {
     /// The commands each workspace defines, read with its agents.
     pub commands: HashMap<String, Vec<WorkspaceCommand>>,
     pub slash: SlashState,
+    pub mention: MentionState,
+    /// Files going with the next prompt, and the number the next one staged takes.
+    pub attachments: Vec<crate::attach::Staged>,
+    pub next_attachment: u64,
+    /// Files from outside are being dragged over the window.
+    pub dropping: bool,
     /// The base the window is drawn in.
     theme: String,
     pub prefs: Prefs,
@@ -160,7 +167,10 @@ impl Shell {
             window,
             |this, _, event: &InputEvent, window, cx| match event {
                 InputEvent::PressEnter { shift: false, .. } => this.send(window, cx),
-                InputEvent::Change => this.slash_edited(cx),
+                InputEvent::Change => {
+                    this.slash_edited(cx);
+                    this.mention_edited(window, cx);
+                }
                 _ => {}
             },
         );
@@ -200,6 +210,10 @@ impl Shell {
             agents: HashMap::new(),
             commands: HashMap::new(),
             slash: SlashState::default(),
+            mention: MentionState::default(),
+            attachments: Vec::new(),
+            next_attachment: 0,
+            dropping: false,
             theme: args.theme.clone(),
             prefs: Prefs::load(&args.data_dir),
             picks: HashMap::new(),
@@ -235,12 +249,27 @@ impl Shell {
         if shell.stage.as_deref() == Some("open") {
             shell.transcript.update(cx, |transcript, _| transcript.open_all = true);
         }
-        // `--stage /fo`: a draft that starts a command, so the menu can be looked at.
+        // `--stage /fo` or `--stage @src`: a draft that opens a list over the composer, once the workspaces are read.
         #[cfg(feature = "snapshot")]
-        if let Some(draft) = shell.stage.clone().filter(|stage| stage.starts_with('/')) {
-            shell
-                .composer
-                .update(cx, |composer, cx| composer.set_value(draft, window, cx));
+        if let Some(draft) = shell.stage.clone().filter(|stage| stage.starts_with(['/', '@'])) {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(1200)).await;
+                this.update_in(cx, |this, window, cx| {
+                    this.set_draft(&draft, None, window, cx);
+                    this.mention_edited(window, cx);
+                })
+                .ok();
+            })
+            .detach();
+        }
+        // `--stage attach=a.png;b.txt`: those files staged with the next prompt.
+        #[cfg(feature = "snapshot")]
+        if let Some(files) = shell
+            .stage
+            .clone()
+            .and_then(|stage| stage.strip_prefix("attach=").map(str::to_string))
+        {
+            shell.attach_paths(files.split(';').map(std::path::PathBuf::from).collect(), cx);
         }
         if let Some(path) = args.snapshot.clone() {
             snapshot(path, args.wait, window, cx);
@@ -345,16 +374,29 @@ impl Shell {
 
     /// Says what went wrong where the user is looking; the next send clears it.
     pub fn fail(&mut self, error: &Error, cx: &mut Context<Self>) {
-        self.notice = Some(Notice {
-            text: error.to_string(),
-            error: true,
-        });
+        self.fail_with(error.to_string(), cx);
+    }
+
+    pub fn fail_with(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = Some(Notice { text, error: true });
         cx.notify();
     }
 
     pub fn inform(&mut self, text: String, cx: &mut Context<Self>) {
         self.notice = Some(Notice { text, error: false });
         cx.notify();
+    }
+
+    /// Puts `text` in the composer with the caret `at` bytes in, at its end when `None`, and focuses it.
+    pub fn set_draft(&mut self, text: &str, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let before = &text[..at.unwrap_or(text.len()).min(text.len())];
+        let line = before.matches('\n').count() as u32;
+        let column = before.rsplit('\n').next().unwrap_or_default().chars().count() as u32;
+        self.composer.update(cx, |composer, cx| {
+            composer.set_value(text.to_string(), window, cx);
+            composer.set_cursor_position(Position::new(line, column), window, cx);
+        });
+        self.slash_edited(cx);
     }
 
     /// `/theme`: the next base, kept for next time.
@@ -446,8 +488,7 @@ impl Shell {
         };
         self.put_session(&undone.session);
         self.share_revert(cx);
-        self.composer
-            .update(cx, |composer, cx| composer.set_value(text, window, cx));
+        self.set_draft(&text, None, window, cx);
         let left = [
             (&undone.kept, "drift.session.undo.kept.message"),
             (&undone.unattributed, "drift.session.undo.unattributed.message"),
@@ -789,13 +830,13 @@ impl Shell {
 
     /// Sends what is typed to the open conversation, or to a new one in the chosen workspace.
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.slash_accept(window, cx) {
+        if self.mention_accept(window, cx) || self.slash_accept(window, cx) {
             return;
         }
         let text = self.composer.read(cx).value().trim().to_string();
         let open = self.open_session(cx);
         let workspace = self.selected_workspace.clone();
-        if text.is_empty() || (open.is_none() && workspace.is_none()) {
+        if (text.is_empty() && self.attachments.is_empty()) || (open.is_none() && workspace.is_none()) {
             return;
         }
         self.composer
@@ -840,8 +881,16 @@ impl Shell {
     fn submit(&mut self, session_id: String, text: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let now = self.choice(Some(&session_id));
+        let mentions = self.mention_parts(&text);
+        self.mention.chosen.clear();
+        let parts = (!text.is_empty())
+            .then_some(Part::Text { text })
+            .into_iter()
+            .chain(mentions)
+            .chain(self.attachment_parts())
+            .collect();
         let prompt = Prompt {
-            parts: vec![Part::Text { text }],
+            parts,
             variant: now.sendable_level(&self.providers),
             model: now.model,
             // Before the catalog is read nothing is known to choose from, and the conversation keeps its own.
@@ -949,6 +998,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let open = self.open_session(cx).is_some();
+        self.dropping &= cx.has_active_drag();
         let chat = div()
             .flex()
             .flex_col()
@@ -973,6 +1023,16 @@ impl Render for Shell {
             .font_family(type_::UI_FONT)
             .text_color(color::ink())
             .bg(color::bg())
+            .on_drag_move(cx.listener(|shell, _: &DragMoveEvent<ExternalPaths>, _, cx| {
+                if !shell.dropping {
+                    shell.dropping = true;
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|shell, paths: &ExternalPaths, _, cx| {
+                shell.dropping = false;
+                shell.attach_paths(paths.paths().to_vec(), cx)
+            }))
             .child(crate::sidebar::render(self, cx))
             .child(chat)
     }

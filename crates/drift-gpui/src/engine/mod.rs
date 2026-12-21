@@ -146,6 +146,13 @@ impl Client {
         .await
     }
 
+    /// Workspace paths matching what follows an `@`, best first; folders end in `/`.
+    pub async fn find_files(&self, workspace_id: &str, query: &str, limit: usize) -> Result<Vec<String>, Error> {
+        let (workspace, query) = (encoded(workspace_id), encoded(query));
+        self.get(format!("/workspaces/{workspace}/files?query={query}&limit={limit}"))
+            .await
+    }
+
     /// What a workspace resolves to from the user's and the project's files: its agents, commands and rules.
     pub async fn workspace_config(&self, workspace_id: &str) -> Result<Config, Error> {
         self.get(format!("/workspaces/{}/config", encoded(workspace_id))).await
