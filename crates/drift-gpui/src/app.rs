@@ -209,6 +209,7 @@ impl Shell {
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
                 TranscriptEvent::Send(text) => this.send_text(text.clone(), cx),
+                TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
                     this.run_workspace_command(name.clone(), arguments.clone(), window, cx)
                 }
@@ -1050,6 +1051,22 @@ impl Shell {
             }
         })
         .detach();
+    }
+
+    /// Opens a file a call named, a relative one from the open conversation's workspace.
+    fn open_file(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
+        let root = self
+            .open_session(cx)
+            .and_then(|id| self.session(&id).map(|session| session.workspace_id.clone()))
+            .and_then(|workspace| self.workspaces.iter().find(|entry| entry.info.id == workspace))
+            .map(|entry| std::path::PathBuf::from(&entry.info.path));
+        let resolved = match (std::path::Path::new(path).is_absolute(), root) {
+            (false, Some(root)) => root.join(path).to_string_lossy().into_owned(),
+            _ => path.to_string(),
+        };
+        if let Err(error) = crate::editor::open_file(&resolved, line, cx) {
+            self.fail_with(error, cx);
+        }
     }
 
     /// Sends `text` alone to the open conversation as the composer's choice, behind its turn when one runs.

@@ -5,6 +5,7 @@ pub mod context;
 mod delegate;
 mod edited;
 mod file;
+mod files;
 mod findings;
 mod groups;
 mod message;
@@ -133,6 +134,11 @@ pub enum TranscriptEvent {
     OpenSession(String),
     /// Stop a background command and everything it started.
     StopProcess(String),
+    /// Open a file on this computer, at a line when one is given.
+    OpenFile {
+        path: String,
+        line: Option<u32>,
+    },
     /// Send this prompt to the open conversation, behind its turn when one runs.
     Send(String),
     /// Run a workspace command in the open conversation.

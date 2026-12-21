@@ -127,6 +127,11 @@ composer, and nothing else.
   fixes (sends the open findings as a prompt, queued behind a running turn) and Re-run review (`/review` or
   `/audit` again at its level). A report holding only outcomes shows on the card of the findings it settles. Walk
   through in diff comes with the review panel (step 6).
+- Right-clicking an edit, write or patch row opens its files (`transcript/files.rs`): Open file, and Open at change
+  at the line of the first change, for each file a patch touched. Files open through `editor.rs`, ported from the
+  web shell: in the editor the environment names or the first usual one installed (VS Code, Cursor, Windsurf, Zed,
+  Sublime Text, Notepad++) at the line, else with the system's handler, and a program or script is only shown in
+  its folder. A shell output's Open full output goes the same way.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

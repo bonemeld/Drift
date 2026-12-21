@@ -1,8 +1,6 @@
 //! A command's row opened: what ran and what it printed, each with its own copy button, a cut middle marked with a
 //! way to the whole, and under them the notes Drift wrote for the model or how the command runs on in the background.
 
-use std::path::PathBuf;
-
 use drift_engine::background::{ProcessRecord, ProcessState};
 use drift_types::session::PartRow;
 use gpui_kit::{
@@ -116,7 +114,7 @@ fn output_pane(scene: &Scene, row: &PartRow, printed: &str, file: Option<&str>) 
     let shown = match split_omitted(printed) {
         Some((head, omitted, tail)) => vec![
             div().child(head.to_string()).into_any_element(),
-            omitted_rule(row, omitted, file),
+            omitted_rule(scene, row, omitted, file),
             div().child(tail.to_string()).into_any_element(),
         ],
         None => vec![div().child(printed.to_string()).into_any_element()],
@@ -148,10 +146,10 @@ fn output_pane(scene: &Scene, row: &PartRow, printed: &str, file: Option<&str>) 
 }
 
 /// Where the engine cut a long output's middle out: how much, and a way to the file holding all of it.
-fn omitted_rule(row: &PartRow, omitted: usize, file: Option<&str>) -> AnyElement {
+fn omitted_rule(scene: &Scene, row: &PartRow, omitted: usize, file: Option<&str>) -> AnyElement {
     let rule = || div().h(px(1.)).flex_1().bg(color::edge());
     let open = file.map(|file| {
-        let path = PathBuf::from(file);
+        let (entity, path) = (scene.entity.clone(), file.to_string());
         let link = div()
             .id(SharedString::from(format!("whole-{}", row.id)))
             .flex_shrink_0()
@@ -159,7 +157,13 @@ fn omitted_rule(row: &PartRow, omitted: usize, file: Option<&str>) -> AnyElement
             .text_color(color::accent())
             .hover(|link| link.underline())
             .child(t("drift.shell.openFull"))
-            .on_click(move |_, _, cx| cx.open_with_system(&path));
+            .on_click(move |_, _, cx| {
+                let event = TranscriptEvent::OpenFile {
+                    path: path.clone(),
+                    line: None,
+                };
+                entity.update(cx, |_, cx| cx.emit(event));
+            });
         control::hinted(link, file.to_string())
     });
 

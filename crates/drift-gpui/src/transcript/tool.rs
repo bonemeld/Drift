@@ -8,10 +8,11 @@ use gpui_kit::{
 };
 
 use super::groups::At;
-use super::{Scene, body, delegate, findings, picture, shell};
+use super::{Scene, body, delegate, files, findings, picture, shell};
 use crate::design::{color, control, motion, type_};
 use crate::i18n::{find, t, t_with};
 use crate::tools::{Call, Kind, capitalized, file_name};
+use gpui_kit::component::menu::ContextMenuExt as _;
 
 /// How long a command runs before its output opens by itself, so quick ones never flash open.
 const SHELL_OPEN_AFTER_MS: i64 = 5000;
@@ -272,15 +273,23 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .map(|view| div().ml(px(4.)).child(view));
 
     let inside = open.then(|| body::render(scene, row, &call)).flatten();
+    let shown = div()
+        .id(SharedString::from(format!("call-row-{}", row.id)))
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .min_w_0()
+        .child(head)
+        .children(generated)
+        .children(inside);
+    let targets = files::targets(&call);
+    if targets.is_empty() {
+        return Some(shown.into_any_element());
+    }
+    let entity = scene.entity.clone();
     Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .min_w_0()
-            .child(head)
-            .children(generated)
-            .children(inside)
+        shown
+            .context_menu(move |menu, _, _| files::menu(menu, &targets, &entity))
             .into_any_element(),
     )
 }
