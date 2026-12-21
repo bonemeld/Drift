@@ -4,7 +4,7 @@ mod agents;
 pub mod asides;
 mod auth;
 pub use auth::Remote;
-mod browser;
+pub mod browser;
 mod bundles;
 mod cors;
 mod error;

@@ -8,6 +8,7 @@ use axum::body::{Body, Bytes};
 use axum::http::{Method, Request, StatusCode, header};
 use tower::ServiceExt;
 
+use super::browser::{LocalView, watch_locally};
 use super::events::{LocalSocket, attach};
 use crate::Engine;
 
@@ -54,6 +55,11 @@ impl Local {
             .map_err(|error| error.to_string())?;
 
         Ok(Answer { status, body })
+    }
+
+    /// The conversation's browser as its pane watches and drives it; `None` when it has none running.
+    pub fn browser_view(&self, session_id: &str) -> Option<LocalView> {
+        watch_locally(&self.engine, session_id)
     }
 
     /// An event socket: a hello, what `cursor` missed, then every event as it happens.

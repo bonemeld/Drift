@@ -7,7 +7,7 @@ use drift_engine::api::{self, Answer, Method};
 use drift_engine::{Engine, Options};
 use tokio::runtime::Runtime;
 
-use super::{Pending, Socket, Transport};
+use super::{Pending, Socket, Transport, View};
 
 pub struct Local {
     api: api::Local,
@@ -50,5 +50,10 @@ impl Transport for Local {
     fn events(&self, cursor: Option<u64>) -> Socket {
         let _entered = self.runtime.enter();
         self.api.events(cursor)
+    }
+
+    fn browser_view(&self, session_id: &str) -> Option<View> {
+        let _entered = self.runtime.enter();
+        self.api.browser_view(session_id)
     }
 }

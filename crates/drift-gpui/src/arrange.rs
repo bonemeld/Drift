@@ -130,6 +130,17 @@ pub fn follow_resize(root: Div, cx: &mut Context<Shell>) -> Div {
         let width = shell.review_width;
         shell.keep_review_width(Some(width), cx)
     }))
+    .on_drag_move(
+        cx.listener(|shell, event: &DragMoveEvent<crate::browser::ResizeBrowser>, _, cx| {
+            let review = shell.review.as_ref().map_or(0., |_| shell.review_width);
+            let width = f32::from(event.bounds.right() - event.event.position.x) - review;
+            shell.resize_browser(width, cx)
+        }),
+    )
+    .on_drop(cx.listener(|shell, _: &crate::browser::ResizeBrowser, _, cx| {
+        let width = shell.browser_width;
+        shell.keep_browser_width(Some(width), cx)
+    }))
 }
 
 /// The sidebar's right edge: drag it to resize, double-click it for the width it started with.

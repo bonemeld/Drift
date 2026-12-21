@@ -9,6 +9,8 @@ mod aside;
 mod assets;
 mod attach;
 mod attention;
+mod browser;
+mod browser_keys;
 mod choice;
 mod clock;
 mod comments;

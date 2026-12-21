@@ -26,6 +26,7 @@ use drift_engine::api::settings::EngineSettings;
 use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::background::ProcessRecord;
+use drift_engine::browser::BrowserRecord;
 use drift_engine::config::Config;
 use drift_engine::llm::usage::AccountUsage;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
@@ -41,6 +42,7 @@ use drift_engine::store::{QueuedPrompt, RemovedWorkspace, SearchHit, Workspace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub use drift_engine::api::browser::{LocalView as View, ViewOut};
 pub use drift_engine::api::{Control, Frame, LocalSocket as Socket};
 pub use local::Local;
 
@@ -52,6 +54,9 @@ pub trait Transport: Send + Sync + 'static {
 
     /// An event socket: a hello, what `cursor` missed, then every event as it happens.
     fn events(&self, cursor: Option<u64>) -> Socket;
+
+    /// The conversation's browser as its pane watches and drives it; `None` when it has none running.
+    fn browser_view(&self, session_id: &str) -> Option<View>;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +92,25 @@ impl Client {
 
     pub fn events(&self, cursor: Option<u64>) -> Socket {
         self.0.events(cursor)
+    }
+
+    pub fn browser_view(&self, session_id: &str) -> Option<View> {
+        self.0.browser_view(session_id)
+    }
+
+    /// The conversation's browser, or none when it has none running.
+    pub async fn browser(&self, session_id: &str) -> Result<Option<BrowserRecord>, Error> {
+        self.get(format!("/sessions/{}/browser", encoded(session_id))).await
+    }
+
+    pub async fn start_browser(&self, session_id: &str) -> Result<BrowserRecord, Error> {
+        self.post(format!("/sessions/{}/browser", encoded(session_id)), &())
+            .await
+    }
+
+    pub async fn stop_browser(&self, session_id: &str) -> Result<BrowserRecord, Error> {
+        self.post(format!("/sessions/{}/browser/stop", encoded(session_id)), &())
+            .await
     }
 
     async fn send<T: DeserializeOwned>(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Result<T, Error> {

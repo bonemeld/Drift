@@ -20,7 +20,7 @@ use crate::Engine;
 use crate::browser::driver::{Driver, watch};
 use crate::browser::engines::EngineStatus;
 use crate::browser::project::Credential;
-use crate::browser::{BrowserProject, BrowserRecord, Kind, Notice, ViewInput, apply_inputs};
+use crate::browser::{BrowserProject, BrowserRecord, Frame, Kind, Notice, ViewInput, apply_inputs};
 
 /// A workspace's browser setup as Settings shows it: its drift.json section and its stored sign-ins.
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -195,7 +195,85 @@ pub(super) async fn view(
     }))
 }
 
-async fn watching(driver: Arc<dyn Driver>, mut socket: WebSocket, lease: CancellationToken) {
+/// Where a pane watching a browser is: a WebSocket, or channels to a client in the engine's own process.
+trait ViewWire: Send {
+    /// False once the pane has gone.
+    fn frame(&mut self, frame: Arc<Frame>) -> impl Future<Output = bool> + Send;
+    fn notice(&mut self, notice: Notice) -> impl Future<Output = bool> + Send;
+    /// The pane's next input; `None` once it has gone.
+    fn recv(&mut self) -> impl Future<Output = Option<ViewInput>> + Send;
+}
+
+impl ViewWire for WebSocket {
+    async fn frame(&mut self, frame: Arc<Frame>) -> bool {
+        self.send(Message::Binary(frame.encode().into())).await.is_ok()
+    }
+
+    async fn notice(&mut self, notice: Notice) -> bool {
+        let message = serde_json::to_string(&notice).expect("a notice always serialises");
+        self.send(Message::Text(message.into())).await.is_ok()
+    }
+
+    async fn recv(&mut self) -> Option<ViewInput> {
+        loop {
+            match WebSocket::recv(self).await? {
+                Ok(Message::Text(text)) => {
+                    if let Ok(input) = serde_json::from_str(&text) {
+                        return Some(input);
+                    }
+                }
+                Ok(Message::Close(_)) | Err(_) => return None,
+                Ok(_) => {}
+            }
+        }
+    }
+}
+
+/// What a browser view sends a pane in the engine's own process.
+pub enum ViewOut {
+    Frame(Arc<Frame>),
+    Notice(Notice),
+}
+
+/// A pane's end of a browser view in the engine's own process; dropping it stops watching.
+pub struct LocalView {
+    pub out: mpsc::Receiver<ViewOut>,
+    pub inputs: mpsc::UnboundedSender<ViewInput>,
+}
+
+struct ViewChannels {
+    out: mpsc::Sender<ViewOut>,
+    inputs: mpsc::UnboundedReceiver<ViewInput>,
+}
+
+impl ViewWire for ViewChannels {
+    async fn frame(&mut self, frame: Arc<Frame>) -> bool {
+        self.out.send(ViewOut::Frame(frame)).await.is_ok()
+    }
+
+    async fn notice(&mut self, notice: Notice) -> bool {
+        self.out.send(ViewOut::Notice(notice)).await.is_ok()
+    }
+
+    async fn recv(&mut self) -> Option<ViewInput> {
+        self.inputs.recv().await
+    }
+}
+
+/// Watches the conversation's browser for a pane in this process; `None` when it has none running.
+pub(super) fn watch_locally(engine: &Engine, session_id: &str) -> Option<LocalView> {
+    let driver = engine.browsers.get(session_id)?;
+    // A few frames, so a pane slow to draw skips to newer ones rather than holding the browser back.
+    let (out, client_out) = mpsc::channel(2);
+    let (client_inputs, inputs) = mpsc::unbounded_channel();
+    tokio::spawn(watching(driver, ViewChannels { out, inputs }, CancellationToken::new()));
+    Some(LocalView {
+        out: client_out,
+        inputs: client_inputs,
+    })
+}
+
+async fn watching(driver: Arc<dyn Driver>, mut socket: impl ViewWire, lease: CancellationToken) {
     let mut viewer = watch(driver.clone());
 
     let (inputs, queued) = mpsc::unbounded_channel::<ViewInput>();
@@ -210,7 +288,7 @@ async fn watching(driver: Arc<dyn Driver>, mut socket: WebSocket, lease: Cancell
             () = driver.common().stopped() => break,
             frame = viewer.frames.recv() => match frame {
                 Ok(frame) => {
-                    if socket.send(Message::Binary(frame.encode().into())).await.is_err() {
+                    if !socket.frame(frame).await {
                         break;
                     }
                 }
@@ -218,18 +296,15 @@ async fn watching(driver: Arc<dyn Driver>, mut socket: WebSocket, lease: Cancell
                 Err(RecvError::Closed) => break,
             },
             Some(notice) = next_notice(&mut cursor, &mut notice) => {
-                if !tell(&mut socket, &notice).await {
+                if !socket.notice(notice).await {
                     break;
                 }
             }
             incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Text(text))) => {
-                    if let Ok(input) = serde_json::from_str::<ViewInput>(&text) {
-                        let _ = inputs.send(input);
-                    }
+                Some(input) => {
+                    let _ = inputs.send(input);
                 }
-                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                Some(Ok(_)) => {}
+                None => break,
             },
         }
     }
@@ -247,11 +322,4 @@ async fn next_notice(
         Some(notice) = copied.recv() => Some(notice),
         else => None,
     }
-}
-
-/// Sends the pane a notice; false once the socket is gone.
-async fn tell(socket: &mut WebSocket, notice: &Notice) -> bool {
-    let message = serde_json::to_string(notice).expect("a notice always serialises");
-
-    socket.send(Message::Text(message.into())).await.is_ok()
 }

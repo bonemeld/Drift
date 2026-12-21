@@ -95,6 +95,8 @@ pub struct Shell {
     /// The sidebar's width now, which follows a drag of its edge before it is kept.
     pub sidebar_width: f32,
     pub review_width: f32,
+    pub browser_width: f32,
+    pub browsers: crate::browser::Browsers,
     /// The review panel right of the chat, when open.
     pub review: Option<crate::review::ReviewPanel>,
     /// Findings dismissed in the review panel, by id, for as long as the app runs.
@@ -312,6 +314,8 @@ impl Shell {
             theme: args.theme.clone(),
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
             review_width: crate::review::saved_width(prefs.review_width),
+            browser_width: crate::browser::saved_width(prefs.browser_width),
+            browsers: Default::default(),
             review: None,
             dismissed_findings: HashSet::new(),
             comments: Vec::new(),
@@ -805,6 +809,7 @@ impl Shell {
                 }
             }
             Event::CatalogUpdated {} => return self.read_providers(cx),
+            Event::BrowserUpdated { browser } => return self.put_browser(browser.clone(), cx),
             Event::QueueUpdated { session_id, queued } => self.queue.put(session_id, queued.clone()),
             Event::SessionDeleted { session_id } => {
                 for entry in &mut self.workspaces {
@@ -939,6 +944,7 @@ impl Shell {
         if let Some(id) = &id {
             self.read_queue(id.clone(), cx);
             self.read_work(id.clone(), cx);
+            self.read_browser(id.clone(), cx);
         }
         self.transcript.update(cx, |transcript, cx| {
             transcript.open(id, cx);
@@ -1303,7 +1309,13 @@ impl Shell {
                 )
                 .on_click(cx.listener(|shell, _, _, cx| shell.toggle_review(cx))),
             )
-            .child(header_icon("header-browser", "icons/globe.svg"))
+            .child(
+                control::hinted(
+                    header_icon("header-browser", "icons/globe.svg"),
+                    t("drift.browser.open"),
+                )
+                .on_click(cx.listener(|shell, _, _, cx| shell.toggle_browser(cx))),
+            )
             .children(crate::meter::render(self, cx))
             .child(div().w(px(8.)))
             .child(window_button("min", "icons/minus.svg", WindowControlArea::Min, false))
@@ -1339,6 +1351,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let open = self.open_session(cx).is_some();
         self.dropping &= cx.has_active_drag();
+        self.sync_browser(window, cx);
         let chat = div()
             .flex()
             .flex_col()
@@ -1368,6 +1381,7 @@ impl Render for Shell {
                             })
                             .child(crate::composer::render(self, window, cx)),
                     )
+                    .children(self.render_browser(window, cx))
                     .children(self.render_review(cx)),
             );
 

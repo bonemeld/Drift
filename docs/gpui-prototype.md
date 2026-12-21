@@ -164,6 +164,9 @@ composer, and nothing else.
 - Comments on review lines (`comments.rs`): the kit's add button beside a hovered line, or after a selection,
   opens a note under it (Enter saves, Escape gives up); saved ones show under their lines with Edit and Delete and
   as chips over the composer, and go with the next prompt as one `review-comments.md` the model reads.
+- Shows the conversation's browser beside the chat (the header globe or Ctrl+Shift+B): its tabs, an address bar, a
+  dialog the page holds and the page streamed in process, driven by clicks, scrolling and typing; Ctrl+V pastes the
+  user's clipboard and what the page copies lands on it. The edge drags to resize and double-click resets it.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

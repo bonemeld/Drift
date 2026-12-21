@@ -150,6 +150,7 @@ impl crate::app::Shell {
             "archivedSessions" => self.open_archive(window, cx),
             "settings" => self.open_settings(crate::settings::Section::Providers, window, cx),
             "toggleReview" => self.toggle_review(cx),
+            "toggleBrowser" => self.toggle_browser(cx),
             _ => return false,
         }
         true
