@@ -13,7 +13,7 @@ mod fronts;
 pub use error::ErrorBody;
 pub use events::{Control, Frame, Incoming, Lease, LocalSocket};
 mod health;
-mod images;
+pub mod images;
 mod local;
 pub use axum::http::Method;
 pub use local::{Answer, Local};

@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use serde_json::Value;
 
-use super::Scene;
+use super::{Scene, picture};
 use crate::design::{color, type_};
 use crate::diff;
 use crate::i18n::t;
@@ -28,7 +28,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         "task" | "spawn_thread" => task(scene, row, call),
         "bash" => Some(super::shell::body(scene, row, call)),
         "apply_patch" if call.file_changes().len() > 1 => Some(patch(row, call)),
-        "read" if !failed && !call.output().is_empty() => Some(read(row, call)),
+        "read" if !failed => read_picture(scene, call).or_else(|| (!call.output().is_empty()).then(|| read(row, call))),
         _ => change(row, call).or_else(|| generic(scene, row, call)),
     };
     // A command's failure is its output; any other tool's is said in a card of its own.
@@ -171,6 +171,17 @@ fn read(row: &PartRow, call: &Call) -> AnyElement {
         .children(path_line(call))
         .child(card().text_color(color::ink_muted()).child(lines))
         .into_any_element()
+}
+
+/// A picture a read showed the model, under the path it came from.
+fn read_picture(scene: &Scene, call: &Call) -> Option<AnyElement> {
+    let hash = *picture::hashes(call).first()?;
+    Some(
+        div()
+            .children(path_line(call))
+            .children(picture::view(scene, hash))
+            .into_any_element(),
+    )
 }
 
 /// The change an edit made, or the file a write is still streaming, drawn as the diff it will be.
@@ -339,7 +350,8 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         .collect();
     let returned = clean(call.output()).trim().to_string();
     let returned = Some(returned).filter(|text| !text.is_empty() && !call.failed());
-    if fields.is_empty() && returned.is_none() {
+    let pictures = picture::returned(call);
+    if fields.is_empty() && returned.is_none() && pictures.is_empty() {
         return None;
     }
 
@@ -385,7 +397,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .child(div().flex().flex_col().gap(px(4.)).children(rows))
     });
     let has_input = given.is_some();
-    let result = returned.map(|text| {
+    let shown = returned.map(|text| {
         let pretty = serde_json::from_str::<Value>(&text)
             .ok()
             .filter(|value| value.is_object() || value.is_array())
@@ -415,12 +427,20 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                 )
                 .into_any_element(),
         };
+        div().text_color(color::ink_muted()).child(shown)
+    });
+    let gallery = picture::gallery(scene, &pictures);
+    let result = (shown.is_some() || gallery.is_some()).then(|| {
         div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
             .when(has_input, |section| {
                 section.border_t_1().border_color(color::edge()).pt(px(10.))
             })
             .child(heading("drift.tool.output"))
-            .child(div().text_color(color::ink_muted()).child(shown))
+            .children(shown)
+            .children(gallery)
     });
 
     Some(

@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Window,
-    point, px,
+    App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
+    ScrollEvent, Window, point, px,
 };
 
 use crate::app::Shell;
@@ -88,7 +88,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
     cx.notify();
 }
 
-/// `hover=X,Y` rests the pointer there; `click=X,Y` also clicks, `dclick=` twice; `rclick=X,Y` right-clicks, opening a context menu; `drag=` presses at
+/// `scroll=X,Y,DY` scrolls what is there down by DY; `hover=X,Y` rests the pointer there; `click=X,Y` also clicks, `dclick=` twice; `rclick=X,Y` right-clicks, opening a context menu; `drag=` presses at
 /// the first point and moves to the second, `drop=` also lets go there.
 fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let Some((what, at)) = stage.split_once('=') else {
@@ -103,6 +103,10 @@ fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
         [x, y] => Some(point(px(*x), px(*y))),
         _ => None,
     };
+    let down = match rest {
+        [dy] => *dy,
+        _ => 0.,
+    };
     let what = what.to_string();
     // After the shell's update, so a listener the pointer reaches can update it.
     window.defer(cx, move |window, cx| {
@@ -116,6 +120,14 @@ fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
                 let count = if what == "dclick" { 2 } else { 1 };
                 press(MouseButton::Left, position, count, window, cx);
                 release(MouseButton::Left, position, count, window, cx);
+            }
+            ("scroll", _) => {
+                let event = ScrollEvent {
+                    position,
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-down))),
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
             }
             ("drag" | "drop", Some(to)) => {
                 press(MouseButton::Left, position, 1, window, cx);

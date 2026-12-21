@@ -7,6 +7,7 @@ mod file;
 mod groups;
 mod message;
 mod note;
+mod picture;
 mod refusal;
 mod retry;
 mod shell;
@@ -25,8 +26,8 @@ use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerStat
 use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, HighlightStyle,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString, StyleRefinement,
-    Styled as _, Task, Window, div, px,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, ScrollHandle, SharedString,
+    StyleRefinement, Styled as _, Task, Window, div, px,
 };
 
 use crate::design::color;
@@ -98,6 +99,8 @@ pub struct Transcript {
     scrolls: RefCell<HashMap<String, ScrollHandle>>,
     /// The copy button that just copied, until its check goes.
     copied: Option<(String, Task<()>)>,
+    /// Pictures tool calls returned, read as rows draw them.
+    pictures: RefCell<picture::Pictures>,
 }
 
 /// A message to go to: by its place from the conversation's first, or by its id.
@@ -184,6 +187,7 @@ impl Transcript {
             processes: Vec::new(),
             scrolls: RefCell::default(),
             copied: None,
+            pictures: RefCell::default(),
         }
     }
 
@@ -550,6 +554,42 @@ impl Transcript {
         cx.notify();
     }
 
+    /// Asks the engine for the pictures rows drew that are not read yet.
+    fn read_pictures(&mut self, cx: &mut Context<Self>) {
+        for hash in self.pictures.get_mut().take_wanted() {
+            let client = self.client.clone();
+            let renderer = cx.svg_renderer();
+            cx.spawn(async move |this, cx| {
+                let blob = client.blob(&hash).await.ok();
+                let decoded = cx
+                    .background_executor()
+                    .spawn(async move { picture::decode(blob?, renderer) })
+                    .await;
+                this.update(cx, |this, cx| this.picture_read(hash, decoded, cx)).ok();
+            })
+            .detach();
+        }
+    }
+
+    /// Keeps a picture just read, and remeasures the rows that show it, which grow by it.
+    fn picture_read(&mut self, hash: String, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
+        for dropped in self.pictures.get_mut().put(hash.clone(), image) {
+            cx.defer(move |cx| cx.drop_image(dropped, None));
+        }
+        let touched: Vec<usize> = (0..self.messages.len())
+            .filter(|index| {
+                self.messages[*index].parts.iter().any(|row| {
+                    crate::tools::Call::of(&row.part)
+                        .is_some_and(|call| picture::hashes(&call).contains(&hash.as_str()))
+                })
+            })
+            .collect();
+        for index in touched {
+            self.remeasure_flow(index, cx);
+        }
+        cx.notify();
+    }
+
     fn copied(&self, key: &str) -> bool {
         self.copied.as_ref().is_some_and(|(copied, _)| copied == key)
     }
@@ -840,6 +880,7 @@ impl Transcript {
 
 impl Render for Transcript {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.pictures.get_mut().next_frame();
         let this = cx.entity();
         let more = self.earlier && !self.reading_earlier;
         let now = SystemTime::now()
@@ -850,7 +891,13 @@ impl Render for Transcript {
                 let this = this.clone();
                 cx.defer(move |cx| this.update(cx, Self::read_earlier));
             }
-            this.read(cx).render_message(this.clone(), index, now)
+            let transcript = this.read(cx);
+            let row = transcript.render_message(this.clone(), index, now);
+            if transcript.pictures.borrow().wants() {
+                let this = this.clone();
+                cx.defer(move |cx| this.update(cx, Self::read_pictures));
+            }
+            row
         })
         .with_bottom_fade(color::bg())
         .with_row_style(StyleRefinement::default().pb(px(0.)))

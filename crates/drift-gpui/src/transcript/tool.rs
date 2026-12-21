@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::At;
-use super::{Scene, body, delegate, shell};
+use super::{Scene, body, delegate, picture, shell};
 use crate::design::{color, control, motion, type_};
 use crate::i18n::{find, t, t_with};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -258,7 +258,15 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .children(asking)
         .children(shell::limit_status(&call))
         .children(timing(took))
-        .children((!active).then(|| chevron(open)));
+        .children((!active).then(|| chevron(open)))
+        .children(
+            (!open)
+                .then(|| picture::thumbnails(scene, &picture::returned(&call)))
+                .flatten(),
+        );
+    let generated = picture::generated(&call)
+        .and_then(|hash| picture::view(scene, hash))
+        .map(|view| div().ml(px(4.)).child(view));
 
     let inside = open.then(|| body::render(scene, row, &call)).flatten();
     Some(
@@ -268,6 +276,7 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
             .gap(px(4.))
             .min_w_0()
             .child(head)
+            .children(generated)
             .children(inside)
             .into_any_element(),
     )
@@ -313,9 +322,19 @@ struct GroupRow<'a> {
 }
 
 impl GroupRow<'_> {
+    /// The pictures the group's calls returned, at the end of its closed row.
+    fn thumbnails(&self, scene: &Scene) -> Option<AnyElement> {
+        let hashes: Vec<&str> = calls(scene, self.members)
+            .iter()
+            .flat_map(|(_, call)| picture::returned(call))
+            .collect();
+        picture::thumbnails(scene, &hashes)
+    }
+
     fn render(self, scene: &Scene) -> AnyElement {
         let said_open = scene.transcript.opened(&self.key).unwrap_or(false);
         let open = said_open || self.waiting;
+        let thumbnails = (!open).then(|| self.thumbnails(scene)).flatten();
         let message = self.members.first().map_or(0, |at| at.message);
         let entity = scene.entity.clone();
         let key = self.key.clone();
@@ -349,7 +368,8 @@ impl GroupRow<'_> {
             .children(failed)
             .children(asking)
             .children(timing(self.took))
-            .child(chevron(open));
+            .child(chevron(open))
+            .children(thumbnails);
 
         div()
             .flex()

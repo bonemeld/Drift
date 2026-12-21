@@ -83,8 +83,8 @@ pub(super) async fn set_key(
 }
 
 /// An image a tool call returned, which its metadata names by hash.
-#[derive(Serialize, ToSchema)]
-pub(super) struct BlobImage {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct BlobImage {
     pub mime: String,
     /// Base64.
     pub data: String,

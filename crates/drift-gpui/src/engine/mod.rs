@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use drift_engine::api::asides::{AsideAnswer, AsideBody};
+use drift_engine::api::images::BlobImage;
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{
@@ -244,6 +245,11 @@ impl Client {
 
     pub async fn processes(&self, session_id: &str) -> Result<Vec<ProcessRecord>, Error> {
         self.get(format!("/sessions/{}/processes", encoded(session_id))).await
+    }
+
+    /// A picture a tool call returned, by the hash its metadata names.
+    pub async fn blob(&self, hash: &str) -> Result<BlobImage, Error> {
+        self.get(format!("/blobs/{}", encoded(hash))).await
     }
 
     /// Stops a background command and everything it started.
