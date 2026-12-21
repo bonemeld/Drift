@@ -4,7 +4,7 @@
 use crate::catalog::{Limit, ProviderInfo};
 
 mod offers;
-pub use offers::Offers;
+pub use offers::{Budget, Offers, PERSISTENT, ULTRA};
 
 /// Accepted although their version alone would not be.
 const ALLOWED: [&str; 6] = [

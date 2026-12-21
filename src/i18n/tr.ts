@@ -1461,6 +1461,8 @@ export const drift = {
     "drift.reasoning.level.high": "Yüksek",
     "drift.reasoning.level.xhigh": "Çok yüksek",
     "drift.reasoning.level.max": "En yüksek",
+    "drift.reasoning.level.ultra": "Ultra",
+    "drift.reasoning.level.persistent": "Kalıcı",
     "drift.settings.about": "Hakkında",
     "drift.settings.customCss": "Özel CSS",
     "drift.settings.customCss.description":

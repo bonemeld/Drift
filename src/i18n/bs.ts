@@ -1452,6 +1452,8 @@ export const drift = {
     "drift.reasoning.level.high": "Visoko",
     "drift.reasoning.level.xhigh": "Vrlo visoko",
     "drift.reasoning.level.max": "Maksimalno",
+    "drift.reasoning.level.ultra": "Ultra",
+    "drift.reasoning.level.persistent": "Uporno",
     "drift.settings.about": "O aplikaciji",
     "drift.settings.customCss": "Prilagođeni CSS",
     "drift.settings.customCss.description":

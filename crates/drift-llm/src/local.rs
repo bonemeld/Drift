@@ -265,6 +265,8 @@ fn model(id: &str, details: Option<&Value>) -> Option<Model> {
         effort_updates: false,
         claude: Default::default(),
         tool_search: false,
+        code_mode: false,
+        responses_lite: false,
     })
 }
 

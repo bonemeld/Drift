@@ -13,6 +13,8 @@ const reasoningLevels: Record<string, string> = {
     high: "drift.reasoning.level.high",
     xhigh: "drift.reasoning.level.xhigh",
     max: "drift.reasoning.level.max",
+    ultra: "drift.reasoning.level.ultra",
+    persistent: "drift.reasoning.level.persistent",
 };
 
 const loaders: Record<string, () => Promise<{ dict: Dictionary; drift: Dictionary }>> = {

@@ -1464,6 +1464,8 @@ export const drift = {
     "drift.reasoning.level.high": "Высокий",
     "drift.reasoning.level.xhigh": "Очень высокий",
     "drift.reasoning.level.max": "Максимальный",
+    "drift.reasoning.level.ultra": "Ультра",
+    "drift.reasoning.level.persistent": "Настойчивый",
     "drift.settings.about": "О программе",
     "drift.settings.customCss": "Пользовательский CSS",
     "drift.settings.customCss.description": "Применяется локально после встроенных стилей Drift. Ограничение: 20 КБ.",

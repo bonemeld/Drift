@@ -17,6 +17,8 @@ use drift_types::session::ModelRef;
 mod catalog;
 mod list;
 
+pub use catalog::{PERSISTENT, ULTRA};
+
 /// A fetched list is trusted this long.
 const TTL: Duration = Duration::from_secs(15 * 60);
 /// A failed fetch is tried again after this long.
@@ -33,6 +35,41 @@ pub(crate) struct Offer {
     pub tiers: Vec<String>,
     /// It loads deferred tools through a client-run `tool_search` (`supports_search_tool`).
     pub tool_search: bool,
+    /// How Codex runs it, when the list describes that.
+    pub shape: Option<Shape>,
+}
+
+/// How Codex runs a model: its window, its levels and the request it takes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape {
+    /// Listed for the backend's own use (`visibility: hide`), never for people to pick.
+    pub hidden: bool,
+    /// The largest window the model takes (`max_context_window`).
+    pub window: u64,
+    /// Of the window, the share a conversation may fill (`effective_context_window_percent`).
+    pub usable_percent: u64,
+    /// Its levels as Codex names them, weakest first, Ultra and Persistent included.
+    pub levels: Vec<String>,
+    /// The effort Ultra sends.
+    pub ultra_effort: String,
+    pub effort_updates: bool,
+    /// It takes Responses Lite: tools and instructions as input items.
+    pub lite: bool,
+    /// Its tools are nested in one JavaScript `exec` tool (`tool_mode: code_mode_only`).
+    pub code_mode: bool,
+    /// Persistent's instructions and its turn budget.
+    pub persistent: Option<(String, Budget)>,
+}
+
+/// How long a Persistent turn works for and what it is told of its deadline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Budget {
+    pub instructions: String,
+    /// The deadline sentence, with `{{ deadline }}` for the time.
+    pub deadline: String,
+    pub seconds: u64,
+    /// How often the deadline moves on while the turn keeps working.
+    pub refresh_seconds: u64,
 }
 
 #[derive(Default)]
@@ -92,19 +129,24 @@ impl Offers {
         cleared.values().any(|cached| !cached.offers.is_empty())
     }
 
-    /// Drops speed modes no account can use and adds a Daybreak entry for every model any account offers a program
-    /// for. `credentials` are the provider's accounts in the user's order. Nothing changes without a current list.
+    /// Keeps only the models any account's list offers, shaped as Codex runs them, drops speed modes no account can
+    /// use and adds a Daybreak entry for every model any account offers a program for. `credentials` are the provider's
+    /// accounts in the user's order. Nothing changes without a current list.
     pub fn apply(&self, provider: &mut ProviderInfo, credentials: &[Credential]) {
         let state = self.state.read().unwrap();
         let lists: Vec<_> = credentials
             .iter()
             .filter_map(|credential| state.fresh_offers(credential))
+            // A failed fetch leaves an empty list, which says nothing.
+            .filter(|offers| !offers.is_empty())
             .collect();
         if lists.is_empty() {
             return;
         }
 
         let offers = merged(&lists);
+        catalog::keep_listed(provider, &offers);
+        catalog::shape_models(provider, &offers);
         catalog::drop_unoffered_speeds(provider, &offers);
         catalog::mark_tool_search(provider, &offers);
         catalog::add_daybreak(provider, &offers);
@@ -155,6 +197,19 @@ impl Offers {
                 model: model.id.clone(),
             },
         ))
+    }
+
+    /// Persistent's instructions and turn budget for `model` from this account's list, while the list offers them.
+    pub fn persistent(&self, credential: &Credential, model: &str) -> Option<(String, Budget)> {
+        let state = self.state.read().unwrap();
+
+        state
+            .known_offers(credential)?
+            .get(model)?
+            .shape
+            .as_ref()?
+            .persistent
+            .clone()
     }
 
     /// Puts this account's own Daybreak program in `model`'s request body; accounts can be in different programs.
@@ -222,6 +277,9 @@ fn merged(lists: &[&BTreeMap<String, Offer>]) -> BTreeMap<String, Offer> {
             let entry = merged.entry(model.clone()).or_default();
             if entry.program.is_none() {
                 entry.program.clone_from(&offer.program);
+            }
+            if entry.shape.is_none() {
+                entry.shape.clone_from(&offer.shape);
             }
             entry.tool_search |= offer.tool_search;
             for tier in &offer.tiers {

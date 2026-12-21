@@ -1440,6 +1440,8 @@ export const drift = {
     "drift.reasoning.level.high": "높음",
     "drift.reasoning.level.xhigh": "매우 높음",
     "drift.reasoning.level.max": "최대",
+    "drift.reasoning.level.ultra": "울트라",
+    "drift.reasoning.level.persistent": "지속",
     "drift.settings.about": "정보",
     "drift.settings.customCss": "사용자 지정 CSS",
     "drift.settings.customCss.description": "Drift 기본 스타일 뒤에 로컬로 적용됩니다. 최대 20 KB입니다.",

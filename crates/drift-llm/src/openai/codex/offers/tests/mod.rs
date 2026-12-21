@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde_json::json;
 
 use super::*;
-use crate::catalog::{Model, ModelMode};
+use crate::catalog::{Model, ModelMode, Reasoning};
 
 mod catalog;
 mod refresh;

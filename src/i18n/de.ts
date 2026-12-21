@@ -1479,6 +1479,8 @@ export const drift = {
     "drift.reasoning.level.high": "Hoch",
     "drift.reasoning.level.xhigh": "Sehr hoch",
     "drift.reasoning.level.max": "Maximum",
+    "drift.reasoning.level.ultra": "Ultra",
+    "drift.reasoning.level.persistent": "Ausdauernd",
     "drift.settings.about": "Über",
     "drift.settings.customCss": "Benutzerdefiniertes CSS",
     "drift.settings.customCss.description":

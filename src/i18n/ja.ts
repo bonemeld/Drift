@@ -1459,6 +1459,8 @@ export const drift = {
     "drift.reasoning.level.high": "高",
     "drift.reasoning.level.xhigh": "非常に高い",
     "drift.reasoning.level.max": "最大",
+    "drift.reasoning.level.ultra": "ウルトラ",
+    "drift.reasoning.level.persistent": "持続",
     "drift.settings.about": "Driftについて",
     "drift.settings.customCss": "カスタムCSS",
     "drift.settings.customCss.description": "Driftの組み込みスタイルの後にローカルで適用されます。上限は20 KBです。",

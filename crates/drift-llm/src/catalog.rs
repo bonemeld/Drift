@@ -345,6 +345,8 @@ fn user_model(id: &str, listed: &ProviderModel) -> Model {
         effort_updates: false,
         claude: Default::default(),
         tool_search: false,
+        code_mode: false,
+        responses_lite: false,
     }
 }
 

@@ -70,21 +70,108 @@ fn the_list_says_which_models_load_tools_through_tool_search() {
 }
 
 #[test]
-fn models_the_list_does_not_name_keep_every_speed_mode() {
+fn only_models_the_list_offers_people_stay() {
     let credential = credential("user", "account");
     let offers = Offers::default();
+    let listed = json!({ "models": [
+        { "slug": "gpt-6-astra", "context_window": 272000 },
+        { "slug": "gpt-6-sol", "context_window": 272000, "visibility": "hide" }
+    ] });
     offers.state.write().unwrap().cached.insert(
         identity(&credential).unwrap(),
         Cached {
             until: Instant::now() + TTL,
-            offers: list::read(json!({ "models": [{ "slug": "gpt-6-astra" }] })),
+            offers: list::read(listed),
         },
     );
     let mut provider = provider();
 
     offers.apply(&mut provider, std::slice::from_ref(&credential));
 
-    assert!(provider.models.contains_key("gpt-6-sol-ultrafast"));
+    let kept: Vec<&str> = provider.models.keys().map(String::as_str).collect();
+    assert_eq!(
+        kept,
+        ["gpt-6-astra"],
+        "unlisted and hidden models go, with their speed modes"
+    );
+}
+
+#[test]
+fn a_described_model_takes_the_list_s_window_levels_and_request() {
+    let credential = credential("user", "account");
+    let offers = Offers::default();
+    let budget = json!({
+        "instructions": "Use the time.", "deadline_template": "The task deadline is {{ deadline }}.",
+        "budget_seconds": 86400, "refresh_interval_seconds": 43200
+    });
+    let levels =
+        ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"].map(|effort| json!({ "effort": effort }));
+    let listed = json!({ "models": [{
+        "slug": "gpt-6-astra", "context_window": 272000, "max_context_window": 872000,
+        "effective_context_window_percent": 95, "supported_reasoning_levels": levels,
+        "multi_agent_reasoning_effort": "xhigh", "supports_reasoning_effort_updates": true,
+        "use_responses_lite": true, "tool_mode": "code_mode_only",
+        "model_messages": { "persistent_instructions": "Keep going.", "persistent_turn_budget": budget }
+    }] });
+    offers.state.write().unwrap().cached.insert(
+        identity(&credential).unwrap(),
+        Cached {
+            until: Instant::now() + TTL,
+            offers: list::read(listed),
+        },
+    );
+    let mut provider = provider();
+
+    offers.apply(&mut provider, std::slice::from_ref(&credential));
+
+    let astra = &provider.models["gpt-6-astra"];
+    assert_eq!(
+        (astra.limit.context, astra.limit.input, astra.limit.output),
+        (872_000, 828_400, 128_000)
+    );
+    let sent: Vec<(&str, &Reasoning)> = astra
+        .variants
+        .iter()
+        .map(|variant| (variant.name.as_str(), &variant.reasoning))
+        .collect();
+    let effort = |level: &str| Reasoning::Effort { level: level.into() };
+    assert_eq!(
+        sent[5],
+        ("ultra", &effort("xhigh")),
+        "Ultra sends the multi-agent effort"
+    );
+    assert_eq!(
+        sent[6],
+        ("persistent", &effort("disabled")),
+        "the backend calls Persistent disabled"
+    );
+    assert_eq!(sent[4], ("max", &effort("max")));
+    assert!(astra.code_mode && astra.responses_lite && astra.effort_updates);
+}
+
+#[test]
+fn ultra_falls_back_to_max_and_persistent_needs_its_texts() {
+    let levels = ["low", "max", "ultra", "persistent"].map(|effort| json!({ "effort": effort }));
+    let offers = list::read(json!({ "models": [{
+        "slug": "gpt-6-sol", "context_window": 272000, "supported_reasoning_levels": levels,
+        "multi_agent_reasoning_effort": "xhigh"
+    }] }));
+    let shape = offers["gpt-6-sol"].shape.as_ref().unwrap();
+
+    assert_eq!(shape.ultra_effort, "max", "xhigh is not one of its levels");
+    assert_eq!(shape.persistent, None);
+    let mut provider = provider();
+    super::super::catalog::shape_models(&mut provider, &offers);
+    let names: Vec<&str> = provider.models["gpt-6-sol"]
+        .variants
+        .iter()
+        .map(|variant| variant.name.as_str())
+        .collect();
+    assert_eq!(names, ["low", "max", "ultra"], "no Persistent without its instructions");
+    assert_eq!(
+        provider.models["gpt-6-sol"].limit.input, 0,
+        "the whole window when the list names no share"
+    );
 }
 
 #[test]
