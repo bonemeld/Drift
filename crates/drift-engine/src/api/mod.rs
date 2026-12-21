@@ -1,7 +1,7 @@
 //! HTTP and WebSocket surface. Every route is documented in the OpenAPI the TS client is built from.
 
 mod agents;
-mod asides;
+pub mod asides;
 mod auth;
 pub use auth::Remote;
 mod browser;

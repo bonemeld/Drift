@@ -159,9 +159,13 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         )
         .child(toolbar)
         .children(drop);
-    let field = match panel.is_some() {
-        true => menu_keys(field, cx),
-        false => field,
+    let field = match (panel.is_some(), shell.aside.is_some()) {
+        (true, _) => menu_keys(field, cx),
+        (false, true) => field.capture_action(cx.listener(|shell, _: &Escape, _, cx| {
+            cx.stop_propagation();
+            shell.close_aside(cx);
+        })),
+        (false, false) => field,
     };
 
     div()
@@ -172,6 +176,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex_col()
         .items_center()
         .children(notice)
+        .children(crate::aside::render(shell, open.as_deref(), cx))
         .children(crate::queue::render(shell, open.as_deref(), cx))
         .children(undone)
         .children(cards)

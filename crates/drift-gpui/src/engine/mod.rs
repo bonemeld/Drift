@@ -8,11 +8,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use drift_engine::api::asides::{AsideAnswer, AsideBody};
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{
     Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
-    RetryModelBody, RevertBody, SpawnBody,
+    RetryModelBody, RevertBody, SpawnBody, SubagentBody,
 };
 use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
@@ -366,6 +367,35 @@ impl Client {
         let body = RetryModelBody { model, variant };
         self.post(format!("/sessions/{}/retry", encoded(session_id)), &body)
             .await
+    }
+
+    /// Asks the conversation's model a side question on what it holds; neither is saved to the conversation.
+    pub async fn ask_aside(&self, session_id: &str, question: &str) -> Result<AsideAnswer, Error> {
+        let body = AsideBody {
+            question: question.into(),
+        };
+        self.post(format!("/sessions/{}/aside", encoded(session_id)), &body)
+            .await
+    }
+
+    /// Starts the user's own subagent from what was typed after `/subagent`: `[seq|async] [model] <prompt>`.
+    pub async fn start_subagent(&self, session_id: &str, arguments: &str) -> Result<(), Error> {
+        let body = SubagentBody {
+            arguments: arguments.into(),
+        };
+        let _: serde::de::IgnoredAny = self
+            .post(format!("/sessions/{}/subagent", encoded(session_id)), &body)
+            .await?;
+        Ok(())
+    }
+
+    /// Keeps `count` of the conversation's background subagents working; 0 stops counting.
+    pub async fn keep_busy(&self, session_id: &str, count: u8) -> Result<Session, Error> {
+        let body = PatchSession {
+            keep_busy: Some(count),
+            ..Default::default()
+        };
+        self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
     }
 
     /// Runs a workspace command: the engine expands it into a prompt and starts a turn with it.

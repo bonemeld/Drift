@@ -12,13 +12,13 @@ use super::error::ApiError;
 use crate::Engine;
 use crate::session::turn::aside::AsideError;
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct AsideBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AsideBody {
     pub question: String,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct AsideAnswer {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AsideAnswer {
     pub answer: String,
     /// What it cost, which the conversation's total now includes.
     pub cost: f64,

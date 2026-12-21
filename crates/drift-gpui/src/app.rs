@@ -118,6 +118,8 @@ pub struct Shell {
     pub menus: crate::menus::Menus,
     pub modal: crate::modal::ModalState,
     pub search: crate::search::Search,
+    /// The newest `/btw` question and its answer.
+    pub aside: Option<crate::aside::Aside>,
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
     pub logo: Arc<Image>,
@@ -263,6 +265,7 @@ impl Shell {
             menus,
             modal,
             search,
+            aside: None,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),

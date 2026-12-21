@@ -3,6 +3,7 @@
 
 use drift_engine::config::Command as WorkspaceCommand;
 use drift_engine::session::compaction::ModelChoice;
+use drift_engine::session::types::Visibility;
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
@@ -10,7 +11,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, motion, type_};
-use crate::i18n::t;
+use crate::i18n::{t, t_with};
 use crate::transcript::Undo;
 
 #[derive(Clone)]
@@ -30,6 +31,8 @@ pub struct Command {
     pub usage: Option<String>,
     /// Only with a conversation open.
     needs_session: bool,
+    /// Only in a conversation the engine still runs: not a subagent's transcript, not an archived one.
+    needs_live: bool,
     /// Picking it fills it in rather than running it bare.
     pub required_args: bool,
     pub presets: Vec<Preset>,
@@ -44,9 +47,20 @@ impl Command {
             description: t(description).into(),
             usage: None,
             needs_session,
+            needs_live: false,
             required_args: false,
             presets: Vec::new(),
             engine: false,
+        }
+    }
+
+    /// One that wants words after it, shown as `usage`.
+    fn asking(name: &str, description: &'static str, usage: &str, live: bool) -> Self {
+        Self {
+            usage: Some(usage.into()),
+            required_args: true,
+            needs_live: live,
+            ..Self::builtin(name, description, true)
         }
     }
 
@@ -106,16 +120,36 @@ fn fork() -> Command {
     }
 }
 
+/// What the open conversation allows: a command needing one, or a live one, is offered only then.
+#[derive(Clone, Copy)]
+pub struct Open {
+    pub session: bool,
+    pub live: bool,
+}
+
+/// `/busy`: a count of subagents to keep working, or off.
+fn busy() -> Command {
+    let off = Preset {
+        value: "off".into(),
+        label: t("drift.slash.busy.off").into(),
+        description: t("drift.slash.busy.off.description").into(),
+        execute: true,
+    };
+    Command {
+        presets: vec![off],
+        ..Command::asking("busy", "drift.slash.busy", "<count|off>", true)
+    }
+}
+
 /// Every command there is now, Drift's own first, those needing a conversation only with one open.
-pub fn all(workspace: &[WorkspaceCommand], has_session: bool) -> Vec<Command> {
+pub fn all(workspace: &[WorkspaceCommand], open: Open) -> Vec<Command> {
     let builtins = [
         Command::builtin("new", "command.session.new", false),
         fork(),
-        Command {
-            usage: Some("<instruction>".into()),
-            required_args: true,
-            ..Command::builtin("spawn", "drift.slash.spawn", true)
-        },
+        Command::asking("spawn", "drift.slash.spawn", "<instruction>", false),
+        Command::asking("subagent", "drift.slash.subagent", "[seq|async] [model] <prompt>", true),
+        Command::asking("btw", "drift.slash.btw", "<question>", false),
+        busy(),
         Command::builtin("archive", "command.session.archive", true),
         Command::builtin("undo", "command.session.undo.description", true),
         Command::builtin("redo", "command.session.redo.description", true),
@@ -130,6 +164,7 @@ pub fn all(workspace: &[WorkspaceCommand], has_session: bool) -> Vec<Command> {
         },
         usage: command.usage.clone(),
         needs_session: false,
+        needs_live: false,
         required_args: false,
         presets: command
             .subcommands
@@ -146,7 +181,8 @@ pub fn all(workspace: &[WorkspaceCommand], has_session: bool) -> Vec<Command> {
     builtins
         .into_iter()
         .chain(own)
-        .filter(|command| has_session || !command.needs_session)
+        .filter(|command| open.session || !command.needs_session)
+        .filter(|command| open.live || !command.needs_live)
         .collect()
 }
 
@@ -216,8 +252,15 @@ impl Shell {
         let draft = self.composer.read(cx).value();
         let parsed = parse(&draft)?;
         let workspace = self.selected_workspace.as_ref().and_then(|id| self.commands.get(id));
-        let has_session = self.transcript.read(cx).session_id().is_some();
-        let matches = matching(all(workspace.map_or(&[][..], Vec::as_slice), has_session), parsed.query);
+        let session = self.transcript.read(cx).session_id().map(|id| self.session(id));
+        let open = Open {
+            session: session.is_some(),
+            // A subagent's transcript, or a conversation the window does not list, is not one to steer.
+            live: session.is_none_or(|known| {
+                known.is_some_and(|known| known.visibility == Visibility::Sibling && known.archived_at.is_none())
+            }),
+        };
+        let matches = matching(all(workspace.map_or(&[][..], Vec::as_slice), open), parsed.query);
         let fixed = parsed
             .separated
             .then(|| {
@@ -361,8 +404,52 @@ impl Shell {
                 }
             }
             ("compact", Some(session)) => self.compact(session, cx),
+            ("subagent", Some(session)) => self.start_subagent(session, args, cx),
+            ("btw", Some(session)) => self.ask_aside(session, args, cx),
+            ("busy", Some(session)) => self.keep_busy(session, &args, cx),
             _ => {}
         }
+    }
+
+    fn start_subagent(&mut self, session: String, args: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = client.start_subagent(&session, args.trim()).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// `/busy 12` keeps twelve of the chat's background subagents working; `/busy off` stops counting.
+    fn keep_busy(&mut self, session: String, args: &str, cx: &mut Context<Self>) {
+        let most = drift_engine::session::tasks::MAX_BACKGROUND_LIMIT;
+        let word = args.trim().to_lowercase();
+        let count = match word.as_str() {
+            "off" => Some(0),
+            _ => word.parse::<u8>().ok().filter(|count| usize::from(*count) <= most),
+        };
+        let Some(count) = count else {
+            let said = t_with("drift.slash.busy.invalid", &[("max", &most.to_string())]);
+            return self.inform(said, cx);
+        };
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let set = client.keep_busy(&session, count).await;
+            this.update(cx, |this, cx| match set {
+                Ok(session) => {
+                    this.put_session(&session);
+                    let said = match count {
+                        0 => t("drift.slash.busy.cleared").to_string(),
+                        _ => t_with("drift.slash.busy.set", &[("count", &count.to_string())]),
+                    };
+                    this.inform(said, cx);
+                }
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn spawn_thread(&mut self, source: String, instruction: String, window: &mut Window, cx: &mut Context<Self>) {

@@ -431,6 +431,11 @@ impl Transcript {
         }
     }
 
+    /// Markdown as the transcript draws it.
+    pub fn style(&self) -> &TextViewStyle {
+        &self.style
+    }
+
     /// Whether the open conversation's turn is waiting to retry.
     pub fn retrying(&self) -> bool {
         self.retry.is_some()

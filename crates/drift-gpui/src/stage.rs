@@ -34,7 +34,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `search=words`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `search=words`, `aside`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -56,6 +56,11 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         }
         "archive" => shell.open_archive(window, cx),
         "dividers" => shell.stage_dividers(cx),
+        "aside" => {
+            if let Some(open) = open.clone() {
+                shell.stage_aside(open, cx);
+            }
+        }
         "reasoning" => shell
             .transcript
             .update(cx, |transcript, cx| transcript.set_reasoning(true, cx)),

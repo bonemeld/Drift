@@ -503,8 +503,8 @@ pub(super) async fn command(
     ))
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct SubagentBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct SubagentBody {
     /// What was typed after `/subagent`: `[seq|async] [model] <prompt>`.
     #[serde(default)]
     pub arguments: String,
