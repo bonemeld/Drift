@@ -561,7 +561,7 @@ From a whole-system review and two weeks of `drift.db` (162,000 tool calls).
 - [x] Move a running command or subagent to the background (To background on its row) so the turn carries on, or bring a background one to the front (To front on its row or dock entry) so the turn waits for it before its next step
 - [x] `/btw <question>`: a side question on the conversation's context, answered in a panel above the composer while the agent keeps working; nothing joins the conversation
 - [x] A linked computer opens in a window of its own (the window button beside it in the computer menu): the main window stays on this PC, choosing the computer anywhere shows its window, and This PC there brings the main window forward
-- [x] GPT-6.3 Astra as Codex runs it on a ChatGPT sign-in: the Codex list's window, Ultra and Persistent levels, zstd bodies and Codex's thread headers, Responses Lite with freeform tools and replayed encrypted content and phase, and code mode (tools reached from JavaScript in one `exec` call, run in QuickJS, with `wait` for scripts that yield)
+- [x] GPT-6.3 Astra as Codex runs it on a ChatGPT sign-in: the Codex list's window, Ultra and Persistent levels, zstd bodies and Codex's thread headers, Responses Lite with freeform tools and replayed encrypted content and phase, and code mode (tools reached from JavaScript in one `exec` call, run in QuickJS, with `wait` for scripts that yield; a script runs on by itself, so a yield hands back on time while its calls run)
 
 ## Readability and tooling pass
 

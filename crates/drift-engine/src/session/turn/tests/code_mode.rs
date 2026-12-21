@@ -200,3 +200,58 @@ async fn shell_writes_in_a_script_run_together_and_share_one_undo_record() {
     files.sort();
     assert_eq!(files, ["one.txt", "three.txt", "two.txt"]);
 }
+
+/// A shell line that waits until `flag` exists, then says so.
+fn wait_for(flag: &str) -> String {
+    match crate::tool::bash::Bash::detect().shell() {
+        crate::tool::bash::Shell::Bash(_) => format!("while [ ! -e {flag} ]; do sleep 0.05; done; echo arrived"),
+        crate::tool::bash::Shell::PowerShell(_) => {
+            format!("while (!(Test-Path {flag})) {{ Start-Sleep -Milliseconds 50 }}; 'arrived'")
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_yield_hands_back_on_time_while_the_scripts_calls_run_on() {
+    let h = code_mode_harness().await;
+    let source = format!(
+        "// @exec: {{\"yield_time_ms\": 200}}\nconst said = await tools.bash({});\ntext(said.includes('arrived') ? 'arrived' : said);",
+        json!(wait_for("flag"))
+    );
+    h.provider
+        .push(exec("call_x", &source))
+        .push(call(
+            "call_w",
+            "wait",
+            &json!({ "cell_id": "1", "yield_time_ms": 20000 }),
+        ))
+        .push(text("done"));
+    h.engine.submit(&h.session.id, prompt("go")).await.await_ok();
+
+    let yielded = loop {
+        let messages = transcript(&h);
+        if let Some(output) = messages.get(1).and_then(|message| tool(&message.parts[0]).output) {
+            break (output.to_string(), tool(&messages[1].parts[1]).status);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(
+        yielded.0.starts_with("Script running with cell ID 1\n"),
+        "{}",
+        yielded.0
+    );
+    assert!(
+        matches!(yielded.1, ToolStatus::Pending | ToolStatus::Running),
+        "the script's call runs on past the yield: {:?}",
+        yielded.1
+    );
+    std::fs::write(h._dir.join("ws").join("flag"), "").unwrap();
+    until_idle(&h).await;
+
+    let messages = transcript(&h);
+    let waited = tool(&messages[2].parts[0]).output.unwrap();
+    assert!(
+        waited.starts_with("Script completed\n") && waited.ends_with("Output:\narrived"),
+        "{waited}"
+    );
+}

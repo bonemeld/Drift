@@ -2514,8 +2514,8 @@ code until he picks.
     `apply_patch(patch)`), a bare string.
   - Each call a script makes runs through the turn's own path (`session::turn::code_cells`): checked
     against its schema, read-only rules, plugin hooks, permission asks, undo capture, and recorded as
-    its own part with call id `<driver>_<n>` and `metadata.cell` naming the `exec` or `wait` call that
-    drove it, so the UI shows it as usual. Calls run at once up to 64, as Codex runs a script's
+    its own part of the `exec` call's message, with call id `<exec>_<n>` and `metadata.cell` naming
+    that `exec`, so the UI shows it as usual. Calls run at once up to 64, as Codex runs a script's
     `Promise.all`, writes included. Shell writes (which name no files) run together under one capture
     of the tree, taken by the first of the group, and the last to finish records what the whole group
     changed as one undo entry on its own part: two commands changing files at once cannot be told apart
@@ -2523,10 +2523,12 @@ code until he picks.
     The two kinds never overlap, so no change lands in two records. A finished call resolves the script's promise with its result text; an error or
     refusal rejects it with an `Error` carrying that text. Images it returns join the script's result.
     The script's writes are a step of their own: language-server diagnostics and project checks run
-    when the drive ends, and what they say is added to the script's result, since the model never sees
-    the nested calls (they are skipped on replay).
-  - A drive ends when the script settles, calls `yield_control()`, or runs past its yield time; calls
-    already running finish first. The result is Codex's: `Script completed`, `Script failed` (with
+    when `exec` or `wait` hands back what the script put out, and what they say is added to its result,
+    since the model never sees the nested calls (they are skipped on replay).
+  - A script runs as a task of its own, with a copy of the turn's plan and a stop token under the
+    turn's, so `exec` and `wait` only look at it: they hand back when it settles, calls
+    `yield_control()`, or runs past their yield time, while its calls run on, as in Codex. A script
+    that settles still lets its running calls finish before it reports. The result is Codex's: `Script completed`, `Script failed` (with
     `Script error:` and the thrown value's text and stack), `Script terminated` or `Script running with
     cell ID N`, then `Wall time`, then the text items one per line, cut to `max_output_tokens` (10,000)
     from both ends with Codex's warning. `wait` resumes a running cell, returning only what came since.
