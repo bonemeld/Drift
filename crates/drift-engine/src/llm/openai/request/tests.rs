@@ -90,10 +90,7 @@ fn lite_carries_tools_and_instructions_as_input_items_as_codex_sends_them() {
 #[test]
 fn an_api_key_gets_the_full_shape_with_the_same_custom_tool() {
     let by_key = body(&astra(), false);
-    assert_eq!(
-        by_key["instructions"], "You are Drift.",
-        "no Lite without a sign-in"
-    );
+    assert_eq!(by_key["instructions"], "You are Drift.", "no Lite without a sign-in");
     assert!(by_key.get("client_metadata").is_none() && by_key.get("parallel_tool_calls").is_none());
     assert_eq!(
         by_key["tools"][1]["type"], "custom",

@@ -335,7 +335,12 @@ fn kept(item: &Value) -> Option<String> {
     };
     let fields: serde_json::Map<String, Value> = names
         .iter()
-        .filter_map(|name| Some((name.to_string(), item.get(*name).filter(|value| value.is_string())?.clone())))
+        .filter_map(|name| {
+            Some((
+                name.to_string(),
+                item.get(*name).filter(|value| value.is_string())?.clone(),
+            ))
+        })
         .collect();
 
     (!fields.is_empty()).then(|| Value::Object(fields).to_string())

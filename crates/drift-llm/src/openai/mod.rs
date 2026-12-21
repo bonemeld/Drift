@@ -87,7 +87,11 @@ impl OpenAi {
         let turn = turn_state::Turn::of(request).filter(|_| subscription);
         // A socket refuses a PDF in any request after its first ("requires preparation"); SSE takes them all.
         if self.sse_only || carries_pdf(request) {
-            let http = self.with_body(lite(http, request, subscription), &body(request, subscription), subscription)?;
+            let http = self.with_body(
+                lite(http, request, subscription),
+                &body(request, subscription),
+                subscription,
+            )?;
             return self.stream_http(http, turn).await;
         }
 
@@ -402,7 +406,10 @@ mod tests {
             assert_eq!(header(0, "session-id").as_deref(), Some("ses_pin"));
             assert_eq!(header(0, "thread-id").as_deref(), Some("ses_pin"));
             assert_eq!(header(0, "x-client-request-id").as_deref(), Some("ses_pin"));
-            assert_eq!(header(0, "x-codex-beta-features").as_deref(), Some("remote_compaction_v2"));
+            assert_eq!(
+                header(0, "x-codex-beta-features").as_deref(),
+                Some("remote_compaction_v2")
+            );
             assert_eq!(header(0, "chatgpt-account-id").as_deref(), Some("acct"));
             assert_eq!(
                 header(0, "x-codex-routing-hint"),
@@ -442,7 +449,10 @@ mod tests {
 
             let api = built(false);
             assert!(api.headers().get("content-encoding").is_none());
-            assert_eq!(serde_json::from_slice::<Value>(api.body().unwrap().as_bytes().unwrap()).unwrap(), body);
+            assert_eq!(
+                serde_json::from_slice::<Value>(api.body().unwrap().as_bytes().unwrap()).unwrap(),
+                body
+            );
         }
     }
 
