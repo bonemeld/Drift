@@ -107,6 +107,12 @@ composer, and nothing else.
   `/btw <question>` (a side answer in a card over the composer, never part of the conversation; Escape or its close
   button puts it away; `aside.rs`), and `/busy <count|off>` (how many background subagents to keep working).
   `/subagent` and `/busy` are offered only in a conversation the engine still runs. Stage: `aside`.
+- Draws a command's body as the web app does (`transcript/shell.rs`): the command in its own pane with an accent `$`,
+  the output under it scrolled to its end and following new lines until scrolled up, a copy button on each, the
+  engine's cut middle as a rule saying how much was left out with Open full output, Drift's notes under it, or for
+  a command that went on in the background its process (state, time, newest line, Open for its address, Stop). The
+  row's header shows the time limit while it runs and "Timed out after" once it ran out. Stage: `shell`; stages
+  chain as `shell+hover=X,Y`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -26,7 +26,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
     let failed = call.failed();
     let shown = match call.name {
         "task" | "spawn_thread" => task(scene, row, call),
-        "bash" => Some(shell(row, call)),
+        "bash" => Some(super::shell::body(scene, row, call)),
         "apply_patch" if call.file_changes().len() > 1 => Some(patch(row, call)),
         "read" if !failed && !call.output().is_empty() => Some(read(row, call)),
         _ => change(row, call).or_else(|| generic(scene, row, call)),
@@ -82,7 +82,7 @@ fn code(id: SharedString, text: String, max_height: f32) -> AnyElement {
 }
 
 /// `text` without terminal colour codes, and with carriage returns as line breaks.
-fn clean(text: &str) -> String {
+pub(super) fn clean(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(character) = chars.next() {
@@ -132,64 +132,6 @@ fn path_line(call: &Call) -> Option<AnyElement> {
             .child(path.to_string())
             .into_any_element()
     })
-}
-
-/// A command and what it printed; the notes Drift wrote for the model sit under it, apart from the output.
-fn shell(row: &PartRow, call: &Call) -> AnyElement {
-    let notes = call.meta.and_then(|meta| meta.notes.as_deref()).unwrap_or_default();
-    let mut output = call.output();
-    let mut shown: Vec<&str> = Vec::new();
-    for note in notes.iter().rev() {
-        let rest = match output.strip_suffix(note.as_str()) {
-            Some("") => "",
-            Some(before) => match before.strip_suffix("\n\n") {
-                Some(rest) => rest,
-                None => break,
-            },
-            None => break,
-        };
-        output = rest;
-        shown.insert(0, note);
-    }
-    let printed = clip(&clean(output), MAX_RETURNED);
-    let command = div()
-        .flex()
-        .gap(px(8.))
-        .child(div().flex_shrink_0().text_color(color::accent()).child("$"))
-        .child(
-            div()
-                .min_w_0()
-                .text_color(color::ink())
-                .child(call.text("command").to_string()),
-        );
-    let notes = shown.into_iter().map(|note| {
-        div()
-            .px(px(4.))
-            .text_size(px(12.))
-            .text_color(color::ink_faint())
-            .child(note.to_string())
-    });
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .child(
-            card()
-                .id(SharedString::from(format!("shell-{}", row.id)))
-                .max_h(px(320.))
-                .overflow_y_scroll()
-                .font_family(type_::CODE_FONT)
-                .text_size(px(12.))
-                .line_height(px(18.))
-                .text_color(color::ink_muted())
-                .child(command)
-                .when(!printed.trim().is_empty(), |card| {
-                    card.child(div().mt(px(8.)).child(printed))
-                }),
-        )
-        .children(notes)
-        .into_any_element()
 }
 
 /// Each file a patch changed, by name, with its change.

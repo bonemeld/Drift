@@ -207,6 +207,7 @@ impl Shell {
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
+                TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
                 TranscriptEvent::SwitchRetryModel => {
                     this.retry_switch = true;
                     this.model_picker.update(cx, |picker, cx| picker.show(window, cx));
@@ -399,6 +400,17 @@ impl Shell {
     }
 
     /// Says what went wrong where the user is looking; the next send clears it.
+    fn stop_process(&mut self, id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if client.stop_process(&id).await.is_err() {
+                let said = t("drift.process.stopFailed").to_string();
+                this.update(cx, |this, cx| this.fail_with(said, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
     pub fn fail(&mut self, error: &Error, cx: &mut Context<Self>) {
         self.fail_with(error.to_string(), cx);
     }

@@ -1,5 +1,5 @@
 //! Made-up states drawn for a snapshot (`--stage`), so a view can be looked at without a model or a user making it.
-//! Most wait until the engine's first answer is in, so it does not overwrite them.
+//! Most wait until the engine's first answer is in, so it does not overwrite them; `a+b` draws one after the other.
 
 use std::time::Duration;
 
@@ -12,29 +12,36 @@ use crate::app::Shell;
 
 /// Long enough for the hello and the first reads to land.
 const SETTLED: Duration = Duration::from_millis(1200);
+/// Between the stages of `a+b`, so each acts on what the one before it drew.
+const STEP: Duration = Duration::from_millis(400);
 
 pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     let Some(stage) = shell.stage.clone() else {
         return;
     };
     shell.stage_picker(window, cx);
-    match stage.as_str() {
-        "open" => shell.transcript.update(cx, |transcript, _| transcript.open_all = true),
-        _ => {
-            if let Some(files) = stage.strip_prefix("attach=") {
-                shell.attach_paths(files.split(';').map(std::path::PathBuf::from).collect(), cx);
+    for part in stage.split('+') {
+        match part {
+            "open" => shell.transcript.update(cx, |transcript, _| transcript.open_all = true),
+            _ => {
+                if let Some(files) = part.strip_prefix("attach=") {
+                    shell.attach_paths(files.split(';').map(std::path::PathBuf::from).collect(), cx);
+                }
             }
         }
     }
     cx.spawn_in(window, async move |this, cx| {
         cx.background_executor().timer(SETTLED).await;
-        this.update_in(cx, |shell, window, cx| settled(shell, &stage, window, cx))
-            .ok();
+        for part in stage.split('+') {
+            this.update_in(cx, |shell, window, cx| settled(shell, part, window, cx))
+                .ok();
+            cx.background_executor().timer(STEP).await;
+        }
     })
     .detach();
 }
 
-/// `/draft`, `@draft`, `search=words`, `aside`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -65,6 +72,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             .transcript
             .update(cx, |transcript, cx| transcript.set_reasoning(true, cx)),
         "retry" => shell.transcript.update(cx, |transcript, cx| transcript.stage_retry(cx)),
+        "shell" => shell.transcript.update(cx, |transcript, cx| transcript.stage_shell(cx)),
         "rename" => {
             if let Some(session) = open {
                 shell.start_rename(session, window, cx);

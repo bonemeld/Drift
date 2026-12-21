@@ -246,6 +246,11 @@ impl Client {
         self.get(format!("/sessions/{}/processes", encoded(session_id))).await
     }
 
+    /// Stops a background command and everything it started.
+    pub async fn stop_process(&self, process_id: &str) -> Result<ProcessRecord, Error> {
+        self.post(format!("/processes/{}/stop", encoded(process_id)), &()).await
+    }
+
     /// Conversations whose title, then whose text, holds `query`, across every workspace on the sidebar.
     pub async fn search(&self, query: &str) -> Result<Vec<SearchHit>, Error> {
         self.get(format!("/search?query={}", encoded(query))).await

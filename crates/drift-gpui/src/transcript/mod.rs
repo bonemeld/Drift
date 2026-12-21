@@ -9,6 +9,7 @@ mod message;
 mod note;
 mod refusal;
 mod retry;
+mod shell;
 mod tool;
 
 use std::cell::RefCell;
@@ -16,14 +17,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use drift_engine::background::{ProcessRecord, ProcessState};
 use drift_engine::event::Event;
 use drift_engine::session::types::{MessageWithParts, ModelRef, Part, PartRow, Role};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, HighlightStyle, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Task, Window, div, px,
+    AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, HighlightStyle,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString, StyleRefinement,
+    Styled as _, Task, Window, div, px,
 };
 
 use crate::design::color;
@@ -40,6 +43,9 @@ const MESSAGE: &str = "message";
 
 /// How many of a conversation's newest messages open with it; the most one request returns.
 const PAGE: usize = 200;
+
+/// How long a copy button shows its check.
+const COPIED: Duration = Duration::from_millis(2000);
 
 pub struct Transcript {
     client: Client,
@@ -66,7 +72,7 @@ pub struct Transcript {
     /// `--stage open`: every row opens, so their bodies can be looked at.
     #[cfg(feature = "snapshot")]
     pub open_all: bool,
-    /// Redraws once a second while the conversation runs, so the time each call has taken goes on counting.
+    /// Redraws once a second while the conversation or a command it started runs, so their times go on counting.
     ticker: Option<Task<()>>,
     /// The prompt the conversation is undone back to: it and every message after it are hidden.
     revert_at: Option<String>,
@@ -86,6 +92,12 @@ pub struct Transcript {
     tasks: Vec<TaskRecord>,
     /// How far each of those workers has got, by its conversation.
     activity: HashMap<String, Activity>,
+    /// The commands this conversation runs in the background, as the engine last said.
+    processes: Vec<ProcessRecord>,
+    /// Each command's output pane by part, so one scrolled to its end follows what the command prints.
+    scrolls: RefCell<HashMap<String, ScrollHandle>>,
+    /// The copy button that just copied, until its check goes.
+    copied: Option<(String, Task<()>)>,
 }
 
 /// A message to go to: by its place from the conversation's first, or by its id.
@@ -114,6 +126,8 @@ pub enum TranscriptEvent {
     SwitchRetryModel,
     /// Open a subagent's own conversation.
     OpenSession(String),
+    /// Stop a background command and everything it started.
+    StopProcess(String),
     /// Undo the compaction prompt `boundary` before a failed summary, and compact again.
     RetryCompaction {
         boundary: String,
@@ -167,6 +181,9 @@ impl Transcript {
             spawned: false,
             tasks: Vec::new(),
             activity: HashMap::new(),
+            processes: Vec::new(),
+            scrolls: RefCell::default(),
+            copied: None,
         }
     }
 
@@ -241,6 +258,7 @@ impl Transcript {
         self.seek = None;
         self.messages.clear();
         self.images.get_mut().clear();
+        self.scrolls.get_mut().clear();
         self.groups.clear();
         self.opened.clear();
         self.thinking_at = None;
@@ -250,6 +268,7 @@ impl Transcript {
         self.retry = None;
         self.tasks.clear();
         self.activity.clear();
+        self.processes.clear();
         self.rows = 0;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
         cx.notify();
@@ -364,16 +383,7 @@ impl Transcript {
             return;
         }
         self.running = running;
-        self.ticker = running.then(|| {
-            cx.spawn(async move |this, cx| {
-                loop {
-                    cx.background_executor().timer(Duration::from_secs(1)).await;
-                    if this.update(cx, |_, cx| cx.notify()).is_err() {
-                        break;
-                    }
-                }
-            })
-        });
+        self.tick(cx);
         self.rethink(cx);
         cx.notify();
     }
@@ -409,6 +419,46 @@ impl Transcript {
         cx.notify();
     }
 
+    /// `--stage shell`: every command's row opens, the first that went on in the background still runs and has
+    /// printed an address, and the first other command ran out of time.
+    #[cfg(feature = "snapshot")]
+    pub fn stage_shell(&mut self, cx: &mut Context<Self>) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as i64);
+        let (mut process, mut timed) = (None, false);
+        for row in self.messages.iter_mut().flat_map(|message| message.parts.iter_mut()) {
+            let Part::ToolCall { name, metadata, .. } = &mut row.part else {
+                continue;
+            };
+            if name == "bash" {
+                self.opened.insert(row.id.clone(), true);
+                self.opened.insert(format!("run:{}", row.id), true);
+            }
+            let meta = metadata.get_or_insert_default();
+            match meta.process_id.clone() {
+                Some(id) if name == "bash" && process.is_none() => process = Some((id, row.session_id.clone())),
+                None if name == "bash" && !timed => {
+                    meta.timed_out = Some(true);
+                    meta.shell_timeout_ms = Some(Some(120_000));
+                    timed = true;
+                }
+                _ => {}
+            }
+        }
+        if let Some((id, session)) = process {
+            let record = serde_json::json!({ "id": id, "sessionId": session, "command": "bun run dev",
+                "description": "dev server", "state": "running", "startedAt": now - 75_000,
+                "lastLine": "ready in 412 ms", "url": "http://localhost:5173/", "log": "" });
+            self.processes = vec![serde_json::from_value(record).expect("a staged process")];
+            self.tick(cx);
+        }
+        let rows = self.rows;
+        self.scroller
+            .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
+        cx.notify();
+    }
+
     pub fn set_spawned(&mut self, spawned: bool, cx: &mut Context<Self>) {
         if self.spawned != spawned {
             self.spawned = spawned;
@@ -417,18 +467,91 @@ impl Transcript {
         }
     }
 
-    /// The workers this conversation launched and how far each has got, for their rows.
-    pub fn set_delegation(
+    /// Counts on once a second while the turn or a command it started runs, and stops once neither does.
+    fn tick(&mut self, cx: &mut Context<Self>) {
+        let wanted = self.running
+            || self
+                .processes
+                .iter()
+                .any(|process| process.state == ProcessState::Running);
+        if wanted == self.ticker.is_some() {
+            return;
+        }
+        self.ticker = wanted.then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            })
+        });
+    }
+
+    /// The workers this conversation launched and how far each has got, and its background commands, for their rows.
+    pub fn set_work(
         &mut self,
         tasks: Vec<TaskRecord>,
         activity: HashMap<String, Activity>,
+        processes: Vec<ProcessRecord>,
         cx: &mut Context<Self>,
     ) {
-        if self.tasks != tasks || self.activity != activity {
-            self.tasks = tasks;
-            self.activity = activity;
-            cx.notify();
+        if self.tasks == tasks && self.activity == activity && self.processes == processes {
+            return;
         }
+        self.tasks = tasks;
+        self.activity = activity;
+        if self.processes != processes {
+            self.processes = processes;
+            self.tick(cx);
+            self.remeasure_backgrounded(cx);
+        }
+        cx.notify();
+    }
+
+    /// The messages holding a command that went on in the background, whose status line follows its process.
+    fn remeasure_backgrounded(&self, cx: &mut Context<Self>) {
+        let touched: Vec<usize> = (0..self.messages.len())
+            .filter(|index| {
+                self.messages[*index].parts.iter().any(|row| {
+                    crate::tools::Call::of(&row.part)
+                        .and_then(|call| call.meta)
+                        .is_some_and(|meta| meta.process_id.is_some())
+                })
+            })
+            .collect();
+        for index in touched {
+            self.remeasure_flow(index, cx);
+        }
+    }
+
+    fn process(&self, id: &str) -> Option<&ProcessRecord> {
+        self.processes.iter().find(|process| process.id == id)
+    }
+
+    /// The output pane of the command in part `id`.
+    fn scroll(&self, id: &str) -> ScrollHandle {
+        self.scrolls.borrow_mut().entry(id.to_string()).or_default().clone()
+    }
+
+    /// Puts `text` on the clipboard; the button `key` shows a check for a moment.
+    fn copy(&mut self, key: String, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        let clear = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPIED).await;
+            this.update(cx, |this, cx| {
+                this.copied = None;
+                cx.notify();
+            })
+            .ok();
+        });
+        self.copied = Some((key, clear));
+        cx.notify();
+    }
+
+    fn copied(&self, key: &str) -> bool {
+        self.copied.as_ref().is_some_and(|(copied, _)| copied == key)
     }
 
     /// Markdown as the transcript draws it.

@@ -233,7 +233,7 @@ impl Shell {
     }
 }
 
-fn size_label(bytes: usize) -> String {
+pub fn size_label(bytes: usize) -> String {
     if bytes < 1024 {
         format!("{bytes} B")
     } else if bytes < MIB {

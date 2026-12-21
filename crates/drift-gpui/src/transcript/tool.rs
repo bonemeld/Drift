@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::At;
-use super::{Scene, body, delegate};
+use super::{Scene, body, delegate, shell};
 use crate::design::{color, control, motion, type_};
 use crate::i18n::{find, t, t_with};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -238,6 +238,12 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
             .child(t("drift.status.waitingForPermission"))
     });
 
+    // A command that ran out of time took its limit, whatever the clock says after.
+    let took = elapsed(&call, scene.now).map(|ms| match shell::limit(&call) {
+        Some((limit, true)) => ms.min(limit),
+        _ => ms,
+    });
+
     let entity = scene.entity.clone();
     let key = row.id.clone();
     let head = header(SharedString::from(format!("call-{}", row.id)), open)
@@ -250,7 +256,8 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
         .children(call.diff().map(stats))
         .children(asking)
-        .children(timing(elapsed(&call, scene.now)))
+        .children(shell::limit_status(&call))
+        .children(timing(took))
         .children((!active).then(|| chevron(open)));
 
     let inside = open.then(|| body::render(scene, row, &call)).flatten();

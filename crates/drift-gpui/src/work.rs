@@ -276,8 +276,9 @@ impl Shell {
             return;
         };
         let (tasks, activity) = self.work.delegation(&open);
+        let processes = self.work.processes.get(&open).cloned().unwrap_or_default();
         self.transcript
-            .update(cx, |transcript, cx| transcript.set_delegation(tasks, activity, cx));
+            .update(cx, |transcript, cx| transcript.set_work(tasks, activity, processes, cx));
     }
 
     /// Reads a conversation's workers, commands and subagents' conversations, as opening it or a restart needs.
@@ -290,11 +291,11 @@ impl Shell {
             this.update(cx, |this, cx| {
                 if let Ok(tasks) = tasks {
                     this.work.tasks.insert(session_id.clone(), tasks);
-                    this.share_work(cx);
                 }
                 if let Ok(processes) = processes {
                     this.work.processes.insert(session_id.clone(), processes);
                 }
+                this.share_work(cx);
                 for child in children.iter().flatten() {
                     this.work.put_child(child);
                     if child.running && this.running.insert(child.id.clone()) {
