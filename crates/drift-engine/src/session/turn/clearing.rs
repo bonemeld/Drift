@@ -48,7 +48,10 @@ fn clearable(part: &Part) -> bool {
 
     let finished = matches!(status, ToolStatus::Done | ToolStatus::Error);
     let plain = metadata.as_ref().is_none_or(|metadata| {
-        metadata.legacy.is_none() && metadata.engine_command.is_none() && metadata.cleared.is_none()
+        metadata.legacy.is_none()
+            && metadata.engine_command.is_none()
+            && metadata.cell.is_none()
+            && metadata.cleared.is_none()
     });
 
     finished && plain && !KEPT_TOOLS.contains(&name.as_str()) && output_len(part) > KEEP_CHARS

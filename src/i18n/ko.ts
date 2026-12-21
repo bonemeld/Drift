@@ -605,6 +605,8 @@ export const drift = {
         "에이전트가 크기를 지정하지 않을 때 사용합니다. 자동은 모델이 고릅니다.",
     "drift.settings.imageGeneration.size.auto": "자동",
     "drift.tool.generateImage": "이미지 생성",
+    "drift.tool.script": "스크립트 실행",
+    "drift.tool.scriptWait": "스크립트 대기",
     "drift.tool.generatedImage": "생성된 이미지",
     "drift.prompt.queue": "이번 턴 다음으로 대기열에 추가 (Alt+Enter)",
     "drift.queue.label": "대기 중",

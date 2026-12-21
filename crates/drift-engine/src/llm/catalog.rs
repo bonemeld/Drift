@@ -161,7 +161,7 @@ pub struct Model {
     /// Takes tools defined but kept out of its context until `tool_search` loads them (`tool_search_for`).
     #[serde(default)]
     pub tool_search: bool,
-    /// Its tools are nested in one JavaScript `exec` tool, as the Codex model list asks (`tool::code`).
+    /// Its tools are nested in one JavaScript `exec` tool, as the Codex model list asks (`code_mode`).
     #[serde(default)]
     pub code_mode: bool,
     /// Takes Responses Lite on a ChatGPT sign-in: tools and instructions as input items.

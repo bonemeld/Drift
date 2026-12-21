@@ -419,7 +419,7 @@ impl Engine {
             .filter(|(spec, _)| !withheld(&spec.name))
             .filter(|(_, tool)| !tool.denied_outright(&rules))
             .collect();
-        let deferred = self.deferred_tools(plan, &tools);
+        let (deferred, nested) = self.code_mode(plan, &mut tools);
         let listed = deferred_listing(&tools, &deferred);
         // A server's instructions are in the prompt when one of its tools is sent up front, else with a search that loads them.
         let (servers, on_load): (Vec<_>, Vec<_>) = plan
@@ -470,9 +470,23 @@ impl Engine {
         Offer {
             tools,
             deferred,
+            nested,
             sources,
             renews: persistent.map(|persistent| persistent.renews),
         }
+    }
+
+    /// The tools `tool_search` loads, and those only a script reaches. A code-mode model reaches every tool from
+    /// `exec`: its large servers' tools are left out of `exec`'s description instead of deferred.
+    fn code_mode(&self, plan: &Plan, tools: &mut Vec<OfferedTool>) -> (BTreeSet<String>, BTreeSet<String>) {
+        let deferred = self.deferred_tools(plan, tools);
+        if !plan.model.code_mode {
+            return (deferred, BTreeSet::new());
+        }
+        let (offered, nested) = crate::code_mode::offer(std::mem::take(tools), &deferred);
+        *tools = offered;
+
+        (BTreeSet::new(), nested)
     }
 
     /// Persistent's instructions and this turn's deadline, while the plan runs at that level on a model whose list
@@ -550,7 +564,7 @@ impl Offer {
     pub(super) fn specs(&self) -> Vec<llm::ToolSpec> {
         self.tools
             .iter()
-            .filter(|(spec, _)| !self.deferred.contains(&spec.name))
+            .filter(|(spec, _)| !self.deferred.contains(&spec.name) && !self.nested.contains(&spec.name))
             .map(|(spec, _)| spec.clone())
             .collect()
     }

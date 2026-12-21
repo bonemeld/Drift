@@ -5,11 +5,11 @@ use serde_json::Value;
 
 use super::*;
 
-struct PreparedCall {
-    context: Context,
+pub(super) struct PreparedCall {
+    pub(super) context: Context,
     name: String,
-    tool: Arc<dyn Tool>,
-    input: Value,
+    pub(super) tool: Arc<dyn Tool>,
+    pub(super) input: Value,
     rewritten: bool,
 }
 
@@ -120,8 +120,12 @@ impl Engine {
         if calls.is_empty() {
             return Outcome::Allowed;
         }
-        let outcomes =
-            futures_util::future::join_all(calls.into_iter().map(|(row, call)| self.run_call(scope, row, call))).await;
+        let outcomes = futures_util::future::join_all(
+            calls
+                .into_iter()
+                .map(|(mut row, call)| async move { self.run_call(scope, &mut row, call).await }),
+        )
+        .await;
 
         if outcomes.contains(&Outcome::Aborted) {
             Outcome::Aborted
@@ -130,13 +134,18 @@ impl Engine {
         }
     }
 
-    async fn run_call(self: &Arc<Self>, scope: &CallScope<'_>, mut row: PartRow, mut call: PreparedCall) -> Outcome {
+    pub(super) async fn run_call(
+        self: &Arc<Self>,
+        scope: &CallScope<'_>,
+        row: &mut PartRow,
+        mut call: PreparedCall,
+    ) -> Outcome {
         let hooked = (!self.hooks.is_empty()).then(|| call.input.clone());
         let writes = call.tool.call_mutates(&call.input);
         let touches = writes.then(|| call.tool.touches(&call.context, &call.input));
 
         let paths = touches.as_ref().and_then(Option::as_deref);
-        let _turn = match self.lock_call(scope, &mut row, paths).await {
+        let _turn = match self.lock_call(scope, row, paths).await {
             Ok(turn) => turn,
             Err(outcome) => return outcome,
         };
@@ -144,7 +153,7 @@ impl Engine {
             if let Some(refused) = self
                 .permit(
                     scope,
-                    &mut row,
+                    row,
                     CallAsk {
                         call_id: &call.context.call_id,
                         name: &call.name,
@@ -156,12 +165,12 @@ impl Engine {
                 return refused;
             }
         }
-        let capture = match self.before_write(scope, &mut row, touches).await {
+        let capture = match self.before_write(scope, row, touches).await {
             Ok(capture) => capture,
             Err(outcome) => return outcome,
         };
 
-        if !self.record_running_call(&mut row, &mut call) {
+        if !self.record_running_call(row, &mut call) {
             return Outcome::Allowed;
         }
 
@@ -185,10 +194,10 @@ impl Engine {
             metadata,
             ..result
         };
-        self.finish_call(scope, &mut row, result, capture).await;
+        self.finish_call(scope, row, result, capture).await;
 
         if writes {
-            scope.wrote.lock().unwrap().note(&row);
+            scope.wrote.lock().unwrap().note(row);
         }
 
         if scope.abort.is_cancelled() {
@@ -198,7 +207,11 @@ impl Engine {
         }
     }
 
-    async fn prepare_call(self: &Arc<Self>, scope: &CallScope<'_>, row: &mut PartRow) -> Result<PreparedCall, Outcome> {
+    pub(super) async fn prepare_call(
+        self: &Arc<Self>,
+        scope: &CallScope<'_>,
+        row: &mut PartRow,
+    ) -> Result<PreparedCall, Outcome> {
         let Part::ToolCall {
             call_id,
             name,
@@ -297,7 +310,10 @@ impl Engine {
         true
     }
 
-    async fn invoke_call(&self, scope: &CallScope<'_>, call: &PreparedCall) -> Result<Output, ToolError> {
+    async fn invoke_call(self: &Arc<Self>, scope: &CallScope<'_>, call: &PreparedCall) -> Result<Output, ToolError> {
+        if let Some(drive) = call.tool.code_mode() {
+            return self.drive_code(scope, call, drive).await;
+        }
         // A streamed read used the original arguments, so a plugin rewrite cannot reuse it.
         let started = scope
             .early

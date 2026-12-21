@@ -19,6 +19,7 @@ mod cache_affinity;
 mod check_history;
 mod check_reports;
 mod clearing;
+mod code_mode;
 mod conversation;
 mod credentials;
 mod effort_marks;

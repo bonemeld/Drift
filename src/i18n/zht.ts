@@ -587,6 +587,8 @@ export const drift = {
     "drift.settings.imageGeneration.size.description": "代理未指定尺寸時使用。自動由模型選擇。",
     "drift.settings.imageGeneration.size.auto": "自動",
     "drift.tool.generateImage": "生成圖像",
+    "drift.tool.script": "執行指令碼",
+    "drift.tool.scriptWait": "等待指令碼",
     "drift.tool.generatedImage": "生成的圖像",
     "drift.prompt.queue": "排到本輪之後 (Alt+Enter)",
     "drift.queue.label": "已排隊",

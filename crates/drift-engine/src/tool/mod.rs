@@ -193,6 +193,11 @@ pub trait Tool: Send + Sync {
         }
     }
 
+    /// What a code-mode tool (`exec`, `wait`) drives; a turn runs these itself, since their scripts call its tools.
+    fn code_mode(&self) -> Option<&crate::code_mode::Drive> {
+        None
+    }
+
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a>;
 }
 

@@ -600,6 +600,8 @@ export const drift = {
         "يُستخدم عندما لا يحدد الوكيل حجمًا. التلقائي يترك الاختيار للنموذج.",
     "drift.settings.imageGeneration.size.auto": "تلقائي",
     "drift.tool.generateImage": "توليد صورة",
+    "drift.tool.script": "تشغيل سكربت",
+    "drift.tool.scriptWait": "انتظار السكربت",
     "drift.tool.generatedImage": "صورة مولّدة",
     "drift.prompt.queue": "أضِف إلى الطابور لما بعد هذا الدور (Alt+Enter)",
     "drift.queue.label": "في الطابور",

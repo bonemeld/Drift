@@ -585,6 +585,8 @@ export const drift = {
     "drift.settings.imageGeneration.size.description": "智能体未指定尺寸时使用。自动由模型选择。",
     "drift.settings.imageGeneration.size.auto": "自动",
     "drift.tool.generateImage": "生成图像",
+    "drift.tool.script": "运行脚本",
+    "drift.tool.scriptWait": "等待脚本",
     "drift.tool.generatedImage": "生成的图像",
     "drift.prompt.queue": "排到本轮之后 (Alt+Enter)",
     "drift.queue.label": "已排队",

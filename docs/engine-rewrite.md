@@ -2444,6 +2444,48 @@ code until he picks.
   `encrypted_content` and a message's `phase` (commentary or final answer) are kept as the part's
   provider signature, a JSON object of those fields, and replayed as given to the model that wrote
   them, as Codex replays them.
+- Code mode (`code_mode`), for a model whose Codex list says `code_mode_only` (every model on
+  December 2026's list, GPT-6.3 Astra among them), as Codex runs it. The model reaches its tools from
+  JavaScript it writes in one freeform `exec` call; the backend's models are trained on this shape, and
+  one script can run many calls at once, which Lite's `parallel_tool_calls: false` would otherwise
+  serialize.
+  - The turn offers `exec`, `wait`, and the tools that talk to the user or to other agents
+    (`question`, `task`, `task_output`, `task_message`, `task_stop`, `read_thread`, `skill`), which
+    the model also calls directly, as Codex keeps its own. Every other tool is reachable only from a
+    script, as `tools.<name>` (invalid identifier characters become `_`). There is no `tool_search`:
+    tools a large MCP server would defer are left out of `exec`'s description and found through
+    `ALL_TOOLS`. A tool named `exec` or `wait` gives way.
+  - `exec`'s description is Codex's (`code-mode-protocol`'s `description.rs`), changed only where
+    Drift differs: a QuickJS context, results that are strings, `notify` showing the value at once, no
+    `audio`. Each tool follows as a `### name` section with its description and a TypeScript
+    declaration in Codex's Legacy format (`code_mode::declarations`, a port of
+    `json_schema_types.rs`). The input grammar, the `// @exec: {"yield_time_ms", "max_output_tokens"}`
+    pragma and its errors, the 30 s default yield (Codex Desktop's), and `wait`'s spec and text are
+    Codex's.
+  - A script runs as an ES module (top-level `await`) in its own QuickJS runtime (`rquickjs`) on a
+    thread of its own (`code_mode::cell`), with 1 GB of heap and an interrupt that Stop, `wait`'s
+    `terminate` and `exit()` raise, so even `while (true) {}` ends. Globals are Codex's: `tools`,
+    `ALL_TOOLS`, `text`, `image`, `generatedImage`, `store`/`load` (a map per session that outlives its
+    scripts), `notify`, `yield_control`, `exit`, `setTimeout`/`clearTimeout`; `console` is removed.
+    A tool takes an object or, where one string field is required (`read('a.txt')`,
+    `apply_patch(patch)`), a bare string.
+  - Each call a script makes runs through the turn's own path (`session::turn::code_cells`): checked
+    against its schema, read-only rules, plugin hooks, permission asks, undo capture, and recorded as
+    its own part with call id `<driver>_<n>` and `metadata.cell` naming the `exec` or `wait` call that
+    drove it, so the UI shows it as usual. Calls run at once up to 64; a write that cannot name its
+    files runs alone. A finished call resolves the script's promise with its result text; an error or
+    refusal rejects it with an `Error` carrying that text. Images it returns join the script's result.
+    The script's writes are a step of their own: language-server diagnostics and project checks run
+    when the drive ends, and what they say is added to the script's result, since the model never sees
+    the nested calls (they are skipped on replay).
+  - A drive ends when the script settles, calls `yield_control()`, or runs past its yield time; calls
+    already running finish first. The result is Codex's: `Script completed`, `Script failed` (with
+    `Script error:` and the thrown value's text and stack), `Script terminated` or `Script running with
+    cell ID N`, then `Wall time`, then the text items one per line, cut to `max_output_tokens` (10,000)
+    from both ends with Codex's warning. `wait` resumes a running cell, returning only what came since.
+    A session runs at most 16 cells (a new one stops the oldest), and a turn's end stops its cells.
+  - Drift's own `exec_command`/`write_stdin` equivalents are `bash` and `process`; the nested tools
+    keep Drift's names rather than Codex's.
 - Codex features Drift does not adopt on the ChatGPT route:
   - Mid-response `response.interrupt` is refused (`interrupt_not_supported`) outside Lite, so Stop
     still closes the stream.

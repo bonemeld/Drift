@@ -624,6 +624,8 @@ export const drift = {
         "Gilt, wenn der Agent keine Größe nennt. Automatisch überlässt die Wahl dem Modell.",
     "drift.settings.imageGeneration.size.auto": "Automatisch",
     "drift.tool.generateImage": "Bild erzeugen",
+    "drift.tool.script": "Skript ausführen",
+    "drift.tool.scriptWait": "Auf Skript warten",
     "drift.tool.generatedImage": "Erzeugtes Bild",
     "drift.prompt.queue": "Für nach diesem Durchgang einreihen (Alt+Enter)",
     "drift.queue.label": "In der Warteschlange",

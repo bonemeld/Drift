@@ -395,7 +395,7 @@ fn assistant_blocks(message: &MessageWithParts, same_model: bool) -> Vec<Block> 
                 Part::ToolCall {
                     metadata: Some(metadata),
                     ..
-                } if metadata.engine_command.is_some() => None,
+                } if metadata.engine_command.is_some() || metadata.cell.is_some() => None,
                 Part::ToolCall {
                     call_id,
                     name,
@@ -459,7 +459,9 @@ fn result_blocks(message: &MessageWithParts) -> Vec<Block> {
         else {
             continue;
         };
-        if replayed_input(input, *status, output.as_deref()).is_none() {
+        // A call a script made reaches the model through the script's own result.
+        let scripted = metadata.as_ref().is_some_and(|metadata| metadata.cell.is_some());
+        if scripted || replayed_input(input, *status, output.as_deref()).is_none() {
             continue;
         }
 

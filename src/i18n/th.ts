@@ -598,6 +598,8 @@ export const drift = {
     "drift.settings.imageGeneration.size.description": "ใช้เมื่อเอเจนต์ไม่ระบุขนาด อัตโนมัติให้โมเดลเลือกเอง",
     "drift.settings.imageGeneration.size.auto": "อัตโนมัติ",
     "drift.tool.generateImage": "สร้างรูปภาพ",
+    "drift.tool.script": "เรียกใช้สคริปต์",
+    "drift.tool.scriptWait": "รอสคริปต์",
     "drift.tool.generatedImage": "รูปภาพที่สร้างขึ้น",
     "drift.prompt.queue": "เข้าคิวไว้หลังรอบนี้ (Alt+Enter)",
     "drift.queue.label": "อยู่ในคิว",
