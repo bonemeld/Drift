@@ -28,6 +28,7 @@ pub mod providers;
 pub mod questions;
 mod queue;
 mod review;
+mod search;
 pub mod sessions;
 mod settings;
 mod voice;
@@ -111,6 +112,7 @@ fn session_action_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(sessions::revert))
         .routes(routes!(sessions::unrevert))
         .routes(routes!(sessions::export_sessions))
+        .routes(routes!(search::search))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(sessions::import_sessions))

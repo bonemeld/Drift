@@ -18,6 +18,7 @@ mod modal;
 mod picker;
 mod prefs;
 mod queue;
+mod search;
 mod sidebar;
 mod slash;
 #[cfg(feature = "snapshot")]

@@ -1,0 +1,364 @@
+//! The sidebar's one search box: titles and what was said, across every workspace, answered by the engine a
+//! moment after typing stops. Results stand in for the workspace list; Up, Down, Enter and Escape drive them.
+
+use std::ops::Range;
+use std::time::Duration;
+
+use drift_engine::store::SearchHit;
+use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
+use gpui_kit::{
+    AnyElement, AppContext as _, Context, Entity, HighlightStyle, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task,
+    Window, div, prelude::FluentBuilder as _, px, svg,
+};
+
+use crate::app::Shell;
+use crate::design::color;
+use crate::i18n::t;
+
+/// Keystrokes settle before the engine is asked.
+const SETTLE: Duration = Duration::from_millis(180);
+const MIN_CHARS: usize = 2;
+
+pub struct Search {
+    pub open: bool,
+    input: Entity<InputState>,
+    /// What the hits answer.
+    query: String,
+    hits: Vec<SearchHit>,
+    active: usize,
+    searching: bool,
+    /// The pending ask; a newer one drops it.
+    asking: Option<Task<()>>,
+}
+
+impl Search {
+    pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, Subscription) {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("drift.search.sessions.placeholder")));
+        let typing = cx.subscribe_in(
+            &input,
+            window,
+            |shell, input, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    let query = input.read(cx).value().trim().to_string();
+                    shell.search_for(query, cx);
+                }
+                InputEvent::PressEnter { .. } => shell.open_hit(None, window, cx),
+                _ => {}
+            },
+        );
+        let search = Self {
+            open: false,
+            input,
+            query: String::new(),
+            hits: Vec::new(),
+            active: 0,
+            searching: false,
+            asking: None,
+        };
+        (search, typing)
+    }
+
+    /// The results take the sidebar's list while there is enough typed to search for.
+    pub fn showing(&self) -> bool {
+        self.open && self.query.chars().count() >= MIN_CHARS
+    }
+}
+
+impl Shell {
+    pub fn toggle_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.open = !self.search.open;
+        if self.search.open {
+            self.search.input.update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            self.close_search(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.open = false;
+        self.search.asking = None;
+        self.search.query.clear();
+        self.search.hits.clear();
+        self.search
+            .input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.composer.update(cx, |composer, cx| composer.focus(window, cx));
+        cx.notify();
+    }
+
+    fn search_for(&mut self, query: String, cx: &mut Context<Self>) {
+        self.search.query = query.clone();
+        if query.chars().count() < MIN_CHARS {
+            self.search.asking = None;
+            self.search.hits.clear();
+            self.search.searching = false;
+            return cx.notify();
+        }
+        self.search.searching = true;
+        let client = self.client.clone();
+        self.search.asking = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            let found = client.search(&query).await;
+            this.update(cx, |this, cx| {
+                this.search.searching = false;
+                match found {
+                    Ok(hits) => {
+                        this.search.hits = hits;
+                        this.search.active = 0;
+                    }
+                    Err(error) => this.fail(&error, cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    #[cfg(feature = "snapshot")]
+    pub fn stage_search(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .input
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+        self.search_for(query.to_string(), cx);
+    }
+
+    fn step_search(&mut self, by: isize, cx: &mut Context<Self>) {
+        let count = self.search.hits.len();
+        if count > 0 {
+            self.search.active = (self.search.active as isize + by).rem_euclid(count as isize) as usize;
+            cx.notify();
+        }
+    }
+
+    /// Opens a hit, the active one when `None`; a match in the text opens at the message it is in.
+    fn open_hit(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(hit) = self.search.hits.get(at.unwrap_or(self.search.active)).cloned() else {
+            return;
+        };
+        self.selected_workspace = Some(hit.workspace_id);
+        self.open(Some(hit.session_id), window, cx);
+        if let Some(message) = hit.message_id {
+            self.transcript
+                .update(cx, |transcript, cx| transcript.seek_message(message, cx));
+        }
+    }
+}
+
+/// Where `query` is in `text`, ignoring case, as byte ranges of `text`.
+fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
+    let needle = query.to_lowercase();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let mut from = 0;
+    while from < text.len() {
+        let rest = &text[from..];
+        let lowered: String = rest.chars().flat_map(char::to_lowercase).collect();
+        let Some(at) = lowered.find(&needle) else {
+            break;
+        };
+        // Lowercasing can change widths, so the match is found again by characters.
+        let start_chars = lowered[..at].chars().count();
+        let length_chars = needle.chars().count();
+        let start = from + rest.char_indices().nth(start_chars).map_or(rest.len(), |(at, _)| at);
+        let end = rest[start - from..]
+            .char_indices()
+            .nth(length_chars)
+            .map_or(text.len(), |(at, _)| start + at);
+        found.push(start..end);
+        from = end.max(start + 1);
+    }
+    found
+}
+
+fn highlighted(text: &str, query: &str) -> StyledText {
+    let mark = HighlightStyle {
+        background_color: Some(color::accent().opacity(0.25)),
+        color: Some(color::ink()),
+        ..Default::default()
+    };
+    let ranges: Vec<_> = matches(text, query).into_iter().map(|range| (range, mark)).collect();
+    StyledText::new(text.to_string()).with_highlights(ranges)
+}
+
+/// The search box under the sidebar's top bar.
+pub fn field(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    if !shell.search.open {
+        return None;
+    }
+    let clear = (!shell.search.query.is_empty()).then(|| {
+        crate::design::control::hinted(
+            div()
+                .id("search-clear")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(20.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .hover(|button| button.bg(color::raised()))
+                .on_click(cx.listener(|shell, _, window, cx| {
+                    shell.search.input.update(cx, |input, cx| {
+                        input.set_value("", window, cx);
+                        input.focus(window, cx);
+                    });
+                    shell.search_for(String::new(), cx);
+                }))
+                .child(svg().path("icons/x.svg").size(px(12.)).text_color(color::ink_faint())),
+            t("drift.search.clear"),
+        )
+    });
+    let row = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .mx(px(8.))
+        .mb(px(6.))
+        .pl(px(8.))
+        .pr(px(4.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(color::edge())
+        .bg(color::raised().opacity(0.45))
+        .text_size(px(13.))
+        .capture_action(cx.listener(|shell, _: &MoveUp, _, cx| {
+            cx.stop_propagation();
+            shell.step_search(-1, cx);
+        }))
+        .capture_action(cx.listener(|shell, _: &MoveDown, _, cx| {
+            cx.stop_propagation();
+            shell.step_search(1, cx);
+        }))
+        .capture_action(cx.listener(|shell, _: &Escape, window, cx| {
+            cx.stop_propagation();
+            shell.close_search(window, cx);
+        }))
+        .child(
+            svg()
+                .path("icons/search.svg")
+                .size(px(14.))
+                .text_color(color::ink_faint()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Input::new(&shell.search.input).appearance(false)),
+        )
+        .children(clear);
+    Some(row.into_any_element())
+}
+
+/// The results, in place of the workspaces while a search is under way.
+pub fn results(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
+    let search = &shell.search;
+    let quiet = |text: &str| {
+        div()
+            .px(px(8.))
+            .py(px(12.))
+            .text_size(px(12.))
+            .text_color(color::ink_faint())
+            .child(text.to_string())
+            .into_any_element()
+    };
+    if search.hits.is_empty() {
+        let said = if search.searching {
+            t("common.loading")
+        } else {
+            t("drift.search.empty")
+        };
+        return vec![quiet(said)];
+    }
+    search
+        .hits
+        .iter()
+        .enumerate()
+        .map(|(at, hit)| hit_row(shell, hit, at, cx))
+        .collect()
+}
+
+fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -> AnyElement {
+    let query = &shell.search.query;
+    let workspace = shell
+        .workspaces
+        .iter()
+        .find(|entry| entry.info.id == hit.workspace_id)
+        .map_or_else(String::new, |entry| entry.info.name.clone());
+    let title = match hit.title.as_str() {
+        "" => t("drift.thread.untitled").to_string(),
+        title => title.to_string(),
+    };
+    let archived = hit.archived.then(|| {
+        div()
+            .flex_shrink_0()
+            .rounded_full()
+            .border_1()
+            .border_color(color::edge())
+            .px(px(6.))
+            .text_size(px(9.6))
+            .text_color(color::ink_faint())
+            .child(t("drift.search.archived"))
+    });
+    let excerpt = hit.excerpt.as_ref().map(|excerpt| {
+        div()
+            .mt(px(2.))
+            .text_size(px(10.9))
+            .line_height(px(15.))
+            .text_color(color::ink_muted())
+            .line_clamp(2)
+            .child(highlighted(excerpt, query))
+    });
+    div()
+        .id(SharedString::from(format!("hit-{at}")))
+        .w_full()
+        .rounded(px(6.))
+        .px(px(8.))
+        .py(px(6.))
+        .cursor_pointer()
+        .when(shell.search.active == at, |row| row.bg(color::raised().opacity(0.7)))
+        .hover(|row| row.bg(color::raised().opacity(0.45)))
+        .on_click(cx.listener(move |shell, _, window, cx| shell.open_hit(Some(at), window, cx)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.))
+                        .text_color(color::ink())
+                        .child(highlighted(&title, query)),
+                )
+                .children(archived),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(px(6.))
+                .text_size(px(10.4))
+                .text_color(color::ink_faint())
+                .child(div().min_w_0().truncate().child(workspace))
+                .child(div().flex_shrink_0().child(crate::sidebar::age(hit.updated_at))),
+        )
+        .children(excerpt)
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    #[test]
+    fn matches_ignore_case_and_land_on_the_original_characters() {
+        assert_eq!(matches("Vulkan vulkan", "VULKAN"), [0..6, 7..13]);
+        assert_eq!(matches("\u{212a} needle", "needle"), vec![4..10]);
+        assert!(matches("nothing", "x").is_empty());
+    }
+}

@@ -43,8 +43,8 @@ pub struct Transcript {
     earlier: bool,
     /// A page of older messages is being read.
     reading_earlier: bool,
-    /// The message, counted from the first, to show once every page is read.
-    seek: Option<usize>,
+    /// The message to show once the pages up to it are read.
+    seek: Option<Seek>,
     scroller: Entity<MessageScrollerState>,
     running: bool,
     /// Markdown as Drift draws it, with the dark code theme the kit picked.
@@ -70,6 +70,12 @@ pub struct Transcript {
     models: HashMap<String, String>,
     /// Images sent with prompts, by part, decoded as they are first drawn.
     images: RefCell<HashMap<String, Option<Arc<gpui_kit::Image>>>>,
+}
+
+/// A message to go to: by its place from the conversation's first, or by its id.
+enum Seek {
+    At(usize),
+    Message(String),
 }
 
 /// An undo back to the prompt `message_id`, and its files unless `keep_files`; `text` goes back in the composer.
@@ -201,6 +207,7 @@ impl Transcript {
     /// Shows `session_id`; a newer open wins over a slower older one.
     pub fn open(&mut self, session_id: Option<String>, cx: &mut Context<Self>) {
         self.session_id = session_id.clone();
+        self.seek = None;
         self.messages.clear();
         self.images.get_mut().clear();
         self.groups.clear();
@@ -284,19 +291,29 @@ impl Transcript {
 
     /// Goes to message `at`, counted from the conversation's first, reading every older page on the way.
     pub fn seek(&mut self, at: usize, cx: &mut Context<Self>) {
-        self.seek = Some(at);
+        self.seek = Some(Seek::At(at));
+        self.go_on_seeking(cx);
+        cx.notify();
+    }
+
+    /// Goes to the message `message_id`, reading older pages until it is among them.
+    pub fn seek_message(&mut self, message_id: String, cx: &mut Context<Self>) {
+        self.seek = Some(Seek::Message(message_id));
         self.go_on_seeking(cx);
         cx.notify();
     }
 
     /// Up to the oldest message while there are older pages, which reads the next; then to the one sought.
     fn go_on_seeking(&mut self, cx: &mut Context<Self>) {
-        let Some(at) = self.seek else {
-            return;
-        };
-        let target = match self.earlier {
-            true => 0,
-            false => at.min(self.messages.len().saturating_sub(1)),
+        let target = match &self.seek {
+            None => return,
+            Some(Seek::At(_)) if self.earlier => 0,
+            Some(Seek::At(at)) => (*at).min(self.messages.len().saturating_sub(1)),
+            Some(Seek::Message(id)) => match self.messages.iter().position(|message| &message.info.id == id) {
+                Some(at) => at,
+                None if self.earlier => 0,
+                None => return,
+            },
         };
         self.scroller.update(cx, |scroller, cx| {
             scroller.scroll_to_item(target, cx);

@@ -112,6 +112,7 @@ pub struct Shell {
     pub queue: crate::queue::Queue,
     pub menus: crate::menus::Menus,
     pub modal: crate::modal::ModalState,
+    pub search: crate::search::Search,
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
     pub logo: Arc<Image>,
@@ -185,6 +186,7 @@ impl Shell {
         let (queue, editing) = crate::queue::Queue::new(window, cx);
         let (menus, renaming) = crate::menus::Menus::new(window, cx);
         let (modal, naming) = crate::modal::ModalState::new(window, cx);
+        let (search, searching) = crate::search::Search::new(window, cx);
         let asked = cx.subscribe_in(
             &transcript,
             window,
@@ -193,7 +195,7 @@ impl Shell {
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
             },
         );
-        let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming];
+        let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming, searching];
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let picker = cx.new(|cx| Picker::new(name, t(label), window, cx));
             let chosen = move |this: &mut Self,
@@ -241,6 +243,7 @@ impl Shell {
             queue,
             menus,
             modal,
+            search,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
@@ -766,8 +769,8 @@ impl Shell {
 
     pub fn open(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.selected_workspace.clone();
-        if let Some(id) = &id {
-            self.selected_workspace = self.session(id).map(|session| session.workspace_id.clone());
+        if let Some(workspace) = id.as_deref().and_then(|id| self.session(id)) {
+            self.selected_workspace = Some(workspace.workspace_id.clone());
         }
         let running = id.as_deref().is_some_and(|id| self.running.contains(id));
         if let Some(id) = &id {

@@ -26,7 +26,7 @@ use drift_engine::session::revert::Undone;
 use drift_engine::session::tasks::TaskRecord;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
-use drift_engine::store::{QueuedPrompt, Workspace};
+use drift_engine::store::{QueuedPrompt, SearchHit, Workspace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -230,6 +230,11 @@ impl Client {
 
     pub async fn processes(&self, session_id: &str) -> Result<Vec<ProcessRecord>, Error> {
         self.get(format!("/sessions/{}/processes", encoded(session_id))).await
+    }
+
+    /// Conversations whose title, then whose text, holds `query`, across every workspace on the sidebar.
+    pub async fn search(&self, query: &str) -> Result<Vec<SearchHit>, Error> {
+        self.get(format!("/search?query={}", encoded(query))).await
     }
 
     /// Workspace paths matching what follows an `@`, best first; folders end in `/`.

@@ -22,11 +22,18 @@ pub const WIDTH: f32 = 256.;
 
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     let open = shell.open_session(cx);
-    let list = shell
-        .workspaces
-        .iter()
-        .map(|entry| workspace(shell, entry, open.as_deref(), cx))
-        .collect::<Vec<_>>();
+    let list = match shell.search.showing() {
+        true => crate::search::results(shell, cx),
+        false => shell
+            .workspaces
+            .iter()
+            .map(|entry| workspace(shell, entry, open.as_deref(), cx))
+            .collect::<Vec<_>>(),
+    };
+    let search = row_button("search", "icons/search.svg")
+        .ml(px(4.))
+        .when(shell.search.open, |button| button.bg(color::raised()))
+        .on_click(cx.listener(|shell, _, window, cx| shell.toggle_search(window, cx)));
 
     div()
         .flex()
@@ -55,7 +62,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .text_color(color::ink_faint())
                         .child(t("drift.sidebar.workspaces")),
                 )
-                .child(top_icon("icons/search.svg"))
+                .child(control::hinted(search, t("drift.search.sessions.placeholder")))
                 .child(top_icon("icons/archive.svg"))
                 .child(
                     row_button("add-workspace", "icons/plus.svg")
@@ -63,6 +70,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
                 ),
         )
+        .children(crate::search::field(shell, cx))
         .child(
             div()
                 .id("sidebar-list")
@@ -525,7 +533,7 @@ pub fn waiting_text(work: Background) -> String {
     t_with("drift.waiting.on", &[("work", &what)])
 }
 
-fn age(updated_at: i64) -> String {
+pub fn age(updated_at: i64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64);

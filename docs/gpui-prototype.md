@@ -70,6 +70,10 @@ composer, and nothing else.
   from a file, and remove it after a confirm. The engine gained `PATCH` and `DELETE /workspaces/{id}` with
   `workspace.updated` and `workspace.removed` events. Snapshot stages: `rename`, `edit-workspace`,
   `remove-workspace`, and `rclick=X,Y` to open a context menu (`stage.rs` holds every stage).
+- Searches every workspace from one box under the sidebar's top bar (`search.rs`): titles first, ranked, then
+  conversations whose text holds the words, each with the excerpt around the match highlighted and an Archived
+  badge where it applies. The engine answers through `GET /search` a moment after typing stops; Up, Down and Enter
+  pick a hit, which opens at the matching message (`seek_message`); Escape closes it. `--stage search=words`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
