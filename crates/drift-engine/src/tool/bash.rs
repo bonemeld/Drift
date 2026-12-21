@@ -418,7 +418,7 @@ fn managed_keys(engine: &crate::Engine) -> Vec<String> {
 /// Starts the shell in a job that holds everything it starts.
 fn spawn(mut process: tokio::process::Command) -> Result<Running, ToolError> {
     #[cfg(windows)]
-    process.creation_flags(0x0800_0000 | 0x0000_0004 | crate::platform::process::BELOW_NORMAL);
+    process.creation_flags(0x0800_0000 | 0x0000_0004);
     crate::platform::process::prepare(&mut process);
 
     let mut child = process

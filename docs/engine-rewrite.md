@@ -3278,10 +3278,8 @@ Settled after the first external review of M1; each has a regression test.
   end it. The prompt points models here instead of WMI, scheduled tasks or `Start-Process` tricks, which
   agents used to get around the job and which opened a console window each time.
 - What the agent starts (shells, background commands, checks, language servers, MCP servers,
-  browsers) runs at below-normal priority (`BELOW_NORMAL_PRIORITY_CLASS`, unix `nice 10`), and what
-  it starts inherits that. Drift's window and engine stay at normal, so a build on every core yields
-  the moment they need a core: with 32 CPU-bound processes on 16 cores, a normal-priority probe's
-  timer p95 went from 410ms late to 19ms and an engine request from 382ms to 15ms, as unloaded.
+  browsers) runs at normal priority, as the user's own terminal would; lowering it made builds
+  and tests the agent ran slower whenever anything else wanted the machine.
 - The shell is `DRIFT_SHELL` when it names a file (bash, sh or zsh by name, else PowerShell);
   else Git's bash on Windows, found beside the `git` on PATH (`<root>/cmd`, `bin` or
   `mingw64/bin` lead to `<root>/bin/bash.exe`, since Git puts only `cmd` on PATH), then in Program
