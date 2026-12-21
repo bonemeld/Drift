@@ -130,6 +130,9 @@ fn comparable(item: &Value) -> Value {
             json!({ "type": kind, "call_id": item["call_id"], "name": item["name"], "arguments": arguments })
         }
         "tool_search_call" => json!({ "type": kind, "call_id": item["call_id"], "arguments": item["arguments"] }),
+        "custom_tool_call" => {
+            json!({ "type": kind, "call_id": item["call_id"], "name": item["name"], "input": item["input"] })
+        }
         "reasoning" => {
             let summary: Vec<_> = item["summary"]
                 .as_array()

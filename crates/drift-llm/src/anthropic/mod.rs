@@ -419,6 +419,7 @@ mod tests {
                 top_k: None,
                 antigravity: None,
                 mode: None,
+                responses_lite: false,
                 context_window: None,
             }
         }

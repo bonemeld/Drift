@@ -92,6 +92,7 @@ impl Engine {
             top_k: sampling.top_k,
             antigravity: history,
             mode: plan.model.mode.clone(),
+            responses_lite: plan.model.responses_lite,
             context_window: Some(plan.model.limit.context).filter(|window| *window > 0),
         };
 

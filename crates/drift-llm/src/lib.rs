@@ -112,6 +112,12 @@ pub struct ToolSpec {
 }
 
 impl ToolSpec {
+    /// A freeform tool's input format (a grammar), when its schema names one under [`FREEFORM`]: the model writes
+    /// its input as plain text, which a call stores as the string field [`FREEFORM_INPUT`].
+    pub(crate) fn freeform(&self) -> Option<&Value> {
+        self.input_schema.get(FREEFORM)
+    }
+
     /// The input schema as every wire sends it: with an object root, which providers require of a tool's arguments
     /// while an MCP server may declare `{}` or a bare `properties` map.
     pub fn parameters(&self) -> Value {
@@ -219,6 +225,10 @@ pub struct EffortMark {
 
 /// The tool that loads deferred tools; wires that carry deferred tools natively send it their own way.
 pub const TOOL_SEARCH: &str = "tool_search";
+/// Where a freeform tool's schema names its input format (`ToolSpec::freeform`).
+pub const FREEFORM: &str = "x-format";
+/// The field a freeform call's text is stored in.
+pub const FREEFORM_INPUT: &str = "input";
 
 #[derive(Clone, Debug)]
 pub struct Request {
@@ -267,6 +277,8 @@ pub struct Request {
     pub top_k: Option<u32>,
     /// The catalog mode the chosen entry runs `model` in (fast, ultrafast, flex, pro).
     pub mode: Option<catalog::ModelMode>,
+    /// Send Responses Lite on a ChatGPT sign-in (`Model::responses_lite`): tools and instructions as input items.
+    pub responses_lite: bool,
     /// The model's window in tokens, for servers that size it per request (Ollama's `num_ctx`); `None` when unknown.
     pub context_window: Option<u64>,
     /// What an Antigravity request must say of its conversation beyond the messages it carries.

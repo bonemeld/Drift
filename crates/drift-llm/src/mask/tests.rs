@@ -98,6 +98,7 @@ fn a_request_carries_no_secret_anywhere_and_keeps_signatures_and_file_data() {
         top_k: None,
         antigravity: None,
         mode: None,
+        responses_lite: false,
         context_window: None,
     };
 
