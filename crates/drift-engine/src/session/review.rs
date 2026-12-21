@@ -21,14 +21,14 @@ const RECENT_COMMITS: &str = "50";
 /// Git's tree with nothing in it, the base of a repository without commits.
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-#[derive(Debug, Default, Serialize, ToSchema)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Review {
     pub files: Vec<ReviewFile>,
     /// Changed files past the listed ones.
     pub omitted: usize,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ReviewFile {
     /// Relative to the workspace with `/` separators, or absolute for a file outside it.
     pub path: String,
@@ -42,7 +42,7 @@ pub struct ReviewFile {
     pub lines: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileStatus {
     Added,
@@ -53,7 +53,7 @@ pub enum FileStatus {
 }
 
 /// Whether the file's lines are listed, and why not.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Preview {
     Lines,
@@ -64,7 +64,7 @@ pub enum Preview {
 }
 
 /// What a workspace review compares the working tree with.
-#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GitSource {
     /// `HEAD`, untracked files included.
@@ -77,7 +77,7 @@ pub enum GitSource {
     Files,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct ReviewRefs {
     /// The workspace is inside a git repository; nothing else is filled in when it is not.
     pub repo: bool,
@@ -89,7 +89,7 @@ pub struct ReviewRefs {
     pub commits: Vec<ReviewCommit>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ReviewCommit {
     pub id: String,
     pub short: String,

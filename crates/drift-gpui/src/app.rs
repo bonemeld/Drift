@@ -94,11 +94,16 @@ pub struct Shell {
     pub prefs: Prefs,
     /// The sidebar's width now, which follows a drag of its edge before it is kept.
     pub sidebar_width: f32,
+    pub review_width: f32,
+    /// The review panel right of the chat, when open.
+    pub review: Option<crate::review::ReviewPanel>,
     /// What was picked in the composer for a conversation and not yet sent with a prompt.
     picks: HashMap<String, Pick>,
     pub agent_picker: Entity<Picker>,
     pub model_picker: Entity<Picker>,
     pub level_picker: Entity<Picker>,
+    /// What the review panel compares, chosen from its header.
+    pub review_source: Entity<Picker>,
     /// What went wrong last, or what an action left as it was, shown over the composer until the next send.
     pub notice: Option<Notice>,
     /// The list of prompts an undo hid is open over the composer.
@@ -215,6 +220,15 @@ impl Shell {
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
+                TranscriptEvent::Review { message_id, focus } => {
+                    if let Some(session) = this.open_session(cx) {
+                        let source = crate::review::Source::Turn {
+                            session,
+                            message: message_id.clone(),
+                        };
+                        this.open_review(source, focus.clone(), cx);
+                    }
+                }
                 TranscriptEvent::ToBackground { call_id } => {
                     if let Some(session) = this.open_session(cx) {
                         this.move_to_background(session, call_id.clone(), cx);
@@ -273,6 +287,7 @@ impl Shell {
         let agent_picker = picker("pick-agent", "command.category.agent", Self::pick_agent, cx);
         let model_picker = picker("pick-model", "command.category.model", Self::pick_model, cx);
         let level_picker = picker("pick-level", "drift.composer.thinkingLevel", Self::pick_level, cx);
+        let review_source = picker("review-source", "drift.review.source", Self::pick_review_source, cx);
         let mut shell = Self {
             client,
             workspaces: Vec::new(),
@@ -286,11 +301,14 @@ impl Shell {
             dropping: false,
             theme: args.theme.clone(),
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
+            review_width: crate::review::saved_width(prefs.review_width),
+            review: None,
             prefs,
             picks: HashMap::new(),
             agent_picker,
             model_picker,
             level_picker,
+            review_source,
             notice: None,
             undone_open: false,
             usage: Default::default(),
@@ -1262,9 +1280,15 @@ impl Shell {
                     .h_full()
                     .window_control_area(WindowControlArea::Drag),
             )
-            .child(header_icon("icons/search.svg"))
-            .child(header_icon("icons/file-diff.svg"))
-            .child(header_icon("icons/globe.svg"))
+            .child(header_icon("header-search", "icons/search.svg"))
+            .child(
+                control::hinted(
+                    header_icon("header-review", "icons/file-diff.svg"),
+                    t("drift.review.open"),
+                )
+                .on_click(cx.listener(|shell, _, _, cx| shell.toggle_review(cx))),
+            )
+            .child(header_icon("header-browser", "icons/globe.svg"))
             .children(crate::meter::render(self, cx))
             .child(div().w(px(8.)))
             .child(window_button("min", "icons/minus.svg", WindowControlArea::Min, false))
@@ -1308,15 +1332,29 @@ impl Render for Shell {
             .h_full()
             .bg(color::bg())
             .child(self.render_header(cx))
-            .child(match open {
-                true => div()
+            .child(
+                div()
+                    .flex()
                     .flex_1()
                     .min_h_0()
-                    .child(self.transcript.clone())
-                    .into_any_element(),
-                false => self.render_empty().into_any_element(),
-            })
-            .child(crate::composer::render(self, window, cx));
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(match open {
+                                true => div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .child(self.transcript.clone())
+                                    .into_any_element(),
+                                false => self.render_empty().into_any_element(),
+                            })
+                            .child(crate::composer::render(self, window, cx)),
+                    )
+                    .children(self.render_review(cx)),
+            );
 
         let root = div()
             .relative()
@@ -1347,8 +1385,10 @@ impl Render for Shell {
     }
 }
 
-fn header_icon(path: &'static str) -> impl IntoElement {
+fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
+        .id(id)
+        .cursor_pointer()
         .flex()
         .flex_shrink_0()
         .items_center()

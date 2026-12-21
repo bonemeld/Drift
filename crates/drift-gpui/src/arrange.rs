@@ -120,6 +120,16 @@ pub fn follow_resize(root: Div, cx: &mut Context<Shell>) -> Div {
         let width = shell.sidebar_width;
         shell.keep_sidebar_width(Some(width), cx)
     }))
+    .on_drag_move(
+        cx.listener(|shell, event: &DragMoveEvent<crate::review::ResizePanel>, _, cx| {
+            let width = f32::from(event.bounds.right() - event.event.position.x);
+            shell.resize_review(width, cx)
+        }),
+    )
+    .on_drop(cx.listener(|shell, _: &crate::review::ResizePanel, _, cx| {
+        let width = shell.review_width;
+        shell.keep_review_width(Some(width), cx)
+    }))
 }
 
 /// The sidebar's right edge: drag it to resize, double-click it for the width it started with.

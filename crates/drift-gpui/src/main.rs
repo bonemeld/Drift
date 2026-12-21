@@ -28,6 +28,7 @@ mod models;
 mod picker;
 mod prefs;
 mod queue;
+mod review;
 mod search;
 mod settings;
 mod sidebar;

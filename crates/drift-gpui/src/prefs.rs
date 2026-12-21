@@ -25,6 +25,8 @@ pub struct Prefs {
     pub order: Vec<String>,
     /// The sidebar's width in points, once the user has dragged its edge.
     pub sidebar_width: Option<f32>,
+    /// The review panel's width in points, once the user has dragged its edge.
+    pub review_width: Option<f32>,
     /// Day headings between each workspace's conversations.
     pub day_dividers: bool,
     /// Replies show what the model reasoned, folded.

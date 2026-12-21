@@ -149,6 +149,7 @@ impl crate::app::Shell {
             "renameSession" => self.rename_in_header(window, cx),
             "archivedSessions" => self.open_archive(window, cx),
             "settings" => self.open_settings(crate::settings::Section::Providers, window, cx),
+            "toggleReview" => self.toggle_review(cx),
             _ => return false,
         }
         true

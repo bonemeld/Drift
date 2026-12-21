@@ -33,6 +33,7 @@ use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::backup::{Backup, Restored};
 use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::revert::Undone;
+use drift_engine::session::review::{GitSource, Review, ReviewRefs};
 use drift_engine::session::tasks::TaskRecord;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session, Todo};
@@ -263,6 +264,38 @@ impl Client {
     /// Stops a background command and everything it started.
     pub async fn stop_process(&self, process_id: &str) -> Result<ProcessRecord, Error> {
         self.post(format!("/processes/{}/stop", encoded(process_id)), &()).await
+    }
+
+    /// What the turn started by prompt `message` changed, each file from before its first change to after its last.
+    pub async fn review_turn(&self, session_id: &str, message_id: &str) -> Result<Review, Error> {
+        let path = format!("/sessions/{}/review/{}", encoded(session_id), encoded(message_id));
+        self.get(path).await
+    }
+
+    /// The workspace against `HEAD`, a branch or a commit, or named files as they are.
+    pub async fn review_workspace(
+        &self,
+        workspace_id: &str,
+        source: GitSource,
+        target: Option<&str>,
+    ) -> Result<Review, Error> {
+        let source = match source {
+            GitSource::Uncommitted => "uncommitted",
+            GitSource::Branch => "branch",
+            GitSource::Commit => "commit",
+            GitSource::Files => "files",
+        };
+        let target = target.map_or_else(String::new, |target| format!("&target={}", encoded(target)));
+        self.get(format!(
+            "/workspaces/{}/review?source={source}{target}",
+            encoded(workspace_id)
+        ))
+        .await
+    }
+
+    pub async fn review_refs(&self, workspace_id: &str) -> Result<ReviewRefs, Error> {
+        self.get(format!("/workspaces/{}/review/refs", encoded(workspace_id)))
+            .await
     }
 
     /// A process's newest output, at most 64 KB, for its row in the dock.

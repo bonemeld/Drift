@@ -147,6 +147,11 @@ pub enum TranscriptEvent {
     },
     /// Send this prompt to the open conversation, behind its turn when one runs.
     Send(String),
+    /// Open the review panel on the turn started by prompt `message_id`, at the file `focus`.
+    Review {
+        message_id: String,
+        focus: Option<String>,
+    },
     /// The call the turn waits for goes on in the background.
     ToBackground {
         call_id: String,

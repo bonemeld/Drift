@@ -186,7 +186,10 @@ fn counts(additions: usize, deletions: usize) -> AnyElement {
         .into_any_element()
 }
 
-fn file_row(file: &Edited) -> AnyElement {
+/// The files the card lists before See all.
+const SHOWN_FILES: usize = 3;
+
+fn file_row(scene: &Scene, prompt: Option<&str>, file: &Edited) -> AnyElement {
     let by = file.by.as_ref().map(|name| {
         div()
             .min_w_0()
@@ -225,7 +228,30 @@ fn file_row(file: &Edited) -> AnyElement {
         .children(by)
         .child(div().flex_1())
         .child(counts(file.additions, file.deletions));
+    let row = match prompt {
+        Some(prompt) => opens_review(scene, row, prompt, Some(file.path.clone())),
+        None => row,
+    };
     control::hinted(row, file.path.clone()).into_any_element()
+}
+
+/// A row that opens the review panel on the turn, at `focus` when given.
+fn opens_review(
+    scene: &Scene,
+    row: gpui_kit::Stateful<gpui_kit::Div>,
+    prompt: &str,
+    focus: Option<String>,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let (entity, message_id) = (scene.entity.clone(), prompt.to_string());
+    row.cursor_pointer()
+        .hover(|row| row.bg(color::raised().opacity(0.45)))
+        .on_click(move |_, _, cx| {
+            let event = TranscriptEvent::Review {
+                message_id: message_id.clone(),
+                focus: focus.clone(),
+            };
+            entity.update(cx, |_, cx| cx.emit(event));
+        })
 }
 
 /// The card under the reply at `index` that ends its turn; none when the turn changed no file.
@@ -244,11 +270,30 @@ pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
         _ => "drift.editedFiles.title.other",
     };
     let title = t_with(key, &[("count", &files.len().to_string())]);
-    let undo = start
+    let prompt = start
         .checked_sub(1)
         .map(|prompt| &transcript.messages[prompt])
-        .filter(|prompt| prompt.info.role == Role::User)
-        .map(|prompt| undo_button(scene, prompt));
+        .filter(|prompt| prompt.info.role == Role::User);
+    let undo = prompt.map(|prompt| undo_button(scene, prompt));
+    let prompt_id = prompt.map(|prompt| prompt.info.id.as_str());
+    let rows = files
+        .iter()
+        .take(SHOWN_FILES)
+        .map(|file| file_row(scene, prompt_id, file));
+    let see_all = prompt_id.filter(|_| files.len() > SHOWN_FILES).map(|prompt| {
+        let button = div()
+            .id(SharedString::from(format!("edited-all-{prompt}")))
+            .rounded(px(6.))
+            .px(px(8.))
+            .py(px(4.))
+            .text_size(px(12.))
+            .text_color(color::ink_faint())
+            .child(t_with(
+                "drift.editedFiles.seeAll",
+                &[("count", &files.len().to_string())],
+            ));
+        opens_review(scene, button, prompt, None)
+    });
 
     Some(
         div()
@@ -272,7 +317,8 @@ pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
                     .child(div().flex_1())
                     .children(undo),
             )
-            .children(files.iter().map(file_row))
+            .children(rows)
+            .children(see_all)
             .into_any_element(),
     )
 }

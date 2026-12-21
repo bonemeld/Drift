@@ -152,6 +152,11 @@ composer, and nothing else.
   it runs. Ended work folds under Finished.
 - A call's header offers To background while the turn waits on it (a command, or a subagent of a listed
   conversation), and To front for one the turn left running in the background (`transcript/tool_move.rs`).
+- The review panel (`review.rs`) right of the chat, from the header's diff button, Ctrl+Shift+G, or a file in a
+  turn's edited-files card (three files, then See all): a turn's changes, uncommitted ones, all changes since the
+  main line, another branch or a recent commit, picked from a searchable list in its header. Every file is one
+  kit `Diff` list with sticky headers, folded unchanged runs, syntax colour, Collapse all, and a button to open
+  the file; binary, large and unavailable files say so. Its left edge drags to resize.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
