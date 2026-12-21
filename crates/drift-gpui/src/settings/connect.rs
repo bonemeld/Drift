@@ -553,7 +553,7 @@ fn authorization_hint(connect: &Connect, started: &OAuthStarted, cx: &mut Contex
                         .bg(color::overlay().opacity(0.6))
                         .px(px(10.))
                         .py(px(4.))
-                        .font_family(crate::design::type_::CODE_FONT)
+                        .font_family(crate::design::type_::code_font())
                         .text_size(px(14.))
                         .cursor_pointer()
                         .child(code.clone())

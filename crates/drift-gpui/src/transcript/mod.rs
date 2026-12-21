@@ -210,16 +210,7 @@ impl Transcript {
             seek: None,
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             running: false,
-            style: TextViewStyle {
-                inline_code: HighlightStyle {
-                    color: Some(color::accent()),
-                    ..Default::default()
-                },
-                is_dark: true,
-                paragraph_gap: gpui_kit::rems(0.7),
-                highlight_theme: cx.theme().highlight_theme.clone(),
-                ..Default::default()
-            },
+            style: Self::style_now(cx),
             groups: Vec::new(),
             opened: HashMap::new(),
             waiting: HashSet::new(),
@@ -305,6 +296,20 @@ impl Transcript {
             .filter(|message| message.info.role == Role::User)
             .map(|message| (message.info.id.clone(), message::text(message)))
             .collect()
+    }
+
+    /// Markdown as the theme in use draws it.
+    pub fn style_now(cx: &App) -> TextViewStyle {
+        TextViewStyle {
+            inline_code: HighlightStyle {
+                color: Some(color::accent()),
+                ..Default::default()
+            },
+            is_dark: cx.theme().mode.is_dark(),
+            paragraph_gap: gpui_kit::rems(0.7),
+            highlight_theme: cx.theme().highlight_theme.clone(),
+            ..Default::default()
+        }
     }
 
     pub fn session_id(&self) -> Option<&str> {

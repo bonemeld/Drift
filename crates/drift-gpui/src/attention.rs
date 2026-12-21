@@ -456,7 +456,7 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
             .bg(color::raised())
             .px(px(8.))
             .py(px(4.))
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(12.))
             .text_color(color::ink_muted())
             .child(ask.pattern.clone())

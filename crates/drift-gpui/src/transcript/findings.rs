@@ -236,7 +236,7 @@ fn finding_row(
         .children(finding.line.map(|line| {
             div()
                 .flex_shrink_0()
-                .font_family(type_::CODE_FONT)
+                .font_family(type_::code_font())
                 .text_size(px(12.))
                 .text_color(color::ink_faint())
                 .child(format!(":{line}"))

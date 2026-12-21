@@ -45,6 +45,11 @@ pub struct Prefs {
     pub keybinds: std::collections::BTreeMap<String, Option<String>>,
     /// How the transcript shows calls, summaries and edited files, and which files preview.
     pub look: Look,
+    /// The accent by name or `#rrggbb`; none is the base's own.
+    pub accent: Option<String>,
+    /// The faces the user chose for the interface and for code; none is the default.
+    pub ui_font: Option<String>,
+    pub code_font: Option<String>,
     #[serde(skip)]
     path: PathBuf,
 }

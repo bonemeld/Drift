@@ -420,7 +420,7 @@ pub fn lm_studio(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEl
                         .bg(color::overlay().opacity(0.5))
                         .px(px(8.))
                         .py(px(6.))
-                        .font_family(crate::design::type_::CODE_FONT)
+                        .font_family(crate::design::type_::code_font())
                         .text_size(px(10.9))
                         .text_color(color::ink_faint())
                         .child("http://127.0.0.1:1234"),

@@ -90,7 +90,7 @@ fn trigger_list(found: Trigger) -> AnyElement {
         let rows = found.tools.into_iter().map(|(said, mono)| {
             let row = small(said).truncate();
             match mono {
-                true => row.font_family(type_::CODE_FONT),
+                true => row.font_family(type_::code_font()),
                 false => row,
             }
         });

@@ -131,7 +131,7 @@ fn verbatim(id: String, text: &str) -> impl IntoElement {
         .id(SharedString::from(id))
         .max_h(px(240.))
         .overflow_y_scroll()
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(12.))
         .text_color(color::ink_muted())
         .child(text.trim_end().to_string())
@@ -212,7 +212,7 @@ fn process_exit(row: &PartRow, part: &Part) -> Option<Note> {
         .flex()
         .flex_col()
         .gap(px(8.))
-        .child(faint(format!("$ {command}")).font_family(type_::CODE_FONT))
+        .child(faint(format!("$ {command}")).font_family(type_::code_font()))
         .when(!output.trim().is_empty(), |body| {
             body.child(verbatim(format!("out-{}", row.id), output))
         })
@@ -365,7 +365,7 @@ fn command(own: &[&PartRow], typed: &str) -> Option<(Note, String)> {
     let mut note = Note::new(&row.id, "icons/square-slash.svg", "", arguments.clone());
     note.label = div()
         .flex_shrink_0()
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::accent())
         .child(format!("/{name}"))

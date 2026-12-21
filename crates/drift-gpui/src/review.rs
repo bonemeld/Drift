@@ -481,7 +481,7 @@ impl Shell {
             div()
                 .flex()
                 .gap(px(4.))
-                .font_family(type_::CODE_FONT)
+                .font_family(type_::code_font())
                 .child(div().text_color(color::ok()).child(format!("+{additions}")))
                 .child(div().text_color(color::danger()).child(format!("-{deletions}")))
         });

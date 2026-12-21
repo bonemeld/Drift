@@ -46,7 +46,7 @@ pub(super) fn body(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
             .rounded(px(6.))
             .border_1()
             .border_color(color::edge())
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(12.))
             .line_height(px(18.))
             .children((!command.is_empty()).then(|| command_pane(scene, row, command, printed.is_some())))
@@ -264,7 +264,7 @@ fn process_status(scene: &Scene, id: &str) -> AnyElement {
         div()
             .min_w_0()
             .truncate()
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_color(color::accent().opacity(0.8))
             .child(newest.to_string())
     });
@@ -347,7 +347,7 @@ pub(super) fn limit_status(call: &Call) -> Option<AnyElement> {
     Some(
         div()
             .flex_shrink_0()
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(12.))
             .text_color(tone)
             .child(t_with(key, &[("duration", &duration)]))

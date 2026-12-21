@@ -76,7 +76,7 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
         .bg(color::overlay())
         .px(px(4.))
         .py(px(1.))
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(9.6))
         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .text_color(color::accent())

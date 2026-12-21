@@ -236,19 +236,52 @@ pub fn hover() -> Hsla {
     veiled(now().raised, 0x99)
 }
 
-/// Makes `base` the theme, an unknown name the default, and sets the kit's own widgets to match.
-pub fn apply(base: &str, cx: &mut App) {
-    let tokens = BASES
+/// The named accents, each with its shade for dark bases and for light ones.
+pub const ACCENTS: [(&str, u32, u32); 10] = [
+    ("blue", 0x7aa2f7, 0x2563d9),
+    ("violet", 0xa78bfa, 0x6d47d9),
+    ("pink", 0xec8fc6, 0xc2367f),
+    ("red", 0xf2797c, 0xc93a3a),
+    ("orange", 0xf3a25f, 0xc45c17),
+    ("amber", 0xe8c170, 0x956b0c),
+    ("green", 0x7ccf8e, 0x24804a),
+    ("teal", 0x5ec7c2, 0x1b7f7a),
+    ("clay", 0xdf8a63, 0xb9572f),
+    ("silver", 0xcfcfcf, 0x3f3f3f),
+];
+
+/// The base `base` names, an unknown one the default.
+pub fn base(base: &str) -> Tokens {
+    BASES
         .iter()
         .find(|known| known.id == base)
-        .map_or(CHARCOAL, |known| known.tokens);
+        .map_or(CHARCOAL, |known| known.tokens)
+}
+
+/// `accent`'s shade for a base, or the base's own: a named accent, or `#rrggbb` of the user's own.
+pub fn accent_for(tokens: &Tokens, accent: Option<&str>) -> u32 {
+    let accent = accent.unwrap_or_default();
+    if let Some(&(_, dark, light)) = ACCENTS.iter().find(|(name, ..)| *name == accent) {
+        return if tokens.dark { dark } else { light };
+    }
+    accent
+        .strip_prefix('#')
+        .filter(|hex| hex.len() == 6)
+        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+        .unwrap_or(tokens.accent)
+}
+
+/// Makes `base` the theme in `accent`, an unknown name the default, and sets the kit's own widgets to match.
+pub fn apply(base_id: &str, chosen: Option<&str>, cx: &mut App) {
+    let mut tokens = base(base_id);
+    tokens.accent = accent_for(&tokens, chosen);
     NOW.with(|now| now.set(tokens));
 
     let mode = if tokens.dark { ThemeMode::Dark } else { ThemeMode::Light };
     Theme::change(mode, None, cx);
     Theme::update(cx, |theme| {
-        theme.font_family = type_::UI_FONT.into();
-        theme.mono_font_family = type_::CODE_FONT.into();
+        theme.font_family = type_::ui_font();
+        theme.mono_font_family = type_::code_font();
         theme.mono_font_size = px(type_::CODE_SIZE);
         let colors = &mut theme.colors;
         colors.background = bg();

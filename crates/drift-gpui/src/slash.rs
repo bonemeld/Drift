@@ -550,7 +550,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
                     div()
                         .ml_auto()
                         .flex_shrink_0()
-                        .font_family(type_::CODE_FONT)
+                        .font_family(type_::code_font())
                         .text_size(px(10.4))
                         .text_color(color::ink_faint())
                         .child(usage)
@@ -634,7 +634,7 @@ fn row(index: usize, at_cursor: bool, cx: &mut Context<Shell>) -> Stateful<Div> 
 fn name(text: String) -> Div {
     div()
         .flex_shrink_0()
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(12.))
         .text_color(color::accent())
         .child(text)

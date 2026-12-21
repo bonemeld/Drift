@@ -321,7 +321,7 @@ impl Shell {
                 .child(
                     div()
                         .flex_shrink_0()
-                        .font_family(type_::CODE_FONT)
+                        .font_family(type_::code_font())
                         .text_color(color::ink_faint())
                         .child(place(finding)),
                 )
@@ -471,7 +471,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
         div()
             .px(px(16.))
             .py(px(6.))
-            .font_family(type_::UI_FONT)
+            .font_family(type_::ui_font())
             .child(card)
             .into_any_element(),
     )

@@ -89,7 +89,7 @@ pub(super) fn timing(ms: Option<i64>) -> Option<AnyElement> {
     Some(
         div()
             .flex_shrink_0()
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(12.))
             .text_color(color::ink_faint())
             .child(label)
@@ -126,7 +126,7 @@ pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bo
             true => title.min_w_0().truncate(),
             false => title.flex_shrink_0(),
         })
-        .when(mono, |title| title.font_family(type_::CODE_FONT).text_size(px(12.)))
+        .when(mono, |title| title.font_family(type_::code_font()).text_size(px(12.)))
         .child(text);
     match active {
         true => motion::breathe(title, SharedString::from(format!("at-work-{id}"))).into_any_element(),
@@ -140,7 +140,7 @@ fn subtitle(text: String, mono: bool) -> AnyElement {
         .truncate()
         .text_color(color::ink_faint())
         .map(|subtitle| match mono {
-            true => subtitle.font_family(type_::CODE_FONT).text_size(px(12.)),
+            true => subtitle.font_family(type_::code_font()).text_size(px(12.)),
             false => subtitle.text_size(px(12.8)),
         })
         .child(text)
@@ -188,7 +188,7 @@ fn stats(diff: &str) -> AnyElement {
         .flex()
         .flex_shrink_0()
         .gap(px(6.))
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(12.))
         .child(div().text_color(color::ok()).child(format!("+{added}")))
         .child(div().text_color(color::danger()).child(format!("-{removed}")))

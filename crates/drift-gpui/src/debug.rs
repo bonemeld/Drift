@@ -218,7 +218,7 @@ fn debug_row(index: usize, message: &MessageWithParts, open: bool, shell: WeakEn
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .font_family(type_::CODE_FONT)
+                .font_family(type_::code_font())
                 .text_color(color::ink_faint())
                 .child(id.clone()),
         )
@@ -245,7 +245,7 @@ fn json_view(message: &MessageWithParts) -> AnyElement {
     let text = serde_json::to_string_pretty(message).unwrap_or_default();
     let shown = match text.len() > COLOURED {
         true => div()
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(11.))
             .text_color(color::ink_muted())
             .child(text)

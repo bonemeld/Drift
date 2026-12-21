@@ -2,6 +2,7 @@
 //! list as they are built.
 
 mod accounts;
+mod appearance;
 mod connect;
 mod general;
 mod local;
@@ -25,6 +26,7 @@ pub use providers::Providers;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Section {
     General,
+    Appearance,
     Providers,
     Usage,
 }
@@ -33,6 +35,7 @@ impl Section {
     fn label(self) -> &'static str {
         match self {
             Self::General => "settings.tab.general",
+            Self::Appearance => "settings.general.section.appearance",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -41,6 +44,7 @@ impl Section {
     fn icon(self) -> &'static str {
         match self {
             Self::General => "icons/settings.svg",
+            Self::Appearance => "icons/palette.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -49,7 +53,7 @@ impl Section {
 
 /// The sections by group, in the order the list shows them.
 const GROUPS: [(&str, &[Section]); 2] = [
-    ("settings.section.desktop", &[Section::General]),
+    ("settings.section.desktop", &[Section::General, Section::Appearance]),
     ("settings.section.server", &[Section::Providers, Section::Usage]),
 ];
 
@@ -60,6 +64,7 @@ pub struct Settings {
     pub engine: Option<drift_engine::api::settings::EngineSettings>,
     /// What went wrong reading or saving them.
     pub error: Option<String>,
+    faces: appearance::Faces,
 }
 
 impl Shell {
@@ -69,6 +74,7 @@ impl Shell {
             providers: Providers::new(window, cx),
             engine: None,
             error: None,
+            faces: appearance::Faces::new(self.prefs.ui_font.as_deref(), window, cx),
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
         self.modal.focus_dialog(window, cx);
@@ -98,6 +104,7 @@ impl Shell {
 pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
     let body = match settings.section {
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
+        Section::Appearance => appearance::render(shell, &settings.faces, cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };

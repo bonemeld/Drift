@@ -74,7 +74,7 @@ fn code(id: SharedString, text: String, max_height: f32) -> AnyElement {
         .id(id)
         .max_h(px(max_height))
         .overflow_y_scroll()
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(12.))
         .line_height(px(18.))
         .child(text)
@@ -126,7 +126,7 @@ fn path_line(call: &Call) -> Option<AnyElement> {
         div()
             .px(px(4.))
             .mb(px(4.))
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(12.))
             .text_color(color::ink_faint())
             .child(path.to_string())
@@ -146,7 +146,7 @@ fn patch(row: &PartRow, call: &Call) -> AnyElement {
                 div()
                     .px(px(4.))
                     .mb(px(4.))
-                    .font_family(type_::CODE_FONT)
+                    .font_family(type_::code_font())
                     .text_size(px(12.))
                     .text_color(color::ink_faint())
                     .child(name.to_string()),
@@ -387,7 +387,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                             .overflow_y_scroll()
                             .text_color(color::ink_muted())
                             .when(structured, |value| {
-                                value.font_family(type_::CODE_FONT).text_size(px(12.))
+                                value.font_family(type_::code_font()).text_size(px(12.))
                             })
                             .child(clip(&text, MAX_INLINE)),
                     )

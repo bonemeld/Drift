@@ -90,7 +90,7 @@ pub struct Shell {
     /// Files from outside are being dragged over the window.
     pub dropping: bool,
     /// The base the window is drawn in.
-    theme: String,
+    pub theme: String,
     pub prefs: Prefs,
     /// The sidebar's width now, which follows a drag of its edge before it is kept.
     pub sidebar_width: f32,
@@ -162,10 +162,12 @@ pub fn run(client: Client, args: Args) {
         .run(move |cx| {
             gpui_kit::init(cx);
             let mut args = args;
+            let prefs = Prefs::load(&args.data_dir);
             if args.theme.is_empty() {
-                args.theme = Prefs::load(&args.data_dir).theme.unwrap_or_default();
+                args.theme = prefs.theme.clone().unwrap_or_default();
             }
-            color::apply(&args.theme, cx);
+            crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
+            color::apply(&args.theme, prefs.accent.as_deref(), cx);
             let options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some("Drift".into()),
@@ -532,9 +534,25 @@ impl Shell {
     pub fn cycle_theme(&mut self, cx: &mut Context<Self>) {
         let at = color::BASES.iter().position(|base| base.id == self.theme);
         let next = color::BASES[at.map_or(1, |at| (at + 1) % color::BASES.len())].id;
-        self.theme = next.to_string();
-        color::apply(next, cx);
-        self.prefs.update(|prefs| prefs.theme = Some(next.to_string()));
+        self.set_theme(next.to_string(), cx);
+    }
+
+    /// Draws the window in `base`, kept for next time.
+    pub fn set_theme(&mut self, base: String, cx: &mut Context<Self>) {
+        self.theme = base.clone();
+        self.prefs.update(|prefs| prefs.theme = Some(base));
+        self.restyle(cx);
+    }
+
+    /// Draws the window in the theme, accent and faces the preferences hold.
+    pub fn restyle(&mut self, cx: &mut Context<Self>) {
+        crate::design::type_::set_faces(self.prefs.ui_font.as_deref(), self.prefs.code_font.as_deref());
+        color::apply(&self.theme, self.prefs.accent.as_deref(), cx);
+        let style = crate::transcript::Transcript::style_now(cx);
+        self.transcript.update(cx, |transcript, cx| {
+            transcript.style = style;
+            cx.notify();
+        });
         cx.refresh_windows();
     }
 
@@ -1401,7 +1419,7 @@ impl Render for Shell {
             .relative()
             .flex()
             .size_full()
-            .font_family(type_::UI_FONT)
+            .font_family(type_::ui_font())
             .text_color(color::ink())
             .bg(color::bg())
             .on_drag_move(cx.listener(|shell, _: &DragMoveEvent<ExternalPaths>, _, cx| {

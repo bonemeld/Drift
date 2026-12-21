@@ -75,7 +75,7 @@ pub fn unified(id: impl Into<ElementId>, diff: &str, max_height: f32) -> AnyElem
         .border_1()
         .border_color(color::edge())
         .py(px(6.))
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(12.))
         .line_height(px(18.))
         .children(rows)

@@ -231,7 +231,7 @@ pub fn thumbnails(scene: &Scene, hashes: &[&str]) -> Option<AnyElement> {
             .children(squares)
             .children((more > 0).then(|| {
                 div()
-                    .font_family(type_::CODE_FONT)
+                    .font_family(type_::code_font())
                     .text_size(px(12.))
                     .text_color(color::ink_faint())
                     .child(format!("+{more}"))

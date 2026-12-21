@@ -546,7 +546,7 @@ impl Shell {
                 div()
                     .min_w_0()
                     .truncate()
-                    .font_family(type_::CODE_FONT)
+                    .font_family(type_::code_font())
                     .text_color(color::accent().opacity(0.8))
                     .child(format!(" · {activity}"))
             }));
@@ -628,7 +628,7 @@ impl Shell {
             div()
                 .min_w_0()
                 .truncate()
-                .font_family(type_::CODE_FONT)
+                .font_family(type_::code_font())
                 .text_color(color::accent().opacity(0.8))
                 .child(format!(" · {line}"))
         });
@@ -763,7 +763,7 @@ impl Shell {
                     .border_color(color::edge())
                     .px(px(10.))
                     .py(px(6.))
-                    .font_family(type_::CODE_FONT)
+                    .font_family(type_::code_font())
                     .line_height(px(18.))
                     .child(
                         div()

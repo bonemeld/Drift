@@ -284,7 +284,7 @@ fn note_box(child: impl IntoElement) -> AnyElement {
     div()
         .px(px(16.))
         .py(px(6.))
-        .font_family(type_::UI_FONT)
+        .font_family(type_::ui_font())
         .child(child)
         .into_any_element()
 }
@@ -441,7 +441,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
                         .rounded(px(4.))
                         .bg(color::overlay())
                         .px(px(4.))
-                        .font_family(type_::CODE_FONT)
+                        .font_family(type_::code_font())
                         .text_size(px(9.6))
                         .text_color(color::accent())
                         .child(t("drift.review.comment.chip").to_uppercase()),

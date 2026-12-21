@@ -191,7 +191,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
             .py(px(6.))
             .truncate()
             .cursor_pointer()
-            .font_family(type_::CODE_FONT)
+            .font_family(type_::code_font())
             .text_size(px(12.))
             .text_color(match at_cursor {
                 true => color::ink(),

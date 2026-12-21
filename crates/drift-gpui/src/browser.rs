@@ -619,7 +619,7 @@ impl Shell {
                     .border_color(color::edge())
                     .bg(color::surface())
                     .px(px(10.))
-                    .font_family(type_::CODE_FONT)
+                    .font_family(type_::code_font())
                     .text_size(px(12.))
                     .child(Input::new(&pane.address).appearance(false)),
             )

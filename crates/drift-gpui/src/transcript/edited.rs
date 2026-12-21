@@ -179,7 +179,7 @@ fn counts(additions: usize, deletions: usize) -> AnyElement {
         .flex()
         .flex_shrink_0()
         .gap(px(4.))
-        .font_family(type_::CODE_FONT)
+        .font_family(type_::code_font())
         .text_size(px(12.))
         .child(div().text_color(color::ok()).child(format!("+{additions}")))
         .child(div().text_color(color::danger()).child(format!("-{deletions}")))

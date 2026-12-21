@@ -556,7 +556,7 @@ impl Shell {
                 .flex_1()
                 .min_h_0()
                 .p(px(12.))
-                .font_family(type_::CODE_FONT)
+                .font_family(type_::code_font())
                 .text_size(px(13.))
                 .child(Editor::new(state).readonly(true).bordered(false).h_full())
                 .into_any_element(),
