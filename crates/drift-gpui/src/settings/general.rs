@@ -1,0 +1,398 @@
+//! General: the sidebar's day dividers; how the transcript shows commands, groups, edited files, errors and
+//! summaries; which files preview; and the engine's auto-accept and compaction.
+
+use std::rc::Rc;
+
+use drift_engine::api::settings::EngineSettings;
+use drift_engine::session::compaction::CompactAt;
+use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px};
+
+use super::rows::{self, Dropdown};
+use crate::app::Shell;
+use crate::i18n::{find, t};
+use crate::prefs::{CommandRows, Look, PreviewMode};
+use crate::tools::Kind;
+
+fn copy(title: &'static str, description: &'static str) -> (SharedString, SharedString) {
+    (t(title).into(), t(description).into())
+}
+
+/// A key's text when it is only known at run time.
+fn said(key: &str) -> SharedString {
+    find(key).map_or_else(|| key.to_string().into(), Into::into)
+}
+
+fn options<const N: usize>(keys: [(&'static str, &'static str); N]) -> Vec<(SharedString, SharedString)> {
+    keys.into_iter()
+        .map(|(key, label)| (key.into(), t(label).into()))
+        .collect()
+}
+
+impl Shell {
+    /// Changes how the transcript shows things, saves it, and shows it.
+    pub fn change_look(&mut self, change: impl FnOnce(&mut Look), cx: &mut Context<Self>) {
+        self.prefs.update(|prefs| change(&mut prefs.look));
+        let look = self.prefs.look.clone();
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_look(look, cx));
+        cx.notify();
+    }
+
+    fn toggle_reasoning(&mut self, cx: &mut Context<Self>) {
+        self.prefs.update(|prefs| prefs.show_reasoning = !prefs.show_reasoning);
+        let shown = self.prefs.show_reasoning;
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_reasoning(shown, cx));
+        cx.notify();
+    }
+
+    /// The engine's settings, as Settings last read them.
+    pub fn read_engine_settings(&mut self, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let read = client.settings().await;
+            this.update(cx, |this, cx| {
+                if let Some(settings) = this.settings() {
+                    match read {
+                        Ok(engine) => settings.engine = Some(engine),
+                        Err(error) => settings.error = Some(error.to_string()),
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Saves `change` to the engine, which answers with every setting as it now stands.
+    pub fn change_engine(&mut self, change: EngineSettings, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let saved = client.put_settings(&change).await;
+            this.update(cx, |this, cx| {
+                if let Some(settings) = this.settings() {
+                    match saved {
+                        Ok(engine) => {
+                            settings.engine = Some(engine);
+                            settings.error = None;
+                        }
+                        Err(error) => settings.error = Some(error.to_string()),
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<Shell>) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.))
+        .child(rows::group(
+            t("settings.general.section.display"),
+            [rows::switch(
+                "day-dividers",
+                copy(
+                    "drift.settings.dayDividers.title",
+                    "drift.settings.dayDividers.description",
+                ),
+                Some(shell.prefs.day_dividers),
+                Rc::new(|shell, cx| {
+                    shell.prefs.update(|prefs| prefs.day_dividers = !prefs.day_dividers);
+                    cx.notify();
+                }),
+                cx,
+            )],
+        ))
+        .child(transcript(&shell.prefs.look, cx))
+        .child(previews(&shell.prefs.look, cx))
+        .child(agents(shell, engine, cx))
+        .child(summaries(&shell.prefs.look, engine, cx))
+        .into_any_element()
+}
+
+fn transcript(look: &Look, cx: &mut Context<Shell>) -> AnyElement {
+    let rows_key = match look.command_rows {
+        CommandRows::Collapsed => "collapsed",
+        CommandRows::Running => "running",
+        CommandRows::Open => "open",
+    };
+    let commands = rows::row(
+        "command-rows",
+        t("drift.settings.collapseCommands.title"),
+        t("drift.settings.collapseCommands.description"),
+    )
+    .child(rows::dropdown(
+        "command-rows-picker",
+        Dropdown {
+            options: options([
+                ("collapsed", "drift.settings.collapseCommands.collapsed"),
+                ("running", "drift.settings.collapseCommands.running"),
+                ("open", "drift.settings.collapseCommands.open"),
+            ]),
+            selected: vec![rows_key.into()],
+            label: None,
+        },
+        Rc::new(|shell, key, cx| {
+            let rows = match key {
+                "running" => CommandRows::Running,
+                "open" => CommandRows::Open,
+                _ => CommandRows::Collapsed,
+            };
+            shell.change_look(|look| look.command_rows = rows, cx);
+        }),
+        cx,
+    ));
+    let kinds: Vec<(SharedString, SharedString)> = Kind::ALL
+        .iter()
+        .map(|kind| {
+            let label = said(&format!("drift.settings.groupTools.{}", kind.key()));
+            (kind.key().into(), label)
+        })
+        .collect();
+    let chosen: Vec<SharedString> = look.grouped.iter().map(|key| key.clone().into()).collect();
+    let summary = match chosen.len() {
+        0 => t("drift.settings.groupTools.none").to_string(),
+        all if all == Kind::ALL.len() => t("drift.settings.groupTools.all").to_string(),
+        _ => kinds
+            .iter()
+            .filter(|(key, _)| chosen.contains(key))
+            .map(|(_, label)| label.to_string())
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    let grouping = rows::row(
+        "group-tools",
+        t("drift.settings.groupTools.title"),
+        t("drift.settings.groupTools.description"),
+    )
+    .child(rows::dropdown(
+        "group-tools-picker",
+        Dropdown {
+            options: kinds,
+            selected: chosen,
+            label: Some(summary.into()),
+        },
+        Rc::new(|shell, key, cx| {
+            let key = key.to_string();
+            shell.change_look(
+                |look| match look.grouped.iter().position(|kind| *kind == key) {
+                    Some(at) => {
+                        look.grouped.remove(at);
+                    }
+                    None => look.grouped.push(key),
+                },
+                cx,
+            );
+        }),
+        cx,
+    ));
+    rows::group(
+        t("drift.settings.transcript"),
+        [
+            commands.into_any_element(),
+            grouping.into_any_element(),
+            rows::switch(
+                "edited-files",
+                copy(
+                    "drift.settings.editedFiles.title",
+                    "drift.settings.editedFiles.description",
+                ),
+                Some(look.edited_files),
+                Rc::new(|shell, cx| shell.change_look(|look| look.edited_files = !look.edited_files, cx)),
+                cx,
+            ),
+        ],
+    )
+}
+
+fn previews(look: &Look, cx: &mut Context<Shell>) -> AnyElement {
+    let mode = match look.previews {
+        PreviewMode::All => "all",
+        PreviewMode::None => "none",
+        PreviewMode::Custom => "custom",
+    };
+    let picker = rows::segmented(
+        "preview-mode",
+        options([
+            ("all", "drift.preview.mode.all"),
+            ("none", "drift.preview.mode.none"),
+            ("custom", "drift.preview.mode.custom"),
+        ]),
+        mode,
+        Rc::new(|shell, key, cx| {
+            let mode = match key {
+                "none" => PreviewMode::None,
+                "custom" => PreviewMode::Custom,
+                _ => PreviewMode::All,
+            };
+            shell.change_look(|look| look.previews = mode, cx);
+        }),
+        cx,
+    );
+    let mut lines = vec![
+        rows::row(
+            "preview-mode-row",
+            t("drift.preview.settings.mode"),
+            t("drift.preview.settings.description"),
+        )
+        .child(picker)
+        .into_any_element(),
+    ];
+    if look.previews == PreviewMode::Custom {
+        lines.extend(crate::preview::Kind::ALL.into_iter().map(|kind| {
+            let key = kind.key();
+            let on = !look.unpreviewed.iter().any(|off| off == key);
+            rows::switch(
+                &format!("preview-{key}"),
+                (said(&format!("drift.preview.type.{key}")), SharedString::default()),
+                Some(on),
+                Rc::new(move |shell, cx| {
+                    shell.change_look(
+                        |look| match look.unpreviewed.iter().position(|off| off == key) {
+                            Some(at) => {
+                                look.unpreviewed.remove(at);
+                            }
+                            None => look.unpreviewed.push(key.to_string()),
+                        },
+                        cx,
+                    )
+                }),
+                cx,
+            )
+        }));
+    }
+    rows::group(t("drift.preview.settings.title"), lines)
+}
+
+fn agents(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<Shell>) -> AnyElement {
+    let accept = engine.map(|engine| engine.auto_accept_all.unwrap_or(false));
+    rows::group(
+        t("settings.agents.title"),
+        [
+            rows::switch(
+                "auto-accept",
+                copy(
+                    "command.permissions.autoaccept.enable",
+                    "toast.permissions.autoaccept.on.description",
+                ),
+                accept,
+                Rc::new(move |shell, cx| {
+                    let change = EngineSettings {
+                        auto_accept_all: Some(!accept.unwrap_or(false)),
+                        ..Default::default()
+                    };
+                    shell.change_engine(change, cx);
+                }),
+                cx,
+            ),
+            rows::switch(
+                "show-reasoning",
+                copy(
+                    "settings.general.row.reasoningSummaries.title",
+                    "settings.general.row.reasoningSummaries.description",
+                ),
+                Some(shell.prefs.show_reasoning),
+                Rc::new(|shell, cx| shell.toggle_reasoning(cx)),
+                cx,
+            ),
+            rows::switch(
+                "tool-errors",
+                copy(
+                    "drift.settings.toolErrors.title",
+                    "drift.settings.toolErrors.description",
+                ),
+                Some(shell.prefs.look.errors_open),
+                Rc::new(|shell, cx| shell.change_look(|look| look.errors_open = !look.errors_open, cx)),
+                cx,
+            ),
+        ],
+    )
+}
+
+fn summaries(look: &Look, engine: Option<&EngineSettings>, cx: &mut Context<Shell>) -> AnyElement {
+    let auto = engine.map(|engine| engine.auto_compact.unwrap_or(true));
+    let at = engine.map(|engine| engine.compact_at.unwrap_or_default());
+    let at_key = match at.unwrap_or_default() {
+        CompactAt::Auto => "auto",
+        CompactAt::Later => "later",
+        CompactAt::Earlier => "earlier",
+    };
+    let compact_at = rows::row(
+        "compact-at",
+        t("drift.settings.compactAt.title"),
+        t("drift.settings.compactAt.description"),
+    )
+    .child(rows::dropdown(
+        "compact-at-picker",
+        Dropdown {
+            options: options([
+                ("earlier", "drift.settings.compactAt.earlier"),
+                ("auto", "drift.settings.compactAt.auto"),
+                ("later", "drift.settings.compactAt.later"),
+            ]),
+            selected: vec![at_key.into()],
+            label: None,
+        },
+        Rc::new(|shell, key, cx| {
+            let at = match key {
+                "earlier" => CompactAt::Earlier,
+                "later" => CompactAt::Later,
+                _ => CompactAt::Auto,
+            };
+            let change = EngineSettings {
+                compact_at: Some(at),
+                ..Default::default()
+            };
+            shell.change_engine(change, cx);
+        }),
+        cx,
+    ));
+    rows::group(
+        t("drift.settings.summaries"),
+        [
+            rows::switch(
+                "auto-compact",
+                copy(
+                    "drift.settings.autoCompact.title",
+                    "drift.settings.autoCompact.description",
+                ),
+                auto,
+                Rc::new(move |shell, cx| {
+                    let change = EngineSettings {
+                        auto_compact: Some(!auto.unwrap_or(true)),
+                        ..Default::default()
+                    };
+                    shell.change_engine(change, cx);
+                }),
+                cx,
+            ),
+            compact_at.into_any_element(),
+            rows::switch(
+                "summaries-fold",
+                copy(
+                    "drift.settings.summaries.collapsible.title",
+                    "drift.settings.summaries.collapsible.description",
+                ),
+                Some(look.summaries_fold),
+                Rc::new(|shell, cx| shell.change_look(|look| look.summaries_fold = !look.summaries_fold, cx)),
+                cx,
+            ),
+            rows::switch(
+                "summaries-folded",
+                copy(
+                    "drift.settings.summaries.collapsed.title",
+                    "drift.settings.summaries.collapsed.description",
+                ),
+                look.summaries_fold.then_some(look.summaries_folded),
+                Rc::new(|shell, cx| shell.change_look(|look| look.summaries_folded = !look.summaries_folded, cx)),
+                cx,
+            ),
+        ],
+    )
+}

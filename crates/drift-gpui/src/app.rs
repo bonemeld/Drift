@@ -196,6 +196,7 @@ impl Shell {
         let transcript = cx.new(|cx| {
             let mut transcript = Transcript::new(client.clone(), cx);
             transcript.set_reasoning(prefs.show_reasoning, cx);
+            transcript.set_look(prefs.look.clone(), cx);
             transcript
         });
         let composer = cx.new(|cx| {

@@ -1,0 +1,181 @@
+//! The pieces every settings section is built from: titled groups of rows, each a title and description with its
+//! control on the right; switches, dropdowns and segmented choices that save as they change.
+
+use std::rc::Rc;
+
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::{
+    AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+};
+
+use crate::app::Shell;
+use crate::design::{color, control};
+
+/// The one width every dropdown takes, so a column of them lines up.
+const PICKER_WIDTH: f32 = 208.;
+
+/// What a control does to the settings when changed.
+pub type Change = Rc<dyn Fn(&mut Shell, &mut Context<Shell>)>;
+/// What picking one of a dropdown's or a segmented control's options does, given its key.
+pub type Pick = Rc<dyn Fn(&mut Shell, &str, &mut Context<Shell>)>;
+
+/// A titled block of rows.
+pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyElement>) -> AnyElement {
+    div()
+        .child(
+            div()
+                .mb(px(6.))
+                .text_size(px(10.9))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color::ink_faint())
+                .child(title.into().to_uppercase()),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .border_t_1()
+                .border_b_1()
+                .border_color(color::edge().opacity(0.8))
+                .children(rows),
+        )
+        .into_any_element()
+}
+
+/// A title and description on the left with `control` on the right.
+pub fn row(
+    id: impl Into<SharedString>,
+    title: impl Into<SharedString>,
+    description: impl Into<SharedString>,
+) -> Stateful<Div> {
+    let description: SharedString = description.into();
+    div()
+        .id(id.into())
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .min_h(px(52.))
+        .px(px(4.))
+        .py(px(10.))
+        .border_b_1()
+        .border_color(color::edge().opacity(0.7))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(color::ink())
+                        .child(title.into()),
+                )
+                .when(!description.is_empty(), |copy| {
+                    copy.child(
+                        div()
+                            .mt(px(2.))
+                            .text_size(px(11.5))
+                            .text_color(color::ink_faint())
+                            .child(description),
+                    )
+                }),
+        )
+}
+
+/// A row the whole of which switches `on`; a disabled one is faded and does nothing.
+pub fn switch(
+    id: &str,
+    copy: (SharedString, SharedString),
+    on: Option<bool>,
+    change: Change,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let enabled = on.is_some();
+    row(id.to_string(), copy.0, copy.1)
+        .when(enabled, |row| {
+            row.cursor_pointer()
+                .hover(|row| row.bg(color::raised().opacity(0.4)))
+                .on_click(cx.listener(move |shell, _, _, cx| change(shell, cx)))
+        })
+        .when(!enabled, |row| row.opacity(0.5))
+        .child(control::toggle(format!("{id}-switch"), on.unwrap_or(false)))
+        .into_any_element()
+}
+
+/// A dropdown of `options`, each a key and its label, showing `selected`'s label; `checked` marks every key a
+/// multiple choice has on, and `label` replaces the shown label when given.
+pub struct Dropdown {
+    pub options: Vec<(SharedString, SharedString)>,
+    pub selected: Vec<SharedString>,
+    pub label: Option<SharedString>,
+}
+
+pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell>) -> AnyElement {
+    let shown = dropdown.label.clone().unwrap_or_else(|| {
+        dropdown
+            .options
+            .iter()
+            .find(|(key, _)| dropdown.selected.contains(key))
+            .map_or_else(SharedString::default, |(_, label)| label.clone())
+    });
+    let Dropdown { options, selected, .. } = dropdown;
+    let shell = cx.weak_entity();
+    Button::new(SharedString::from(id.to_string()))
+        .outline()
+        .small()
+        .w(px(PICKER_WIDTH))
+        .label(shown)
+        .dropdown_caret(true)
+        .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
+            options.iter().fold(menu.min_w(px(PICKER_WIDTH)), |menu, (key, label)| {
+                let (key, pick, shell) = (key.clone(), pick.clone(), shell.clone());
+                let item = PopupMenuItem::new(label.clone())
+                    .checked(selected.contains(&key))
+                    .on_click(move |_, _, cx| {
+                        shell.update(cx, |shell, cx| pick(shell, &key, cx)).ok();
+                    });
+                menu.item(item)
+            })
+        })
+        .into_any_element()
+}
+
+/// Options side by side, `selected` lit.
+pub fn segmented(
+    id: &str,
+    options: Vec<(SharedString, SharedString)>,
+    selected: &str,
+    pick: Pick,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let buttons = options.into_iter().map(|(key, label)| {
+        let on = key.as_ref() == selected;
+        let pick = pick.clone();
+        div()
+            .id(SharedString::from(format!("{id}-{key}")))
+            .px(px(10.))
+            .py(px(4.))
+            .rounded(px(5.))
+            .text_size(px(12.))
+            .cursor_pointer()
+            .text_color(if on { color::ink() } else { color::ink_muted() })
+            .when(on, |button| button.bg(color::raised()))
+            .when(!on, |button| button.hover(|button| button.text_color(color::ink())))
+            .on_click(cx.listener(move |shell, _, _, cx| pick(shell, &key, cx)))
+            .child(label)
+    });
+    div()
+        .flex()
+        .gap(px(2.))
+        .p(px(2.))
+        .rounded(px(7.))
+        .border_1()
+        .border_color(color::edge())
+        .children(buttons)
+        .into_any_element()
+}

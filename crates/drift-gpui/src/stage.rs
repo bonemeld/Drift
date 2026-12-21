@@ -107,7 +107,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         }
         "archive" => shell.open_archive(window, cx),
         "manage-models" => shell.open_models(window, cx),
-        "settings" => shell.open_settings(crate::settings::Section::Providers, window, cx),
+        "settings" => shell.open_settings(crate::settings::Section::General, window, cx),
         "usage" => shell.open_settings(crate::settings::Section::Usage, window, cx),
         "model-details" => {
             shell.open_models(window, cx);

@@ -148,7 +148,7 @@ impl crate::app::Shell {
             "stopTurn" => self.stop(cx),
             "renameSession" => self.rename_in_header(window, cx),
             "archivedSessions" => self.open_archive(window, cx),
-            "settings" => self.open_settings(crate::settings::Section::Providers, window, cx),
+            "settings" => self.open_settings(crate::settings::Section::General, window, cx),
             "toggleReview" => self.toggle_review(cx),
             "toggleBrowser" => self.toggle_browser(cx),
             _ => return false,

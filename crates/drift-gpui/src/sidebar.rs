@@ -102,7 +102,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .cursor_pointer()
                 .hover(|row| row.bg(color::hover()))
                 .on_click(cx.listener(|shell, _, window, cx| {
-                    shell.open_settings(crate::settings::Section::Providers, window, cx)
+                    shell.open_settings(crate::settings::Section::General, window, cx)
                 }))
                 .child(
                     svg()

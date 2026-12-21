@@ -34,6 +34,31 @@ pub enum Kind {
     Video,
 }
 
+impl Kind {
+    pub const ALL: [Self; 7] = [
+        Self::Markdown,
+        Self::Pdf,
+        Self::Image,
+        Self::Text,
+        Self::Table,
+        Self::Audio,
+        Self::Video,
+    ];
+
+    /// The kind's name in the dictionary's keys and the preferences.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Pdf => "pdf",
+            Self::Image => "image",
+            Self::Text => "text",
+            Self::Table => "table",
+            Self::Audio => "audio",
+            Self::Video => "video",
+        }
+    }
+}
+
 const IMAGES: &[&str] = &[
     "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "ico", "svg", "tif", "tiff",
 ];
@@ -241,7 +266,13 @@ impl Shell {
 
     /// Previews a file when its kind has a preview, else opens it in the editor.
     pub fn preview_file(&mut self, path: PathBuf, line: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(kind) = kind(&path.to_string_lossy()) else {
+        let look = &self.prefs.look;
+        let allowed = |kind: &Kind| match look.previews {
+            crate::prefs::PreviewMode::All => true,
+            crate::prefs::PreviewMode::None => false,
+            crate::prefs::PreviewMode::Custom => !look.unpreviewed.iter().any(|key| key == kind.key()),
+        };
+        let Some(kind) = kind(&path.to_string_lossy()).filter(allowed) else {
             return self.open_file(&path.to_string_lossy(), line, cx);
         };
         if matches!(kind, Kind::Audio | Kind::Video) {

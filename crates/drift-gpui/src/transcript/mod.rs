@@ -89,8 +89,10 @@ pub struct Transcript {
     models: HashMap<String, String>,
     /// Images sent with prompts, by part, decoded as they are first drawn.
     images: RefCell<HashMap<String, Option<Arc<gpui_kit::Image>>>>,
-    /// Replies show what the model reasoned.
-    reasoning: bool,
+    /// What folds into rows: shown reasoning and the kinds of calls that group.
+    fold: groups::Fold,
+    /// How calls, summaries and edited files show, as the user set.
+    look: crate::prefs::Look,
     /// Findings the user dismissed in the review panel, by id, which no longer count as open.
     dismissed: HashSet<String>,
     /// The turn is waiting to try its request again, as the engine last said.
@@ -229,7 +231,8 @@ impl Transcript {
             rows: 0,
             models: HashMap::new(),
             images: RefCell::default(),
-            reasoning: false,
+            fold: groups::Fold::new(false),
+            look: crate::prefs::Look::default(),
             dismissed: HashSet::new(),
             retry: None,
             spawned: false,
@@ -451,10 +454,36 @@ impl Transcript {
 
     /// Shows replies' reasoning, or hides it; every row folds again.
     pub fn set_reasoning(&mut self, reasoning: bool, cx: &mut Context<Self>) {
-        if self.reasoning == reasoning {
+        let fold = groups::Fold {
+            reasoning,
+            ..self.fold.clone()
+        };
+        self.refold(fold, cx);
+    }
+
+    /// Shows calls, summaries and edited files as `look` says; every row folds again.
+    pub fn set_look(&mut self, look: crate::prefs::Look, cx: &mut Context<Self>) {
+        let kinds = crate::tools::Kind::ALL
+            .into_iter()
+            .filter(|kind| look.grouped.iter().any(|key| key == kind.key()))
+            .collect();
+        self.look = look;
+        let fold = groups::Fold {
+            kinds,
+            ..self.fold.clone()
+        };
+        self.refold(fold, cx);
+        let rows = self.rows;
+        self.scroller
+            .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
+        cx.notify();
+    }
+
+    fn refold(&mut self, fold: groups::Fold, cx: &mut Context<Self>) {
+        if self.fold == fold {
             return;
         }
-        self.reasoning = reasoning;
+        self.fold = fold;
         self.regroup_all();
         let rows = self.rows;
         self.scroller
@@ -800,13 +829,13 @@ impl Transcript {
     }
 
     fn regroup_all(&mut self) {
-        self.groups = groups::group(&self.messages, 0, self.messages.len(), self.reasoning);
+        self.groups = groups::group(&self.messages, 0, self.messages.len(), &self.fold);
     }
 
     /// Folds the flow of replies around `index` again, and remeasures the rows whose groups changed.
     fn regroup(&mut self, index: usize, cx: &mut Context<Self>) {
         let (from, to) = groups::flow_around(&self.messages, index);
-        let fresh = groups::group(&self.messages, from, to, self.reasoning);
+        let fresh = groups::group(&self.messages, from, to, &self.fold);
         let changed: Vec<usize> = (from..to)
             .filter(|at| self.groups.get(*at) != fresh.get(at - from))
             .collect();

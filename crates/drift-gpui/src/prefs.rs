@@ -43,8 +43,63 @@ pub struct Prefs {
     pub provider_order: Vec<String>,
     /// Shortcuts the user changed, by action; none is a shortcut taken away.
     pub keybinds: std::collections::BTreeMap<String, Option<String>>,
+    /// How the transcript shows calls, summaries and edited files, and which files preview.
+    pub look: Look,
     #[serde(skip)]
     path: PathBuf,
+}
+
+/// How a command's row shows its output: always folded, open only while it runs, or always open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CommandRows {
+    #[default]
+    Collapsed,
+    Running,
+    Open,
+}
+
+/// Which files a link opens in a preview: every kind with one, none, or those the user picked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreviewMode {
+    #[default]
+    All,
+    None,
+    Custom,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Look {
+    pub command_rows: CommandRows,
+    /// Kinds of consecutive calls that fold into one row, by their keys.
+    pub grouped: Vec<String>,
+    /// A failed call's row starts open.
+    pub errors_open: bool,
+    /// A turn ends with the card of the files it edited.
+    pub edited_files: bool,
+    /// Compaction summaries fold behind their line, and start folded.
+    pub summaries_fold: bool,
+    pub summaries_folded: bool,
+    pub previews: PreviewMode,
+    /// The kinds a custom preview mode leaves to the editor, by their keys.
+    pub unpreviewed: Vec<String>,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            command_rows: CommandRows::default(),
+            grouped: ["commands", "fetches", "mcp", "other"].map(String::from).to_vec(),
+            errors_open: false,
+            edited_files: true,
+            summaries_fold: true,
+            summaries_folded: true,
+            previews: PreviewMode::default(),
+            unpreviewed: Vec::new(),
+        }
+    }
 }
 
 impl Prefs {

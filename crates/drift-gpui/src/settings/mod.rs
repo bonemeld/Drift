@@ -3,9 +3,11 @@
 
 mod accounts;
 mod connect;
+mod general;
 mod local;
 mod options;
 mod providers;
+mod rows;
 mod usage;
 
 use gpui_kit::{
@@ -22,6 +24,7 @@ pub use providers::Providers;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Section {
+    General,
     Providers,
     Usage,
 }
@@ -29,6 +32,7 @@ pub enum Section {
 impl Section {
     fn label(self) -> &'static str {
         match self {
+            Self::General => "settings.tab.general",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -36,6 +40,7 @@ impl Section {
 
     fn icon(self) -> &'static str {
         match self {
+            Self::General => "icons/settings.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -43,11 +48,18 @@ impl Section {
 }
 
 /// The sections by group, in the order the list shows them.
-const GROUPS: [(&str, &[Section]); 1] = [("settings.section.server", &[Section::Providers, Section::Usage])];
+const GROUPS: [(&str, &[Section]); 2] = [
+    ("settings.section.desktop", &[Section::General]),
+    ("settings.section.server", &[Section::Providers, Section::Usage]),
+];
 
 pub struct Settings {
     pub section: Section,
     pub providers: Providers,
+    /// The engine's own settings, once read.
+    pub engine: Option<drift_engine::api::settings::EngineSettings>,
+    /// What went wrong reading or saving them.
+    pub error: Option<String>,
 }
 
 impl Shell {
@@ -55,10 +67,13 @@ impl Shell {
         let settings = Settings {
             section,
             providers: Providers::new(window, cx),
+            engine: None,
+            error: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
         self.modal.focus_dialog(window, cx);
         self.show_section(section, cx);
+        self.read_engine_settings(cx);
         cx.notify();
     }
 
@@ -82,6 +97,7 @@ impl Shell {
 
 pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
     let body = match settings.section {
+        Section::General => general::render(shell, settings.engine.as_ref(), cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };
@@ -106,6 +122,13 @@ pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> An
                         .overflow_y_scroll()
                         .px(px(16.))
                         .py(px(16.))
+                        .children(settings.error.clone().map(|error| {
+                            div()
+                                .mb(px(12.))
+                                .text_size(px(12.))
+                                .text_color(color::danger())
+                                .child(error)
+                        }))
                         .child(body),
                 ),
         )

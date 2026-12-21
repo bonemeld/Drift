@@ -175,6 +175,9 @@ composer, and nothing else.
   a preview over the window: Markdown read, code in a read-only editor at its line, CSV and TSV as a table, a picture
   in the image viewer, a PDF page by page through Windows' own renderer. HTML shows as source with Preview opening it
   in the conversation's browser; audio and video open in the system's player; anything else opens in the editor.
+- Settings opens on General: day dividers; command output (collapsed, open while running, open), which call kinds
+  group, the edited files card; which files preview; auto-accept, reasoning, tool errors open; compaction and how
+  summaries fold. Each control saves as it changes, to `ui.json` or to the engine.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

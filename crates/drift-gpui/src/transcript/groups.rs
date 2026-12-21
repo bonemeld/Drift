@@ -44,9 +44,21 @@ impl Group {
     }
 }
 
-/// Which kinds of consecutive calls fold into one row; edits stay apart so each change is seen.
-fn grouped(kind: Kind) -> bool {
-    kind != Kind::Edits
+/// What folds: shown reasoning, and the kinds of consecutive calls that fold into one row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fold {
+    pub reasoning: bool,
+    pub kinds: Vec<Kind>,
+}
+
+impl Fold {
+    /// Reasoning as given, and every kind but edits grouped, so each change is seen.
+    pub fn new(reasoning: bool) -> Self {
+        Self {
+            reasoning,
+            kinds: vec![Kind::Commands, Kind::Fetches, Kind::Mcp, Kind::Other],
+        }
+    }
 }
 
 /// Whether a part draws anything in a reply; reasoning only when the user asked to see it.
@@ -75,17 +87,17 @@ fn assistant(message: &MessageWithParts) -> bool {
 }
 
 /// One reply's parts as groups, before its neighbours merge into them.
-fn own(index: usize, message: &MessageWithParts, reasoning: bool) -> Vec<Group> {
+fn own(index: usize, message: &MessageWithParts, fold: &Fold) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for (part, row) in message.parts.iter().enumerate() {
-        if !part_visible(&row.part, reasoning) {
+        if !part_visible(&row.part, fold.reasoning) {
             continue;
         }
         let at = At { message: index, part };
         let call = Call::of(&row.part);
         let fresh = match call {
             Some(call) if call.explores() => Group::Explored(vec![at]),
-            Some(call) if call.kind().is_some_and(grouped) => Group::Run(vec![at]),
+            Some(call) if call.kind().is_some_and(|kind| fold.kinds.contains(&kind)) => Group::Run(vec![at]),
             _ => Group::Part(at),
         };
         match groups.last_mut() {
@@ -108,8 +120,8 @@ fn settled(groups: Vec<Group>) -> Vec<Group> {
 }
 
 /// The groups each message draws, for `messages[from..to]`: a reply whose calls all joined the group above
-/// draws none of its own. Shown `reasoning` is a row of its own, between the calls it came between.
-pub fn group(messages: &[MessageWithParts], from: usize, to: usize, reasoning: bool) -> Vec<Vec<Group>> {
+/// draws none of its own. Shown reasoning is a row of its own, between the calls it came between.
+pub fn group(messages: &[MessageWithParts], from: usize, to: usize, fold: &Fold) -> Vec<Vec<Group>> {
     let mut result: Vec<Vec<Group>> = Vec::with_capacity(to - from);
     // The group a following reply's first calls may join, as (message, group) within `result`.
     let mut trailing: Option<(usize, usize)> = None;
@@ -126,7 +138,7 @@ pub fn group(messages: &[MessageWithParts], from: usize, to: usize, reasoning: b
             trailing = None;
         }
         let mut groups: Vec<Group> = Vec::new();
-        for fresh in own(index, message, reasoning) {
+        for fresh in own(index, message, fold) {
             let joined = trailing.and_then(|(message, group)| {
                 let last = match message == result.len() {
                     true => groups.get_mut(group),
@@ -212,7 +224,7 @@ mod tests {
             reply("b", vec![call("read")]),
             reply("c", vec![text("Found it.")]),
         ];
-        let groups = group(&messages, 0, messages.len(), false);
+        let groups = group(&messages, 0, messages.len(), &Fold::new(false));
 
         assert_eq!(
             groups[1],
@@ -234,7 +246,7 @@ mod tests {
             "a",
             vec![call("bash"), call("webfetch"), text("Now"), call("bash")],
         )];
-        let groups = group(&messages, 0, 1, false);
+        let groups = group(&messages, 0, 1, &Fold::new(false));
 
         assert_eq!(
             groups[0],
@@ -251,7 +263,7 @@ mod tests {
         let messages = vec![reply("a", vec![call("edit"), call("todowrite"), call("edit")])];
 
         assert_eq!(
-            group(&messages, 0, 1, false)[0],
+            group(&messages, 0, 1, &Fold::new(false))[0],
             [Group::Part(at(0, 0)), Group::Part(at(0, 2))]
         );
     }
@@ -262,11 +274,11 @@ mod tests {
         let messages = vec![reply("a", vec![call("read"), thought, call("grep")])];
 
         assert_eq!(
-            group(&messages, 0, 1, false)[0],
+            group(&messages, 0, 1, &Fold::new(false))[0],
             [Group::Explored(vec![at(0, 0), at(0, 2)])]
         );
         assert_eq!(
-            group(&messages, 0, 1, true)[0],
+            group(&messages, 0, 1, &Fold::new(true))[0],
             [
                 Group::Explored(vec![at(0, 0)]),
                 Group::Part(at(0, 1)),
@@ -281,7 +293,7 @@ mod tests {
             reply("a", vec![call("read")]),
             message("b", "assistant", "error", vec![call("read")]),
         ];
-        let groups = group(&messages, 0, 2, false);
+        let groups = group(&messages, 0, 2, &Fold::new(false));
 
         assert_eq!(groups[0], [Group::Explored(vec![at(0, 0)])]);
         assert_eq!(groups[1], [Group::Explored(vec![at(1, 0)])]);

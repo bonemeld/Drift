@@ -11,6 +11,7 @@ use super::groups::At;
 use super::{Scene, body, delegate, files, findings, picture, shell};
 use crate::design::{color, control, motion, type_};
 use crate::i18n::{find, t, t_with};
+use crate::prefs::{CommandRows, Look};
 use crate::tools::{Call, Kind, capitalized, file_name};
 use gpui_kit::component::menu::ContextMenuExt as _;
 
@@ -195,9 +196,19 @@ fn stats(diff: &str) -> AnyElement {
 }
 
 /// Whether a call's row is open when the user has not said: a command that has run a while shows its output.
-fn opens_itself(call: &Call, now: i64) -> bool {
+fn opens_itself(call: &Call, now: i64, look: &Look) -> bool {
+    if call.status == ToolStatus::Error {
+        return look.errors_open;
+    }
+    if call.name != "bash" {
+        return false;
+    }
     let running_for = call.started_at.map_or(0, |start| now - start);
-    call.name == "bash" && call.status == ToolStatus::Running && running_for >= SHELL_OPEN_AFTER_MS
+    match look.command_rows {
+        CommandRows::Collapsed => false,
+        CommandRows::Open => true,
+        CommandRows::Running => call.status == ToolStatus::Running && running_for >= SHELL_OPEN_AFTER_MS,
+    }
 }
 
 /// One call: its title, what it acted on, how it went, and under it what it returned.
@@ -218,7 +229,7 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     let open = scene
         .transcript
         .opened(&row.id)
-        .unwrap_or_else(|| opens_itself(&call, scene.now));
+        .unwrap_or_else(|| opens_itself(&call, scene.now, &scene.transcript.look));
     let shell = call.name == "bash";
     let said = match &label.called {
         Some(name) => format!("{} {name}", t("drift.tool.called")),

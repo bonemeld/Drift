@@ -22,7 +22,7 @@ pub struct Label {
 }
 
 /// Which of the grouping settings covers a tool.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Commands,
     Edits,
@@ -32,6 +32,8 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub const ALL: [Self; 5] = [Self::Commands, Self::Edits, Self::Fetches, Self::Mcp, Self::Other];
+
     /// The kind's name in the dictionary's keys.
     pub fn key(self) -> &'static str {
         match self {

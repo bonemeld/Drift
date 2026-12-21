@@ -370,8 +370,14 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
     let message = &scene.transcript.messages[index];
     let failed = problem(&message.info).is_some_and(|problem| !problem.interrupted);
     let key = format!("summary-{}", message.info.id);
-    // A failed summary stays open so its error and retry are seen.
-    let open = scene.transcript.opened(&key).unwrap_or(failed);
+    let look = &scene.transcript.look;
+    // A failed summary stays open so its error and retry are seen; one that does not fold is always open.
+    let open = !look.summaries_fold
+        || scene
+            .transcript
+            .opened(&key)
+            .unwrap_or(failed || !look.summaries_folded);
+    let foldable = look.summaries_fold;
     let label = match (writing, failed) {
         (true, _) => t("drift.context.compacting"),
         (false, true) => t("drift.message.compactionFailed"),
@@ -393,10 +399,12 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
         .py(px(4.))
         .text_size(px(12.))
         .text_color(color::ink_faint())
-        .cursor_pointer()
-        .hover(|line| line.text_color(color::ink_muted()))
-        .on_click(move |_, _, cx| {
-            entity.update(cx, |transcript, cx| transcript.toggle(&toggled, open, index, cx));
+        .when(foldable, |line| {
+            line.cursor_pointer()
+                .hover(|line| line.text_color(color::ink_muted()))
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |transcript, cx| transcript.toggle(&toggled, open, index, cx));
+                })
         })
         .child(rule())
         .child(
@@ -404,7 +412,9 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(svg().path(chevron).size(px(12.)).text_color(color::ink_faint()))
+                .when(foldable, |label| {
+                    label.child(svg().path(chevron).size(px(12.)).text_color(color::ink_faint()))
+                })
                 .child(label),
         )
         .child(rule());
@@ -448,7 +458,11 @@ pub fn assistant(
         .gap(px(6.))
         .children(rows)
         .children(trouble(scene, index))
-        .children(ends_turn.then(|| edited::card(scene, index)).flatten())
+        .children(
+            (ends_turn && scene.transcript.look.edited_files)
+                .then(|| edited::card(scene, index))
+                .flatten(),
+        )
         .children(ends_turn.then(|| reply_actions(scene, message)));
     let column = div().flex().flex_col().gap(px(6.)).py(px(4.));
     // A summary being written says so on its own line, in place of Thinking.
