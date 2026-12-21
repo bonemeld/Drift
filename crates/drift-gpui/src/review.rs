@@ -27,10 +27,15 @@ const WIDEST: f32 = 1400.;
 /// What the panel compares.
 #[derive(Clone, PartialEq)]
 pub enum Source {
-    Turn { session: String, message: String },
+    Turn {
+        session: String,
+        message: String,
+    },
     Uncommitted,
     Branch(String),
     Commit(String),
+    /// Workspace-relative paths, one a line, as they are on disk.
+    Files(String),
 }
 
 pub struct ReviewPanel {
@@ -39,8 +44,12 @@ pub struct ReviewPanel {
     turn: Option<Source>,
     /// The file to scroll to once the review is in.
     focus: Option<String>,
-    loaded: Option<Result<Review, String>>,
-    diff: Entity<DiffState>,
+    pub loaded: Option<Result<Review, String>>,
+    pub diff: Entity<DiffState>,
+    /// The review findings being walked through, when the panel was opened on them.
+    pub walk: Option<crate::walk::Walk>,
+    /// The walk moved, so the diff scrolls to its finding once the review is in.
+    pub seek: bool,
     all_open: bool,
     refs: Option<ReviewRefs>,
 }
@@ -106,7 +115,7 @@ fn diff_files(review: &Review) -> Vec<DiffFile> {
 }
 
 /// A review path names `focus` when it is the same file or its tail.
-fn same_path(path: &str, focus: &str) -> bool {
+pub fn same_path(path: &str, focus: &str) -> bool {
     let normalize = |value: &str| value.replace('\\', "/").to_lowercase();
     let (left, right) = (normalize(path), normalize(focus));
     left == right || right.ends_with(&format!("/{left}"))
@@ -122,7 +131,7 @@ fn preview_note(preview: Preview) -> Option<&'static str> {
 }
 
 /// The branch "All changes" compares with: the repository's main line when it has one, else the first other branch.
-fn default_base(refs: &ReviewRefs) -> Option<&str> {
+pub fn default_base(refs: &ReviewRefs) -> Option<&str> {
     let preferred = [
         "main",
         "master",
@@ -185,6 +194,7 @@ fn source_items(panel: &ReviewPanel) -> (Vec<Item>, Option<String>) {
         Source::Branch(branch) if Some(branch.as_str()) == base => Some(format!("all:{branch}")),
         Source::Branch(branch) => Some(format!("branch:{branch}")),
         Source::Commit(id) => Some(format!("commit:{id}")),
+        Source::Files(_) => None,
     };
     (items, selected)
 }
@@ -193,6 +203,7 @@ pub fn source_title(source: &Source, refs: Option<&ReviewRefs>) -> String {
     match source {
         Source::Turn { .. } => t("drift.review.source.turn").into(),
         Source::Uncommitted => t("drift.review.source.uncommitted").into(),
+        Source::Files(_) => t("drift.review.source.files").into(),
         Source::Branch(base) => {
             let current = refs.and_then(|refs| refs.branch.as_deref()).unwrap_or("HEAD");
             format!("{base} \u{2192} {current}")
@@ -217,7 +228,11 @@ impl Shell {
             Some(panel) => panel.diff,
             None => cx.new(|cx| DiffState::new(Vec::new(), cx)),
         };
-        diff.update(cx, |diff, cx| diff.set_context_lines(Some(CONTEXT_LINES), cx));
+        let context = match source {
+            Source::Files(_) => None,
+            _ => Some(CONTEXT_LINES),
+        };
+        diff.update(cx, |diff, cx| diff.set_context_lines(context, cx));
         self.review = Some(ReviewPanel {
             source,
             turn,
@@ -226,6 +241,8 @@ impl Shell {
             diff,
             all_open: true,
             refs: None,
+            walk: None,
+            seek: false,
         });
         self.share_review_sources(cx);
         self.load_review(cx);
@@ -243,7 +260,12 @@ impl Shell {
                 None => return,
             },
         };
+        let walk = self.review.as_mut().and_then(|panel| panel.walk.take());
         self.open_review(source, None, cx);
+        if let Some(panel) = self.review.as_mut() {
+            panel.seek = walk.is_some();
+            panel.walk = walk;
+        }
     }
 
     /// Puts the sources there are, and the one shown, into the header's picker.
@@ -284,6 +306,7 @@ impl Shell {
                 Source::Uncommitted => client.review_workspace(&workspace, GitSource::Uncommitted, None).await,
                 Source::Branch(base) => client.review_workspace(&workspace, GitSource::Branch, Some(base)).await,
                 Source::Commit(id) => client.review_workspace(&workspace, GitSource::Commit, Some(id)).await,
+                Source::Files(paths) => client.review_workspace(&workspace, GitSource::Files, Some(paths)).await,
             };
             let loaded = loaded.map_err(|error| match &error {
                 crate::engine::Error::Refused { code, .. } if code == "not_a_repo" => t("drift.review.notRepo").into(),
@@ -361,7 +384,9 @@ impl Shell {
     }
 
     /// The panel, when open.
-    pub fn render_review(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn render_review(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let walked = self.walked_now(cx);
+        self.seek_finding(&walked, cx);
         let panel = self.review.as_ref()?;
         let title = div().flex_1().min_w_0().child(self.review_source.clone());
         let header = div()
@@ -387,7 +412,7 @@ impl Shell {
             None => note(t("drift.review.loading")),
             Some(Err(error)) => note(error),
             Some(Ok(review)) if review.files.is_empty() => note(t("drift.review.empty")),
-            Some(Ok(review)) => self.review_body(panel, review, cx),
+            Some(Ok(review)) => self.review_body(panel, review, &walked, cx),
         };
         let edge = div()
             .id("review-resize")
@@ -421,7 +446,25 @@ impl Shell {
         )
     }
 
-    fn review_body(&self, panel: &ReviewPanel, review: &Review, cx: &mut Context<Self>) -> AnyElement {
+    /// The walk's findings against the review as loaded.
+    fn walked_now(&self, cx: &Context<Self>) -> Vec<crate::walk::Walked> {
+        let Some(panel) = &self.review else {
+            return Vec::new();
+        };
+        let files = match &panel.loaded {
+            Some(Ok(review)) => review.files.as_slice(),
+            _ => &[],
+        };
+        self.walked(panel, files, cx)
+    }
+
+    fn review_body(
+        &self,
+        panel: &ReviewPanel,
+        review: &Review,
+        walked: &[crate::walk::Walked],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (additions, deletions) = review.files.iter().fold((0, 0), |(added, removed), file| {
             (added + file.additions, removed + file.deletions)
         });
@@ -487,16 +530,24 @@ impl Shell {
                 .filter_map(|file| Some((file.path.clone(), file.location.clone()?)))
                 .collect(),
         );
+        let current = panel.walk.as_ref().and_then(|walk| walk.current.as_deref());
+        let stepper = (!walked.is_empty()).then(|| self.render_stepper(walked, current, cx));
+        let findings = crate::walk::notes(walked, current);
         let annotations: Vec<DiffAnnotation> = notes
             .keys()
             .map(|path| DiffAnnotation::file(SharedString::from(format!("note-{path}")), path.clone()))
+            .chain(crate::walk::annotations(walked))
             .collect();
         let shell = cx.entity().downgrade();
+        let noting = shell.clone();
         let diff = Diff::new(&panel.diff)
             // Each file is one hunk over all its lines, so its `@@` header says nothing worth reading.
             .hunk_separator(DiffHunkSeparator::Simple)
             .annotations(annotations)
             .render_annotation(move |annotation, _, _| {
+                if let Some(note) = crate::walk::note(&findings, annotation.id(), &noting) {
+                    return note;
+                }
                 let said = notes.get(annotation.path().as_ref()).map_or("", |key| t(key));
                 div()
                     .px(px(16.))
@@ -504,6 +555,7 @@ impl Shell {
                     .text_size(px(12.))
                     .text_color(color::ink_faint())
                     .child(said)
+                    .into_any_element()
             })
             .render_header_suffix(move |file, _, _| open_file_button(&shell, &locations, file.path()))
             .flex_1()
@@ -526,6 +578,7 @@ impl Shell {
             .flex_1()
             .min_h_0()
             .child(summary)
+            .children(stepper)
             .child(diff)
             .children(omitted)
             .into_any_element()

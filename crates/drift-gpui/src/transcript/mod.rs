@@ -2,6 +2,7 @@
 
 mod body;
 pub(crate) use body::clean;
+pub(crate) use findings::fix_prompt;
 pub mod context;
 mod delegate;
 mod edited;
@@ -90,6 +91,8 @@ pub struct Transcript {
     images: RefCell<HashMap<String, Option<Arc<gpui_kit::Image>>>>,
     /// Replies show what the model reasoned.
     reasoning: bool,
+    /// Findings the user dismissed in the review panel, by id, which no longer count as open.
+    dismissed: HashSet<String>,
     /// The turn is waiting to try its request again, as the engine last said.
     retry: Option<retry::Retrying>,
     /// The conversation is a thread spawned from another, whose first prompt is the instruction it was given.
@@ -151,6 +154,13 @@ pub enum TranscriptEvent {
     Review {
         message_id: String,
         focus: Option<String>,
+    },
+    /// Walk through a review's findings in the review panel, from finding `current` when given; a codebase review
+    /// names the `files` it read, shown as they are.
+    WalkFindings {
+        part_id: String,
+        current: Option<String>,
+        files: Option<Vec<String>>,
     },
     /// The call the turn waits for goes on in the background.
     ToBackground {
@@ -216,6 +226,7 @@ impl Transcript {
             models: HashMap::new(),
             images: RefCell::default(),
             reasoning: false,
+            dismissed: HashSet::new(),
             retry: None,
             spawned: false,
             sibling: false,
@@ -498,6 +509,14 @@ impl Transcript {
         self.scroller
             .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
         cx.notify();
+    }
+
+    pub fn set_dismissed(&mut self, dismissed: HashSet<String>, cx: &mut Context<Self>) {
+        if self.dismissed != dismissed {
+            self.dismissed = dismissed;
+            self.remeasure_reports(cx);
+            cx.notify();
+        }
     }
 
     pub fn set_sibling(&mut self, sibling: bool, cx: &mut Context<Self>) {

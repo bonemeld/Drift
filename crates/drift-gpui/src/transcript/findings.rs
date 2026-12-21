@@ -43,7 +43,61 @@ pub fn is_card(call: &Call) -> bool {
         && !(!found.is_empty() && found.iter().all(|finding| finding.outcome.is_some()))
 }
 
+/// A finding's id: its report's part and its place in that report.
+fn finding_id(part_id: &str, at: usize) -> String {
+    format!("{part_id}:{at}")
+}
+
+/// The workspace-relative files findings name, once each, which a codebase review walks through as they are.
+fn reviewed_files(found: &[ReviewFinding]) -> Vec<String> {
+    let mut files: Vec<String> = Vec::new();
+    for finding in found {
+        let file = finding.file.replace('\\', "/");
+        let absolute = file.starts_with('/') || file.as_bytes().get(1) == Some(&b':');
+        if !absolute && !file.split('/').any(|part| part == "..") && !files.contains(&finding.file) {
+            files.push(finding.file.clone());
+        }
+    }
+    files
+}
+
 impl Transcript {
+    /// `--stage walk`: the newest review card's part, its second finding, and for a codebase review the files it read.
+    #[cfg(feature = "snapshot")]
+    pub fn newest_report(&self) -> Option<(String, String, Option<Vec<String>>)> {
+        let (row, call) = self
+            .messages
+            .iter()
+            .flat_map(|message| &message.parts)
+            .filter_map(|row| Some((row, Call::of(&row.part)?)))
+            .rfind(|(_, call)| is_card(call))?;
+        let codebase = call.meta.and_then(|meta| meta.scope.as_deref()) == Some("codebase");
+        let files = codebase.then(|| reviewed_files(findings(&call)));
+        Some((row.id.clone(), finding_id(&row.id, 1), files))
+    }
+
+    /// The findings of the report in part `part_id`, each with its id and outcome, leaving out dismissed ones.
+    pub fn report(&self, part_id: &str) -> Vec<(String, ReviewFinding, Option<FindingOutcome>)> {
+        let Some(call) = self
+            .messages
+            .iter()
+            .flat_map(|message| &message.parts)
+            .find(|row| row.id == part_id)
+            .and_then(|row| Call::of(&row.part))
+        else {
+            return Vec::new();
+        };
+        let found = findings(&call);
+        let outcomes = self.outcomes(part_id, found);
+        found
+            .iter()
+            .zip(outcomes)
+            .enumerate()
+            .map(|(at, (finding, outcome))| (finding_id(part_id, at), finding.clone(), outcome))
+            .filter(|(id, ..)| !self.dismissed.contains(id))
+            .collect()
+    }
+
     /// Each finding's outcome: its own, else the one the latest later report gives the same finding.
     fn outcomes(&self, part_id: &str, found: &[ReviewFinding]) -> Vec<Option<FindingOutcome>> {
         let reports: Vec<&[ReviewFinding]> = self
@@ -92,7 +146,7 @@ impl Transcript {
 }
 
 /// The prompt Apply fixes sends: each open finding, then what to do and how to report it.
-fn fix_prompt(found: &[&ReviewFinding]) -> String {
+pub fn fix_prompt(found: &[&ReviewFinding]) -> String {
     let listed = found.iter().enumerate().map(|(at, finding)| {
         let place = match finding.line {
             Some(line) => format!("{}:{line}", finding.file),
@@ -143,7 +197,11 @@ fn tally(outcomes: &[Option<FindingOutcome>]) -> Option<String> {
     (!said.is_empty()).then(|| said.join(" · "))
 }
 
-fn finding_row(id: String, finding: &ReviewFinding, outcome: Option<FindingOutcome>) -> AnyElement {
+fn finding_row(
+    id: String,
+    finding: &ReviewFinding,
+    outcome: Option<FindingOutcome>,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     let fixed = outcome == Some(FindingOutcome::Fixed);
     let said = finding.short_summary.as_deref().unwrap_or(&finding.summary).to_string();
     let badge = outcome
@@ -197,7 +255,7 @@ fn finding_row(id: String, finding: &ReviewFinding, outcome: Option<FindingOutco
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
-    control::hinted(row, tip).into_any_element()
+    control::hinted(row, tip)
 }
 
 fn file_heading(file: &str) -> AnyElement {
@@ -253,19 +311,42 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
             None => files.push((&finding.file, vec![at])),
         }
     }
-    let rows = files.into_iter().flat_map(|(file, members)| {
-        std::iter::once(file_heading(file)).chain(
-            members
-                .into_iter()
-                .map(|at| finding_row(format!("finding-{}-{at}", row.id), &found[at], outcomes[at])),
-        )
-    });
+    let codebase = call.meta.and_then(|meta| meta.scope.as_deref()) == Some("codebase");
+    let files_read = codebase.then(|| reviewed_files(found));
+    let walk = |current: Option<String>| {
+        let (entity, part_id, files) = (scene.entity.clone(), row.id.clone(), files_read.clone());
+        move |_: &gpui_kit::ClickEvent, _: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+            let event = TranscriptEvent::WalkFindings {
+                part_id: part_id.clone(),
+                current: current.clone(),
+                files: files.clone(),
+            };
+            entity.update(cx, |_, cx| cx.emit(event));
+        }
+    };
+    let rows: Vec<AnyElement> = files
+        .into_iter()
+        .flat_map(|(file, members)| {
+            std::iter::once(file_heading(file)).chain(members.into_iter().map(|at| {
+                finding_row(format!("finding-{}-{at}", row.id), &found[at], outcomes[at])
+                    .cursor_pointer()
+                    .hover(|row| row.bg(color::raised().opacity(0.45)))
+                    .on_click(walk(Some(finding_id(&row.id, at))))
+                    .into_any_element()
+            }))
+        })
+        .collect();
     let open: Vec<&ReviewFinding> = found
         .iter()
         .zip(&outcomes)
-        .filter(|(_, outcome)| outcome.is_none())
-        .map(|(finding, _)| finding)
+        .enumerate()
+        .filter(|(at, (_, outcome))| {
+            outcome.is_none() && !scene.transcript.dismissed.contains(&finding_id(&row.id, *at))
+        })
+        .map(|(_, (finding, _))| finding)
         .collect();
+    let walk_all = (!found.is_empty())
+        .then(|| action(format!("walk-{}", row.id), "drift.findings.walk", true).on_click(walk(None)));
     let entity = scene.entity.clone();
     let apply = (!open.is_empty()).then(|| {
         let prompt = fix_prompt(&open);
@@ -273,7 +354,6 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
             entity.update(cx, |_, cx| cx.emit(TranscriptEvent::Send(prompt.clone())));
         })
     });
-    let codebase = call.meta.and_then(|meta| meta.scope.as_deref()) == Some("codebase");
     let scoped = call.meta.and_then(|meta| meta.path.clone()).filter(|_| codebase);
     let arguments = [call.meta.and_then(|meta| meta.level.clone()), scoped]
         .into_iter()
@@ -336,6 +416,7 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
                 .px(px(8.))
                 .pt(px(6.))
                 .pb(px(2.))
+                .children(walk_all)
                 .children(apply)
                 .children(rerun),
         )

@@ -97,6 +97,8 @@ pub struct Shell {
     pub review_width: f32,
     /// The review panel right of the chat, when open.
     pub review: Option<crate::review::ReviewPanel>,
+    /// Findings dismissed in the review panel, by id, for as long as the app runs.
+    pub dismissed_findings: HashSet<String>,
     /// What was picked in the composer for a conversation and not yet sent with a prompt.
     picks: HashMap<String, Pick>,
     pub agent_picker: Entity<Picker>,
@@ -220,6 +222,11 @@ impl Shell {
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
+                TranscriptEvent::WalkFindings {
+                    part_id,
+                    current,
+                    files,
+                } => this.walk_findings(part_id.clone(), current.clone(), files.clone(), cx),
                 TranscriptEvent::Review { message_id, focus } => {
                     if let Some(session) = this.open_session(cx) {
                         let source = crate::review::Source::Turn {
@@ -303,6 +310,7 @@ impl Shell {
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
             review_width: crate::review::saved_width(prefs.review_width),
             review: None,
+            dismissed_findings: HashSet::new(),
             prefs,
             picks: HashMap::new(),
             agent_picker,
@@ -1157,7 +1165,7 @@ impl Shell {
     }
 
     /// Sends `text` alone to the open conversation as the composer's choice, behind its turn when one runs.
-    fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
+    pub fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(session_id) = self.open_session(cx) else {
             return;
         };

@@ -157,6 +157,10 @@ composer, and nothing else.
   main line, another branch or a recent commit, picked from a searchable list in its header. Every file is one
   kit `Diff` list with sticky headers, folded unchanged runs, syntax colour, Collapse all, and a button to open
   the file; binary, large and unavailable files say so. Its left edge drags to resize.
+- Walk through in diff on a review's findings card, or a click on one finding, opens the review panel at them
+  (`walk.rs`): a codebase review's files as they are, else the branch's changes since the main line. Each finding
+  is a note under its line, marked when the line moved or changed since; a stepper over the diff goes between
+  them, sends the open ones to be fixed, or dismisses one, which also drops it from the card's open count.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

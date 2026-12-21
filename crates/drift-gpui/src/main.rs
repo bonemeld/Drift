@@ -39,6 +39,7 @@ mod tools;
 mod transcript;
 mod ultra;
 mod usage;
+mod walk;
 mod work;
 
 use std::path::PathBuf;
