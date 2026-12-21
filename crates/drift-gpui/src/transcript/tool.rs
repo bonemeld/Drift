@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::At;
-use super::{Scene, body, delegate, picture, shell};
+use super::{Scene, body, delegate, findings, picture, shell};
 use crate::design::{color, control, motion, type_};
 use crate::i18n::{find, t, t_with};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -207,6 +207,9 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     }
     if let Some(delegated) = delegate::row(scene, at, row, &call) {
         return Some(delegated);
+    }
+    if findings::is_card(&call) {
+        return Some(findings::card(scene, row, &call));
     }
     let label = call.label();
     let waiting = scene.transcript.awaits(&row.part);

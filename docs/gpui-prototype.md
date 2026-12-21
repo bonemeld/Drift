@@ -121,6 +121,12 @@ composer, and nothing else.
   with its lines added and taken away, a subagent's files marked "by" it (from its task record's edits), and Undo,
   which asks "Undo this turn?" for four seconds before going back to the turn's prompt. Until the review panel
   arrives (step 6) the card lists every file; then it shows three and See all, each opening the review.
+- Draws a code review's `report_findings` call as its card (`transcript/findings.rs`): the review, its level and
+  count, a tally of outcomes, findings by file (a fixed one struck through, "Plausible" where the review was not
+  sure, the summary and failure on hover), each finding's outcome taken from the latest later report of it, Apply
+  fixes (sends the open findings as a prompt, queued behind a running turn) and Re-run review (`/review` or
+  `/audit` again at its level). A report holding only outcomes shows on the card of the findings it settles. Walk
+  through in diff comes with the review panel (step 6).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

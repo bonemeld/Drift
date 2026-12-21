@@ -208,6 +208,10 @@ impl Shell {
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
+                TranscriptEvent::Send(text) => this.send_text(text.clone(), cx),
+                TranscriptEvent::RunCommand { name, arguments } => {
+                    this.run_workspace_command(name.clone(), arguments.clone(), window, cx)
+                }
                 TranscriptEvent::SwitchRetryModel => {
                     this.retry_switch = true;
                     this.model_picker.update(cx, |picker, cx| picker.show(window, cx));
@@ -1042,6 +1046,33 @@ impl Shell {
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             if let Err(error) = client.submit(&session_id, &prompt).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Sends `text` alone to the open conversation as the composer's choice, behind its turn when one runs.
+    fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
+        let Some(session_id) = self.open_session(cx) else {
+            return;
+        };
+        let now = self.choice(Some(&session_id));
+        let prompt = Prompt {
+            parts: vec![Part::Text { text }],
+            variant: now.sendable_level(&self.providers),
+            model: now.model,
+            agent: (!self.providers.is_empty()).then_some(now.agent),
+            ..Default::default()
+        };
+        let queue = self.running.contains(&session_id);
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let sent = match queue {
+                true => client.queue(&session_id, &prompt).await.map(drop),
+                false => client.submit(&session_id, &prompt).await.map(drop),
+            };
+            if let Err(error) = sent {
                 this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }
         })

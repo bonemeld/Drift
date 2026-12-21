@@ -492,7 +492,7 @@ impl Shell {
     }
 
     /// A workspace command in the open conversation, or in a new one when none is open.
-    fn run_workspace_command(&mut self, name: String, args: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn run_workspace_command(&mut self, name: String, args: String, window: &mut Window, cx: &mut Context<Self>) {
         let open = self.open_session(cx);
         let workspace = self.selected_workspace.clone();
         let now = self.choice(open.as_deref());

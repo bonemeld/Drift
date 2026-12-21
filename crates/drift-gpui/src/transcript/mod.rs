@@ -5,6 +5,7 @@ pub mod context;
 mod delegate;
 mod edited;
 mod file;
+mod findings;
 mod groups;
 mod message;
 mod note;
@@ -132,6 +133,13 @@ pub enum TranscriptEvent {
     OpenSession(String),
     /// Stop a background command and everything it started.
     StopProcess(String),
+    /// Send this prompt to the open conversation, behind its turn when one runs.
+    Send(String),
+    /// Run a workspace command in the open conversation.
+    RunCommand {
+        name: String,
+        arguments: String,
+    },
     /// Undo the compaction prompt `boundary` before a failed summary, and compact again.
     RetryCompaction {
         boundary: String,
@@ -836,6 +844,8 @@ impl Transcript {
         let Some(index) = self.index(&part.message_id) else {
             return;
         };
+        // A finished review report may settle the outcomes an earlier card shows.
+        let reports = matches!(&part.part, Part::ToolCall { name, .. } if name == "report_findings");
         let parts = &mut self.messages[index].parts;
         match parts.iter_mut().find(|row| row.id == part.id) {
             Some(row) => *row = part,
@@ -843,6 +853,9 @@ impl Transcript {
         }
         self.regroup(index, cx);
         self.remeasure_flow(index, cx);
+        if reports {
+            self.remeasure_reports(cx);
+        }
     }
 
     /// Streamed text at `offset` UTF-16 units; what the part already holds is not added twice.
