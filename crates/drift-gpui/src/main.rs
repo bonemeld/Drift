@@ -12,6 +12,7 @@ mod diff;
 mod engine;
 mod i18n;
 mod mention;
+mod meter;
 mod picker;
 mod prefs;
 mod queue;

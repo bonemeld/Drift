@@ -59,6 +59,11 @@ composer, and nothing else.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
+- Shows how full the open conversation's context is in the header (`meter.rs`): a ring and a percentage from the
+  newest reply's usage since the last summary, against the chosen model's window, amber from 70% and red from 90%.
+  Hovering opens the window, an estimated split of what fills it (system and tools, prompts, replies, tool
+  results), what is left before compaction (the engine's own `compaction_point`), the cost, and the last cache
+  miss. `--stage hover=X,Y` rests the pointer at a window point, so any hover state can be snapshotted.
 - Chooses the agent, model and thinking level from the composer's three pickers (`picker.rs`: a chip opening a
   list with a search box, groups, and the arrow keys, Enter and Escape). What a prompt runs with (`choice.rs`)
   is what the conversation picked, else what it last ran with, else what this device last chose; the model list

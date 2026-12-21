@@ -279,6 +279,28 @@ impl Shell {
             })
             .detach();
         }
+        // `--stage hover=X,Y`: the pointer rests at that point of the window, so what hovering shows can be looked at.
+        #[cfg(feature = "snapshot")]
+        if let Some((x, y)) = shell
+            .stage
+            .as_deref()
+            .and_then(|stage| stage.strip_prefix("hover=")?.split_once(','))
+            .and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?)))
+        {
+            cx.spawn_in(window, async move |_, cx| {
+                cx.background_executor().timer(Duration::from_millis(1500)).await;
+                cx.update(|window, cx| {
+                    let rest = gpui_kit::MouseMoveEvent {
+                        position: point(px(x), px(y)),
+                        pressed_button: None,
+                        modifiers: Default::default(),
+                    };
+                    window.dispatch_event(gpui_kit::PlatformInput::MouseMove(rest), cx);
+                })
+                .ok();
+            })
+            .detach();
+        }
         // `--stage attach=a.png;b.txt`: those files staged with the next prompt.
         #[cfg(feature = "snapshot")]
         if let Some(files) = shell
@@ -995,6 +1017,7 @@ impl Shell {
             .child(header_icon("icons/search.svg"))
             .child(header_icon("icons/file-diff.svg"))
             .child(header_icon("icons/globe.svg"))
+            .children(crate::meter::render(self, cx))
             .child(div().w(px(8.)))
             .child(window_button("min", "icons/minus.svg", WindowControlArea::Min, false))
             .child(window_button("max", "icons/square.svg", WindowControlArea::Max, false))

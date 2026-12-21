@@ -1,6 +1,7 @@
 //! The open conversation: its messages kept in step with the engine's events, drawn in a virtual list.
 
 mod body;
+pub mod context;
 mod file;
 mod groups;
 mod message;
