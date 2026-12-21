@@ -89,6 +89,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         )
         .child(
             div()
+                .id("sidebar-settings")
                 .flex()
                 .flex_shrink_0()
                 .items_center()
@@ -98,7 +99,11 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .mb(px(4.))
                 .px(px(8.))
                 .rounded(px(6.))
+                .cursor_pointer()
                 .hover(|row| row.bg(color::hover()))
+                .on_click(cx.listener(|shell, _, window, cx| {
+                    shell.open_settings(crate::settings::Section::Providers, window, cx)
+                }))
                 .child(
                     svg()
                         .path("icons/settings.svg")

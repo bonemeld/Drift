@@ -10,7 +10,10 @@ use std::sync::Arc;
 
 use drift_engine::api::asides::{AsideAnswer, AsideBody};
 use drift_engine::api::images::BlobImage;
-use drift_engine::api::providers::ProviderStatus;
+use drift_engine::api::provider_accounts::{AccountChangeBody, AccountOrderBody};
+use drift_engine::api::providers::{
+    ApiKeyBody, OAuthFinishBody, OAuthMode, OAuthStartBody, OAuthStarted, ProviderStatus,
+};
 use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{
     Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
@@ -21,6 +24,7 @@ use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::background::ProcessRecord;
 use drift_engine::config::Config;
+use drift_engine::llm::usage::AccountUsage;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
 use drift_engine::question::Request as QuestionRequest;
 use drift_engine::session::backup::{Backup, Restored};
@@ -469,6 +473,55 @@ impl Client {
 
     pub async fn providers(&self) -> Result<Vec<ProviderStatus>, Error> {
         self.get("/providers".into()).await
+    }
+
+    pub async fn set_provider_key(&self, provider: &str, key: &str) -> Result<(), Error> {
+        let body = ApiKeyBody { key: key.into() };
+        self.put(format!("/providers/{}/key", encoded(provider)), &body).await
+    }
+
+    /// Signs the provider out of every account and forgets its keys.
+    pub async fn disconnect_provider(&self, provider: &str) -> Result<(), Error> {
+        self.send(
+            Method::DELETE,
+            format!("/providers/{}/credentials", encoded(provider)),
+            None,
+        )
+        .await
+    }
+
+    pub async fn start_oauth(&self, provider: &str, mode: OAuthMode) -> Result<OAuthStarted, Error> {
+        let body = OAuthStartBody { mode };
+        self.post(format!("/providers/{}/oauth", encoded(provider)), &body)
+            .await
+    }
+
+    /// Finishes a sign-in: with the pasted code, or for a flow the engine completes itself, by its `state`.
+    pub async fn finish_oauth(&self, provider: &str, input: String, state: Option<String>) -> Result<(), Error> {
+        let body = OAuthFinishBody { input, state };
+        self.post(format!("/providers/{}/oauth/callback", encoded(provider)), &body)
+            .await
+    }
+
+    pub async fn reorder_accounts(&self, provider: &str, order: Vec<String>) -> Result<(), Error> {
+        let body = AccountOrderBody { order };
+        self.put(format!("/providers/{}/accounts", encoded(provider)), &body)
+            .await
+    }
+
+    pub async fn change_account(&self, provider: &str, account: &str, change: &AccountChangeBody) -> Result<(), Error> {
+        let path = format!("/providers/{}/accounts/{}", encoded(provider), encoded(account));
+        self.patch(path, change).await
+    }
+
+    pub async fn remove_account(&self, provider: &str, account: &str) -> Result<(), Error> {
+        let path = format!("/providers/{}/accounts/{}", encoded(provider), encoded(account));
+        self.send(Method::DELETE, path, None).await
+    }
+
+    /// Each account's plan usage; none when the provider reports no plan.
+    pub async fn provider_usage(&self, provider: &str) -> Result<Option<Vec<AccountUsage>>, Error> {
+        self.get(format!("/providers/{}/usage", encoded(provider))).await
     }
 
     pub async fn settings(&self) -> Result<EngineSettings, Error> {

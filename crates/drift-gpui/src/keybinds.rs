@@ -148,6 +148,7 @@ impl crate::app::Shell {
             "stopTurn" => self.stop(cx),
             "renameSession" => self.rename_in_header(window, cx),
             "archivedSessions" => self.open_archive(window, cx),
+            "settings" => self.open_settings(crate::settings::Section::Providers, window, cx),
             _ => return false,
         }
         true

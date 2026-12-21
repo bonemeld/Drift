@@ -3,9 +3,33 @@
 /// `ms` since 1970 as a time of day in the user's zone and format, such as `03:07 PM` or `15:07`.
 #[cfg(windows)]
 pub fn time_of_day(ms: i64) -> String {
+    windows::local(ms).map_or_else(String::new, |local| windows::time(&local))
+}
+
+/// `ms` since 1970 as a short weekday, date and time in the user's zone and format, such as `Mon, Dec 22 15:07`.
+#[cfg(windows)]
+pub fn date_and_time(ms: i64) -> String {
+    windows::local(ms).map_or_else(String::new, |local| {
+        format!("{} {}", windows::date(&local, "ddd, MMM d"), windows::time(&local))
+    })
+}
+
+#[cfg(not(windows))]
+pub fn time_of_day(ms: i64) -> String {
+    let minutes = ms.max(0) / 60_000;
+    format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
+}
+
+#[cfg(not(windows))]
+pub fn date_and_time(ms: i64) -> String {
+    time_of_day(ms)
+}
+
+#[cfg(windows)]
+mod windows {
     #[repr(C)]
     #[derive(Default)]
-    struct SystemTime {
+    pub struct SystemTime {
         year: u16,
         month: u16,
         day_of_week: u16,
@@ -36,40 +60,72 @@ pub fn time_of_day(ms: i64) -> String {
             out: *mut u16,
             len: i32,
         ) -> i32;
+        fn GetDateFormatEx(
+            locale: *const u16,
+            flags: u32,
+            date: *const SystemTime,
+            format: *const u16,
+            out: *mut u16,
+            len: i32,
+            calendar: *const u16,
+        ) -> i32;
     }
     const TIME_NOSECONDS: u32 = 2;
     // 100 ns ticks from 1601, where Windows counts from, to 1970.
     const FROM_1601: i64 = 116_444_736_000_000_000;
 
-    let ticks = (ms.max(0) * 10_000 + FROM_1601) as u64;
-    let file = FileTime {
-        low: ticks as u32,
-        high: (ticks >> 32) as u32,
-    };
-    let (mut utc, mut local) = (SystemTime::default(), SystemTime::default());
-    let mut out = [0u16; 64];
-    // SAFETY: each call reads and writes only the structs and buffer passed, all valid and sized as declared.
-    let written = unsafe {
-        if FileTimeToSystemTime(&file, &mut utc) == 0
-            || SystemTimeToTzSpecificLocalTime(core::ptr::null(), &utc, &mut local) == 0
-        {
-            return String::new();
-        }
-        GetTimeFormatEx(
-            core::ptr::null(),
-            TIME_NOSECONDS,
-            &local,
-            core::ptr::null(),
-            out.as_mut_ptr(),
-            out.len() as i32,
-        )
-    };
-    // The count includes the closing nul.
-    String::from_utf16_lossy(&out[..(written.max(1) - 1) as usize])
-}
+    pub fn local(ms: i64) -> Option<SystemTime> {
+        let ticks = (ms.max(0) * 10_000 + FROM_1601) as u64;
+        let file = FileTime {
+            low: ticks as u32,
+            high: (ticks >> 32) as u32,
+        };
+        let (mut utc, mut local) = (SystemTime::default(), SystemTime::default());
+        // SAFETY: each call reads and writes only the structs passed, all valid and sized as declared.
+        let converted = unsafe {
+            FileTimeToSystemTime(&file, &mut utc) != 0
+                && SystemTimeToTzSpecificLocalTime(core::ptr::null(), &utc, &mut local) != 0
+        };
+        converted.then_some(local)
+    }
 
-#[cfg(not(windows))]
-pub fn time_of_day(ms: i64) -> String {
-    let minutes = ms.max(0) / 60_000;
-    format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
+    pub fn time(local: &SystemTime) -> String {
+        let mut out = [0u16; 64];
+        // SAFETY: reads `local` and writes at most `out.len()` units into `out`.
+        let written = unsafe {
+            GetTimeFormatEx(
+                core::ptr::null(),
+                TIME_NOSECONDS,
+                local,
+                core::ptr::null(),
+                out.as_mut_ptr(),
+                out.len() as i32,
+            )
+        };
+        said(&out, written)
+    }
+
+    /// `local`'s date in the user's language, laid out by `picture` (`ddd, MMM d`).
+    pub fn date(local: &SystemTime, picture: &str) -> String {
+        let picture: Vec<u16> = picture.encode_utf16().chain([0]).collect();
+        let mut out = [0u16; 64];
+        // SAFETY: reads `local` and the nul-ended `picture`, and writes at most `out.len()` units into `out`.
+        let written = unsafe {
+            GetDateFormatEx(
+                core::ptr::null(),
+                0,
+                local,
+                picture.as_ptr(),
+                out.as_mut_ptr(),
+                out.len() as i32,
+                core::ptr::null(),
+            )
+        };
+        said(&out, written)
+    }
+
+    /// The count includes the closing nul.
+    fn said(out: &[u16], written: i32) -> String {
+        String::from_utf16_lossy(&out[..(written.max(1) - 1) as usize])
+    }
 }

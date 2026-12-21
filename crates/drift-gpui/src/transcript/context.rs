@@ -71,6 +71,16 @@ impl Transcript {
         })
     }
 
+    /// The account that sent the latest reply from `provider`.
+    pub fn last_account(&self, provider: &str) -> Option<&str> {
+        self.messages.iter().rev().find_map(|message| {
+            let info = &message.info;
+            let from =
+                info.role == Role::Assistant && info.model.as_ref().is_some_and(|model| model.provider == provider);
+            from.then_some(info.account.as_deref()).flatten()
+        })
+    }
+
     /// What fills `total` tokens: the transcript's own share estimated from its characters, the rest the system
     /// prompt and tool schemas.
     pub fn shares(&self, total: u64) -> Vec<(Share, u64)> {

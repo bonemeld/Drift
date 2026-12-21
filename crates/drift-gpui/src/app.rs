@@ -103,6 +103,8 @@ pub struct Shell {
     pub notice: Option<Notice>,
     /// The list of prompts an undo hid is open over the composer.
     pub undone_open: bool,
+    /// Plan usage by provider, asked for when the context meter is looked at.
+    pub usage: crate::usage::Usage,
     /// The model picker was opened to move a turn waiting to retry onto another model.
     retry_switch: bool,
     /// Ultra for the conversation the next prompt starts.
@@ -270,6 +272,7 @@ impl Shell {
             level_picker,
             notice: None,
             undone_open: false,
+            usage: Default::default(),
             retry_switch: false,
             ultra_next: false,
             selected_workspace: None,
@@ -795,18 +798,20 @@ impl Shell {
             .update(cx, |transcript, cx| transcript.set_waiting(calls, cx));
     }
 
+    pub fn put_providers(&mut self, providers: Vec<ProviderStatus>, cx: &mut Context<Self>) {
+        self.providers = providers;
+        self.share_models(cx);
+        self.refresh_pickers(cx);
+        cx.notify();
+    }
+
     /// Reads the providers and their models again after the engine says the catalog changed.
     fn read_providers(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let providers = client.providers().await;
             this.update(cx, |this, cx| match providers {
-                Ok(providers) => {
-                    this.providers = providers;
-                    this.share_models(cx);
-                    this.refresh_pickers(cx);
-                    cx.notify();
-                }
+                Ok(providers) => this.put_providers(providers, cx),
                 Err(error) => this.fail(&error, cx),
             })
             .ok();

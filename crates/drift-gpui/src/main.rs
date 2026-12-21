@@ -27,6 +27,7 @@ mod picker;
 mod prefs;
 mod queue;
 mod search;
+mod settings;
 mod sidebar;
 mod slash;
 #[cfg(feature = "snapshot")]
@@ -34,6 +35,7 @@ mod stage;
 mod tools;
 mod transcript;
 mod ultra;
+mod usage;
 mod work;
 
 use std::path::PathBuf;

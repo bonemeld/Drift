@@ -1,0 +1,189 @@
+//! Settings: a dialog with its sections listed down the left and the chosen one beside them. Sections join the
+//! list as they are built.
+
+mod accounts;
+mod connect;
+mod providers;
+mod usage;
+
+use gpui_kit::{
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
+};
+
+use crate::app::Shell;
+use crate::design::color;
+use crate::i18n::t;
+use crate::modal::Modal;
+
+pub use providers::Providers;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Section {
+    Providers,
+    Usage,
+}
+
+impl Section {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Providers => "settings.providers.title",
+            Self::Usage => "drift.usage.title",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Providers => "icons/cpu.svg",
+            Self::Usage => "icons/gauge.svg",
+        }
+    }
+}
+
+/// The sections by group, in the order the list shows them.
+const GROUPS: [(&str, &[Section]); 1] = [("settings.section.server", &[Section::Providers, Section::Usage])];
+
+pub struct Settings {
+    pub section: Section,
+    pub providers: Providers,
+}
+
+impl Shell {
+    pub fn open_settings(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = Settings {
+            section,
+            providers: Providers::new(window, cx),
+        };
+        self.modal.open = Some(Modal::Settings(Box::new(settings)));
+        self.modal.focus_dialog(window, cx);
+        self.show_section(section, cx);
+        cx.notify();
+    }
+
+    pub fn settings(&mut self) -> Option<&mut Settings> {
+        match &mut self.modal.open {
+            Some(Modal::Settings(settings)) => Some(settings),
+            _ => None,
+        }
+    }
+
+    fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        if let Some(settings) = self.settings() {
+            settings.section = section;
+        }
+        if section == Section::Usage {
+            self.refresh_linked_usage(false, cx);
+        }
+        cx.notify();
+    }
+}
+
+pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
+    let body = match settings.section {
+        Section::Providers => providers::render(shell, &settings.providers, cx),
+        Section::Usage => usage::render(shell, cx),
+    };
+    div()
+        .flex()
+        .flex_1()
+        .min_h_0()
+        .size_full()
+        .child(nav(settings.section, cx))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(header(settings.section, cx))
+                .child(
+                    div()
+                        .id("settings-content")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .px(px(16.))
+                        .py(px(16.))
+                        .child(body),
+                ),
+        )
+        .into_any_element()
+}
+
+fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
+    let groups = GROUPS.iter().map(|(label, sections)| {
+        let items = sections.iter().map(|&section| {
+            let on = section == current;
+            div()
+                .id(SharedString::from(format!("settings-nav-{}", section.label())))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .px(px(8.))
+                .py(px(6.))
+                .rounded(px(6.))
+                .text_size(px(14.))
+                .cursor_pointer()
+                .text_color(if on { color::ink() } else { color::ink_muted() })
+                .when(on, |item| item.bg(color::ink().opacity(0.08)))
+                .when(!on, |item| {
+                    item.hover(|item| item.bg(color::ink().opacity(0.05)).text_color(color::ink()))
+                })
+                .on_click(cx.listener(move |shell, _, _, cx| shell.show_section(section, cx)))
+                .child(svg().path(section.icon()).size(px(16.)).text_color(color::ink_faint()))
+                .child(div().truncate().child(t(section.label())))
+        });
+        div()
+            .mb(px(12.))
+            .child(
+                div()
+                    .px(px(8.))
+                    .pb(px(6.))
+                    .text_size(px(10.9))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(color::ink_faint())
+                    .child(t(label)),
+            )
+            .child(div().flex().flex_col().gap(px(2.)).children(items))
+    });
+    div()
+        .id("settings-nav")
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .w(px(192.))
+        .overflow_y_scroll()
+        .border_r_1()
+        .border_color(color::edge())
+        .px(px(12.))
+        .py(px(12.))
+        .children(groups)
+}
+
+fn header(section: Section, cx: &mut Context<Shell>) -> impl IntoElement {
+    let close = div()
+        .id("settings-close")
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(28.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|button| button.bg(color::raised()))
+        .child(svg().path("icons/x.svg").size(px(16.)).text_color(color::ink_faint()))
+        .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)));
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_between()
+        .px(px(20.))
+        .py(px(14.))
+        .child(
+            div()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t(section.label())),
+        )
+        .child(close)
+}

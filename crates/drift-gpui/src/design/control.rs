@@ -16,6 +16,8 @@ pub enum Tone {
     Danger,
     /// The one a card is there for.
     Primary,
+    /// What a form is for: filled with the accent.
+    Solid,
 }
 
 /// A small bordered button; the caller adds what a click does.
@@ -51,7 +53,20 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::ink())
             .hover(|button| button.bg(color::accent().opacity(0.25))),
+        Tone::Solid => button
+            .px(px(14.))
+            .py(px(8.))
+            .border_color(color::accent())
+            .bg(color::accent())
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(color::accent_ink())
+            .hover(|button| button.opacity(0.9)),
     }
+}
+
+/// A button that cannot be pressed now: faded, with no pointer; the caller leaves its click off.
+pub fn disabled(button: Stateful<Div>) -> Stateful<Div> {
+    button.opacity(0.4).cursor_default()
 }
 
 /// An on and off switch, the web app's toggle track; the caller adds what a click does.

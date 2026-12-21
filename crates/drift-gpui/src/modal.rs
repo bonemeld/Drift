@@ -29,6 +29,7 @@ pub enum Modal {
     },
     Archive(crate::archive::Archive),
     Models(crate::models::Models),
+    Settings(Box<crate::settings::Settings>),
 }
 
 pub struct ModalState {
@@ -39,6 +40,11 @@ pub struct ModalState {
 }
 
 impl ModalState {
+    /// Puts the keyboard in the open dialog, so Escape reaches it.
+    pub fn focus_dialog(&self, window: &mut Window, cx: &mut gpui_kit::App) {
+        self.focus.focus(window, cx);
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, Subscription) {
         let name = cx.new(|cx| InputState::new(window, cx));
         let typing = cx.subscribe_in(&name, window, |shell, _, event: &InputEvent, _, cx| {
@@ -108,7 +114,7 @@ impl Shell {
     pub fn confirm_modal(&mut self, cx: &mut Context<Self>) {
         match self.modal.open.take() {
             Some(Modal::RemoveWorkspace { id, .. }) => self.remove_workspace(id, cx),
-            Some(Modal::Archive(_) | Modal::Models(_)) | None => {}
+            Some(Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_)) | None => {}
             Some(Modal::EditWorkspace { id, icon, .. }) => {
                 let name = self.modal.name.read(cx).value().trim().to_string();
                 let patch = WorkspacePatch {
@@ -238,8 +244,9 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         } => edit_body(shell, path, icon, preview.as_ref(), cx),
         Modal::Archive(archive) => crate::archive::render(shell, archive, cx),
         Modal::Models(models) => crate::models::render(shell, models, cx),
+        Modal::Settings(settings) => crate::settings::render(shell, settings, cx),
     };
-    let listing = matches!(modal, Modal::Archive(_) | Modal::Models(_));
+    let listing = matches!(modal, Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_));
     let width = match modal {
         Modal::Models(_) => 560.,
         Modal::Archive(_) => 512.,
@@ -259,6 +266,12 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .bg(color::overlay())
         .shadow_lg()
         .when(!listing, |card| card.p(px(16.)))
+        .when(matches!(modal, Modal::Settings(_)), |card| {
+            card.w(relative(0.96))
+                .max_w(px(1216.))
+                .h(relative(0.94))
+                .max_h(px(896.))
+        })
         .text_color(color::ink())
         .child(body);
     let overlay = div()

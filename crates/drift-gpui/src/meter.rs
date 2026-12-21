@@ -6,8 +6,8 @@ use std::time::Duration;
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::{
-    Anchor, AnyElement, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    Styled as _, div, px,
+    Anchor, AnyElement, App, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px, svg,
 };
 
 use crate::app::Shell;
@@ -119,16 +119,91 @@ fn card(fill: &Fill, transcript: &Transcript) -> AnyElement {
         .into_any_element()
 }
 
+/// The plan's limits on the account the chat's next turn would use, named when the provider has several.
+fn usage_section(shell: &Shell, session: &str, provider: &str, cx: &App) -> Option<AnyElement> {
+    let entry = shell.usage.get(provider).cloned().unwrap_or_default();
+    if entry.accounts.is_none() && !entry.loading {
+        return None;
+    }
+    let pinned = shell.session(session).and_then(|session| session.account.as_deref());
+    let transcript = shell.transcript.read(cx);
+    let account = crate::usage::active_account(&entry, pinned, transcript.last_account(provider));
+    let accounts = entry.accounts.as_deref().unwrap_or_default();
+    let provider_name = shell
+        .providers
+        .iter()
+        .find(|known| known.id == provider)
+        .map_or_else(|| provider.to_string(), |known| known.name.clone());
+    let named = account.filter(|_| accounts.len() > 1).map(|account| {
+        let number = accounts.iter().position(|other| other.key == account.key).unwrap_or(0) + 1;
+        account.label.clone().unwrap_or_else(|| {
+            crate::i18n::t_with("drift.provider.accounts.unnamed", &[("number", &number.to_string())])
+        })
+    });
+    let title = match account
+        .and_then(|account| account.usage.as_ref())
+        .and_then(|usage| usage.plan.as_deref())
+    {
+        Some(plan) => format!("{} \u{b7} {}", t("drift.usage.title"), crate::usage::plan_label(plan)),
+        None => t("drift.usage.title").to_string(),
+    };
+    let head = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.))
+        .text_color(color::ink_muted())
+        .child(div().flex_shrink_0().child(title))
+        .child(
+            div()
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap(px(6.))
+                .text_color(color::ink_faint())
+                .child(
+                    svg()
+                        .path(crate::assets::provider_mark(provider))
+                        .size(px(14.))
+                        .flex_shrink_0()
+                        .text_color(color::ink_faint()),
+                )
+                .child(div().truncate().child(named.unwrap_or(provider_name))),
+        );
+    let body = crate::usage::account_limits("meter-usage", &entry, account);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .mt(px(10.))
+            .pt(px(10.))
+            .border_t_1()
+            .border_color(color::edge())
+            .child(head)
+            .child(body)
+            .into_any_element(),
+    )
+}
+
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let session = shell.open_session(cx)?;
-    let chosen = shell.choice(Some(&session)).model;
-    let chosen = chosen.as_ref().and_then(|model| choice::find(&shell.providers, model));
+    let model = shell.choice(Some(&session)).model;
+    let provider = model.as_ref().map(|model| model.provider.clone());
+    let (asked, entity) = (provider.clone(), cx.entity());
+    let chosen = model.as_ref().and_then(|model| choice::find(&shell.providers, model));
     let fill = shell
         .transcript
         .read(cx)
         .fill(|own| chosen.or_else(|| choice::find(&shell.providers, own)));
     let percent = fill.as_ref().map_or(0, |fill| fill.percent);
     let trigger = div()
+        .id("context-trigger")
+        .on_hover(cx.listener(move |shell, hovered: &bool, _, cx| {
+            if let (true, Some(provider)) = (*hovered, asked.as_deref()) {
+                shell.refresh_usage(provider, false, cx);
+            }
+        }))
         .flex()
         .flex_shrink_0()
         .items_center()
@@ -177,6 +252,11 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .py(px(10.))
                 .text_size(px(12.))
                 .child(body)
+                .children(
+                    provider
+                        .as_deref()
+                        .and_then(|provider| usage_section(entity.read(cx), &session, provider, cx)),
+                )
         });
     Some(card.into_any_element())
 }
