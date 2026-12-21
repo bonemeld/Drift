@@ -109,6 +109,8 @@ pub struct Shell {
     retry_switch: bool,
     /// Ultra for the conversation the next prompt starts.
     pub ultra_next: bool,
+    /// The account `/account` picked for the conversation the next prompt starts.
+    pub draft_account: Option<crate::account::DraftAccount>,
     pub selected_workspace: Option<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
@@ -128,7 +130,7 @@ pub struct Shell {
     pub stage: Option<String>,
     pub logo: Arc<Image>,
     /// What the composer's placeholder says now, so it is set only when that changes.
-    pub placeholder: &'static str,
+    pub placeholder: String,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -181,7 +183,7 @@ impl Shell {
         });
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .placeholder("Ask anything...")
+                .placeholder(t("prompt.placeholder.simple"))
                 .auto_grow(1, 8)
                 .submit_on_enter(true)
         });
@@ -275,6 +277,7 @@ impl Shell {
             usage: Default::default(),
             retry_switch: false,
             ultra_next: false,
+            draft_account: None,
             selected_workspace: None,
             transcript,
             composer,
@@ -290,7 +293,7 @@ impl Shell {
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
-            placeholder: "Ask anything...",
+            placeholder: t("prompt.placeholder.simple").into(),
             _subscriptions: subscriptions,
         };
         shell.listen(cx);
@@ -638,6 +641,11 @@ impl Shell {
         .detach();
     }
 
+    /// No provider is connected, so there is no model to send with.
+    pub fn needs_model(&self, open: Option<&str>) -> bool {
+        !self.providers.is_empty() && self.choice(open).model.is_none()
+    }
+
     /// Puts what can be chosen, and what is, into the composer's three pickers.
     pub fn refresh_pickers(&mut self, cx: &mut Context<Self>) {
         let open = self.open_session(cx);
@@ -733,6 +741,9 @@ impl Shell {
         if self.attention.apply(&event) {
             self.show_waiting(cx);
             return cx.notify();
+        }
+        if self.apply_provider_event(&event, cx) {
+            return;
         }
         match &event {
             Event::SessionCreated { session } | Event::SessionUpdated { session } => {
@@ -975,6 +986,9 @@ impl Shell {
     pub fn send_as(&mut self, queue: bool, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.composer.read(cx).value().trim().to_string();
         let open = self.open_session(cx);
+        if self.needs_model(open.as_deref()) {
+            return self.open_settings(crate::settings::Section::Providers, window, cx);
+        }
         let workspace = self.selected_workspace.clone();
         if (text.is_empty() && self.attachments.is_empty()) || (open.is_none() && workspace.is_none()) {
             return;
@@ -989,6 +1003,7 @@ impl Shell {
         let client = self.client.clone();
         let first = self.choice(None);
         let ultra = self.ultra_next;
+        let account = self.take_draft_account(first.model.as_ref().map(|model| model.provider.as_str()));
         cx.spawn_in(window, async move |this, cx| {
             let created = match workspace {
                 Some(workspace) => {
@@ -1000,6 +1015,10 @@ impl Shell {
             };
             let created = match (created, ultra) {
                 (Ok(session), true) => client.set_ultra(&session.id, true).await,
+                (created, _) => created,
+            };
+            let created = match (created, account) {
+                (Ok(session), Some(account)) => client.set_account(&session.id, Some(account)).await,
                 (created, _) => created,
             };
             this.update_in(cx, |this, window, cx| match created {

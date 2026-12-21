@@ -141,6 +141,11 @@ composer, and nothing else.
 - Shortcuts by the web app's actions and default combos, the user's own kept in `ui.json`: Ctrl+/ and Ctrl+. open the model and level lists, and the composer, search, attach, rename, archive and Ultra ones run where their features exist.
 - Settings (sidebar button, `settings` shortcut) as a dialog with its sections down the left; sections join as they are built. Providers: makers' routes under one row as tabs, connected first, then suggestions until anything is; API keys, browser sign-ins (pasted code, device code, or caught by the engine), Disconnect, and accounts (rename, reorder, Cyber Verification, Fast mode only, sign out, last reported limits). Usage limits: each linked provider's plan windows, one block per account, from the engine's `GET /providers/{id}/usage`; the context meter's card shows the account the next turn would use.
 - Providers also shows LM Studio's models (ready, not loaded, or loaded under 32K) with Refresh and an API token, Ollama's address, models and context limit, and a connected provider's options (Cache for an hour on the routes that take it). `--stage provider=id` opens a row.
+- `/account` (`account.rs`) pins the chat to one of its provider's accounts, or `auto` for the account order; it
+  is offered only with two or more accounts, and a chat not yet started keeps the pick for its first prompt.
+  Account switches, slowed Fast turns and reported limits arrive as provider events and show as notices.
+- Until there is a workspace and a model, the composer says which is missing and a click on it adds a workspace or
+  opens Settings > Providers; sending without a model opens Settings too.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

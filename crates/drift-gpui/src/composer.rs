@@ -20,25 +20,45 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let open = shell.open_session(cx);
     let running = open.as_deref().is_some_and(|id| shell.running.contains(id));
     let ready = open.is_some() || shell.selected_workspace.is_some();
-    let placeholder = match (ready, running) {
-        (false, _) => "Select a workspace to start",
-        (true, true) => "Steer...",
-        (true, false) => "Ask anything...",
+    let first_workspace = shell.workspaces.is_empty();
+    let no_model = ready && shell.needs_model(open.as_deref());
+    let placeholder: String = match (first_workspace, ready, no_model, running) {
+        (true, _, _, _) => t("drift.composer.addWorkspace").into(),
+        (false, false, _, _) => t("drift.composer.selectWorkspace").into(),
+        (false, true, true, _) => t("drift.composer.connectProvider").into(),
+        (false, true, false, true) => format!("{}...", t("drift.prompt.steer")),
+        (false, true, false, false) => t("prompt.placeholder.simple").into(),
     };
     if shell.placeholder != placeholder {
-        shell.placeholder = placeholder;
+        shell.placeholder = placeholder.clone();
         shell
             .composer
             .update(cx, |composer, cx| composer.set_placeholder(placeholder, window, cx));
     }
+    // Until there is a workspace and a model, the box takes the user to the step that is missing.
+    let first_step = (first_workspace || no_model).then(|| {
+        div()
+            .id("composer-first-step")
+            .absolute()
+            .inset_0()
+            .cursor_pointer()
+            .on_click(cx.listener(move |shell, _, window, cx| match first_workspace {
+                true => shell.add_workspace(window, cx),
+                false => shell.open_settings(crate::settings::Section::Providers, window, cx),
+            }))
+    });
     let typed = !shell.composer.read(cx).value().trim().is_empty() || !shell.attachments.is_empty();
     let focused = shell.composer.read(cx).focus_handle(cx).is_focused(window);
 
-    let connected = shell.choice(open.as_deref()).model.is_some() || shell.providers.is_empty();
-    let model = match connected {
-        true => shell.model_picker.clone().into_any_element(),
-        false => connect_model().into_any_element(),
-    };
+    let model =
+        match shell.needs_model(open.as_deref()) {
+            false => shell.model_picker.clone().into_any_element(),
+            true => connect_model()
+                .on_click(cx.listener(|shell, _, window, cx| {
+                    shell.open_settings(crate::settings::Section::Providers, window, cx)
+                }))
+                .into_any_element(),
+        };
 
     let send = div()
         .id("send")
@@ -150,12 +170,14 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .children(crate::attach::chips(shell, cx))
         .child(
             div()
+                .relative()
                 .px(px(16.))
                 .pt(px(12.))
                 .pb(px(4.))
                 .text_size(px(14.8))
                 .line_height(px(22.2))
-                .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready)),
+                .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready))
+                .children(first_step),
         )
         .child(toolbar)
         .children(drop);
@@ -307,8 +329,10 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
 }
 
 /// Stands where the model picker would when no provider is connected.
-fn connect_model() -> impl IntoElement {
+fn connect_model() -> gpui_kit::Stateful<Div> {
     div()
+        .id("connect-model")
+        .cursor_pointer()
         .flex()
         .items_center()
         .gap(px(6.))

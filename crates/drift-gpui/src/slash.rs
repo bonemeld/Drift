@@ -30,9 +30,9 @@ pub struct Command {
     pub description: String,
     pub usage: Option<String>,
     /// Only with a conversation open.
-    needs_session: bool,
+    pub needs_session: bool,
     /// Only in a conversation the engine still runs: not a subagent's transcript, not an archived one.
-    needs_live: bool,
+    pub needs_live: bool,
     /// Picking it fills it in rather than running it bare.
     pub required_args: bool,
     pub presets: Vec<Preset>,
@@ -41,7 +41,7 @@ pub struct Command {
 }
 
 impl Command {
-    fn builtin(name: &str, description: &'static str, needs_session: bool) -> Self {
+    pub fn builtin(name: &str, description: &'static str, needs_session: bool) -> Self {
         Self {
             name: name.into(),
             description: t(description).into(),
@@ -142,7 +142,7 @@ fn busy() -> Command {
 }
 
 /// Every command there is now, Drift's own first, those needing a conversation only with one open.
-pub fn all(workspace: &[WorkspaceCommand], open: Open) -> Vec<Command> {
+pub fn all(workspace: &[WorkspaceCommand], open: Open, account: Option<Command>) -> Vec<Command> {
     let builtins = [
         Command::builtin("new", "command.session.new", false),
         fork(),
@@ -180,6 +180,7 @@ pub fn all(workspace: &[WorkspaceCommand], open: Open) -> Vec<Command> {
     });
     builtins
         .into_iter()
+        .chain(account)
         .chain(own)
         .filter(|command| open.session || !command.needs_session)
         .filter(|command| open.live || !command.needs_live)
@@ -252,7 +253,9 @@ impl Shell {
         let draft = self.composer.read(cx).value();
         let parsed = parse(&draft)?;
         let workspace = self.selected_workspace.as_ref().and_then(|id| self.commands.get(id));
-        let session = self.transcript.read(cx).session_id().map(|id| self.session(id));
+        let session_id = self.transcript.read(cx).session_id();
+        let account = self.account_command(session_id);
+        let session = session_id.map(|id| self.session(id));
         let open = Open {
             session: session.is_some(),
             // A subagent's transcript, or a conversation the window does not list, is not one to steer.
@@ -260,7 +263,10 @@ impl Shell {
                 known.is_some_and(|known| known.visibility == Visibility::Sibling && known.archived_at.is_none())
             }),
         };
-        let matches = matching(all(workspace.map_or(&[][..], Vec::as_slice), open), parsed.query);
+        let matches = matching(
+            all(workspace.map_or(&[][..], Vec::as_slice), open, account),
+            parsed.query,
+        );
         let fixed = parsed
             .separated
             .then(|| {
@@ -407,6 +413,7 @@ impl Shell {
             ("subagent", Some(session)) => self.start_subagent(session, args, cx),
             ("btw", Some(session)) => self.ask_aside(session, args, cx),
             ("busy", Some(session)) => self.keep_busy(session, &args, cx),
+            ("account", open) => self.set_chat_account(open, &args, cx),
             _ => {}
         }
     }

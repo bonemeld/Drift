@@ -414,6 +414,15 @@ impl Client {
         self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
     }
 
+    /// The account the chat uses while it has usage left; none hands it back to the account order.
+    pub async fn set_account(&self, session_id: &str, account: Option<String>) -> Result<Session, Error> {
+        let body = PatchSession {
+            account: Some(account),
+            ..Default::default()
+        };
+        self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
+    }
+
     /// Keeps `count` of the conversation's background subagents working; 0 stops counting.
     pub async fn keep_busy(&self, session_id: &str, count: u8) -> Result<Session, Error> {
         let body = PatchSession {
