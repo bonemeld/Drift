@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
-use gpui_kit::{Animation, AnimationExt as _, ElementId, IntoElement, Styled, pulsating_between};
+use gpui_kit::{
+    Animation, AnimationExt as _, AnyElement, Div, ElementId, Hsla, IntoElement, ParentElement as _, Styled, div,
+    pulsating_between, px,
+};
 
 /// Content arriving in place: a row, a card, a notice.
 pub const ENTER: Duration = Duration::from_millis(220);
@@ -11,6 +14,8 @@ pub const ENTER: Duration = Duration::from_millis(220);
 pub const POP: Duration = Duration::from_millis(130);
 /// One breath of something at work.
 pub const BREATH: Duration = Duration::from_millis(1400);
+/// One turn of a subagent's orbit.
+pub const ORBIT: Duration = Duration::from_millis(1600);
 
 /// Fast out, gentle landing: the web app's `cubic-bezier(0.2, 0.7, 0.3, 1)`, solved for time.
 pub fn swift(time: f32) -> f32 {
@@ -83,4 +88,35 @@ where
         false => Animation::new(BREATH).with_easing(|_| 1.0),
     };
     element.with_animation(id, animation, |element, delta| element.opacity(delta))
+}
+
+/// Three dots a third of a turn apart, `turn` of the way round, each fainter than the one it leads.
+fn orbit_frame(dot: Hsla, turn: f32) -> Div {
+    const BOX: f32 = 17.6;
+    const DOT: f32 = 4.48;
+    const RADIUS: f32 = 5.12;
+    let dots = (0..3).map(move |at| {
+        let angle = (turn + at as f32 / 3.) * std::f32::consts::TAU;
+        let (x, y) = (angle.sin() * RADIUS, -angle.cos() * RADIUS);
+        div()
+            .absolute()
+            .left(px((BOX - DOT) / 2. + x))
+            .top(px((BOX - DOT) / 2. + y))
+            .size(px(DOT))
+            .rounded_full()
+            .bg(dot.opacity(1. - at as f32 * 0.28))
+    });
+    div().relative().flex_shrink_0().size(px(BOX)).children(dots)
+}
+
+/// A subagent's mark: three dots circling while it works, at rest once it stops; still when animations are off.
+pub fn orbit(id: impl Into<ElementId>, dot: Hsla, circling: bool) -> AnyElement {
+    if !circling || !enabled() {
+        return orbit_frame(dot, 0.).into_any_element();
+    }
+    orbit_frame(dot, 0.)
+        .with_animation(id, Animation::new(ORBIT).repeat(), move |_, turn| {
+            orbit_frame(dot, turn)
+        })
+        .into_any_element()
 }

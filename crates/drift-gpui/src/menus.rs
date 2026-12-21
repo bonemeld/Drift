@@ -19,8 +19,10 @@ use crate::modal::Modal;
 const ICON_BYTES: usize = 512 * 1024;
 
 pub struct Menus {
-    /// The conversation whose title is being edited in its sidebar row.
+    /// The conversation whose title is being edited, in its sidebar row or in the header.
     pub renaming: Option<String>,
+    /// The title is edited in the header rather than the sidebar.
+    pub in_header: bool,
     pub rename: Entity<InputState>,
 }
 
@@ -31,7 +33,11 @@ impl Menus {
             InputEvent::PressEnter { .. } | InputEvent::Blur => shell.finish_rename(true, cx),
             _ => {}
         });
-        let menus = Self { renaming: None, rename };
+        let menus = Self {
+            renaming: None,
+            in_header: false,
+            rename,
+        };
         (menus, typing)
     }
 }
@@ -175,11 +181,20 @@ impl Shell {
             return;
         };
         self.menus.renaming = Some(session_id);
+        self.menus.in_header = false;
         self.menus.rename.update(cx, |input, cx| {
             input.set_value(title, window, cx);
             input.focus(window, cx);
         });
         cx.notify();
+    }
+
+    /// Edits the open conversation's title where the header shows it.
+    pub fn rename_in_header(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.open_session(cx) {
+            self.start_rename(id, window, cx);
+            self.menus.in_header = self.menus.renaming.is_some();
+        }
     }
 
     /// Ends the edit of a title, keeping what was typed when `save` and it is a new title.

@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::Args;
 use crate::attention::Attention;
 use crate::choice::{self, Choice, Pick};
-use crate::design::{color, type_};
+use crate::design::{color, control, type_};
 use crate::engine::{Client, Control, Error, Frame};
 use crate::i18n::{t, t_with};
 use crate::mention::MentionState;
@@ -24,11 +24,12 @@ use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::Prompt;
 use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
 use drift_engine::store::Workspace;
-use gpui_kit::component::input::{InputEvent, Position, TextareaState};
+use gpui_kit::component::input::{Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AppContext as _, Bounds, Context, DragMoveEvent, Entity, ExternalPaths, Image, ImageFormat,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render, Styled as _, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, div, img, point, px, size, svg,
+    AnyElement, AppContext as _, Bounds, ClickEvent, Context, DragMoveEvent, Entity, ExternalPaths, Image, ImageFormat,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render,
+    StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowControlArea, WindowOptions, div, img, point, px, size, svg,
 };
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
@@ -203,6 +204,7 @@ impl Shell {
                 TranscriptEvent::Revert(undo) => this.revert(undo, window, cx),
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
+                TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::SwitchRetryModel => {
                     this.retry_switch = true;
                     this.model_picker.update(cx, |picker, cx| picker.show(window, cx));
@@ -448,14 +450,20 @@ impl Shell {
     }
 
     /// Tells the transcript where the open conversation is undone back to, if it is.
+    /// Tells the transcript what the open conversation's record says: where it is undone to, and whether it is a
+    /// thread spawned from another, which opens on the instruction it was given.
     fn share_revert(&self, cx: &mut Context<Self>) {
         let open = self.open_session(cx);
-        let marker = open
-            .and_then(|id| self.session(&id))
+        let session = open.and_then(|id| self.session(&id));
+        let marker = session
             .and_then(|session| session.revert.as_ref())
             .map(|revert| revert.message_id.clone());
-        self.transcript
-            .update(cx, |transcript, cx| transcript.set_revert(marker, cx));
+        let spawned =
+            session.is_some_and(|session| session.parent_id.is_some() && session.visibility == Visibility::Sibling);
+        self.transcript.update(cx, |transcript, cx| {
+            transcript.set_revert(marker, cx);
+            transcript.set_spawned(spawned, cx);
+        });
     }
 
     /// Undoes the open conversation back to the prompt `message_id`, and puts its text back in the composer.
@@ -673,7 +681,11 @@ impl Shell {
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         self.work.note(&event);
+        if matches!(event, Event::PartCreated { .. } | Event::PartUpdated { .. }) {
+            self.share_work(cx);
+        }
         if self.work.apply(&event) {
+            self.share_work(cx);
             return cx.notify();
         }
         if self.attention.apply(&event) {
@@ -1062,17 +1074,46 @@ impl Shell {
         .detach();
     }
 
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let title = self
-            .open_session(cx)
-            .and_then(|id| self.session(&id).map(|session| session.title.clone()))
-            .map(|title| {
-                if title.is_empty() {
-                    "New chat".to_string()
-                } else {
-                    title
+    /// The open conversation's title: double-click to rename it there.
+    fn header_title(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let open = self.open_session(cx)?;
+        let title = self.session(&open)?.title.clone();
+        if self.menus.in_header && self.menus.renaming.as_deref() == Some(open.as_str()) {
+            let field = div()
+                .w(px(400.))
+                .rounded(px(6.))
+                .bg(color::raised())
+                .px(px(8.))
+                .text_size(px(14.))
+                .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
+                    cx.stop_propagation();
+                    shell.finish_rename(false, cx);
+                }))
+                .child(Input::new(&self.menus.rename).appearance(false));
+            return Some(field.into_any_element());
+        }
+        let title = match title.is_empty() {
+            true => t("drift.thread.untitled").to_string(),
+            false => title,
+        };
+        let shown = div()
+            .id("header-title")
+            .min_w_0()
+            .max_w(px(560.))
+            .truncate()
+            .text_size(px(14.))
+            .text_color(color::ink())
+            .on_click(cx.listener(|shell, event: &ClickEvent, window, cx| {
+                if event.click_count() == 2 {
+                    shell.rename_in_header(window, cx);
                 }
-            });
+            }))
+            .child(title);
+        Some(control::hinted(shown, t("drift.thread.renameHint")).into_any_element())
+    }
+
+    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.header_title(cx);
         div()
             .flex()
             .flex_shrink_0()
@@ -1081,15 +1122,7 @@ impl Shell {
             .pl(px(16.))
             .border_b_1()
             .border_color(color::edge_soft())
-            .children(title.map(|title| {
-                div()
-                    .min_w_0()
-                    .max_w(px(560.))
-                    .truncate()
-                    .text_size(px(14.))
-                    .text_color(color::ink())
-                    .child(title)
-            }))
+            .children(title)
             .child(
                 div()
                     .id("header-drag")

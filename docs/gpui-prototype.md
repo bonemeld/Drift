@@ -98,6 +98,11 @@ composer, and nothing else.
   While a turn waits to retry, a red line takes Thinking's place with what the provider said, the countdown and
   attempt, and Switch model, which opens the composer's model picker and moves the waiting turn onto the pick
   (engine `POST /sessions/{id}/retry`). Stages: `reasoning`, `retry`.
+- Draws a subagent's call as its own row (`transcript/delegate.rs`): three dots orbiting while it works (resting
+  grey when done or queued, red when it failed), its description, the layers mark when it runs in the background,
+  its agent and, while it works, how many calls it has made and the one at work, and its time. Clicking it opens
+  the subagent's conversation. A thread spawned from another opens on a "New thread" note holding its instruction,
+  and double-clicking the header's title renames the conversation there. Stages: `click=X,Y`, `dclick=X,Y`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -315,7 +315,22 @@ pub fn own(scene: &Scene, index: usize, message: &MessageWithParts) -> Option<(A
         },
         _ => None,
     };
-    let note = note.or_else(|| nudged(&own)).or_else(|| command(&own, &typed));
+    let first = index == 0 && !scene.transcript.earlier;
+    let spawned = (scene.transcript.spawned && first && !typed.trim().is_empty()).then(|| {
+        let first = own.first().map_or(message.info.id.as_str(), |row| row.id.as_str());
+        let body = div().text_color(color::ink_muted()).child(typed.clone());
+        let note = Note::new(
+            first,
+            "icons/git-branch.svg",
+            t("drift.chat.spawned.instruction"),
+            typed.clone(),
+        );
+        (note.body(body), typed.clone())
+    });
+    let note = note
+        .or(spawned)
+        .or_else(|| nudged(&own))
+        .or_else(|| command(&own, &typed));
     note.map(|(note, text)| (note.render(scene, index), text))
 }
 

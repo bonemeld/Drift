@@ -2,6 +2,7 @@
 
 mod body;
 pub mod context;
+mod delegate;
 mod file;
 mod groups;
 mod message;
@@ -27,6 +28,8 @@ use gpui_kit::{
 
 use crate::design::color;
 use crate::engine::Client;
+use crate::work::Activity;
+use drift_engine::session::tasks::TaskRecord;
 use groups::{At, Group};
 
 /// The transcript's column, as Drift's `max-w-3xl`.
@@ -77,6 +80,12 @@ pub struct Transcript {
     reasoning: bool,
     /// The turn is waiting to try its request again, as the engine last said.
     retry: Option<retry::Retrying>,
+    /// The conversation is a thread spawned from another, whose first prompt is the instruction it was given.
+    spawned: bool,
+    /// The workers this conversation launched, as the engine last said.
+    tasks: Vec<TaskRecord>,
+    /// How far each of those workers has got, by its conversation.
+    activity: HashMap<String, Activity>,
 }
 
 /// A message to go to: by its place from the conversation's first, or by its id.
@@ -103,6 +112,8 @@ pub enum TranscriptEvent {
     RetryOn(drift_types::session::ModelRef),
     /// Choose another model for the turn waiting to retry.
     SwitchRetryModel,
+    /// Open a subagent's own conversation.
+    OpenSession(String),
     /// Undo the compaction prompt `boundary` before a failed summary, and compact again.
     RetryCompaction {
         boundary: String,
@@ -153,6 +164,9 @@ impl Transcript {
             images: RefCell::default(),
             reasoning: false,
             retry: None,
+            spawned: false,
+            tasks: Vec::new(),
+            activity: HashMap::new(),
         }
     }
 
@@ -234,6 +248,8 @@ impl Transcript {
         self.reading_earlier = false;
         self.set_running(false, cx);
         self.retry = None;
+        self.tasks.clear();
+        self.activity.clear();
         self.rows = 0;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
         cx.notify();
@@ -391,6 +407,28 @@ impl Transcript {
         self.remeasure_thinking(cx);
         self.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx));
         cx.notify();
+    }
+
+    pub fn set_spawned(&mut self, spawned: bool, cx: &mut Context<Self>) {
+        if self.spawned != spawned {
+            self.spawned = spawned;
+            self.remeasure(0, cx);
+            cx.notify();
+        }
+    }
+
+    /// The workers this conversation launched and how far each has got, for their rows.
+    pub fn set_delegation(
+        &mut self,
+        tasks: Vec<TaskRecord>,
+        activity: HashMap<String, Activity>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tasks != tasks || self.activity != activity {
+            self.tasks = tasks;
+            self.activity = activity;
+            cx.notify();
+        }
     }
 
     /// Whether the open conversation's turn is waiting to retry.

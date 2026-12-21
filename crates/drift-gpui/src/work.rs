@@ -10,6 +10,7 @@ use drift_engine::session::types::{Part, PartRow, Session, ToolStatus, Visibilit
 use gpui_kit::Context;
 
 use crate::app::Shell;
+use crate::tools::Call;
 
 #[derive(Default)]
 pub struct Work {
@@ -21,6 +22,16 @@ pub struct Work {
     children: HashMap<String, Vec<Session>>,
     /// Each running turn's open tool calls by part id, and whether each only waits on background work.
     calls: HashMap<String, HashMap<String, bool>>,
+    /// How far each conversation has got, as its calls arrive: what a subagent's row says while it works.
+    activity: HashMap<String, Activity>,
+}
+
+/// The calls a conversation has made since the window started following it, and the one at work now.
+#[derive(Clone, Default, PartialEq)]
+pub struct Activity {
+    pub tools: usize,
+    last: String,
+    pub current: Option<String>,
 }
 
 /// The background work a conversation has going: workers launched in the background, and commands.
@@ -85,6 +96,15 @@ impl Work {
         else {
             return;
         };
+        let activity = self.activity.entry(row.session_id.clone()).or_default();
+        if activity.last != row.id {
+            activity.tools += 1;
+            activity.last = row.id.clone();
+        }
+        let working = matches!(status, ToolStatus::Pending | ToolStatus::Running);
+        activity.current = working
+            .then(|| Call::of(&row.part).map(|call| call.label().title))
+            .flatten();
         let calls = self.calls.entry(row.session_id.clone()).or_default();
         match status {
             ToolStatus::Pending | ToolStatus::Running => {
@@ -94,6 +114,16 @@ impl Work {
                 calls.remove(&row.id);
             }
         }
+    }
+
+    /// The workers `session_id` launched, and how far each has got.
+    pub fn delegation(&self, session_id: &str) -> (Vec<TaskRecord>, HashMap<String, Activity>) {
+        let tasks = self.tasks.get(session_id).cloned().unwrap_or_default();
+        let activity = tasks
+            .iter()
+            .filter_map(|task| Some((task.session_id.clone(), self.activity.get(&task.session_id)?.clone())))
+            .collect();
+        (tasks, activity)
     }
 
     /// The turn has calls open and every one of them only waits on background work.
@@ -240,6 +270,16 @@ impl Shell {
         .detach();
     }
 
+    /// Tells the transcript about the open conversation's workers, for their rows.
+    pub fn share_work(&self, cx: &mut Context<Self>) {
+        let Some(open) = self.open_session(cx) else {
+            return;
+        };
+        let (tasks, activity) = self.work.delegation(&open);
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_delegation(tasks, activity, cx));
+    }
+
     /// Reads a conversation's workers, commands and subagents' conversations, as opening it or a restart needs.
     pub fn read_work(&mut self, session_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
@@ -250,6 +290,7 @@ impl Shell {
             this.update(cx, |this, cx| {
                 if let Ok(tasks) = tasks {
                     this.work.tasks.insert(session_id.clone(), tasks);
+                    this.share_work(cx);
                 }
                 if let Ok(processes) = processes {
                     this.work.processes.insert(session_id.clone(), processes);

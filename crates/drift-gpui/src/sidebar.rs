@@ -356,7 +356,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             crate::menus::session_menu(menu, &shell, &id, window, cx)
         }
     };
-    if shell.menus.renaming.as_deref() == Some(session.id.as_str()) {
+    if shell.menus.renaming.as_deref() == Some(session.id.as_str()) && !shell.menus.in_header {
         let field = div()
             .flex_1()
             .min_w_0()

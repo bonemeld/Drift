@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::At;
-use super::{Scene, body};
+use super::{Scene, body, delegate};
 use crate::design::{color, control, motion, type_};
 use crate::i18n::{find, t, t_with};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -19,7 +19,7 @@ const SHELL_OPEN_AFTER_MS: i64 = 5000;
 const HEAD: &str = "tool-head";
 
 /// The time a call took, or has taken so far; `None` before it starts.
-fn elapsed(call: &Call, now: i64) -> Option<i64> {
+pub(super) fn elapsed(call: &Call, now: i64) -> Option<i64> {
     let start = call.started_at.filter(|_| call.status != ToolStatus::Pending)?;
     let end = match call.active() {
         true => now,
@@ -82,7 +82,7 @@ fn covered(calls: &[Call], now: i64) -> Option<i64> {
     Some(total + to - from)
 }
 
-fn timing(ms: Option<i64>) -> Option<AnyElement> {
+pub(super) fn timing(ms: Option<i64>) -> Option<AnyElement> {
     let label = duration_label(ms?)?;
     Some(
         div()
@@ -96,7 +96,7 @@ fn timing(ms: Option<i64>) -> Option<AnyElement> {
 }
 
 /// A row's clickable line: what it holds, and whether it is open.
-fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
+pub(super) fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .group(HEAD)
@@ -115,7 +115,7 @@ fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
 }
 
 /// What a row is: muted until the pointer is on its header, breathing while it is at work.
-fn title(id: &str, text: String, active: bool, mono: bool, shrink: bool) -> AnyElement {
+pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bool) -> AnyElement {
     let title = div()
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::ink_muted())
@@ -145,7 +145,7 @@ fn subtitle(text: String, mono: bool) -> AnyElement {
         .into_any_element()
 }
 
-fn chevron(open: bool) -> AnyElement {
+pub(super) fn chevron(open: bool) -> AnyElement {
     let icon = match open {
         true => "icons/chevron-down.svg",
         false => "icons/chevron-right.svg",
@@ -159,7 +159,7 @@ fn chevron(open: bool) -> AnyElement {
         .into_any_element()
 }
 
-fn waiting_dot(id: &str) -> AnyElement {
+pub(super) fn waiting_dot(id: &str) -> AnyElement {
     let dot = div()
         .id(SharedString::from(format!("waits-{id}")))
         .size(px(6.))
@@ -204,6 +204,9 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     let call = Call::of(&row.part)?;
     if call.hidden() {
         return None;
+    }
+    if let Some(delegated) = delegate::row(scene, at, row, &call) {
+        return Some(delegated);
     }
     let label = call.label();
     let waiting = scene.transcript.awaits(&row.part);
