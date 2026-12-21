@@ -165,3 +165,38 @@ async fn stop_ends_a_script_that_never_finishes() {
         "{output}"
     );
 }
+
+/// A shell line that waits a second, then writes `name`.
+fn slow_write(name: &str) -> String {
+    match crate::tool::bash::Bash::detect().shell() {
+        crate::tool::bash::Shell::Bash(_) => format!("sleep 1 && echo done > {name}"),
+        crate::tool::bash::Shell::PowerShell(_) => format!("Start-Sleep 1; Set-Content {name} done"),
+    }
+}
+
+#[tokio::test]
+async fn shell_writes_in_a_script_run_together_and_share_one_undo_record() {
+    let h = code_mode_harness().await;
+    let calls = json!([slow_write("one.txt"), slow_write("two.txt"), slow_write("three.txt")]);
+    let source = format!("await Promise.all({calls}.map((command) => tools.bash(command)));\ntext('written');");
+    h.provider.push(exec("call_x", &source)).push(text("done"));
+    let started = std::time::Instant::now();
+    h.engine.submit(&h.session.id, prompt("write three")).await.await_ok();
+    until_idle(&h).await;
+
+    assert!(
+        started.elapsed() < Duration::from_millis(2500),
+        "ran one after another: {:?}",
+        started.elapsed()
+    );
+    let messages = transcript(&h);
+    let recorded: Vec<Vec<String>> = messages[1].parts[1..]
+        .iter()
+        .filter_map(|row| tool(row).metadata?.changes.clone())
+        .map(|changes| changes.into_iter().map(|change| change.path).collect())
+        .collect();
+    assert_eq!(recorded.len(), 1, "one record for the group: {recorded:?}");
+    let mut files = recorded[0].clone();
+    files.sort();
+    assert_eq!(files, ["one.txt", "three.txt", "two.txt"]);
+}

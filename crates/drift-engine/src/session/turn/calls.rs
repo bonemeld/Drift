@@ -11,6 +11,8 @@ pub(super) struct PreparedCall {
     pub(super) tool: Arc<dyn Tool>,
     pub(super) input: Value,
     rewritten: bool,
+    /// A script's shell write whose undo capture its group shares (`code_cells::writes`), so it takes none itself.
+    pub(super) shared: bool,
 }
 
 struct CallResult {
@@ -165,7 +167,7 @@ impl Engine {
                 return refused;
             }
         }
-        let capture = match self.before_write(scope, row, touches).await {
+        let capture = match self.before_write(scope, row, touches.filter(|_| !call.shared)).await {
             Ok(capture) => capture,
             Err(outcome) => return outcome,
         };
@@ -290,6 +292,7 @@ impl Engine {
             tool,
             input,
             rewritten,
+            shared: false,
         })
     }
 

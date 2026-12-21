@@ -9,8 +9,7 @@ use futures_util::stream::FuturesUnordered;
 use std::pin::Pin;
 use std::time::Instant;
 
-/// Calls a script may have running at once; an unnamed write takes them all, so it runs alone.
-const LANES: u32 = 64;
+mod writes;
 
 /// How long a stopped script has to report its end, so what it printed before the stop is kept.
 const STOP_DRAIN: Duration = Duration::from_secs(1);
@@ -164,7 +163,7 @@ impl Engine {
     ) -> (Status, Gathered) {
         let mut gathered = Gathered::default();
         let mut events = cell.events.lock().await;
-        let lanes = tokio::sync::Semaphore::new(LANES as usize);
+        let gate = writes::Gate::new();
         let mut running: FuturesUnordered<Nested<'_>> = FuturesUnordered::new();
         let deadline = tokio::time::sleep(yield_after);
         tokio::pin!(deadline);
@@ -186,7 +185,7 @@ impl Engine {
                     Some(code_mode::Event::Call { id: call_id, tool, input }) => {
                         made += 1;
                         let nested = NestedCall { number: made, call_id, tool, input };
-                        running.push(self.nested(scope, call, &lanes, nested));
+                        running.push(self.nested(scope, call, &gate, nested));
                     }
                     Some(code_mode::Event::Done(ending)) => break ended(ending),
                     Some(code_mode::Event::Yield) => break Status::Running(id.into()),
@@ -210,7 +209,7 @@ impl Engine {
         self: &'a Arc<Self>,
         scope: &'a CallScope<'a>,
         driver: &'a PreparedCall,
-        lanes: &'a tokio::sync::Semaphore,
+        gate: &'a writes::Gate,
         nested: NestedCall,
     ) -> Nested<'a> {
         Box::pin(async move {
@@ -248,11 +247,20 @@ impl Engine {
             };
             self.hub.publish(Event::PartCreated { part: row.clone() });
 
-            if let Ok(prepared) = self.prepare_call(scope, &mut row).await {
-                let alone = prepared.tool.call_mutates(&prepared.input)
-                    && prepared.tool.touches(&prepared.context, &prepared.input).is_none();
-                let _lane = lanes.acquire_many(if alone { LANES } else { 1 }).await;
-                self.run_call(scope, &mut row, prepared).await;
+            if let Ok(mut prepared) = self.prepare_call(scope, &mut row).await {
+                let _lane = gate.lane().await;
+                let kind = writes::Kind::of(&prepared);
+                prepared.shared = kind == Some(writes::Kind::Shell);
+                let entered = match kind {
+                    Some(kind) => self.enter_write(scope, gate, kind, &mut row).await,
+                    None => true,
+                };
+                if entered {
+                    self.run_call(scope, &mut row, prepared).await;
+                }
+                if entered && kind.is_some() {
+                    self.leave_write(scope, gate, &mut row).await;
+                }
             }
             let (result, images) = settled(&row);
 
