@@ -1,0 +1,85 @@
+//! A file sent with a prompt: an image as a thumbnail, anything else as a chip with its kind and name.
+
+use std::sync::Arc;
+
+use base64::Engine as _;
+use gpui_kit::{
+    AnyElement, Image, ImageFormat, IntoElement, ObjectFit, ParentElement as _, Styled as _, StyledImage as _, div,
+    img, px,
+};
+
+use super::{Scene, Transcript};
+use crate::design::{color, type_};
+use crate::i18n::t;
+
+/// A part's file, as its row holds it.
+pub struct Sent<'a> {
+    pub id: &'a str,
+    pub mime: &'a str,
+    pub name: &'a str,
+    pub url: &'a str,
+    /// Set for an `@` mention: the workspace path it named.
+    pub path: Option<&'a str>,
+}
+
+impl Transcript {
+    /// The image a data URL holds, decoded once per part.
+    fn image(&self, id: &str, mime: &str, url: &str) -> Option<Arc<Image>> {
+        let mut images = self.images.borrow_mut();
+        let decoded = images.entry(id.to_string()).or_insert_with(|| {
+            let format = ImageFormat::from_mime_type(mime)?;
+            let (_, data) = url.strip_prefix("data:")?.split_once(";base64,")?;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+            Some(Arc::new(Image::from_bytes(format, bytes)))
+        });
+        decoded.clone()
+    }
+}
+
+fn kind(mime: &str) -> &'static str {
+    t(match mime {
+        "application/pdf" => "drift.attachment.kind.pdf",
+        "text/csv" | "text/tab-separated-values" => "drift.attachment.kind.csv",
+        _ if mime.starts_with("image/") => "drift.attachment.kind.image",
+        _ => "drift.attachment.kind.text",
+    })
+}
+
+pub fn view(scene: &Scene, file: Sent) -> AnyElement {
+    if let Some(image) = scene.transcript.image(file.id, file.mime, file.url) {
+        return img(image)
+            .size(px(80.))
+            .object_fit(ObjectFit::Cover)
+            .rounded(px(6.))
+            .border_1()
+            .border_color(color::edge())
+            .into_any_element();
+    }
+    let label = div()
+        .rounded(px(4.))
+        .bg(color::overlay())
+        .px(px(4.))
+        .py(px(1.))
+        .font_family(type_::CODE_FONT)
+        .text_size(px(9.6))
+        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+        .text_color(color::accent())
+        .child(kind(file.mime).to_uppercase());
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(color::edge())
+        .bg(color::raised())
+        .pl(px(6.))
+        .pr(px(8.))
+        .py(px(4.))
+        .text_size(px(12.))
+        .text_color(color::ink_muted())
+        .child(label)
+        .child(div().truncate().child(file.path.unwrap_or(file.name).to_string()))
+        .into_any_element()
+}

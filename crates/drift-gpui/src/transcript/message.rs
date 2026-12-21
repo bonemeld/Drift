@@ -1,6 +1,6 @@
 //! One message's row: a person's prompt as a bubble, a reply as its text and tool rows in the order written.
 
-use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, Role};
+use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, PartRow, Role};
 use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::{
     AnyElement, ClipboardItem, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, tool};
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, tool};
 use crate::clock::time_of_day;
 use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
@@ -65,9 +65,10 @@ pub fn text(message: &MessageWithParts) -> String {
 pub fn user(scene: &Scene, message: &MessageWithParts, thinking: Option<Option<String>>) -> AnyElement {
     let text = text(message);
     let mut notices = Vec::new();
+    let mut files = Vec::new();
     for row in &message.parts {
         match &row.part {
-            Part::File { name, .. } => notices.push(file_chip(name)),
+            Part::File { .. } => files.extend(sent(scene, row)),
             Part::TaskResult {
                 description, outcome, ..
             } => notices.push(notice(&format!("Subagent {outcome}"), description)),
@@ -87,27 +88,56 @@ pub fn user(scene: &Scene, message: &MessageWithParts, thinking: Option<Option<S
     let column = div().flex().flex_col().items_end().gap(px(6.)).pt(px(12.)).pb(px(8.));
     let column = column.children(notices);
     let thinking = thinking.map(|heading| div().w_full().child(thinking_line(heading)));
-    if text.trim().is_empty() {
+    let files = (!files.is_empty()).then(|| {
+        div()
+            .max_w(px(COLUMN * 0.85))
+            .flex()
+            .flex_wrap()
+            .justify_end()
+            .gap(px(6.))
+            .children(files)
+    });
+    if text.trim().is_empty() && files.is_none() {
         return column.children(thinking).into_any_element();
     }
+    let bubble = (!text.trim().is_empty()).then(|| {
+        div()
+            .max_w(px(COLUMN * 0.85))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(color::edge())
+            .bg(color::surface())
+            .px(px(12.))
+            .py(px(6.))
+            .text_size(px(15.))
+            .line_height(px(24.75))
+            .text_color(color::ink())
+            .child(text.clone())
+    });
     column
-        .child(
-            div()
-                .max_w(px(COLUMN * 0.85))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(color::edge())
-                .bg(color::surface())
-                .px(px(12.))
-                .py(px(6.))
-                .text_size(px(15.))
-                .line_height(px(24.75))
-                .text_color(color::ink())
-                .child(text.clone()),
-        )
+        .children(files)
+        .children(bubble)
         .child(user_actions(scene, message, text))
         .children(thinking)
         .into_any_element()
+}
+
+/// A file part as sent.
+fn sent(scene: &Scene, row: &PartRow) -> Option<AnyElement> {
+    let Part::File {
+        mime, name, url, path, ..
+    } = &row.part
+    else {
+        return None;
+    };
+    let file = file::Sent {
+        id: &row.id,
+        mime,
+        name,
+        url,
+        path: path.as_deref(),
+    };
+    Some(file::view(scene, file))
 }
 
 /// A small icon button in a message's footer.
@@ -254,19 +284,6 @@ fn notice(what: &str, description: &str) -> AnyElement {
         .into_any_element()
 }
 
-fn file_chip(name: &str) -> AnyElement {
-    div()
-        .rounded(px(6.))
-        .border_1()
-        .border_color(color::edge())
-        .px(px(8.))
-        .py(px(2.))
-        .text_size(px(12.))
-        .text_color(color::ink_muted())
-        .child(name.to_string())
-        .into_any_element()
-}
-
 /// A line across the column with a word in it, where the conversation changes footing.
 fn divider(label: &str) -> AnyElement {
     let rule = || div().flex_1().h(px(1.)).bg(color::edge());
@@ -338,7 +355,7 @@ fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     match &row.part {
         Part::Text { text } => Some(markdown(&row.id, text, &scene.transcript.style)),
         Part::ToolCall { .. } => tool::call_row(scene, at, row),
-        Part::File { name, .. } => Some(file_chip(name)),
+        Part::File { .. } => sent(scene, row),
         Part::Compaction { .. } => Some(divider(t("drift.context.compacted"))),
         _ => None,
     }

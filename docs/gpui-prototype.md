@@ -54,7 +54,8 @@ composer, and nothing else.
 - Attaches files (`attach.rs`) from the paperclip, a drop anywhere on the window, or an image pasted into the
   composer. Each is sniffed by its first bytes, then its name: text and tables go as text, images and PDFs as
   data URLs, archives, binaries and files over the web app's size limits are refused in the notice line. Staged
-  files show over the text box with a thumbnail or icon, their size, and a remove button.
+  files show over the text box with a thumbnail or icon, their size, and a remove button. A sent prompt shows its
+  images as thumbnails (each decoded once, as it is first drawn) and other files as chips with their kind.
 - Chooses the agent, model and thinking level from the composer's three pickers (`picker.rs`: a chip opening a
   list with a search box, groups, and the arrow keys, Enter and Escape). What a prompt runs with (`choice.rs`)
   is what the conversation picked, else what it last ran with, else what this device last chose; the model list

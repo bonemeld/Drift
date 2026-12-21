@@ -1,11 +1,14 @@
 //! The open conversation: its messages kept in step with the engine's events, drawn in a virtual list.
 
 mod body;
+mod file;
 mod groups;
 mod message;
 mod tool;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use drift_engine::event::Event;
@@ -64,6 +67,8 @@ pub struct Transcript {
     rows: usize,
     /// Model names by `provider/model`, as the catalog has them.
     models: HashMap<String, String>,
+    /// Images sent with prompts, by part, decoded as they are first drawn.
+    images: RefCell<HashMap<String, Option<Arc<gpui_kit::Image>>>>,
 }
 
 /// An undo back to the prompt `message_id`, and its files unless `keep_files`; `text` goes back in the composer.
@@ -123,6 +128,7 @@ impl Transcript {
             revert_at: None,
             rows: 0,
             models: HashMap::new(),
+            images: RefCell::default(),
         }
     }
 
@@ -195,6 +201,7 @@ impl Transcript {
     pub fn open(&mut self, session_id: Option<String>, cx: &mut Context<Self>) {
         self.session_id = session_id.clone();
         self.messages.clear();
+        self.images.get_mut().clear();
         self.groups.clear();
         self.opened.clear();
         self.thinking_at = None;
