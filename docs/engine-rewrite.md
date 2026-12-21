@@ -2412,6 +2412,11 @@ code until he picks.
   - `user-agent: opencode/<version> (<os>; <arch>) Drift/<version>`, Codex's
     `originator/version (os; arch) client` form, so the agent agrees with `originator: opencode`.
   - `session-id`, the session, so the backend keeps a conversation's requests together.
+  - `thread-id` and `x-client-request-id`, the conversation itself, as Codex 0.179 names its thread
+    in both, and `x-codex-beta-features: remote_compaction_v2`, as Codex and opencode send it.
+  - An SSE body compressed with zstd (`content-encoding: zstd`, level 3), as Codex and opencode send
+    it: the backend refuses an uncompressed body over about 1 MiB, which a long conversation on an
+    872k window passes. Checked live on 2026-12-21.
   - `x-openai-internal-codex-residency: us` only when the access token claims
     `chatgpt_compute_residency: us`. Codex has no other residency value and never names another
     region.

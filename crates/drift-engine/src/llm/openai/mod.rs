@@ -29,6 +29,10 @@ const API_BASE_URL: &str = "https://api.openai.com/v1";
 pub(crate) const CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 /// The client identity the Codex backend expects on subscription traffic.
 const CODEX_ORIGINATOR: &str = "opencode";
+/// Codex's own beta features, which opencode sends too.
+const CODEX_BETA_FEATURES: &str = "remote_compaction_v2";
+/// Fast enough to cost nothing beside the request; a long conversation still shrinks several times over.
+const ZSTD_LEVEL: i32 = 3;
 
 #[derive(Clone, Debug)]
 pub struct OpenAi {
@@ -83,7 +87,8 @@ impl OpenAi {
         let turn = turn_state::Turn::of(request).filter(|_| subscription);
         // A socket refuses a PDF in any request after its first ("requires preparation"); SSE takes them all.
         if self.sse_only || carries_pdf(request) {
-            return self.stream_http(http.json(&body(request, subscription)), turn).await;
+            let http = self.with_body(http, &body(request, subscription), subscription)?;
+            return self.stream_http(http, turn).await;
         }
 
         // The SSE request's URL and headers also authenticate the WebSocket upgrade.
@@ -105,7 +110,29 @@ impl OpenAi {
             return Ok(stream);
         }
 
-        self.stream_http(http.json(&prepared.body), turn).await
+        let http = self.with_body(http, &prepared.body, subscription)?;
+        self.stream_http(http, turn).await
+    }
+
+    /// The body as JSON, compressed with zstd for the Codex backend as Codex sends it: the backend refuses an
+    /// uncompressed body over about 1 MiB, which a long conversation passes.
+    fn with_body(
+        &self,
+        http: reqwest::RequestBuilder,
+        body: &Value,
+        subscription: bool,
+    ) -> Result<reqwest::RequestBuilder, Error> {
+        if !subscription || self.base_url.is_some() {
+            return Ok(http.json(body));
+        }
+        let json = serde_json::to_vec(body).map_err(|error| Error::Malformed(error.to_string()))?;
+        let compressed =
+            zstd::encode_all(json.as_slice(), ZSTD_LEVEL).map_err(|error| Error::Transport(error.to_string()))?;
+
+        Ok(http
+            .header("content-type", "application/json")
+            .header("content-encoding", "zstd")
+            .body(compressed))
     }
 
     /// The authenticated `POST /responses`, with the mode's headers, before its body.
@@ -199,6 +226,11 @@ fn codex_headers(mut http: reqwest::RequestBuilder, request: &Request) -> reqwes
     if let Some(session) = &request.cache_key {
         http = http.header("session-id", session);
     }
+    // The conversation itself, as Codex names its thread in both headers.
+    if let Some(thread) = &request.connection {
+        http = http.header("thread-id", thread).header("x-client-request-id", thread);
+    }
+    http = http.header("x-codex-beta-features", CODEX_BETA_FEATURES);
     let tier = request
         .mode
         .as_ref()
@@ -359,6 +391,9 @@ mod tests {
             let header =
                 |index: usize, name: &str| sent[index].get(name).map(|value| value.to_str().unwrap().to_string());
             assert_eq!(header(0, "session-id").as_deref(), Some("ses_pin"));
+            assert_eq!(header(0, "thread-id").as_deref(), Some("ses_pin"));
+            assert_eq!(header(0, "x-client-request-id").as_deref(), Some("ses_pin"));
+            assert_eq!(header(0, "x-codex-beta-features").as_deref(), Some("remote_compaction_v2"));
             assert_eq!(header(0, "chatgpt-account-id").as_deref(), Some("acct"));
             assert_eq!(
                 header(0, "x-codex-routing-hint"),
@@ -378,6 +413,27 @@ mod tests {
             assert_eq!(header(0, "x-codex-turn-state"), None);
             assert_eq!(header(1, "x-codex-turn-state").as_deref(), Some("pin-0"));
             assert_eq!(header(2, "x-codex-turn-state"), None);
+        }
+
+        #[test]
+        fn a_codex_body_goes_compressed_and_an_api_key_s_plain() {
+            let provider = OpenAi::default();
+            let body = json!({ "model": "gpt-6.3-astra", "input": "x".repeat(4096) });
+            let built = |subscription: bool| {
+                let http = provider.client.post(format!("{CODEX_BASE_URL}/responses"));
+                provider.with_body(http, &body, subscription).unwrap().build().unwrap()
+            };
+
+            let codex = built(true);
+            assert_eq!(codex.headers()["content-encoding"], "zstd");
+            let sent = codex.body().unwrap().as_bytes().unwrap();
+            assert!(sent.len() < 512, "{} bytes", sent.len());
+            let read: Value = serde_json::from_slice(&zstd::decode_all(sent).unwrap()).unwrap();
+            assert_eq!(read, body);
+
+            let api = built(false);
+            assert!(api.headers().get("content-encoding").is_none());
+            assert_eq!(serde_json::from_slice::<Value>(api.body().unwrap().as_bytes().unwrap()).unwrap(), body);
         }
     }
 
