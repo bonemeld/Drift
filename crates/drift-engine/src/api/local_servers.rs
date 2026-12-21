@@ -14,9 +14,9 @@ use crate::config;
 use crate::llm::local::LOCAL;
 
 /// A local server as the engine reaches it.
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct LocalServer {
+pub struct LocalServer {
     /// Where the engine asks for its models.
     pub address: String,
     /// Where it listens unless the user says otherwise.
@@ -26,9 +26,9 @@ pub(super) struct LocalServer {
     pub context_limit: Option<u64>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct LocalServerInput {
+pub struct LocalServerInput {
     /// An http or https address; absent or empty for the default.
     #[serde(default)]
     pub address: Option<String>,

@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use super::connect::{self, Connect};
+use super::{local, options};
 use crate::app::Shell;
 use crate::design::color;
 use crate::i18n::t;
@@ -33,6 +34,8 @@ pub struct Providers {
     route: Option<String>,
     notice: Option<(Tone, String)>,
     pub connect: Connect,
+    pub local: local::Local,
+    pub options: options::Options,
     _typing: Subscription,
 }
 
@@ -50,6 +53,8 @@ impl Providers {
             route: None,
             notice: None,
             connect: Connect::new(window, cx),
+            local: local::Local::new(window, cx),
+            options: Default::default(),
             _typing: typing,
         }
     }
@@ -151,7 +156,7 @@ impl Shell {
             .map_or_else(|| id.to_string(), |provider| provider.name.clone())
     }
 
-    fn fold_provider_row(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn fold_provider_row(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(providers) = self.providers_state() else {
             return;
         };
@@ -161,7 +166,22 @@ impl Shell {
         };
         providers.route = None;
         providers.connect.reset(window, cx);
+        self.read_open_provider(window, cx);
         cx.notify();
+    }
+
+    /// Reads what the open row shows beyond the catalog: Ollama's address, a provider's options.
+    fn read_open_provider(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(provider) = self.open_provider() else { return };
+        if let Some(providers) = self.providers_state() {
+            providers.options = Default::default();
+        }
+        if provider == "ollama" {
+            self.read_ollama(window, cx);
+        }
+        if options::has_options(&provider) {
+            self.read_provider_options(provider, cx);
+        }
     }
 
     fn pick_route(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -170,6 +190,7 @@ impl Shell {
         };
         providers.route = Some(id);
         providers.connect.reset(window, cx);
+        self.read_open_provider(window, cx);
         cx.notify();
     }
 }
@@ -206,7 +227,7 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
             continue;
         }
         rows.push(heading(label));
-        rows.extend(group.iter().map(|entry| row(providers, entry, cx)));
+        rows.extend(group.iter().map(|entry| row(shell, providers, entry, cx)));
     }
     div()
         .flex()
@@ -294,7 +315,7 @@ pub fn mark_tile(provider: &str, size: f32) -> impl IntoElement {
         )
 }
 
-fn row(providers: &Providers, entry: &Entry, cx: &mut Context<Shell>) -> AnyElement {
+fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<Shell>) -> AnyElement {
     let open = providers.expanded.as_deref() == Some(entry.id);
     let id = entry.id.to_string();
     let chevron = match open {
@@ -326,11 +347,8 @@ fn row(providers: &Providers, entry: &Entry, cx: &mut Context<Shell>) -> AnyElem
             head.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color::ok()))
         })
         .child(svg().path(chevron).size(px(14.)).text_color(color::ink_faint()));
-    let panel = open.then(|| {
-        let route = shown(&entry.routes, providers.route.as_deref());
-        let tabs = (entry.routes.len() > 1).then(|| route_tabs(&entry.routes, route, cx));
-        route.map(|route| connect::render(&providers.connect, route, tabs, cx))
-    });
+    let route = shown(&entry.routes, providers.route.as_deref()).filter(|_| open);
+    let panel = route.map(|route| panel(shell, providers, entry, route, cx));
     div()
         .overflow_hidden()
         .rounded(px(12.))
@@ -342,8 +360,30 @@ fn row(providers: &Providers, entry: &Entry, cx: &mut Context<Shell>) -> AnyElem
         })
         .when(open, |row| row.bg(color::raised().opacity(0.25)))
         .child(head)
-        .children(panel.flatten())
+        .children(panel.into_iter().flatten())
         .into_any_element()
+}
+
+/// What an open row shows: a local server's own panel or the connect panel, then the provider's options.
+fn panel(
+    shell: &Shell,
+    providers: &Providers,
+    entry: &Entry,
+    route: &ProviderStatus,
+    cx: &mut Context<Shell>,
+) -> Vec<AnyElement> {
+    let main = match route.id.as_str() {
+        "lmstudio" => local::lm_studio(shell, &providers.local, cx),
+        "ollama" => local::ollama(shell, &providers.local, cx),
+        _ => {
+            let tabs = (entry.routes.len() > 1).then(|| route_tabs(&entry.routes, Some(route), cx));
+            connect::render(&providers.connect, route, tabs, cx)
+        }
+    };
+    let options = (route.connected && options::has_options(&route.id))
+        .then(|| options::render(&providers.options, &route.id, cx))
+        .flatten();
+    std::iter::once(main).chain(options).collect()
 }
 
 fn route_tabs(routes: &[&ProviderStatus], shown: Option<&ProviderStatus>, cx: &mut Context<Shell>) -> Vec<AnyElement> {

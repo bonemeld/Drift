@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use drift_engine::api::asides::{AsideAnswer, AsideBody};
 use drift_engine::api::images::BlobImage;
+use drift_engine::api::local_servers::{LocalServer, LocalServerInput};
 use drift_engine::api::provider_accounts::{AccountChangeBody, AccountOrderBody};
 use drift_engine::api::providers::{
     ApiKeyBody, OAuthFinishBody, OAuthMode, OAuthStartBody, OAuthStarted, ProviderStatus,
@@ -517,6 +518,17 @@ impl Client {
     pub async fn remove_account(&self, provider: &str, account: &str) -> Result<(), Error> {
         let path = format!("/providers/{}/accounts/{}", encoded(provider), encoded(account));
         self.send(Method::DELETE, path, None).await
+    }
+
+    /// Where a local server (Ollama, LM Studio) listens and the largest window its models run with.
+    pub async fn local_server(&self, provider: &str) -> Result<LocalServer, Error> {
+        self.get(format!("/providers/{}/server", encoded(provider))).await
+    }
+
+    /// Saves the address and limit; the engine asks the server again before answering.
+    pub async fn set_local_server(&self, provider: &str, input: &LocalServerInput) -> Result<LocalServer, Error> {
+        self.put(format!("/providers/{}/server", encoded(provider)), input)
+            .await
     }
 
     /// Each account's plan usage; none when the provider reports no plan.

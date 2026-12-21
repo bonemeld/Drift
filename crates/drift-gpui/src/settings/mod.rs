@@ -3,6 +3,8 @@
 
 mod accounts;
 mod connect;
+mod local;
+mod options;
 mod providers;
 mod usage;
 

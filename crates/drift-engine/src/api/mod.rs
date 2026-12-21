@@ -17,7 +17,7 @@ pub mod images;
 mod local;
 pub use axum::http::Method;
 pub use local::{Answer, Local};
-mod local_servers;
+pub mod local_servers;
 mod lsp;
 mod mcp;
 mod permissions;
