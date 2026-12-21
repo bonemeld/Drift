@@ -12,9 +12,10 @@ use crate::engine::{Client, Control, Error, Frame};
 use crate::i18n::{t, t_with};
 use crate::picker::{Picker, PickerEvent};
 use crate::prefs::Prefs;
+use crate::slash::SlashState;
 use crate::transcript::{Transcript, TranscriptEvent, Undo};
 use drift_engine::api::providers::ProviderStatus;
-use drift_engine::config::Agent;
+use drift_engine::config::{Agent, Command as WorkspaceCommand};
 use drift_engine::event::{Event, SessionStatus};
 use drift_engine::permission::Request as PermissionRequest;
 use drift_engine::question::Request as QuestionRequest;
@@ -77,6 +78,11 @@ pub struct Shell {
     pub providers: Vec<ProviderStatus>,
     /// The agents each workspace defines, read when it is first chosen.
     agents: HashMap<String, Vec<Agent>>,
+    /// The commands each workspace defines, read with its agents.
+    pub commands: HashMap<String, Vec<WorkspaceCommand>>,
+    pub slash: SlashState,
+    /// The base the window is drawn in.
+    theme: String,
     pub prefs: Prefs,
     /// What was picked in the composer for a conversation and not yet sent with a prompt.
     picks: HashMap<String, Pick>,
@@ -111,6 +117,10 @@ pub fn run(client: Client, args: Args) {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            let mut args = args;
+            if args.theme.is_empty() {
+                args.theme = Prefs::load(&args.data_dir).theme.unwrap_or_default();
+            }
             color::apply(&args.theme, cx);
             let options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
@@ -145,11 +155,15 @@ impl Shell {
                 .auto_grow(1, 8)
                 .submit_on_enter(true)
         });
-        let submitted = cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.send(window, cx);
-            }
-        });
+        let submitted = cx.subscribe_in(
+            &composer,
+            window,
+            |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { shift: false, .. } => this.send(window, cx),
+                InputEvent::Change => this.slash_edited(cx),
+                _ => {}
+            },
+        );
 
         let (attention, typing) = Attention::new(window, cx);
         let asked = cx.subscribe_in(
@@ -157,7 +171,7 @@ impl Shell {
             window,
             |this, _, event: &TranscriptEvent, window, cx| match event {
                 TranscriptEvent::Revert(undo) => this.revert(undo, window, cx),
-                TranscriptEvent::Fork { message_id } => this.fork(message_id.clone(), window, cx),
+                TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
             },
         );
         let mut subscriptions = vec![submitted, typing, asked];
@@ -184,6 +198,9 @@ impl Shell {
             workspaces: Vec::new(),
             providers: Vec::new(),
             agents: HashMap::new(),
+            commands: HashMap::new(),
+            slash: SlashState::default(),
+            theme: args.theme.clone(),
             prefs: Prefs::load(&args.data_dir),
             picks: HashMap::new(),
             agent_picker,
@@ -217,6 +234,13 @@ impl Shell {
         #[cfg(feature = "snapshot")]
         if shell.stage.as_deref() == Some("open") {
             shell.transcript.update(cx, |transcript, _| transcript.open_all = true);
+        }
+        // `--stage /fo`: a draft that starts a command, so the menu can be looked at.
+        #[cfg(feature = "snapshot")]
+        if let Some(draft) = shell.stage.clone().filter(|stage| stage.starts_with('/')) {
+            shell
+                .composer
+                .update(cx, |composer, cx| composer.set_value(draft, window, cx));
         }
         if let Some(path) = args.snapshot.clone() {
             snapshot(path, args.wait, window, cx);
@@ -328,9 +352,19 @@ impl Shell {
         cx.notify();
     }
 
-    fn inform(&mut self, text: String, cx: &mut Context<Self>) {
+    pub fn inform(&mut self, text: String, cx: &mut Context<Self>) {
         self.notice = Some(Notice { text, error: false });
         cx.notify();
+    }
+
+    /// `/theme`: the next base, kept for next time.
+    pub fn cycle_theme(&mut self, cx: &mut Context<Self>) {
+        let at = color::BASES.iter().position(|base| base.id == self.theme);
+        let next = color::BASES[at.map_or(1, |at| (at + 1) % color::BASES.len())].id;
+        self.theme = next.to_string();
+        color::apply(next, cx);
+        self.prefs.update(|prefs| prefs.theme = Some(next.to_string()));
+        cx.refresh_windows();
     }
 
     /// Gives the transcript the catalog's model names, for its footers.
@@ -362,7 +396,7 @@ impl Shell {
     }
 
     /// Undoes the open conversation back to the prompt `message_id`, and puts its text back in the composer.
-    fn revert(&mut self, undo: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn revert(&mut self, undo: &Undo, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session) = self.open_session(cx) else {
             return;
         };
@@ -432,13 +466,13 @@ impl Shell {
     }
 
     /// A new conversation with the open one's history through `message_id`, opened if the user is still here.
-    fn fork(&mut self, message_id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn fork(&mut self, message_id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self.open_session(cx) else {
             return;
         };
         let client = self.client.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let forked = client.fork(&source, &message_id).await;
+            let forked = client.fork(&source, message_id.as_deref()).await;
             this.update_in(cx, |this, window, cx| match forked {
                 Ok(session) => {
                     this.put_session(&session);
@@ -475,7 +509,8 @@ impl Shell {
             let config = client.workspace_config(&workspace).await;
             this.update(cx, |this, cx| match config {
                 Ok(config) => {
-                    this.agents.insert(workspace, config.agents);
+                    this.agents.insert(workspace.clone(), config.agents);
+                    this.commands.insert(workspace, config.commands);
                     this.refresh_pickers(cx);
                 }
                 Err(error) => this.fail(&error, cx),
@@ -626,7 +661,7 @@ impl Shell {
         .detach();
     }
 
-    fn put_session(&mut self, session: &Session) {
+    pub fn put_session(&mut self, session: &Session) {
         for entry in &mut self.workspaces {
             entry.sessions.retain(|known| known.id != session.id);
         }
@@ -754,6 +789,9 @@ impl Shell {
 
     /// Sends what is typed to the open conversation, or to a new one in the chosen workspace.
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.slash_accept(window, cx) {
+            return;
+        }
         let text = self.composer.read(cx).value().trim().to_string();
         let open = self.open_session(cx);
         let workspace = self.selected_workspace.clone();

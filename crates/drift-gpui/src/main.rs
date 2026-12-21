@@ -13,6 +13,7 @@ mod i18n;
 mod picker;
 mod prefs;
 mod sidebar;
+mod slash;
 mod tools;
 mod transcript;
 
@@ -31,7 +32,8 @@ pub struct Args {
     /// scrolling up reaches. `--top` is `--at 0`.
     pub at: Option<usize>,
     pub snapshot: Option<PathBuf>,
-    /// A made-up request to draw over the composer, so its card can be looked at: `permission` or `question`.
+    /// Something made up to draw, so it can be looked at: a request card (`permission`, `question`, `async`), an open
+    /// picker (`agents`, `models`, `levels`), every row open (`open`), or a draft (`/...`).
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
     /// How long after opening the snapshot is drawn.

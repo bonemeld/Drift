@@ -17,6 +17,8 @@ pub struct Prefs {
     /// The reasoning level by name: absent when never chosen, null for the model's own default.
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub variant: Option<Option<String>>,
+    /// The base the window is drawn in, by id.
+    pub theme: Option<String>,
     /// Workspaces whose conversations are folded away in the sidebar.
     pub collapsed: BTreeSet<String>,
     #[serde(skip)]

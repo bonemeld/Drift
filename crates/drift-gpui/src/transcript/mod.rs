@@ -170,6 +170,13 @@ impl Transcript {
         self.rows = shown;
     }
 
+    /// The newest prompt still shown, which `/undo` goes back to, as its id and its text.
+    pub fn last_prompt(&self) -> Option<(String, String)> {
+        let shown = &self.messages[..self.shown()];
+        let prompt = shown.iter().rev().find(|message| message.info.role == Role::User)?;
+        Some((prompt.info.id.clone(), message::text(prompt)))
+    }
+
     /// The prompts an undo hid, newest first, each as its id and its text.
     pub fn undone(&self) -> Vec<(String, String)> {
         self.messages[self.shown()..]

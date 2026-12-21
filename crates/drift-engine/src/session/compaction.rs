@@ -49,13 +49,17 @@ pub const MIN_COMPACT_TOKENS: u64 = 100_000;
 
 /// The model and reasoning level the composer shows for a compaction the user asks for, which may differ from the
 /// conversation's own until the next prompt is sent; absent fields keep the conversation's.
-#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelChoice {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelRef>,
     /// The reasoning level by variant name: absent keeps the conversation's, null asks for the model's default.
-    #[serde(default, deserialize_with = "drift_types::turn::present")]
+    #[serde(
+        default,
+        deserialize_with = "drift_types::turn::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = Option<String>, nullable = true)]
     pub variant: Option<Option<String>>,
 }

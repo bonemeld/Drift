@@ -469,8 +469,8 @@ fn restored() -> ApiError {
     ApiError::new(StatusCode::CONFLICT, "active", "the session was restored; it is kept")
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct CommandBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct CommandBody {
     pub name: String,
     #[serde(default)]
     pub arguments: String,
@@ -515,8 +515,8 @@ pub(super) async fn subagent(
     ))
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct SpawnBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct SpawnBody {
     /// What the new thread should do; it starts with a copy of this conversation and works out what it needs.
     pub instruction: String,
 }

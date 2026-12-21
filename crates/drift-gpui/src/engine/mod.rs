@@ -10,12 +10,15 @@ use std::sync::Arc;
 
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::api::questions::AnswerBody;
-use drift_engine::api::sessions::{Aborted, ForkBody, NewSessionBody, PatchSession, RevertBody};
+use drift_engine::api::sessions::{
+    Aborted, CommandBody, ForkBody, NewSessionBody, PatchSession, RevertBody, SpawnBody,
+};
 use drift_engine::api::workspaces::NewWorkspace;
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::config::Config;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
 use drift_engine::question::Request as QuestionRequest;
+use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
@@ -191,12 +194,44 @@ impl Client {
             .await
     }
 
-    /// A new conversation holding this one's history through `at_message`.
-    pub async fn fork(&self, session_id: &str, at_message: &str) -> Result<Session, Error> {
+    /// A new conversation holding this one's history through `at_message`, else through its last finished reply.
+    pub async fn fork(&self, session_id: &str, at_message: Option<&str>) -> Result<Session, Error> {
         let body = ForkBody {
-            at_message: Some(at_message.into()),
+            at_message: at_message.map(str::to_string),
         };
         self.post(format!("/sessions/{}/fork", encoded(session_id)), &body)
+            .await
+    }
+
+    /// A thread started from this conversation on `instruction`, running on its own.
+    pub async fn spawn(&self, session_id: &str, instruction: &str) -> Result<Session, Error> {
+        let body = SpawnBody {
+            instruction: instruction.into(),
+        };
+        self.post(format!("/sessions/{}/spawn", encoded(session_id)), &body)
+            .await
+    }
+
+    /// Summarises the conversation now, on `choice` where it names a model or level.
+    pub async fn compact(&self, session_id: &str, choice: &ModelChoice) -> Result<(), Error> {
+        self.post(format!("/sessions/{}/compact", encoded(session_id)), choice)
+            .await
+    }
+
+    /// Runs a workspace command: the engine expands it into a prompt and starts a turn with it.
+    pub async fn run_command(
+        &self,
+        session_id: &str,
+        name: &str,
+        arguments: &str,
+        model: Option<ModelRef>,
+    ) -> Result<Receipt, Error> {
+        let body = CommandBody {
+            name: name.into(),
+            arguments: arguments.into(),
+            model,
+        };
+        self.post(format!("/sessions/{}/command", encoded(session_id)), &body)
             .await
     }
 

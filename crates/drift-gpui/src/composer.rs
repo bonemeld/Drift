@@ -1,15 +1,17 @@
 //! The composer: the text box, and under it the agent, model and level, then attach and send or stop.
 
+use gpui_kit::base::Popup;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::{
-    Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
+    Anchor, AnyElement, Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, motion};
 use crate::i18n::{t, t_with};
+use crate::slash;
 use crate::transcript::COLUMN;
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -88,6 +90,33 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     });
     let undone = undone_card(shell, cx);
 
+    let menu = shell.slash_menu(cx).filter(slash::Menu::open);
+    let panel = menu.as_ref().map(|menu| slash::render(shell, menu, cx));
+    let field = div()
+        .w_full()
+        .max_w(px(COLUMN))
+        .rounded(px(16.))
+        .border_1()
+        .border_color(match focused {
+            true => color::edge_strong(),
+            false => color::edge(),
+        })
+        .bg(color::surface())
+        .child(
+            div()
+                .px(px(16.))
+                .pt(px(12.))
+                .pb(px(4.))
+                .text_size(px(14.8))
+                .line_height(px(22.2))
+                .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready)),
+        )
+        .child(toolbar);
+    let field = match menu.is_some() {
+        true => slash::keys(field, cx),
+        false => field,
+    };
+
     div()
         .flex_shrink_0()
         .px(px(16.))
@@ -99,31 +128,17 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .children(undone)
         .children(cards)
         .child(
-            div()
-                .w_full()
-                .max_w(px(COLUMN))
-                .rounded(px(16.))
-                .border_1()
-                .border_color(match focused {
-                    true => color::edge_strong(),
-                    false => color::edge(),
-                })
-                .bg(color::surface())
-                .child(
-                    div()
-                        .px(px(16.))
-                        .pt(px(12.))
-                        .pb(px(4.))
-                        .text_size(px(14.8))
-                        .line_height(px(22.2))
-                        .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready)),
-                )
-                .child(toolbar),
+            div().w_full().max_w(px(COLUMN)).child(
+                Popup::new("slash", field)
+                    .anchor(Anchor::BottomLeft)
+                    .offset(px(8.))
+                    .when_some(panel, |popup, panel| popup.content(panel)),
+            ),
         )
 }
 
 /// The prompts an undo hid, newest first, each one click from coming back.
-fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<impl IntoElement> {
+fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let undone = shell.transcript.read(cx).undone();
     let (_, newest) = undone.first()?;
     let open = shell.undone_open;
@@ -198,7 +213,8 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<impl IntoElemen
             .child(header)
             .when(open, |card| {
                 card.child(div().border_t_1().border_color(color::edge()).p(px(8.)).children(rows))
-            }),
+            })
+            .into_any_element(),
     )
 }
 
