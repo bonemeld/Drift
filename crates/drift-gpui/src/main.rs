@@ -4,6 +4,7 @@
 mod app;
 mod attention;
 mod choice;
+mod clock;
 mod composer;
 mod design;
 mod diff;

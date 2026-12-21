@@ -313,9 +313,9 @@ pub(super) async fn switch_retry_model(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct RevertBody {
+pub struct RevertBody {
     /// The prompt to go back to; it and everything after it are hidden.
     pub message_id: String,
     /// Move only the conversation: every file stays as it is now.
@@ -531,9 +531,9 @@ pub(super) async fn spawn(
     Ok((StatusCode::CREATED, Json(engine.spawn(&id, &body.instruction).await?)))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ForkBody {
+pub struct ForkBody {
     /// Copy through this message; default is the last finished one, leaving out a turn in flight.
     #[serde(default)]
     pub at_message: Option<String>,

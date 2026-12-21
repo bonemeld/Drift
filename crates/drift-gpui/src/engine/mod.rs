@@ -10,12 +10,13 @@ use std::sync::Arc;
 
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::api::questions::AnswerBody;
-use drift_engine::api::sessions::{Aborted, NewSessionBody, PatchSession};
+use drift_engine::api::sessions::{Aborted, ForkBody, NewSessionBody, PatchSession, RevertBody};
 use drift_engine::api::workspaces::NewWorkspace;
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::config::Config;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
 use drift_engine::question::Request as QuestionRequest;
+use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
 use drift_engine::store::Workspace;
@@ -172,6 +173,31 @@ impl Client {
     /// Stops the turn, its subagents and its background commands.
     pub async fn abort(&self, session_id: &str) -> Result<Aborted, Error> {
         self.post(format!("/sessions/{}/abort", encoded(session_id)), &()).await
+    }
+
+    /// Undoes the conversation back to the prompt `message_id`, and its files unless `keep_files`.
+    pub async fn revert(&self, session_id: &str, message_id: &str, keep_files: bool) -> Result<Undone, Error> {
+        let body = RevertBody {
+            message_id: message_id.into(),
+            keep_files,
+        };
+        self.post(format!("/sessions/{}/revert", encoded(session_id)), &body)
+            .await
+    }
+
+    /// Redoes everything an undo hid, files included.
+    pub async fn unrevert(&self, session_id: &str) -> Result<Undone, Error> {
+        self.post(format!("/sessions/{}/unrevert", encoded(session_id)), &())
+            .await
+    }
+
+    /// A new conversation holding this one's history through `at_message`.
+    pub async fn fork(&self, session_id: &str, at_message: &str) -> Result<Session, Error> {
+        let body = ForkBody {
+            at_message: Some(at_message.into()),
+        };
+        self.post(format!("/sessions/{}/fork", encoded(session_id)), &body)
+            .await
     }
 
     /// Every call waiting for the user's leave, oldest first.

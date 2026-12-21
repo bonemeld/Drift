@@ -9,15 +9,16 @@ use crate::attention::Attention;
 use crate::choice::{self, Choice, Pick};
 use crate::design::{color, type_};
 use crate::engine::{Client, Control, Error, Frame};
-use crate::i18n::t;
+use crate::i18n::{t, t_with};
 use crate::picker::{Picker, PickerEvent};
 use crate::prefs::Prefs;
-use crate::transcript::Transcript;
+use crate::transcript::{Transcript, TranscriptEvent, Undo};
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::config::Agent;
 use drift_engine::event::{Event, SessionStatus};
 use drift_engine::permission::Request as PermissionRequest;
 use drift_engine::question::Request as QuestionRequest;
+use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::Prompt;
 use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
 use drift_engine::store::Workspace;
@@ -82,8 +83,10 @@ pub struct Shell {
     pub agent_picker: Entity<Picker>,
     pub model_picker: Entity<Picker>,
     pub level_picker: Entity<Picker>,
-    /// What went wrong last, shown over the composer until the next send.
-    pub notice: Option<String>,
+    /// What went wrong last, or what an action left as it was, shown over the composer until the next send.
+    pub notice: Option<Notice>,
+    /// The list of prompts an undo hid is open over the composer.
+    pub undone_open: bool,
     pub selected_workspace: Option<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
@@ -96,6 +99,11 @@ pub struct Shell {
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: &'static str,
     _subscriptions: Vec<Subscription>,
+}
+
+pub struct Notice {
+    pub text: String,
+    pub error: bool,
 }
 
 pub fn run(client: Client, args: Args) {
@@ -144,7 +152,15 @@ impl Shell {
         });
 
         let (attention, typing) = Attention::new(window, cx);
-        let mut subscriptions = vec![submitted, typing];
+        let asked = cx.subscribe_in(
+            &transcript,
+            window,
+            |this, _, event: &TranscriptEvent, window, cx| match event {
+                TranscriptEvent::Revert(undo) => this.revert(undo, window, cx),
+                TranscriptEvent::Fork { message_id } => this.fork(message_id.clone(), window, cx),
+            },
+        );
+        let mut subscriptions = vec![submitted, typing, asked];
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let picker = cx.new(|cx| Picker::new(name, t(label), window, cx));
             let chosen = move |this: &mut Self,
@@ -174,6 +190,7 @@ impl Shell {
             model_picker,
             level_picker,
             notice: None,
+            undone_open: false,
             selected_workspace: None,
             transcript,
             composer,
@@ -259,6 +276,7 @@ impl Shell {
             })
             .collect();
         self.providers = loaded.providers;
+        self.share_models(cx);
         self.attention.set(loaded.permissions, loaded.questions);
         #[cfg(feature = "snapshot")]
         if let (Some(what), Some(session)) = (self.stage.clone(), self.open_session(cx)) {
@@ -279,6 +297,7 @@ impl Shell {
             }
             transcript.set_running(running, cx);
         });
+        self.share_revert(cx);
         self.read_agents(cx);
         self.refresh_pickers(cx);
         cx.notify();
@@ -302,8 +321,136 @@ impl Shell {
 
     /// Says what went wrong where the user is looking; the next send clears it.
     pub fn fail(&mut self, error: &Error, cx: &mut Context<Self>) {
-        self.notice = Some(error.to_string());
+        self.notice = Some(Notice {
+            text: error.to_string(),
+            error: true,
+        });
         cx.notify();
+    }
+
+    fn inform(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = Some(Notice { text, error: false });
+        cx.notify();
+    }
+
+    /// Gives the transcript the catalog's model names, for its footers.
+    fn share_models(&self, cx: &mut Context<Self>) {
+        let names = self
+            .providers
+            .iter()
+            .flat_map(|provider| {
+                let id = &provider.id;
+                provider
+                    .models
+                    .iter()
+                    .map(move |(model, info)| (format!("{id}/{model}"), info.name.clone()))
+            })
+            .collect();
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_models(names, cx));
+    }
+
+    /// Tells the transcript where the open conversation is undone back to, if it is.
+    fn share_revert(&self, cx: &mut Context<Self>) {
+        let open = self.open_session(cx);
+        let marker = open
+            .and_then(|id| self.session(&id))
+            .and_then(|session| session.revert.as_ref())
+            .map(|revert| revert.message_id.clone());
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_revert(marker, cx));
+    }
+
+    /// Undoes the open conversation back to the prompt `message_id`, and puts its text back in the composer.
+    fn revert(&mut self, undo: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.open_session(cx) else {
+            return;
+        };
+        let client = self.client.clone();
+        let (message_id, keep_files, text) = (undo.message_id.clone(), undo.keep_files, undo.text.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let undone = client.revert(&session, &message_id, keep_files).await;
+            this.update_in(cx, |this, window, cx| this.undone(undone, text, window, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Brings back an undone prompt: the undo moves to the prompt after it, or is redone whole.
+    pub fn restore(&mut self, message_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.open_session(cx) else {
+            return;
+        };
+        let undone = self.transcript.read(cx).undone();
+        let at = undone.iter().position(|(id, _)| id == message_id);
+        let after = at
+            .and_then(|at| at.checked_sub(1))
+            .and_then(|after| undone.get(after))
+            .cloned();
+        if let Some((message_id, text)) = after {
+            let undo = Undo {
+                message_id,
+                keep_files: false,
+                text,
+            };
+            return self.revert(&undo, window, cx);
+        }
+        let client = self.client.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let redone = client.unrevert(&session).await;
+            this.update_in(cx, |this, window, cx| this.undone(redone, String::new(), window, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Takes in what an undo or redo did, and says which files it left as they were.
+    fn undone(&mut self, undone: Result<Undone, Error>, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let undone = match undone {
+            Ok(undone) => undone,
+            Err(error) => return self.fail(&error, cx),
+        };
+        self.put_session(&undone.session);
+        self.share_revert(cx);
+        self.composer
+            .update(cx, |composer, cx| composer.set_value(text, window, cx));
+        let left = [
+            (&undone.kept, "drift.session.undo.kept.message"),
+            (&undone.unattributed, "drift.session.undo.unattributed.message"),
+            (&undone.unrecorded, "drift.session.undo.unrecorded.message"),
+        ];
+        let said: Vec<String> = left
+            .into_iter()
+            .filter(|(files, _)| !files.is_empty())
+            .map(|(files, key)| t_with(key, &[("files", &file_summary(files))]))
+            .collect();
+        match said.is_empty() {
+            true => self.notice = None,
+            false => self.inform(said.join(" "), cx),
+        }
+        cx.notify();
+    }
+
+    /// A new conversation with the open one's history through `message_id`, opened if the user is still here.
+    fn fork(&mut self, message_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.open_session(cx) else {
+            return;
+        };
+        let client = self.client.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let forked = client.fork(&source, &message_id).await;
+            this.update_in(cx, |this, window, cx| match forked {
+                Ok(session) => {
+                    this.put_session(&session);
+                    if this.open_session(cx).as_deref() == Some(source.as_str()) {
+                        this.open(Some(session.id), window, cx);
+                    }
+                }
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The catalog's name for a model, else its id.
@@ -406,6 +553,7 @@ impl Shell {
             Event::SessionCreated { session } | Event::SessionUpdated { session } => {
                 self.put_session(session);
                 if self.open_session(cx).as_deref() == Some(session.id.as_str()) {
+                    self.share_revert(cx);
                     self.refresh_pickers(cx);
                 }
             }
@@ -467,6 +615,7 @@ impl Shell {
             this.update(cx, |this, cx| match providers {
                 Ok(providers) => {
                     this.providers = providers;
+                    this.share_models(cx);
                     this.refresh_pickers(cx);
                     cx.notify();
                 }
@@ -522,6 +671,8 @@ impl Shell {
             transcript.open(id, cx);
             transcript.set_running(running, cx);
         });
+        self.share_revert(cx);
+        self.undone_open = false;
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
         if self.selected_workspace != before {
             self.read_agents(cx);
@@ -817,6 +968,24 @@ fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, 
             false => button.bg(color::raised()),
         })
         .child(svg().path(path).size(px(13.)).text_color(color::ink_faint()))
+}
+
+/// The first few file names of a list, and how many more there are.
+fn file_summary(paths: &[String]) -> String {
+    const NAMED: usize = 3;
+    let names = paths
+        .iter()
+        .take(NAMED)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    match paths.len() > NAMED {
+        true => t_with(
+            "drift.session.undo.more",
+            &[("names", &names), ("count", &(paths.len() - NAMED).to_string())],
+        ),
+        false => names,
+    }
 }
 
 /// The conversations the sidebar lists: the user's own that are not archived, never a subagent's transcript.

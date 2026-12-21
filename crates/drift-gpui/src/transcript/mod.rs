@@ -9,13 +9,13 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use drift_engine::event::Event;
-use drift_engine::session::types::{MessageWithParts, Part, PartRow, Role};
+use drift_engine::session::types::{MessageWithParts, ModelRef, Part, PartRow, Role};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, HighlightStyle, IntoElement, ParentElement as _, Render,
-    StyleRefinement, Styled as _, Task, Window, div, px,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, HighlightStyle, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Task, Window, div, px,
 };
 
 use crate::design::color;
@@ -24,6 +24,9 @@ use groups::{At, Group};
 
 /// The transcript's column, as Drift's `max-w-3xl`.
 pub const COLUMN: f32 = 768.;
+
+/// The hover group a message's row is, so its footer shows while the pointer is on it.
+const MESSAGE: &str = "message";
 
 /// How many of a conversation's newest messages open with it; the most one request returns.
 const PAGE: usize = 200;
@@ -55,7 +58,31 @@ pub struct Transcript {
     pub open_all: bool,
     /// Redraws once a second while the conversation runs, so the time each call has taken goes on counting.
     ticker: Option<Task<()>>,
+    /// The prompt the conversation is undone back to: it and every message after it are hidden.
+    revert_at: Option<String>,
+    /// How many messages the list shows: those before the undone prompt.
+    rows: usize,
+    /// Model names by `provider/model`, as the catalog has them.
+    models: HashMap<String, String>,
 }
+
+/// An undo back to the prompt `message_id`, and its files unless `keep_files`; `text` goes back in the composer.
+pub struct Undo {
+    pub message_id: String,
+    pub keep_files: bool,
+    pub text: String,
+}
+
+/// What a message's row asks the window to do.
+pub enum TranscriptEvent {
+    Revert(Undo),
+    /// A new conversation with the history through this reply.
+    Fork {
+        message_id: String,
+    },
+}
+
+impl EventEmitter<TranscriptEvent> for Transcript {}
 
 /// What every row of one frame draws from.
 pub struct Scene<'a> {
@@ -93,7 +120,64 @@ impl Transcript {
             #[cfg(feature = "snapshot")]
             open_all: false,
             ticker: None,
+            revert_at: None,
+            rows: 0,
+            models: HashMap::new(),
         }
+    }
+
+    pub fn set_models(&mut self, models: HashMap<String, String>, cx: &mut Context<Self>) {
+        self.models = models;
+        cx.notify();
+    }
+
+    fn model_name<'a>(&'a self, model: &'a ModelRef) -> &'a str {
+        let id = format!("{}/{}", model.provider, model.model);
+        self.models.get(&id).map_or(model.model.as_str(), String::as_str)
+    }
+
+    /// Hides the messages from the prompt the conversation was undone back to, or shows them again.
+    pub fn set_revert(&mut self, revert_at: Option<String>, cx: &mut Context<Self>) {
+        if self.revert_at != revert_at {
+            self.revert_at = revert_at;
+            self.sync_rows(cx);
+            self.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx));
+            cx.notify();
+        }
+    }
+
+    /// Where the hidden messages start: the undone prompt, or by its id when that page is not read yet.
+    fn shown(&self) -> usize {
+        let Some(marker) = self.revert_at.as_deref() else {
+            return self.messages.len();
+        };
+        let at = self.messages.iter().position(|message| message.info.id == marker);
+        at.or_else(|| {
+            self.messages
+                .iter()
+                .position(|message| message.info.id.as_str() >= marker)
+        })
+        .unwrap_or(self.messages.len())
+    }
+
+    /// Gives the list as many rows as there are messages to show.
+    fn sync_rows(&mut self, cx: &mut Context<Self>) {
+        let (rows, shown) = (self.rows, self.shown());
+        self.scroller.update(cx, |scroller, cx| match shown > rows {
+            true => scroller.append(shown - rows, cx),
+            false => scroller.splice(shown..rows, 0, cx),
+        });
+        self.rows = shown;
+    }
+
+    /// The prompts an undo hid, newest first, each as its id and its text.
+    pub fn undone(&self) -> Vec<(String, String)> {
+        self.messages[self.shown()..]
+            .iter()
+            .rev()
+            .filter(|message| message.info.role == Role::User)
+            .map(|message| (message.info.id.clone(), message::text(message)))
+            .collect()
     }
 
     pub fn session_id(&self) -> Option<&str> {
@@ -110,6 +194,7 @@ impl Transcript {
         self.earlier = false;
         self.reading_earlier = false;
         self.set_running(false, cx);
+        self.rows = 0;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
         cx.notify();
         let Some(id) = session_id else {
@@ -128,7 +213,9 @@ impl Transcript {
                 this.messages = messages;
                 this.regroup_all();
                 this.thinking_at = this.thinking().map(|(at, _)| at);
-                this.scroller.update(cx, |scroller, cx| scroller.reset(count, cx));
+                this.rows = this.shown();
+                let rows = this.rows;
+                this.scroller.update(cx, |scroller, cx| scroller.reset(rows, cx));
                 match this.seek {
                     Some(_) => this.go_on_seeking(cx),
                     None => this.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx)),
@@ -165,11 +252,13 @@ impl Transcript {
                 // A page that cannot be read ends the paging rather than asking again on every frame.
                 let page = page.unwrap_or_default();
                 this.earlier = page.len() == PAGE;
-                let count = page.len();
                 this.messages.splice(0..0, page);
                 this.regroup_all();
                 this.thinking_at = this.thinking().map(|(at, _)| at);
-                this.scroller.update(cx, |scroller, cx| scroller.prepend(count, cx));
+                // What shows is always the front of the list, so the newly shown rows go above the others.
+                let fresh = this.shown().saturating_sub(this.rows);
+                this.rows += fresh;
+                this.scroller.update(cx, |scroller, cx| scroller.prepend(fresh, cx));
                 this.go_on_seeking(cx);
                 cx.notify();
             })
@@ -248,9 +337,16 @@ impl Transcript {
         self.messages.get(at.message)?.parts.get(at.part)
     }
 
-    fn opened(&self, key: &str) -> Option<bool> {
+    /// `--stage open` shows every row open and every footer, so a snapshot can look at them.
+    fn reveals_all(&self) -> bool {
         #[cfg(feature = "snapshot")]
-        if self.open_all {
+        return self.open_all;
+        #[cfg(not(feature = "snapshot"))]
+        false
+    }
+
+    fn opened(&self, key: &str) -> Option<bool> {
+        if self.reveals_all() {
             return Some(true);
         }
         self.opened.get(key).copied()
@@ -327,9 +423,7 @@ impl Transcript {
                     parts: Vec::new(),
                 });
                 self.groups.push(Vec::new());
-                self.scroller.update(cx, |scroller, cx| {
-                    scroller.append(1, cx);
-                });
+                self.sync_rows(cx);
                 self.regroup(self.messages.len() - 1, cx);
             }
             Event::MessageUpdated { message } if message.session_id == open => {
@@ -340,12 +434,15 @@ impl Transcript {
             }
             Event::MessageRemoved { session_id, message_id } if *session_id == open => {
                 if let Some(index) = self.index(message_id) {
+                    if index < self.rows {
+                        self.rows -= 1;
+                        self.scroller
+                            .update(cx, |scroller, cx| scroller.splice(index..index + 1, 0, cx));
+                    }
                     self.messages.remove(index);
                     self.regroup_all();
                     self.thinking_at = None;
-                    self.scroller.update(cx, |scroller, cx| {
-                        scroller.splice(index..index + 1, 0, cx);
-                    });
+                    self.sync_rows(cx);
                 }
             }
             Event::PartCreated { part } | Event::PartUpdated { part } if part.session_id == open => {
@@ -369,18 +466,23 @@ impl Transcript {
     }
 
     fn remeasure(&self, index: usize, cx: &mut Context<Self>) {
-        self.scroller.update(cx, |scroller, cx| {
-            scroller.remeasure_items(index..index + 1, cx);
-        });
+        if index < self.rows {
+            self.scroller.update(cx, |scroller, cx| {
+                scroller.remeasure_items(index..index + 1, cx);
+            });
+        }
     }
 
     /// Remeasures every row of the flow `index` is in: a group draws in its first message's row, whatever
     /// message the part that changed is in.
     fn remeasure_flow(&self, index: usize, cx: &mut Context<Self>) {
         let (from, to) = groups::flow_around(&self.messages, index);
-        self.scroller.update(cx, |scroller, cx| {
-            scroller.remeasure_items(from..to, cx);
-        });
+        let to = to.min(self.rows);
+        if from < to {
+            self.scroller.update(cx, |scroller, cx| {
+                scroller.remeasure_items(from..to, cx);
+            });
+        }
     }
 
     fn put(&mut self, part: PartRow, cx: &mut Context<Self>) {
@@ -436,14 +538,21 @@ impl Transcript {
             entity,
             now,
         };
+        // A turn ends at its last reply, once that reply is written and the turn is no longer running.
+        let next = self.messages.get(index + 1);
+        let last_reply = next.is_none_or(|next| next.info.role == Role::User);
+        let running_on = self.running && index + 1 == self.messages.len();
+        let ends_turn = last_reply && message.info.finished_at.is_some() && !running_on;
         let body = match message.info.role {
-            Role::User => message::user(message, thinking),
+            Role::User => message::user(&scene, message, thinking),
             Role::Assistant => {
                 let groups = self.groups.get(index).map_or(&[][..], Vec::as_slice);
-                message::assistant(&scene, index, groups, thinking)
+                message::assistant(&scene, index, groups, thinking, ends_turn)
             }
         };
         div()
+            .id(SharedString::from(format!("message-{}", message.info.id)))
+            .group(MESSAGE)
             .w_full()
             .flex()
             .justify_center()

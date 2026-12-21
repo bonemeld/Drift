@@ -3,13 +3,16 @@
 use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, Role};
 use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::{
-    AnyElement, FontWeight, IntoElement, ParentElement as _, SharedString, StyleRefinement, Styled as _, div, px,
+    AnyElement, ClipboardItem, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, px, svg,
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, Scene, tool};
-use crate::design::{color, motion};
-use crate::i18n::t;
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, tool};
+use crate::clock::time_of_day;
+use crate::design::{color, control, motion};
+use crate::i18n::{t, t_with};
+use crate::tools::agent_label;
 
 /// A reply's own failure or interruption, as its row says it.
 pub struct Problem {
@@ -42,17 +45,28 @@ pub fn problem(info: &Message) -> Option<Problem> {
     }
 }
 
-pub fn user(message: &MessageWithParts, thinking: Option<Option<String>>) -> AnyElement {
-    let mut text = String::new();
+/// What a message says in words: its text parts, a prompt's line by line, a reply's paragraph by paragraph.
+pub fn text(message: &MessageWithParts) -> String {
+    let between = match message.info.role {
+        Role::User => "\n",
+        Role::Assistant => "\n\n",
+    };
+    let words: Vec<&str> = message
+        .parts
+        .iter()
+        .filter_map(|row| match &row.part {
+            Part::Text { text } if !text.trim().is_empty() => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    words.join(between)
+}
+
+pub fn user(scene: &Scene, message: &MessageWithParts, thinking: Option<Option<String>>) -> AnyElement {
+    let text = text(message);
     let mut notices = Vec::new();
     for row in &message.parts {
         match &row.part {
-            Part::Text { text: typed } => {
-                if !text.is_empty() {
-                    text.push('\n');
-                }
-                text.push_str(typed);
-            }
             Part::File { name, .. } => notices.push(file_chip(name)),
             Part::TaskResult {
                 description, outcome, ..
@@ -89,9 +103,138 @@ pub fn user(message: &MessageWithParts, thinking: Option<Option<String>>) -> Any
                 .text_size(px(15.))
                 .line_height(px(24.75))
                 .text_color(color::ink())
-                .child(text),
+                .child(text.clone()),
         )
+        .child(user_actions(scene, message, text))
         .children(thinking)
+        .into_any_element()
+}
+
+/// A small icon button in a message's footer.
+fn action(id: String, icon: &'static str, hint: String) -> Stateful<Div> {
+    let button = div()
+        .id(SharedString::from(id))
+        .rounded(px(4.))
+        .p(px(2.))
+        .cursor_pointer()
+        .hover(|button| button.bg(color::raised()))
+        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()));
+    control::hinted(button, hint)
+}
+
+/// A message's footer, shown while the pointer is on its message.
+fn footer(scene: &Scene) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_size(px(11.2))
+        .text_color(color::ink_faint())
+        .when(!scene.transcript.reveals_all(), |footer| {
+            footer.invisible().group_hover(MESSAGE, |footer| footer.visible())
+        })
+}
+
+/// Under a prompt: who it went to and when, Undo back to it (Shift keeps the files), and Copy.
+fn user_actions(scene: &Scene, message: &MessageWithParts, text: String) -> AnyElement {
+    let info = &message.info;
+    let model = info
+        .model
+        .as_ref()
+        .map(|model| scene.transcript.model_name(model).to_string());
+    let said: Vec<String> = [
+        Some(agent_label(info.agent.as_deref().unwrap_or("build"))),
+        model,
+        Some(time_of_day(info.created_at)),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|piece| !piece.is_empty())
+    .collect();
+    let (entity, id, restored) = (scene.entity.clone(), info.id.clone(), text.clone());
+    let hint = format!(
+        "{}\n{}",
+        t("drift.message.revertHere"),
+        t("drift.message.revertKeepFiles")
+    );
+    let undo = action(format!("undo-{}", info.id), "icons/undo-2.svg", hint).on_click(move |event, _, cx| {
+        let revert = TranscriptEvent::Revert(Undo {
+            message_id: id.clone(),
+            keep_files: event.modifiers().shift,
+            text: restored.clone(),
+        });
+        entity.update(cx, |_, cx| cx.emit(revert));
+    });
+    let copy = action(
+        format!("copy-{}", info.id),
+        "icons/copy.svg",
+        t("drift.message.copy").into(),
+    )
+    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())));
+
+    footer(scene)
+        .child(said.join(" · "))
+        .child(undo)
+        .child(copy)
+        .into_any_element()
+}
+
+/// Under a turn's last reply: the model, tokens, speed, cost and time it took, Copy, and Fork from here.
+fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
+    let info = &message.info;
+    let compact = |count: u64| match count {
+        1000.. => format!("{:.1}k", count as f64 / 1000.),
+        _ => count.to_string(),
+    };
+    let tokens = t_with(
+        "drift.message.tokenCounts",
+        &[
+            ("input", &compact(info.usage.input)),
+            ("output", &compact(info.usage.output)),
+        ],
+    );
+    let rate = info
+        .generation_ms
+        .filter(|ms| *ms > 0 && info.usage.output > 0)
+        .map(|ms| format!("{:.1}", info.usage.output as f64 / (ms as f64 / 1000.)))
+        .map(|rate| t_with("drift.message.tokensPerSecond", &[("rate", &rate)]));
+    let cost = (info.cost > 0.).then(|| format!("${:.3}", info.cost));
+    let took = info.finished_at.and_then(|end| {
+        let seconds = ((end - info.created_at + 500) / 1000).max(1);
+        tool::duration_label(seconds * 1000)
+    });
+    let model = info
+        .model
+        .as_ref()
+        .map(|model| scene.transcript.model_name(model).to_string());
+    let said = [model, Some(tokens), rate, cost, took]
+        .into_iter()
+        .flatten()
+        .map(|piece| div().child(piece));
+
+    let copied = text(message);
+    let copy = action(
+        format!("copy-{}", info.id),
+        "icons/copy.svg",
+        t("drift.message.copyResponse").into(),
+    )
+    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copied.clone())));
+    let (entity, id) = (scene.entity.clone(), info.id.clone());
+    let fork = action(
+        format!("fork-{}", info.id),
+        "icons/git-branch.svg",
+        t("drift.message.forkHere").into(),
+    )
+    .on_click(move |_, _, cx| {
+        let fork = TranscriptEvent::Fork { message_id: id.clone() };
+        entity.update(cx, |_, cx| cx.emit(fork));
+    });
+
+    footer(scene)
+        .gap(px(12.))
+        .children(said)
+        .child(copy)
+        .child(fork)
         .into_any_element()
 }
 
@@ -142,9 +285,15 @@ fn divider(label: &str) -> AnyElement {
 }
 
 /// A reply: its groups in order, what went wrong with it, and while it is the turn's newest, that it thinks.
-pub fn assistant(scene: &Scene, index: usize, groups: &[Group], thinking: Option<Option<String>>) -> AnyElement {
+pub fn assistant(
+    scene: &Scene,
+    index: usize,
+    groups: &[Group],
+    thinking: Option<Option<String>>,
+    ends_turn: bool,
+) -> AnyElement {
     let message = &scene.transcript.messages[index];
-    let quiet = groups.is_empty() && thinking.is_none() && !message.info.summary;
+    let quiet = groups.is_empty() && thinking.is_none() && !message.info.summary && !ends_turn;
     // A reply whose calls all joined the group above, with nothing of its own to say, takes no room.
     if quiet && problem(&message.info).is_none() {
         return div().into_any_element();
@@ -179,6 +328,7 @@ pub fn assistant(scene: &Scene, index: usize, groups: &[Group], thinking: Option
         .children(message.info.summary.then(|| divider(t("drift.context.compacted"))))
         .children(rows)
         .children(problem)
+        .children(ends_turn.then(|| reply_actions(scene, message)))
         .children(thinking.map(thinking_line))
         .into_any_element()
 }

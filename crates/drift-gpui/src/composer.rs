@@ -2,13 +2,14 @@
 
 use gpui_kit::component::input::Textarea;
 use gpui_kit::{
-    Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Context, Focusable as _, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
 };
 
 use crate::app::Shell;
+use crate::design::control::{self, Tone};
 use crate::design::{color, motion};
-use crate::i18n::t;
+use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -71,17 +72,21 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .child(icon_button("icons/paperclip.svg"))
         .child(send);
 
-    let notice = shell.notice.clone().map(|notice| {
+    let notice = shell.notice.as_ref().map(|notice| {
         let line = div()
             .w_full()
             .max_w(px(COLUMN))
             .px(px(16.))
             .pb(px(8.))
             .text_size(px(12.))
-            .text_color(color::danger())
-            .child(notice);
+            .text_color(match notice.error {
+                true => color::danger(),
+                false => color::ink_muted(),
+            })
+            .child(notice.text.clone());
         motion::fade_in(line, "notice", motion::ENTER)
     });
+    let undone = undone_card(shell, cx);
 
     div()
         .flex_shrink_0()
@@ -91,6 +96,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex_col()
         .items_center()
         .children(notice)
+        .children(undone)
         .children(cards)
         .child(
             div()
@@ -114,6 +120,86 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 )
                 .child(toolbar),
         )
+}
+
+/// The prompts an undo hid, newest first, each one click from coming back.
+fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<impl IntoElement> {
+    let undone = shell.transcript.read(cx).undone();
+    let (_, newest) = undone.first()?;
+    let open = shell.undone_open;
+    let count = undone.len().to_string();
+    let key = match undone.len() {
+        1 => "session.revertDock.summary.one",
+        _ => "session.revertDock.summary.other",
+    };
+    let preview = (!open).then(|| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_color(color::ink_faint())
+            .child(newest.split_whitespace().collect::<Vec<_>>().join(" "))
+    });
+    let chevron = match open {
+        true => "icons/chevron-down.svg",
+        false => "icons/chevron-right.svg",
+    };
+    let header = div()
+        .id("undone-header")
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(12.))
+        .py(px(6.))
+        .cursor_pointer()
+        .text_color(color::ink_muted())
+        .on_click(cx.listener(|shell, _, _, cx| {
+            shell.undone_open = !shell.undone_open;
+            cx.notify();
+        }))
+        .child(svg().path(chevron).size(px(12.)).text_color(color::ink_faint()))
+        .child(div().flex_shrink_0().child(t_with(key, &[("count", &count)])))
+        .children(preview);
+    let rows = undone.into_iter().map(|(id, text)| {
+        let restore = control::button(
+            SharedString::from(format!("restore-{id}")),
+            t("session.revertDock.restore"),
+            Tone::Plain,
+        )
+        .on_click(cx.listener(move |shell, _, window, cx| shell.restore(&id, window, cx)));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(8.))
+            .py(px(4.))
+            .text_size(px(12.))
+            .text_color(color::ink_muted())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(text.split_whitespace().collect::<Vec<_>>().join(" ")),
+            )
+            .child(restore)
+    });
+
+    Some(
+        div()
+            .w_full()
+            .max_w(px(COLUMN))
+            .mb(px(8.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(color::edge())
+            .bg(color::surface())
+            .text_size(px(14.))
+            .child(header)
+            .when(open, |card| {
+                card.child(div().border_t_1().border_color(color::edge()).p(px(8.)).children(rows))
+            }),
+    )
 }
 
 /// Stands where the model picker would when no provider is connected.

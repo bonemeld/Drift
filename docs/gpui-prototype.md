@@ -41,6 +41,11 @@ composer, and nothing else.
   and a strip to step through several waiting requests. A conversation waiting on either shows an amber dot in
   the sidebar, one at work a breathing accent dot. `--stage permission|question|async` (snapshot builds) draws a
   made-up request so a card can be looked at without a model asking.
+- Under each prompt, on hover: the agent, model and time (in the user's own clock format, `clock.rs`), Undo
+  back to it (Shift keeps the files) and Copy; under a turn's last reply: model, tokens, speed, cost and time,
+  Copy and Fork from here. An undo hides the prompt and what followed, puts its text back in the composer, and
+  lists the hidden prompts over the composer, each one click from coming back; files an undo left alone are
+  named in the notice line.
 - Chooses the agent, model and thinking level from the composer's three pickers (`picker.rs`: a chip opening a
   list with a search box, groups, and the arrow keys, Enter and Escape). What a prompt runs with (`choice.rs`)
   is what the conversation picked, else what it last ran with, else what this device last chose; the model list
