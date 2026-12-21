@@ -2472,8 +2472,12 @@ code until he picks.
   - Each call a script makes runs through the turn's own path (`session::turn::code_cells`): checked
     against its schema, read-only rules, plugin hooks, permission asks, undo capture, and recorded as
     its own part with call id `<driver>_<n>` and `metadata.cell` naming the `exec` or `wait` call that
-    drove it, so the UI shows it as usual. Calls run at once up to 64; a write that cannot name its
-    files runs alone. A finished call resolves the script's promise with its result text; an error or
+    drove it, so the UI shows it as usual. Calls run at once up to 64, as Codex runs a script's
+    `Promise.all`, writes included. Shell writes (which name no files) run together under one capture
+    of the tree, taken by the first of the group, and the last to finish records what the whole group
+    changed as one undo entry on its own part: two commands changing files at once cannot be told apart
+    in a tree diff, so the group is the unit. Named-file writes run together with their own captures.
+    The two kinds never overlap, so no change lands in two records. A finished call resolves the script's promise with its result text; an error or
     refusal rejects it with an `Error` carrying that text. Images it returns join the script's result.
     The script's writes are a step of their own: language-server diagnostics and project checks run
     when the drive ends, and what they say is added to the script's result, since the model never sees
