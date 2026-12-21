@@ -54,6 +54,29 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
     }
 }
 
+/// An on and off switch, the web app's toggle track; the caller adds what a click does.
+pub fn toggle(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let knob = div()
+        .absolute()
+        .top(px(2.))
+        .left(px(if on { 14. } else { 2. }))
+        .size(px(10.))
+        .rounded_full()
+        .bg(if on { color::accent_ink() } else { color::ink_muted() });
+    div()
+        .id(id)
+        .relative()
+        .flex_shrink_0()
+        .w(px(28.))
+        .h(px(16.))
+        .rounded_full()
+        .border_1()
+        .cursor_pointer()
+        .border_color(if on { color::accent() } else { color::edge_strong() })
+        .bg(if on { color::accent() } else { color::raised() })
+        .child(knob)
+}
+
 /// `element` saying `text` when the pointer rests on it.
 pub fn hinted(element: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
     let text = text.into();

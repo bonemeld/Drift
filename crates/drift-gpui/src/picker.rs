@@ -32,6 +32,8 @@ pub struct Item {
 pub enum PickerEvent {
     Picked(String),
     Closed,
+    /// The button beside the search box: manage what the list offers.
+    Manage,
 }
 
 pub struct Picker {
@@ -48,6 +50,8 @@ pub struct Picker {
     list: ScrollHandle,
     /// Where the press that closed the list landed, so the click it becomes does not open it again.
     closed_by: Option<Point<Pixels>>,
+    /// Said by a button beside the search box that manages what the list offers; none when nothing does.
+    manage: Option<&'static str>,
     _typing: Subscription,
 }
 
@@ -79,8 +83,15 @@ impl Picker {
             query,
             list: ScrollHandle::new(),
             closed_by: None,
+            manage: None,
             _typing: typing,
         }
+    }
+
+    /// Puts a button beside the search box, saying `hint`, that asks to manage what the list offers.
+    pub fn managed(mut self, hint: &'static str) -> Self {
+        self.manage = Some(hint);
+        self
     }
 
     /// What there is to choose from and what is chosen now.
@@ -220,11 +231,42 @@ impl Picker {
             }))
             .child(
                 div()
+                    .flex()
+                    .items_center()
                     .px(px(4.))
                     .border_b_1()
                     .border_color(color::edge())
                     .text_size(px(14.))
-                    .child(Input::new(&self.query).appearance(false)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.query).appearance(false)),
+                    )
+                    .children(self.manage.map(|hint| {
+                        let button = div()
+                            .id((self.name, 3usize))
+                            .flex()
+                            .flex_shrink_0()
+                            .items_center()
+                            .justify_center()
+                            .size(px(28.))
+                            .mr(px(4.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .hover(|button| button.bg(color::raised()))
+                            .child(
+                                svg()
+                                    .path("icons/sliders-horizontal.svg")
+                                    .size(px(16.))
+                                    .text_color(color::ink_faint()),
+                            )
+                            .on_click(cx.listener(|picker, _, window, cx| {
+                                picker.close(window, cx);
+                                cx.emit(PickerEvent::Manage);
+                            }));
+                        control::hinted(button, t(hint))
+                    })),
             )
             .child(
                 div()

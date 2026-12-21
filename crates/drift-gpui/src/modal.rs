@@ -28,6 +28,7 @@ pub enum Modal {
         preview: Option<Arc<Image>>,
     },
     Archive(crate::archive::Archive),
+    Models(crate::models::Models),
 }
 
 pub struct ModalState {
@@ -101,7 +102,7 @@ impl Shell {
     pub fn confirm_modal(&mut self, cx: &mut Context<Self>) {
         match self.modal.open.take() {
             Some(Modal::RemoveWorkspace { id, .. }) => self.remove_workspace(id, cx),
-            Some(Modal::Archive(_)) | None => {}
+            Some(Modal::Archive(_) | Modal::Models(_)) | None => {}
             Some(Modal::EditWorkspace { id, icon, .. }) => {
                 let name = self.modal.name.read(cx).value().trim().to_string();
                 let patch = WorkspacePatch {
@@ -230,15 +231,21 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             path, icon, preview, ..
         } => edit_body(shell, path, icon, preview.as_ref(), cx),
         Modal::Archive(archive) => crate::archive::render(shell, archive, cx),
+        Modal::Models(models) => crate::models::render(shell, models, cx),
     };
-    let listing = matches!(modal, Modal::Archive(_));
+    let listing = matches!(modal, Modal::Archive(_) | Modal::Models(_));
+    let width = match modal {
+        Modal::Models(_) => 560.,
+        Modal::Archive(_) => 512.,
+        _ => 384.,
+    };
     let card = div()
         .id("modal-card")
         .occlude()
         .flex()
         .flex_col()
-        .w(px(if listing { 512. } else { 384. }))
-        .max_h(relative(0.7))
+        .w(px(width))
+        .max_h(relative(if listing { 0.8 } else { 0.7 }))
         .overflow_hidden()
         .rounded(px(12.))
         .border_1()

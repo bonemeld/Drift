@@ -154,35 +154,70 @@ pub fn model_ref(id: &str) -> Option<ModelRef> {
     })
 }
 
-/// Every model of a connected provider worth offering, newest first within each provider.
-pub fn model_items(providers: &[ProviderStatus]) -> Vec<Item> {
-    let today = today();
-    let mut connected: Vec<&ProviderStatus> = providers.iter().filter(|provider| provider.connected).collect();
-    connected.sort_by(|a, b| rank(&a.id).cmp(&rank(&b.id)).then_with(|| a.name.cmp(&b.name)));
+/// A connected provider's model as the picker and the model manager list it.
+pub struct Offered {
+    pub item: Item,
+    pub provider: String,
+    /// Shown unless the user says otherwise: the newest of its family, or undated.
+    pub default: bool,
+}
 
-    let mut items = Vec::new();
-    for provider in connected {
+impl Offered {
+    pub fn visible(&self, prefs: &Prefs) -> bool {
+        let id = &self.item.id;
+        prefs.shown_models.contains(id) || (self.default && !prefs.hidden_models.contains(id))
+    }
+}
+
+/// Connected providers in the order the user dragged them into, the rest after in the usual order.
+pub fn provider_order<'a>(providers: &'a [ProviderStatus], prefs: &Prefs) -> Vec<&'a ProviderStatus> {
+    let mut connected: Vec<&ProviderStatus> = providers.iter().filter(|provider| provider.connected).collect();
+    let placed = |id: &str| prefs.provider_order.iter().position(|known| known == id);
+    connected.sort_by(|a, b| {
+        let (at_a, at_b) = (placed(&a.id), placed(&b.id));
+        at_a.is_none()
+            .cmp(&at_b.is_none())
+            .then(at_a.cmp(&at_b))
+            .then_with(|| rank(&a.id).cmp(&rank(&b.id)))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    connected
+}
+
+/// Every model of every connected provider, newest first within each provider.
+pub fn offered(providers: &[ProviderStatus], prefs: &Prefs) -> Vec<Offered> {
+    let today = today();
+    let mut offered = Vec::new();
+    for provider in provider_order(providers, prefs) {
         let mut models: Vec<&Model> = provider
             .models
             .values()
             .filter(|model| provider.id != "lmstudio" || model.limit.context >= LM_STUDIO_MINIMUM_CONTEXT)
             .collect();
         models.sort_by(|a, b| b.release_date.cmp(&a.release_date).then_with(|| a.name.cmp(&b.name)));
-        let shown = recent(&models, today);
-        items.extend(
-            models
-                .iter()
-                .filter(|model| shown.contains(&model.id.as_str()))
-                .map(|model| Item {
-                    id: format!("{}/{}", provider.id, model.id),
-                    label: model.name.clone(),
-                    detail: model_detail(&provider.id, model),
-                    group: Some(provider.name.clone()),
-                    hint: None,
-                }),
-        );
+        let recent = recent(&models, today);
+        offered.extend(models.iter().map(|model| Offered {
+            item: Item {
+                id: format!("{}/{}", provider.id, model.id),
+                label: model.name.clone(),
+                detail: model_detail(&provider.id, model),
+                group: Some(provider.name.clone()),
+                hint: None,
+            },
+            provider: provider.id.clone(),
+            default: recent.contains(&model.id.as_str()),
+        }));
     }
-    items
+    offered
+}
+
+/// The models the picker offers: those the user shows, else the recent ones.
+pub fn model_items(providers: &[ProviderStatus], prefs: &Prefs) -> Vec<Item> {
+    offered(providers, prefs)
+        .into_iter()
+        .filter(|offered| offered.visible(prefs))
+        .map(|offered| offered.item)
+        .collect()
 }
 
 /// The models offered unless the user says otherwise: the newest of each family if released in the last half

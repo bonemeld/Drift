@@ -135,6 +135,7 @@ composer, and nothing else.
 - The question card's stack strip, with several requests waiting, ends with a picker of them all (what each asks,
   whether a turn waits on it, its thread) that brings any one forward. Attention stages chain too
   (`question+click=X,Y`).
+- Manages models from the model picker's sliders button: every connected provider's models, each or a whole provider turned on or off for the picker, providers dragged into the order the picker lists them; kept in `ui.json`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

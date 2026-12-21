@@ -29,6 +29,12 @@ pub struct Prefs {
     pub day_dividers: bool,
     /// Replies show what the model reasoned, folded.
     pub show_reasoning: bool,
+    /// Models the user turned on in the model manager, by `provider/model`.
+    pub shown_models: Vec<String>,
+    /// Models the user turned off.
+    pub hidden_models: Vec<String>,
+    /// Providers in the order the user dragged them into in the model manager.
+    pub provider_order: Vec<String>,
     #[serde(skip)]
     path: PathBuf,
 }

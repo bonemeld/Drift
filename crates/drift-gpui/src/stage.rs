@@ -62,6 +62,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             shell.stage_search(&stage["search=".len()..], window, cx);
         }
         "archive" => shell.open_archive(window, cx),
+        "manage-models" => shell.open_models(window, cx),
         "dividers" => shell.stage_dividers(cx),
         "aside" => {
             if let Some(open) = open.clone() {

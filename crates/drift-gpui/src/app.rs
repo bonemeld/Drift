@@ -222,7 +222,14 @@ impl Shell {
         );
         let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming, searching];
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
-            let picker = cx.new(|cx| Picker::new(name, t(label), window, cx));
+            let manage = (name == "pick-model").then_some("dialog.model.manage");
+            let picker = cx.new(|cx| {
+                let picker = Picker::new(name, t(label), window, cx);
+                match manage {
+                    Some(hint) => picker.managed(hint),
+                    None => picker,
+                }
+            });
             let chosen = move |this: &mut Self,
                                _: &Entity<Picker>,
                                event: &PickerEvent,
@@ -231,6 +238,7 @@ impl Shell {
                 match event {
                     PickerEvent::Picked(id) => picked(this, id, cx),
                     PickerEvent::Closed => this.composer.update(cx, |composer, cx| composer.focus(window, cx)),
+                    PickerEvent::Manage => this.open_models(window, cx),
                 }
             };
             subscriptions.push(cx.subscribe_in(&picker, window, chosen));
@@ -624,7 +632,7 @@ impl Shell {
     }
 
     /// Puts what can be chosen, and what is, into the composer's three pickers.
-    fn refresh_pickers(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh_pickers(&mut self, cx: &mut Context<Self>) {
         let open = self.open_session(cx);
         let now = self.choice(open.as_deref());
         let agents = self
@@ -636,7 +644,7 @@ impl Shell {
         self.agent_picker
             .update(cx, |picker, cx| picker.set(agents, Some(now.agent.clone()), agent, cx));
 
-        let models = choice::model_items(&self.providers);
+        let models = choice::model_items(&self.providers, &self.prefs);
         let model = now.model.as_ref();
         let (chosen, name) = (model.map(choice::model_id), model.map(|model| self.model_name(model)));
         self.model_picker.update(cx, |picker, cx| {

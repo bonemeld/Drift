@@ -19,6 +19,7 @@ mod mention;
 mod menus;
 mod meter;
 mod modal;
+mod models;
 mod picker;
 mod prefs;
 mod queue;
