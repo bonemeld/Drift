@@ -2420,6 +2420,11 @@ code until he picks.
   - `x-openai-internal-codex-residency: us` only when the access token claims
     `chatgpt_compute_residency: us`. Codex has no other residency value and never names another
     region.
+  - `x-codex-exclude: tools,usage.attribution` and `x-codex-exclude-stream-fields:
+    delta.sequence_number,reasoning.added.encrypted_content`, as Codex Desktop sends them: the backend
+    otherwise echoes the whole tool list (some 40 KB with code mode's `exec`) in each response's
+    created, in-progress and completed events, and usage attribution Drift never reads. Checked live
+    on 2026-12-21.
   - `x-codex-routing-hint: model=<model>`, with `;tier=<service_tier>` when the mode sets one.
   - `x-codex-turn-state`, the sticky routing pin. The backend names one on its answer to a turn's
     first request (the SSE response headers, or the WebSocket's 101). The turn's later requests send

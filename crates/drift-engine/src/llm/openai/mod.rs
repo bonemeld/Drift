@@ -31,6 +31,10 @@ pub(crate) const CODEX_BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 const CODEX_ORIGINATOR: &str = "opencode";
 /// Codex's own beta features, which opencode sends too.
 const CODEX_BETA_FEATURES: &str = "remote_compaction_v2";
+/// Response fields Drift never reads, left out as Codex Desktop asks: the echoed tool list and usage attribution in
+/// every response event, and each delta's sequence number and a reasoning item's content when it starts.
+const CODEX_EXCLUDE: &str = "tools,usage.attribution";
+const CODEX_EXCLUDE_STREAM_FIELDS: &str = "delta.sequence_number,reasoning.added.encrypted_content";
 /// Fast enough to cost nothing beside the request; a long conversation still shrinks several times over.
 const ZSTD_LEVEL: i32 = 3;
 
@@ -243,7 +247,10 @@ fn codex_headers(mut http: reqwest::RequestBuilder, request: &Request) -> reqwes
     if let Some(thread) = &request.connection {
         http = http.header("thread-id", thread).header("x-client-request-id", thread);
     }
-    http = http.header("x-codex-beta-features", CODEX_BETA_FEATURES);
+    http = http
+        .header("x-codex-beta-features", CODEX_BETA_FEATURES)
+        .header("x-codex-exclude", CODEX_EXCLUDE)
+        .header("x-codex-exclude-stream-fields", CODEX_EXCLUDE_STREAM_FIELDS);
     let tier = request
         .mode
         .as_ref()
@@ -410,6 +417,7 @@ mod tests {
                 header(0, "x-codex-beta-features").as_deref(),
                 Some("remote_compaction_v2")
             );
+            assert_eq!(header(0, "x-codex-exclude").as_deref(), Some("tools,usage.attribution"));
             assert_eq!(header(0, "chatgpt-account-id").as_deref(), Some("acct"));
             assert_eq!(
                 header(0, "x-codex-routing-hint"),
