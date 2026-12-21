@@ -3,8 +3,8 @@
 use gpui_kit::base::Popup;
 use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MoveUp, Paste, Textarea};
 use gpui_kit::{
-    Anchor, AnyElement, Context, Div, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    Anchor, AnyElement, ClickEvent, Context, Div, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, svg,
 };
 
@@ -54,7 +54,12 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .on_click(cx.listener(|shell, _, _, cx| shell.stop(cx)))
                 .child(svg().path("icons/square.svg").size(px(12.)).text_color(color::ink())),
             false => button
-                .on_click(cx.listener(|shell, _, window, cx| shell.send(window, cx)))
+                .on_click(
+                    cx.listener(|shell, event: &ClickEvent, window, cx| match event.modifiers().alt {
+                        true => shell.send_as(true, window, cx),
+                        false => shell.send(window, cx),
+                    }),
+                )
                 .child(svg().path("icons/arrow-up.svg").size(px(16.)).text_color(match typed {
                     true => color::accent(),
                     false => color::ink_faint(),
@@ -130,6 +135,13 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             false => color::edge(),
         })
         .bg(color::surface())
+        .capture_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
+            let keys = &event.keystroke;
+            if keys.key == "enter" && keys.modifiers.alt && !keys.modifiers.control {
+                cx.stop_propagation();
+                shell.send_as(true, window, cx);
+            }
+        }))
         .capture_action(cx.listener(|shell, _: &Paste, _, cx| {
             if shell.paste_image(cx) {
                 cx.stop_propagation();
@@ -160,6 +172,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex_col()
         .items_center()
         .children(notice)
+        .children(crate::queue::render(shell, open.as_deref(), cx))
         .children(undone)
         .children(cards)
         .child(

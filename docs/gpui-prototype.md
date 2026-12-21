@@ -56,6 +56,9 @@ composer, and nothing else.
   data URLs, archives, binaries and files over the web app's size limits are refused in the notice line. Staged
   files show over the text box with a thumbnail or icon, their size, and a remove button. A sent prompt shows its
   images as thumbnails (each decoded once, as it is first drawn) and other files as chips with their kind.
+- Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
+  queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
+  discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
 - Chooses the agent, model and thinking level from the composer's three pickers (`picker.rs`: a chip opening a
   list with a search box, groups, and the arrow keys, Enter and Escape). What a prompt runs with (`choice.rs`)
   is what the conversation picked, else what it last ran with, else what this device last chose; the model list

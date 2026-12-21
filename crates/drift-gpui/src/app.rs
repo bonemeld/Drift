@@ -106,6 +106,7 @@ pub struct Shell {
     pub running: HashSet<String>,
     /// The calls and questions waiting on the user, from every conversation.
     pub attention: Attention,
+    pub queue: crate::queue::Queue,
     #[cfg(feature = "snapshot")]
     stage: Option<String>,
     pub logo: Arc<Image>,
@@ -176,6 +177,7 @@ impl Shell {
         );
 
         let (attention, typing) = Attention::new(window, cx);
+        let (queue, editing) = crate::queue::Queue::new(window, cx);
         let asked = cx.subscribe_in(
             &transcript,
             window,
@@ -184,7 +186,7 @@ impl Shell {
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
             },
         );
-        let mut subscriptions = vec![submitted, typing, asked];
+        let mut subscriptions = vec![submitted, typing, asked, editing];
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let picker = cx.new(|cx| Picker::new(name, t(label), window, cx));
             let chosen = move |this: &mut Self,
@@ -227,6 +229,7 @@ impl Shell {
             composer,
             running: HashSet::new(),
             attention,
+            queue,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
@@ -236,7 +239,7 @@ impl Shell {
         shell.listen(cx);
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {
-                shell.submit(id.clone(), text, cx);
+                shell.submit(id.clone(), text, false, cx);
             }
             shell.open(Some(id), window, cx);
             if let Some(at) = args.at {
@@ -257,6 +260,20 @@ impl Shell {
                 this.update_in(cx, |this, window, cx| {
                     this.set_draft(&draft, None, window, cx);
                     this.mention_edited(window, cx);
+                })
+                .ok();
+            })
+            .detach();
+        }
+        #[cfg(feature = "snapshot")]
+        if let Some(what) = shell.stage.clone().filter(|stage| stage.starts_with("queue")) {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(1200)).await;
+                this.update_in(cx, |this, window, cx| {
+                    if let Some(session) = this.open_session(cx) {
+                        this.queue.stage(&what, &session, window, cx);
+                        cx.notify();
+                    }
                 })
                 .ok();
             })
@@ -634,6 +651,7 @@ impl Shell {
                 }
             }
             Event::CatalogUpdated {} => return self.read_providers(cx),
+            Event::QueueUpdated { session_id, queued } => self.queue.put(session_id, queued.clone()),
             Event::SessionDeleted { session_id } => {
                 for entry in &mut self.workspaces {
                     entry.sessions.retain(|session| session.id != *session_id);
@@ -743,6 +761,9 @@ impl Shell {
             self.selected_workspace = self.session(id).map(|session| session.workspace_id.clone());
         }
         let running = id.as_deref().is_some_and(|id| self.running.contains(id));
+        if let Some(id) = &id {
+            self.read_queue(id.clone(), cx);
+        }
         self.transcript.update(cx, |transcript, cx| {
             transcript.open(id, cx);
             transcript.set_running(running, cx);
@@ -833,6 +854,11 @@ impl Shell {
         if self.mention_accept(window, cx) || self.slash_accept(window, cx) {
             return;
         }
+        self.send_as(false, window, cx);
+    }
+
+    /// Sends the draft; `queue` puts it behind the running turn instead of steering it.
+    pub fn send_as(&mut self, queue: bool, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.composer.read(cx).value().trim().to_string();
         let open = self.open_session(cx);
         let workspace = self.selected_workspace.clone();
@@ -843,7 +869,7 @@ impl Shell {
             .update(cx, |composer, cx| composer.set_value("", window, cx));
         self.notice = None;
         if let Some(id) = open {
-            return self.submit(id, text, cx);
+            return self.submit(id, text, queue, cx);
         }
 
         let client = self.client.clone();
@@ -868,7 +894,7 @@ impl Shell {
                     this.picks.insert(session.id.clone(), seeded);
                     this.put_session(&session);
                     this.open(Some(session.id.clone()), window, cx);
-                    this.submit(session.id, text, cx);
+                    this.submit(session.id, text, false, cx);
                 }
                 Err(error) => this.unsent(text, &error, window, cx),
             })
@@ -878,7 +904,7 @@ impl Shell {
     }
 
     /// Starts a turn with `text`, or steers the running one; a refusal is said, never swallowed.
-    fn submit(&mut self, session_id: String, text: String, cx: &mut Context<Self>) {
+    fn submit(&mut self, session_id: String, text: String, queue: bool, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let now = self.choice(Some(&session_id));
         let mentions = self.mention_parts(&text);
@@ -898,7 +924,11 @@ impl Shell {
             ..Default::default()
         };
         cx.spawn(async move |this, cx| {
-            if let Err(error) = client.submit(&session_id, &prompt).await {
+            let sent = match queue {
+                true => client.queue(&session_id, &prompt).await.map(drop),
+                false => client.submit(&session_id, &prompt).await.map(drop),
+            };
+            if let Err(error) = sent {
                 this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }
         })

@@ -14,6 +14,7 @@ mod i18n;
 mod mention;
 mod picker;
 mod prefs;
+mod queue;
 mod sidebar;
 mod slash;
 mod tools;

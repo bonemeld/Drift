@@ -22,7 +22,7 @@ use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::{Prompt, Receipt};
 use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
-use drift_engine::store::Workspace;
+use drift_engine::store::{QueuedPrompt, Workspace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -92,6 +92,11 @@ impl Client {
     async fn post<T: DeserializeOwned>(&self, path: String, body: &impl Serialize) -> Result<T, Error> {
         let body = serde_json::to_vec(body).map_err(|error| Error::Unreadable(error.to_string()))?;
         self.send(Method::POST, path, Some(body)).await
+    }
+
+    async fn put<T: DeserializeOwned>(&self, path: String, body: &impl Serialize) -> Result<T, Error> {
+        let body = serde_json::to_vec(body).map_err(|error| Error::Unreadable(error.to_string()))?;
+        self.send(Method::PUT, path, Some(body)).await
     }
 
     async fn patch<T: DeserializeOwned>(&self, path: String, body: &impl Serialize) -> Result<T, Error> {
@@ -172,6 +177,32 @@ impl Client {
             ..Default::default()
         };
         self.post("/sessions".into(), &body).await
+    }
+
+    /// The prompts waiting for a conversation's turn to end, first to start first.
+    pub async fn queued(&self, session_id: &str) -> Result<Vec<QueuedPrompt>, Error> {
+        self.get(format!("/sessions/{}/queue", encoded(session_id))).await
+    }
+
+    /// Queues a prompt to start its own turn once the running one ends; with none running it starts now.
+    pub async fn queue(&self, session_id: &str, prompt: &Prompt) -> Result<QueuedPrompt, Error> {
+        self.post(format!("/sessions/{}/queue", encoded(session_id)), prompt)
+            .await
+    }
+
+    pub async fn edit_queued(&self, queued_id: &str, prompt: &Prompt) -> Result<(), Error> {
+        self.put(format!("/queue/{}", encoded(queued_id)), prompt).await
+    }
+
+    pub async fn discard_queued(&self, queued_id: &str) -> Result<(), Error> {
+        self.send(Method::DELETE, format!("/queue/{}", encoded(queued_id)), None)
+            .await
+    }
+
+    /// Sends a queued prompt now: it steers the running turn, or starts one.
+    pub async fn send_queued(&self, queued_id: &str) -> Result<Receipt, Error> {
+        self.send(Method::POST, format!("/queue/{}/send", encoded(queued_id)), None)
+            .await
     }
 
     /// Starts a turn, or steers the running one.
