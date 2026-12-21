@@ -245,9 +245,10 @@ pub fn size_label(bytes: usize) -> String {
 
 /// The staged files over the text box, each with its kind and size and a way to take it out.
 pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    if shell.attachments.is_empty() {
+    if shell.attachments.is_empty() && shell.comments.is_empty() {
         return None;
     }
+    let comments = crate::comments::chips(shell, cx);
     let chips = shell.attachments.iter().map(|file| {
         let id = file.id;
         let preview = match &file.thumbnail {
@@ -307,6 +308,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .gap(px(6.))
             .px(px(12.))
             .pt(px(10.))
+            .children(comments)
             .children(chips)
             .into_any_element(),
     )

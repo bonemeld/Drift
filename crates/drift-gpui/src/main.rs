@@ -11,6 +11,7 @@ mod attach;
 mod attention;
 mod choice;
 mod clock;
+mod comments;
 mod composer;
 mod design;
 mod diff;

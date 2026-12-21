@@ -99,6 +99,9 @@ pub struct Shell {
     pub review: Option<crate::review::ReviewPanel>,
     /// Findings dismissed in the review panel, by id, for as long as the app runs.
     pub dismissed_findings: HashSet<String>,
+    /// Comments on review lines, sent with the next prompt.
+    pub comments: Vec<crate::comments::Comment>,
+    pub next_comment: u64,
     /// What was picked in the composer for a conversation and not yet sent with a prompt.
     picks: HashMap<String, Pick>,
     pub agent_picker: Entity<Picker>,
@@ -311,6 +314,8 @@ impl Shell {
             review_width: crate::review::saved_width(prefs.review_width),
             review: None,
             dismissed_findings: HashSet::new(),
+            comments: Vec::new(),
+            next_comment: 0,
             prefs,
             picks: HashMap::new(),
             agent_picker,
@@ -1036,7 +1041,8 @@ impl Shell {
             return self.open_settings(crate::settings::Section::Providers, window, cx);
         }
         let workspace = self.selected_workspace.clone();
-        if (text.is_empty() && self.attachments.is_empty()) || (open.is_none() && workspace.is_none()) {
+        let nothing = text.is_empty() && self.attachments.is_empty() && self.comments.is_empty();
+        if nothing || (open.is_none() && workspace.is_none()) {
             return;
         }
         self.composer
@@ -1099,6 +1105,7 @@ impl Shell {
             .into_iter()
             .chain(mentions)
             .chain(self.attachment_parts())
+            .chain(self.comment_parts())
             .collect();
         let prompt = Prompt {
             parts,

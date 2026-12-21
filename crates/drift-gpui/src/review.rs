@@ -52,6 +52,8 @@ pub struct ReviewPanel {
     pub seek: bool,
     all_open: bool,
     refs: Option<ReviewRefs>,
+    /// The comment being written under a line.
+    pub writing: Option<crate::comments::Writing>,
 }
 
 /// The panel's left edge, being dragged.
@@ -243,6 +245,7 @@ impl Shell {
             refs: None,
             walk: None,
             seek: false,
+            writing: None,
         });
         self.share_review_sources(cx);
         self.load_review(cx);
@@ -533,19 +536,24 @@ impl Shell {
         let current = panel.walk.as_ref().and_then(|walk| walk.current.as_deref());
         let stepper = (!walked.is_empty()).then(|| self.render_stepper(walked, current, cx));
         let findings = crate::walk::notes(walked, current);
+        let (comments, comment_notes) = self.comment_annotations(&review.files);
         let annotations: Vec<DiffAnnotation> = notes
             .keys()
             .map(|path| DiffAnnotation::file(SharedString::from(format!("note-{path}")), path.clone()))
             .chain(crate::walk::annotations(walked))
+            .chain(comments)
             .collect();
         let shell = cx.entity().downgrade();
-        let noting = shell.clone();
+        let (noting, commenting, adding) = (shell.clone(), shell.clone(), shell.clone());
         let diff = Diff::new(&panel.diff)
             // Each file is one hunk over all its lines, so its `@@` header says nothing worth reading.
             .hunk_separator(DiffHunkSeparator::Simple)
             .annotations(annotations)
             .render_annotation(move |annotation, _, _| {
                 if let Some(note) = crate::walk::note(&findings, annotation.id(), &noting) {
+                    return note;
+                }
+                if let Some(note) = crate::comments::note(&comment_notes, annotation.id(), &commenting) {
                     return note;
                 }
                 let said = notes.get(annotation.path().as_ref()).map_or("", |key| t(key));
@@ -556,6 +564,11 @@ impl Shell {
                     .text_color(color::ink_faint())
                     .child(said)
                     .into_any_element()
+            })
+            .on_add_annotation(move |range, window, cx| {
+                adding
+                    .update(cx, |shell, cx| shell.start_comment(range, window, cx))
+                    .ok();
             })
             .render_header_suffix(move |file, _, _| open_file_button(&shell, &locations, file.path()))
             .flex_1()

@@ -161,6 +161,9 @@ composer, and nothing else.
   (`walk.rs`): a codebase review's files as they are, else the branch's changes since the main line. Each finding
   is a note under its line, marked when the line moved or changed since; a stepper over the diff goes between
   them, sends the open ones to be fixed, or dismisses one, which also drops it from the card's open count.
+- Comments on review lines (`comments.rs`): the kit's add button beside a hovered line, or after a selection,
+  opens a note under it (Enter saves, Escape gives up); saved ones show under their lines with Edit and Delete and
+  as chips over the composer, and go with the next prompt as one `review-comments.md` the model reads.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
