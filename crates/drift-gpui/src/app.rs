@@ -111,6 +111,7 @@ pub struct Shell {
     pub ultra_next: bool,
     /// The account `/account` picked for the conversation the next prompt starts.
     pub draft_account: Option<crate::account::DraftAccount>,
+    pub docks: crate::dock::Docks,
     pub selected_workspace: Option<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
@@ -214,6 +215,24 @@ impl Shell {
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
+                TranscriptEvent::ToBackground { call_id } => {
+                    if let Some(session) = this.open_session(cx) {
+                        this.move_to_background(session, call_id.clone(), cx);
+                    }
+                }
+                TranscriptEvent::ToFront {
+                    process_id,
+                    task_id,
+                    what,
+                } => {
+                    if let Some(session) = this.open_session(cx) {
+                        let front = drift_engine::api::fronts::FrontBody {
+                            process_id: process_id.clone(),
+                            task_id: task_id.clone(),
+                        };
+                        this.bring_to_front(session, front, what.clone(), cx);
+                    }
+                }
                 TranscriptEvent::Send(text) => this.send_text(text.clone(), cx),
                 TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
@@ -278,6 +297,7 @@ impl Shell {
             retry_switch: false,
             ultra_next: false,
             draft_account: None,
+            docks: Default::default(),
             selected_workspace: None,
             transcript,
             composer,
@@ -425,7 +445,7 @@ impl Shell {
     }
 
     /// Says what went wrong where the user is looking; the next send clears it.
-    fn stop_process(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn stop_process(&mut self, id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             if client.stop_process(&id).await.is_err() {
@@ -489,7 +509,6 @@ impl Shell {
             .update(cx, |transcript, cx| transcript.set_models(names, cx));
     }
 
-    /// Tells the transcript where the open conversation is undone back to, if it is.
     /// Tells the transcript what the open conversation's record says: where it is undone to, and whether it is a
     /// thread spawned from another, which opens on the instruction it was given.
     fn share_revert(&self, cx: &mut Context<Self>) {
@@ -498,11 +517,12 @@ impl Shell {
         let marker = session
             .and_then(|session| session.revert.as_ref())
             .map(|revert| revert.message_id.clone());
-        let spawned =
-            session.is_some_and(|session| session.parent_id.is_some() && session.visibility == Visibility::Sibling);
+        let sibling = session.is_some_and(|session| session.visibility == Visibility::Sibling);
+        let spawned = sibling && session.is_some_and(|session| session.parent_id.is_some());
         self.transcript.update(cx, |transcript, cx| {
             transcript.set_revert(marker, cx);
             transcript.set_spawned(spawned, cx);
+            transcript.set_sibling(sibling, cx);
         });
     }
 
@@ -1103,7 +1123,7 @@ impl Shell {
     }
 
     /// Opens a file a call named, a relative one from the open conversation's workspace.
-    fn open_file(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
+    pub fn open_file(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
         let root = self
             .open_session(cx)
             .and_then(|id| self.session(&id).map(|session| session.workspace_id.clone()))

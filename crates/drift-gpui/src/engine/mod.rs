@@ -9,8 +9,10 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use drift_engine::api::asides::{AsideAnswer, AsideBody};
+use drift_engine::api::fronts::FrontBody;
 use drift_engine::api::images::BlobImage;
 use drift_engine::api::local_servers::{LocalServer, LocalServerInput};
+use drift_engine::api::processes::ProcessOutput;
 use drift_engine::api::provider_accounts::{AccountChangeBody, AccountOrderBody};
 use drift_engine::api::providers::{
     ApiKeyBody, OAuthFinishBody, OAuthMode, OAuthStartBody, OAuthStarted, ProviderStatus,
@@ -33,7 +35,7 @@ use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::revert::Undone;
 use drift_engine::session::tasks::TaskRecord;
 use drift_engine::session::turn::{Prompt, Receipt};
-use drift_engine::session::types::{MessageWithParts, ModelRef, Session};
+use drift_engine::session::types::{MessageWithParts, ModelRef, Session, Todo};
 use drift_engine::store::{QueuedPrompt, RemovedWorkspace, SearchHit, Workspace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -261,6 +263,37 @@ impl Client {
     /// Stops a background command and everything it started.
     pub async fn stop_process(&self, process_id: &str) -> Result<ProcessRecord, Error> {
         self.post(format!("/processes/{}/stop", encoded(process_id)), &()).await
+    }
+
+    /// A process's newest output, at most 64 KB, for its row in the dock.
+    pub async fn process_output(&self, process_id: &str) -> Result<String, Error> {
+        let read: ProcessOutput = self.get(format!("/processes/{}/output", encoded(process_id))).await?;
+        Ok(read.output)
+    }
+
+    /// Stops a subagent and what it runs.
+    pub async fn abort_task(&self, task_id: &str) -> Result<TaskRecord, Error> {
+        self.post(format!("/tasks/{}/abort", encoded(task_id)), &()).await
+    }
+
+    pub async fn todos(&self, session_id: &str) -> Result<Vec<Todo>, Error> {
+        self.get(format!("/sessions/{}/todos", encoded(session_id))).await
+    }
+
+    /// The call the turn waits for goes on in the background and the turn carries on.
+    pub async fn to_background(&self, session_id: &str, call_id: &str) -> Result<(), Error> {
+        let path = format!(
+            "/sessions/{}/calls/{}/background",
+            encoded(session_id),
+            encoded(call_id)
+        );
+        self.post(path, &()).await
+    }
+
+    /// The running turn waits for this background command or subagent before its next step.
+    pub async fn to_front(&self, session_id: &str, front: FrontBody) -> Result<(), Error> {
+        self.post(format!("/sessions/{}/front", encoded(session_id)), &front)
+            .await
     }
 
     /// Conversations whose title, then whose text, holds `query`, across every workspace on the sidebar.

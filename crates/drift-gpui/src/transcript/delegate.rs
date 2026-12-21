@@ -154,6 +154,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
             .child(said)
     });
 
+    let moving = super::tool_move::button(scene, row, call, task, &heading);
     let open = child.is_none() && scene.transcript.opened(&row.id).unwrap_or(false);
     let entity = scene.entity.clone();
     let (key, opens) = (row.id.clone(), child.map(str::to_string));
@@ -171,6 +172,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         .child(title(&row.id, heading, active, false, true))
         .children(mark)
         .children(detail)
+        .children(moving)
         .children(timing(took))
         .children(child.is_none().then(|| chevron(open)));
     let inside = open.then(|| body::render(scene, row, call)).flatten();

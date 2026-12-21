@@ -82,7 +82,7 @@ fn code(id: SharedString, text: String, max_height: f32) -> AnyElement {
 }
 
 /// `text` without terminal colour codes, and with carriage returns as line breaks.
-pub(super) fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(character) = chars.next() {

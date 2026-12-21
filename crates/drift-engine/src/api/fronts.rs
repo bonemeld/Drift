@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::ApiError;
@@ -39,9 +39,9 @@ pub(super) async fn to_background(
 }
 
 /// One background command or subagent of the conversation; exactly one of the two.
-#[derive(Deserialize, ToSchema)]
+#[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct FrontBody {
+pub struct FrontBody {
     pub process_id: Option<String>,
     pub task_id: Option<String>,
 }

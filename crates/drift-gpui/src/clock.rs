@@ -1,5 +1,12 @@
 //! Times as the user's own clock writes them.
 
+/// Milliseconds since 1970, as the engine stamps its times.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
 /// `ms` since 1970 as a time of day in the user's zone and format, such as `03:07 PM` or `15:07`.
 #[cfg(windows)]
 pub fn time_of_day(ms: i64) -> String {

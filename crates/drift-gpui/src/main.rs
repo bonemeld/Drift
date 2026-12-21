@@ -14,6 +14,7 @@ mod clock;
 mod composer;
 mod design;
 mod diff;
+mod dock;
 mod editor;
 mod engine;
 mod i18n;

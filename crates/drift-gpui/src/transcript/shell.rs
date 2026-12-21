@@ -1,7 +1,7 @@
 //! A command's row opened: what ran and what it printed, each with its own copy button, a cut middle marked with a
 //! way to the whole, and under them the notes Drift wrote for the model or how the command runs on in the background.
 
-use drift_engine::background::{ProcessRecord, ProcessState};
+use drift_engine::background::ProcessState;
 use drift_types::session::PartRow;
 use gpui_kit::{
     AnyElement, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -12,6 +12,7 @@ use super::body::clean;
 use super::{Scene, TranscriptEvent};
 use crate::attach::size_label;
 use crate::design::{color, control, motion, type_};
+use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::tools::Call;
 
@@ -249,7 +250,11 @@ fn process_status(scene: &Scene, id: &str) -> AnyElement {
         return line.child(t("drift.process.gone")).into_any_element();
     };
     let running = process.state == ProcessState::Running;
-    let dot = div().size(px(6.)).flex_shrink_0().rounded_full().bg(tone(process));
+    let dot = div()
+        .size(px(6.))
+        .flex_shrink_0()
+        .rounded_full()
+        .bg(process_tone(process));
     let dot = match running {
         true => motion::breathe(dot, SharedString::from(format!("process-{id}"))).into_any_element(),
         false => dot.into_any_element(),
@@ -310,55 +315,13 @@ fn process_status(scene: &Scene, id: &str) -> AnyElement {
         .child(
             div()
                 .flex_shrink_0()
-                .child(format!("{} · {span}", state_label(process))),
+                .child(format!("{} · {span}", process_state(process))),
         )
         .children(newest)
         .child(div().flex_1())
         .children(open)
         .children(stop)
         .into_any_element()
-}
-
-fn tone(process: &ProcessRecord) -> gpui_kit::Hsla {
-    match (process.state, process.exit_code) {
-        (ProcessState::Running, _) => color::accent(),
-        (ProcessState::Stopped, _) => color::ink_faint(),
-        (_, Some(0)) => color::ok(),
-        _ => color::danger(),
-    }
-}
-
-fn state_label(process: &ProcessRecord) -> String {
-    match process.state {
-        ProcessState::Running => t("drift.process.running").to_string(),
-        ProcessState::Stopped => t("drift.process.stopped").to_string(),
-        _ => t_with(
-            "drift.process.exited",
-            &[("code", &process.exit_code.unwrap_or(-1).to_string())],
-        ),
-    }
-}
-
-/// How long a process has run, as words.
-fn process_span(ms: i64) -> String {
-    let seconds = (ms / 1000).max(0);
-    match seconds {
-        ..60 => t_with("drift.process.span.seconds", &[("seconds", &seconds.to_string())]),
-        60..3600 => t_with(
-            "drift.process.span.minutes",
-            &[
-                ("minutes", &(seconds / 60).to_string()),
-                ("seconds", &(seconds % 60).to_string()),
-            ],
-        ),
-        _ => t_with(
-            "drift.process.span.hours",
-            &[
-                ("hours", &(seconds / 3600).to_string()),
-                ("minutes", &(seconds / 60 % 60).to_string()),
-            ],
-        ),
-    }
 }
 
 /// A shell call's time limit and whether it ran out, while it runs or once it did.

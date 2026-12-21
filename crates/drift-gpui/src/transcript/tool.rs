@@ -260,6 +260,7 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
         .children(call.diff().map(stats))
         .children(asking)
+        .children(super::tool_move::button(scene, row, &call, None, &label.title))
         .children(shell::limit_status(&call))
         .children(timing(took))
         .children((!active).then(|| chevron(open)))

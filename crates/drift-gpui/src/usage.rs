@@ -192,12 +192,6 @@ pub fn plan_label(plan: &str) -> String {
         .map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
-pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64)
-}
-
 /// What to say in place of an account's windows while they load, or when there are none.
 fn message(entry: &Entry, account: Option<&Account>) -> Option<&'static str> {
     let usage = account.and_then(|account| account.usage.as_ref());
@@ -226,7 +220,7 @@ pub fn account_limits(id: &str, entry: &Entry, account: Option<&Account>) -> Any
     let windows = account
         .and_then(|account| account.usage.as_ref())
         .map_or(&[][..], |usage| &usage.windows);
-    let now = now_ms();
+    let now = crate::clock::now_ms();
     div()
         .flex()
         .flex_col()

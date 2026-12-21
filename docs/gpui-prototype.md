@@ -146,6 +146,12 @@ composer, and nothing else.
   Account switches, slowed Fast turns and reported limits arrive as provider events and show as notices.
 - Until there is a workspace and a model, the composer says which is missing and a click on it adds a workspace or
   opens Settings > Providers; sending without a model opens Settings too.
+- Docks over the composer (`dock.rs`): the todo list, and background work (subagents launched in the
+  background and commands), each folded to one line with progress and what runs now. Opened, rows show state,
+  To front, Stop and a way into the subagent; a command's row opens on its newest output, read each second while
+  it runs. Ended work folds under Finished.
+- A call's header offers To background while the turn waits on it (a command, or a subagent of a listed
+  conversation), and To front for one the turn left running in the background (`transcript/tool_move.rs`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

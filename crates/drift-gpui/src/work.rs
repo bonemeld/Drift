@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use drift_engine::background::{ProcessRecord, ProcessState};
 use drift_engine::event::{Event, SessionStatus};
 use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
-use drift_engine::session::types::{Part, PartRow, Session, ToolStatus, Visibility};
+use drift_engine::session::types::{Part, PartRow, Session, Todo, ToolStatus, Visibility};
 use gpui_kit::Context;
 
 use crate::app::Shell;
@@ -18,6 +18,8 @@ pub struct Work {
     tasks: HashMap<String, Vec<TaskRecord>>,
     /// Each conversation's background commands.
     processes: HashMap<String, Vec<ProcessRecord>>,
+    /// Each conversation's todo list.
+    todos: HashMap<String, Vec<Todo>>,
     /// Subagents' conversations, by their parent's id, newest first.
     children: HashMap<String, Vec<Session>>,
     /// Each running turn's open tool calls by part id, and whether each only waits on background work.
@@ -73,6 +75,9 @@ impl Work {
                 let processes = self.processes.entry(process.session_id.clone()).or_default();
                 upsert(processes, process.clone(), |known| known.id == process.id);
             }
+            Event::TodoUpdated { session_id, todos } => {
+                self.todos.insert(session_id.clone(), todos.clone());
+            }
             _ => return false,
         }
         true
@@ -124,6 +129,23 @@ impl Work {
             .filter_map(|task| Some((task.session_id.clone(), self.activity.get(&task.session_id)?.clone())))
             .collect();
         (tasks, activity)
+    }
+
+    pub fn tasks(&self, session_id: &str) -> &[TaskRecord] {
+        self.tasks.get(session_id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn processes(&self, session_id: &str) -> &[ProcessRecord] {
+        self.processes.get(session_id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn todos(&self, session_id: &str) -> &[Todo] {
+        self.todos.get(session_id).map_or(&[], Vec::as_slice)
+    }
+
+    /// The call a conversation is at work on now.
+    pub fn activity(&self, session_id: &str) -> Option<String> {
+        self.activity.get(session_id)?.current.clone()
     }
 
     /// The turn has calls open and every one of them only waits on background work.
@@ -288,12 +310,16 @@ impl Shell {
             let tasks = client.tasks(&session_id).await;
             let processes = client.processes(&session_id).await;
             let children = client.children(&session_id).await;
+            let todos = client.todos(&session_id).await;
             this.update(cx, |this, cx| {
                 if let Ok(tasks) = tasks {
                     this.work.tasks.insert(session_id.clone(), tasks);
                 }
                 if let Ok(processes) = processes {
                     this.work.processes.insert(session_id.clone(), processes);
+                }
+                if let Ok(todos) = todos {
+                    this.work.todos.insert(session_id.clone(), todos);
                 }
                 this.share_work(cx);
                 for child in children.iter().flatten() {

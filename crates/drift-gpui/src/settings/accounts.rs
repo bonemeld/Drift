@@ -390,7 +390,7 @@ fn account_header(
 /// The usage windows an account last reported, and whether it is at its limit; nothing until it has answered.
 fn account_usage(account: &ProviderAccount) -> Option<AnyElement> {
     let limits = account.limits.as_ref()?;
-    let now = crate::usage::now_ms();
+    let now = crate::clock::now_ms();
     let spent = limits.spent_until.filter(|until| *until > now);
     let windows: Vec<UsageWindow> = [
         (WindowKind::Session, limits.five_hour),

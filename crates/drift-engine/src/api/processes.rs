@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::ApiError;
@@ -37,10 +37,10 @@ pub(super) async fn stop(
 /// How much of a process's newest output its row in the dock shows.
 const OUTPUT_BYTES: usize = 64 * 1024;
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct ProcessOutput {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ProcessOutput {
     /// The newest output, at most 64 KB, with colours and cursor moves taken out.
-    output: String,
+    pub output: String,
 }
 
 /// A process's newest output, for its row in the dock; reading it marks nothing read for the model.

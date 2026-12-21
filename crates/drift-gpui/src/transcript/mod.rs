@@ -1,6 +1,7 @@
 //! The open conversation: its messages kept in step with the engine's events, drawn in a virtual list.
 
 mod body;
+pub(crate) use body::clean;
 pub mod context;
 mod delegate;
 mod edited;
@@ -15,6 +16,7 @@ mod refusal;
 mod retry;
 mod shell;
 mod tool;
+mod tool_move;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -92,6 +94,8 @@ pub struct Transcript {
     retry: Option<retry::Retrying>,
     /// The conversation is a thread spawned from another, whose first prompt is the instruction it was given.
     spawned: bool,
+    /// The conversation is one the sidebar lists, not a subagent's, so its subagents can go on in the background.
+    sibling: bool,
     /// The workers this conversation launched, as the engine last said.
     tasks: Vec<TaskRecord>,
     /// How far each of those workers has got, by its conversation.
@@ -113,6 +117,7 @@ enum Seek {
 }
 
 /// An undo back to the prompt `message_id`, and its files unless `keep_files`; `text` goes back in the composer.
+#[derive(Clone)]
 pub struct Undo {
     pub message_id: String,
     pub keep_files: bool,
@@ -120,6 +125,7 @@ pub struct Undo {
 }
 
 /// What a message's row asks the window to do.
+#[derive(Clone)]
 pub enum TranscriptEvent {
     Revert(Undo),
     /// A new conversation with the history through this reply.
@@ -141,6 +147,16 @@ pub enum TranscriptEvent {
     },
     /// Send this prompt to the open conversation, behind its turn when one runs.
     Send(String),
+    /// The call the turn waits for goes on in the background.
+    ToBackground {
+        call_id: String,
+    },
+    /// The turn waits for this background command or subagent before its next step.
+    ToFront {
+        process_id: Option<String>,
+        task_id: Option<String>,
+        what: String,
+    },
     /// Run a workspace command in the open conversation.
     RunCommand {
         name: String,
@@ -197,6 +213,7 @@ impl Transcript {
             reasoning: false,
             retry: None,
             spawned: false,
+            sibling: false,
             tasks: Vec::new(),
             activity: HashMap::new(),
             processes: Vec::new(),
@@ -476,6 +493,13 @@ impl Transcript {
         self.scroller
             .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
         cx.notify();
+    }
+
+    pub fn set_sibling(&mut self, sibling: bool, cx: &mut Context<Self>) {
+        if self.sibling != sibling {
+            self.sibling = sibling;
+            cx.notify();
+        }
     }
 
     pub fn set_spawned(&mut self, spawned: bool, cx: &mut Context<Self>) {

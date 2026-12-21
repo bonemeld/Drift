@@ -121,6 +121,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         motion::fade_in(line, "notice", motion::ENTER)
     });
     let undone = undone_card(shell, cx);
+    let docks = shell.docks(open.as_deref(), cx);
 
     let menu = shell.slash_menu(cx).filter(slash::Menu::open);
     let panel = match shell.mention.open() {
@@ -200,6 +201,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .children(notice)
         .children(crate::aside::render(shell, open.as_deref(), cx))
         .children(crate::queue::render(shell, open.as_deref(), cx))
+        .children(docks)
         .children(undone)
         .children(cards)
         .child(
