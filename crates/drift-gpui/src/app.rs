@@ -110,8 +110,10 @@ pub struct Shell {
     /// The calls and questions waiting on the user, from every conversation.
     pub attention: Attention,
     pub queue: crate::queue::Queue,
+    pub menus: crate::menus::Menus,
+    pub modal: crate::modal::ModalState,
     #[cfg(feature = "snapshot")]
-    stage: Option<String>,
+    pub stage: Option<String>,
     pub logo: Arc<Image>,
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: &'static str,
@@ -181,6 +183,8 @@ impl Shell {
 
         let (attention, typing) = Attention::new(window, cx);
         let (queue, editing) = crate::queue::Queue::new(window, cx);
+        let (menus, renaming) = crate::menus::Menus::new(window, cx);
+        let (modal, naming) = crate::modal::ModalState::new(window, cx);
         let asked = cx.subscribe_in(
             &transcript,
             window,
@@ -189,7 +193,7 @@ impl Shell {
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
             },
         );
-        let mut subscriptions = vec![submitted, typing, asked, editing];
+        let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming];
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let picker = cx.new(|cx| Picker::new(name, t(label), window, cx));
             let chosen = move |this: &mut Self,
@@ -235,6 +239,8 @@ impl Shell {
             work: crate::work::Work::default(),
             attention,
             queue,
+            menus,
+            modal,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
@@ -252,77 +258,7 @@ impl Shell {
             }
         }
         #[cfg(feature = "snapshot")]
-        shell.stage_picker(window, cx);
-        #[cfg(feature = "snapshot")]
-        if shell.stage.as_deref() == Some("open") {
-            shell.transcript.update(cx, |transcript, _| transcript.open_all = true);
-        }
-        // `--stage /fo` or `--stage @src`: a draft that opens a list over the composer, once the workspaces are read.
-        #[cfg(feature = "snapshot")]
-        if let Some(draft) = shell.stage.clone().filter(|stage| stage.starts_with(['/', '@'])) {
-            cx.spawn_in(window, async move |this, cx| {
-                cx.background_executor().timer(Duration::from_millis(1200)).await;
-                this.update_in(cx, |this, window, cx| {
-                    this.set_draft(&draft, None, window, cx);
-                    this.mention_edited(window, cx);
-                })
-                .ok();
-            })
-            .detach();
-        }
-        #[cfg(feature = "snapshot")]
-        if shell.stage.as_deref() == Some("workers") {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(Duration::from_millis(1200)).await;
-                this.update(cx, |this, cx| this.stage_workers(cx)).ok();
-            })
-            .detach();
-        }
-        #[cfg(feature = "snapshot")]
-        if let Some(what) = shell.stage.clone().filter(|stage| stage.starts_with("queue")) {
-            cx.spawn_in(window, async move |this, cx| {
-                cx.background_executor().timer(Duration::from_millis(1200)).await;
-                this.update_in(cx, |this, window, cx| {
-                    if let Some(session) = this.open_session(cx) {
-                        this.queue.stage(&what, &session, window, cx);
-                        cx.notify();
-                    }
-                })
-                .ok();
-            })
-            .detach();
-        }
-        // `--stage hover=X,Y`: the pointer rests at that point of the window, so what hovering shows can be looked at.
-        #[cfg(feature = "snapshot")]
-        if let Some((x, y)) = shell
-            .stage
-            .as_deref()
-            .and_then(|stage| stage.strip_prefix("hover=")?.split_once(','))
-            .and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?)))
-        {
-            cx.spawn_in(window, async move |_, cx| {
-                cx.background_executor().timer(Duration::from_millis(1500)).await;
-                cx.update(|window, cx| {
-                    let rest = gpui_kit::MouseMoveEvent {
-                        position: point(px(x), px(y)),
-                        pressed_button: None,
-                        modifiers: Default::default(),
-                    };
-                    window.dispatch_event(gpui_kit::PlatformInput::MouseMove(rest), cx);
-                })
-                .ok();
-            })
-            .detach();
-        }
-        // `--stage attach=a.png;b.txt`: those files staged with the next prompt.
-        #[cfg(feature = "snapshot")]
-        if let Some(files) = shell
-            .stage
-            .clone()
-            .and_then(|stage| stage.strip_prefix("attach=").map(str::to_string))
-        {
-            shell.attach_paths(files.split(';').map(std::path::PathBuf::from).collect(), cx);
-        }
+        crate::stage::run(&mut shell, window, cx);
         if let Some(path) = args.snapshot.clone() {
             snapshot(path, args.wait, window, cx);
         }
@@ -419,7 +355,7 @@ impl Shell {
 
     /// `--stage agents|models|levels`: opens that picker once the catalog is read, so its list can be looked at.
     #[cfg(feature = "snapshot")]
-    fn stage_picker(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn stage_picker(&self, window: &mut Window, cx: &mut Context<Self>) {
         let picker = match self.stage.as_deref() {
             Some("agents") => self.agent_picker.clone(),
             Some("models") => self.model_picker.clone(),
@@ -728,6 +664,19 @@ impl Shell {
                         transcript.set_running(running, cx);
                     }
                 });
+            }
+            Event::WorkspaceUpdated { workspace } => {
+                if let Some(entry) = self.workspaces.iter_mut().find(|entry| entry.info.id == workspace.id) {
+                    entry.icon = workspace_icon(&workspace.icon);
+                    entry.info = workspace.clone();
+                }
+            }
+            Event::WorkspaceRemoved { workspace_id } => {
+                self.workspaces.retain(|entry| entry.info.id != *workspace_id);
+                if self.selected_workspace.as_deref() == Some(workspace_id.as_str()) {
+                    self.selected_workspace = None;
+                    self.transcript.update(cx, |transcript, cx| transcript.open(None, cx));
+                }
             }
             Event::WorkspaceCreated { workspace } if self.workspace(&workspace.id).is_some() => {}
             Event::WorkspaceCreated { workspace } => self.workspaces.insert(
@@ -1115,6 +1064,7 @@ impl Render for Shell {
             .child(crate::composer::render(self, window, cx));
 
         div()
+            .relative()
             .flex()
             .size_full()
             .font_family(type_::UI_FONT)
@@ -1132,6 +1082,7 @@ impl Render for Shell {
             }))
             .child(crate::sidebar::render(self, cx))
             .child(chat)
+            .children(crate::modal::render(self, cx))
     }
 }
 
@@ -1189,7 +1140,7 @@ fn listed(session: &Session) -> bool {
 }
 
 /// A workspace's own icon from its `data:` URL, when it has one.
-fn workspace_icon(icon: &str) -> Option<Arc<Image>> {
+pub(crate) fn workspace_icon(icon: &str) -> Option<Arc<Image>> {
     use base64::Engine as _;
     let (head, data) = icon.strip_prefix("data:")?.split_once(',')?;
     let format = match head.split(';').next()? {

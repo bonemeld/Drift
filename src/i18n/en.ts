@@ -1691,6 +1691,7 @@ export const drift = {
     "drift.thread.noOtherWorkspaces": "No other workspaces",
     "drift.thread.openSpawned": "Open spawned thread",
     "drift.thread.openSubagent": "Open subagent",
+    "drift.thread.rename": "Rename",
     "drift.thread.renameHint": "Double-click to rename",
     "drift.thread.untitled": "Untitled",
     "drift.thread.waitingForAnswer": "Waiting for an answer",

@@ -62,6 +62,14 @@ composer, and nothing else.
   indented by depth, while they work, wait in the queue, wait on the user, or are open; a background worker shows
   the layers mark. Rows fork or archive from hover buttons; workspace tiles take two initials and the web app's
   hue for the folder. `--stage workers` draws a made-up worker tree.
+- Opens a menu on a conversation's row (right click, `menus.rs`): rename in place (Enter or leaving the field keeps
+  it, Escape drops it), back up to a file the user places (`drift-<title>-<date>.json`), move to another workspace,
+  fork, archive. A workspace's row has the same from right click or its More button: edit its name and image in a
+  dialog (`modal.rs`; images up to 512 KB are kept as they are), point it at another folder (refused while one of
+  its conversations runs or when another workspace holds that folder), back up all its threads, import threads
+  from a file, and remove it after a confirm. The engine gained `PATCH` and `DELETE /workspaces/{id}` with
+  `workspace.updated` and `workspace.removed` events. Snapshot stages: `rename`, `edit-workspace`,
+  `remove-workspace`, and `rclick=X,Y` to open a context menu (`stage.rs` holds every stage).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

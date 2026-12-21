@@ -6,6 +6,9 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, WindowControlArea, div, img, prelude::FluentBuilder as _, px, svg,
 };
 
+use gpui_kit::component::input::{Escape, Input};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
+
 use crate::app::{Shell, WorkspaceEntry};
 use crate::attention::Waiting;
 use crate::design::{color, control, motion};
@@ -168,11 +171,19 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         )
         .child(
             div()
+                .flex()
+                .items_center()
                 .when(!active, |actions| {
                     actions.invisible().group_hover(group, |actions| actions.visible())
                 })
+                .child(crate::menus::workspace_more(&id, cx))
                 .child(new_thread),
         );
+    let header = {
+        let shell = cx.entity().downgrade();
+        let id = id.clone();
+        header.context_menu(move |menu, _, _| crate::menus::workspace_menu(menu, &shell, &id))
+    };
     if collapsed {
         return div().mb(px(4.)).child(header).into_any_element();
     }
@@ -303,7 +314,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         })
     });
     let archive = control::hinted(archive, t("command.session.archive"));
-    div()
+    let row = div()
         .id(group.clone())
         .group(group.clone())
         .relative()
@@ -318,38 +329,58 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .when(open, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
-        .children(status_dot(shell, &session.id))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_size(px(13.44))
-                .text_color(match open {
-                    true => color::ink(),
-                    false => color::ink_muted(),
-                })
-                .child(title),
-        )
-        .child(
-            div()
-                .flex_shrink_0()
-                .text_size(px(10.4))
-                .text_color(color::ink_faint().opacity(0.75))
-                .group_hover(group.clone(), |age| age.invisible())
-                .child(age(session.updated_at)),
-        )
-        .child(
-            div()
-                .absolute()
-                .right(px(3.))
-                .flex()
-                .invisible()
-                .group_hover(group, |actions| actions.visible())
-                .child(fork)
-                .child(archive),
-        )
-        .into_any_element()
+        .children(status_dot(shell, &session.id));
+    let menu = {
+        let shell = cx.entity().downgrade();
+        let id = session.id.clone();
+        move |menu, window: &mut gpui_kit::Window, cx: &mut Context<PopupMenu>| {
+            crate::menus::session_menu(menu, &shell, &id, window, cx)
+        }
+    };
+    if shell.menus.renaming.as_deref() == Some(session.id.as_str()) {
+        let field = div()
+            .flex_1()
+            .min_w_0()
+            .text_size(px(13.44))
+            .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
+                cx.stop_propagation();
+                shell.finish_rename(false, cx);
+            }))
+            .child(Input::new(&shell.menus.rename).appearance(false));
+        return row.child(field).into_any_element();
+    }
+    row.child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_size(px(13.44))
+            .text_color(match open {
+                true => color::ink(),
+                false => color::ink_muted(),
+            })
+            .child(title),
+    )
+    .child(
+        div()
+            .flex_shrink_0()
+            .text_size(px(10.4))
+            .text_color(color::ink_faint().opacity(0.75))
+            .group_hover(group.clone(), |age| age.invisible())
+            .child(age(session.updated_at)),
+    )
+    .child(
+        div()
+            .absolute()
+            .right(px(3.))
+            .flex()
+            .invisible()
+            .group_hover(group, |actions| actions.visible())
+            .child(fork)
+            .child(archive),
+    )
+    .context_menu(menu)
+    .into_any_element()
 }
 
 /// The subagents' conversations under `parent` worth seeing now: at work, queued, waiting on the user, open, or

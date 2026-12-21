@@ -36,7 +36,7 @@ pub struct SessionBackup {
     pub todos: Vec<Todo>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Restored {
     pub imported: Vec<String>,

@@ -12,12 +12,16 @@ mod diff;
 mod engine;
 mod i18n;
 mod mention;
+mod menus;
 mod meter;
+mod modal;
 mod picker;
 mod prefs;
 mod queue;
 mod sidebar;
 mod slash;
+#[cfg(feature = "snapshot")]
+mod stage;
 mod tools;
 mod transcript;
 mod work;

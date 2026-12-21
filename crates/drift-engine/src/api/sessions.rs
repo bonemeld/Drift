@@ -76,7 +76,11 @@ pub struct PatchSession {
     pub keep_busy: Option<u8>,
     /// The provider account this chat uses while it has usage left, by account id; null leaves it to the account
     /// order. Left out, it stays as it is.
-    #[serde(default, deserialize_with = "drift_types::turn::present")]
+    #[serde(
+        default,
+        deserialize_with = "drift_types::turn::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = Option<String>, nullable = true)]
     pub account: Option<Option<String>>,
 }
@@ -549,21 +553,21 @@ pub(super) async fn fork(
     Ok((StatusCode::CREATED, Json(engine.fork(&id, body.at_message.as_deref())?)))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct MoveBody {
+pub struct MoveBody {
     pub workspace_id: String,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct Moved {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Moved {
     /// The session and the subagents that moved with it.
     pub moved: Vec<String>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ExportBody {
+pub struct ExportBody {
     pub ids: Vec<String>,
 }
 
@@ -576,9 +580,9 @@ pub(super) async fn export_sessions(
     Ok(Json(engine.export_sessions(&body.ids)?))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ImportBody {
+pub struct ImportBody {
     pub workspace_id: String,
     pub backup: Backup,
 }

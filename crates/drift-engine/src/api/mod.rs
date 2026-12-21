@@ -75,6 +75,7 @@ fn documented() -> OpenApiRouter<Arc<Engine>> {
 fn workspace_routes() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::new()
         .routes(routes!(workspaces::list, workspaces::create))
+        .routes(routes!(workspaces::edit, workspaces::remove))
         .routes(routes!(workspaces::config))
         .routes(routes!(workspaces::files))
         .routes(routes!(workspaces::purge))

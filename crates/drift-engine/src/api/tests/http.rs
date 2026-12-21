@@ -152,3 +152,31 @@ async fn browser_origins_get_cors_headers_and_preflight_needs_no_token() {
         .unwrap();
     assert!(denied.headers().get("access-control-allow-origin").is_none());
 }
+
+#[tokio::test]
+async fn a_workspace_is_renamed_then_removed() {
+    let harness = harness().await;
+    let created = json_response(
+        harness
+            .post("/workspaces")
+            .json(&serde_json::json!({ "path": "C:/edited", "name": "edited" })),
+    )
+    .await;
+    let id = created["id"].as_str().unwrap();
+
+    let renamed = json_response(
+        harness
+            .patch(&format!("/workspaces/{id}"))
+            .json(&serde_json::json!({ "name": "renamed" })),
+    )
+    .await;
+    assert_eq!(
+        (renamed["name"].as_str(), renamed["path"].as_str()),
+        (Some("renamed"), Some("C:/edited"))
+    );
+
+    assert_eq!(response_status(harness.delete(&format!("/workspaces/{id}"))).await, 204);
+    assert_eq!(response_status(harness.delete(&format!("/workspaces/{id}"))).await, 404);
+    let listed = json_response(harness.get("/workspaces")).await;
+    assert!(listed.as_array().unwrap().iter().all(|workspace| workspace["id"] != id));
+}

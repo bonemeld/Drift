@@ -18,6 +18,55 @@ pub struct NewWorkspace {
     pub icon: String,
 }
 
+/// What a workspace edit changes; a field left out stays as it is.
+#[derive(Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspacePatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// A `data:` image URL, or empty for the initials tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+/// Renames a workspace, sets its icon, or points it at another folder: a folder another workspace holds brings
+/// that one's conversations along and drops it.
+#[utoipa::path(patch, path = "/workspaces/{id}", operation_id = "editWorkspace", request_body = WorkspacePatch, responses((status = 200, body = Workspace), (status = 404)))]
+pub(super) async fn edit(
+    State(engine): State<Arc<Engine>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(patch): Json<WorkspacePatch>,
+) -> Result<Json<Workspace>, crate::api::error::ApiError> {
+    let edit = crate::store::WorkspaceEdit {
+        path: patch.path.as_deref(),
+        name: patch.name.as_deref(),
+        icon: patch.icon.as_deref(),
+    };
+    let workspace = engine
+        .store
+        .edit_workspace(&id, edit)?
+        .ok_or_else(|| crate::api::error::ApiError::not_found("workspace"))?;
+    engine.hub.publish(Event::WorkspaceUpdated {
+        workspace: workspace.clone(),
+    });
+    Ok(Json(workspace))
+}
+
+/// Takes a workspace off the sidebar; its conversations are purged seven days on unless its folder is added again.
+#[utoipa::path(delete, path = "/workspaces/{id}", operation_id = "removeWorkspace", responses((status = 204), (status = 404)))]
+pub(super) async fn remove(
+    State(engine): State<Arc<Engine>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<StatusCode, crate::api::error::ApiError> {
+    if !engine.store.remove_workspace(&id)? {
+        return Err(crate::api::error::ApiError::not_found("workspace"));
+    }
+    engine.hub.publish(Event::WorkspaceRemoved { workspace_id: id });
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(get, path = "/workspaces", operation_id = "listWorkspaces", responses((status = 200, body = Vec<Workspace>)))]
 pub(super) async fn list(State(engine): State<Arc<Engine>>) -> Result<Json<Vec<Workspace>>, StatusCode> {
     engine

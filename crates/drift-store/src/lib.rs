@@ -172,6 +172,68 @@ impl Store {
     }
 }
 
+/// A workspace's new name, icon or folder; what is left out stays.
+#[derive(Default)]
+pub struct WorkspaceEdit<'a> {
+    pub path: Option<&'a str>,
+    pub name: Option<&'a str>,
+    pub icon: Option<&'a str>,
+}
+
+impl Store {
+    /// Renames, re-icons or re-points a workspace; pointing it at a folder another row holds takes that row's
+    /// conversations and drops the row. `None` when there is no such workspace.
+    pub fn edit_workspace(&self, id: &str, edit: WorkspaceEdit) -> rusqlite::Result<Option<Workspace>> {
+        sessions::transaction(&self.lock(), |conn| {
+            let Some(mut workspace) = conn
+                .prepare_cached(&format!("SELECT {WORKSPACE_COLUMNS} FROM workspace WHERE id = ?1"))?
+                .query_row([id], map_workspace)
+                .optional()?
+            else {
+                return Ok(None);
+            };
+            if let Some(path) = edit.path {
+                let clashes = conn
+                    .prepare_cached(
+                        "SELECT id, path FROM workspace
+                         WHERE id <> ?1 AND LOWER(REPLACE(path, '\\', '/')) = LOWER(REPLACE(?2, '\\', '/'))",
+                    )?
+                    .query_map((id, path), |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for (clash, _) in clashes.iter().filter(|(_, kept)| same_folder(kept, path)) {
+                    conn.execute(
+                        "UPDATE session SET workspace_id = ?2 WHERE workspace_id = ?1",
+                        (clash, id),
+                    )?;
+                    conn.execute("DELETE FROM workspace WHERE id = ?1", [clash])?;
+                }
+                workspace.path = path.into();
+            }
+            if let Some(name) = edit.name {
+                workspace.name = name.into();
+            }
+            if let Some(icon) = edit.icon {
+                workspace.icon = icon.into();
+            }
+            conn.prepare_cached("UPDATE workspace SET path = ?2, name = ?3, icon = ?4 WHERE id = ?1")?
+                .execute((id, &workspace.path, &workspace.name, &workspace.icon))?;
+            Ok(Some(workspace))
+        })
+    }
+
+    /// Takes a workspace off the sidebar; its conversations stay until the purge seven days on, and adding its
+    /// folder again brings it back. `false` when there is no such workspace.
+    pub fn remove_workspace(&self, id: &str) -> rusqlite::Result<bool> {
+        let removed = self
+            .lock()
+            .prepare_cached("UPDATE workspace SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL")?
+            .execute((id, now()))?;
+        Ok(removed > 0)
+    }
+}
+
 /// Paths that differ only by case name one folder on Windows, elsewhere only when the disk says they are one folder.
 fn same_folder(kept: &str, path: &str) -> bool {
     if cfg!(windows) || kept.replace('\\', "/") == path.replace('\\', "/") {
@@ -272,6 +334,48 @@ pub(crate) mod tests {
             cfg!(windows),
             "casing folds on Windows, and elsewhere only for one folder on disk"
         );
+    }
+
+    #[test]
+    fn editing_a_workspace_onto_another_folder_takes_its_conversations() {
+        let store = store();
+        let kept = store.add_workspace("C:/one", "one", "").unwrap();
+        let other = store.add_workspace("C:/two", "two", "").unwrap();
+        let session = store
+            .create_session(sessions::NewSession {
+                workspace_id: &other.id,
+                parent_id: None,
+                visibility: drift_types::session::Visibility::Sibling,
+                title: "",
+                agent: "build",
+                model: None,
+            })
+            .unwrap();
+        let edit = WorkspaceEdit {
+            path: Some("C:\\two"),
+            name: Some("renamed"),
+            ..Default::default()
+        };
+        let edited = store.edit_workspace(&kept.id, edit).unwrap().unwrap();
+        assert_eq!((edited.path.as_str(), edited.name.as_str()), ("C:\\two", "renamed"));
+        assert_eq!(store.workspaces().unwrap(), vec![edited]);
+        assert_eq!(store.session(&session.id).unwrap().unwrap().workspace_id, kept.id);
+        assert!(
+            store
+                .edit_workspace("missing", WorkspaceEdit::default())
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_removed_workspace_leaves_the_list_and_comes_back_when_added_again() {
+        let store = store();
+        let added = store.add_workspace("C:/repo", "repo", "").unwrap();
+        assert!(store.remove_workspace(&added.id).unwrap());
+        assert!(!store.remove_workspace(&added.id).unwrap(), "already removed");
+        assert!(store.workspaces().unwrap().is_empty());
+        assert_eq!(store.add_workspace("C:/repo", "again", "").unwrap().id, added.id);
     }
 
     #[test]

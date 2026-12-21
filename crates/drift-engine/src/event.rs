@@ -38,6 +38,12 @@ pub enum SwitchReason {
 pub enum Event {
     #[serde(rename = "workspace.created")]
     WorkspaceCreated { workspace: Workspace },
+    /// A workspace was renamed, given an icon, or pointed at another folder.
+    #[serde(rename = "workspace.updated")]
+    WorkspaceUpdated { workspace: Workspace },
+    /// A workspace left the sidebar; its conversations are purged seven days on unless it is added again.
+    #[serde(rename = "workspace.removed", rename_all = "camelCase")]
+    WorkspaceRemoved { workspace_id: String },
     #[serde(rename = "session.created")]
     SessionCreated { session: Session },
     #[serde(rename = "session.updated")]

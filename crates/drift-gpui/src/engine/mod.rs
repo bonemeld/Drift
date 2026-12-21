@@ -11,14 +11,16 @@ use std::sync::Arc;
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{
-    Aborted, CommandBody, ForkBody, NewSessionBody, PatchSession, RevertBody, SpawnBody,
+    Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession, RevertBody,
+    SpawnBody,
 };
-use drift_engine::api::workspaces::NewWorkspace;
+use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::background::ProcessRecord;
 use drift_engine::config::Config;
 use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
 use drift_engine::question::Request as QuestionRequest;
+use drift_engine::session::backup::{Backup, Restored};
 use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::revert::Undone;
 use drift_engine::session::tasks::TaskRecord;
@@ -129,6 +131,48 @@ impl Client {
         self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
     }
 
+    pub async fn rename(&self, session_id: &str, title: String) -> Result<Session, Error> {
+        let body = PatchSession {
+            title: Some(title),
+            ..Default::default()
+        };
+        self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
+    }
+
+    /// Moves a conversation and its subagents to another workspace; refused while any of them runs.
+    pub async fn move_session(&self, session_id: &str, workspace_id: &str) -> Result<Moved, Error> {
+        let body = MoveBody {
+            workspace_id: workspace_id.into(),
+        };
+        self.post(format!("/sessions/{}/move", encoded(session_id)), &body)
+            .await
+    }
+
+    /// The conversations, with their subagents, as one backup file's contents.
+    pub async fn export(&self, ids: Vec<String>) -> Result<Backup, Error> {
+        self.post("/sessions/export".into(), &ExportBody { ids }).await
+    }
+
+    /// Restores a backup into a workspace; conversations already there are skipped.
+    pub async fn import(&self, workspace_id: &str, backup: Backup) -> Result<Restored, Error> {
+        let body = ImportBody {
+            workspace_id: workspace_id.into(),
+            backup,
+        };
+        self.post("/sessions/import".into(), &body).await
+    }
+
+    pub async fn edit_workspace(&self, workspace_id: &str, patch: &WorkspacePatch) -> Result<Workspace, Error> {
+        self.patch(format!("/workspaces/{}", encoded(workspace_id)), patch)
+            .await
+    }
+
+    /// Takes a workspace off the sidebar; its conversations are purged seven days on unless it is added again.
+    pub async fn remove_workspace(&self, workspace_id: &str) -> Result<(), Error> {
+        self.send(Method::DELETE, format!("/workspaces/{}", encoded(workspace_id)), None)
+            .await
+    }
+
     /// A workspace's conversations, newest first: the user's own and the subagents still at work.
     pub async fn sessions(&self, workspace_id: &str, limit: usize) -> Result<Vec<Session>, Error> {
         let workspace = encoded(workspace_id);
@@ -136,6 +180,26 @@ impl Client {
             "/sessions?workspace={workspace}&limit={limit}&subagents=active"
         ))
         .await
+    }
+
+    /// Every live conversation of a workspace, its own and its spawned threads, read a page at a time.
+    pub async fn every_session(&self, workspace_id: &str) -> Result<Vec<Session>, Error> {
+        const PAGE: usize = 200;
+        let workspace = encoded(workspace_id);
+        let mut every: Vec<Session> = Vec::new();
+        loop {
+            let before = every
+                .last()
+                .map_or_else(String::new, |last| format!("&before={}", encoded(&last.id)));
+            let page: Vec<Session> = self
+                .get(format!("/sessions?workspace={workspace}&limit={PAGE}{before}"))
+                .await?;
+            let full = page.len() == PAGE;
+            every.extend(page);
+            if !full {
+                return Ok(every);
+            }
+        }
     }
 
     /// The newest `limit` messages, or those before `before`.
