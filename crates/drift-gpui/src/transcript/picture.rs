@@ -9,12 +9,14 @@ use base64::Engine as _;
 use drift_engine::api::images::BlobImage;
 use drift_types::session::ToolStatus;
 use gpui_kit::{
-    AnyElement, Image, ImageFormat, IntoElement, ObjectFit, ParentElement as _, RenderImage, Styled as _,
-    StyledImage as _, SvgRenderer, div, img, px,
+    AnyElement, Div, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, SvgRenderer, div, img,
+    px,
 };
 
-use super::Scene;
+use super::{Scene, TranscriptEvent};
 use crate::design::{color, type_};
+use crate::lightbox::{Shown, Source};
 use crate::tools::Call;
 
 /// Decoded pixels kept before the picture drawn longest ago goes; those on screen always stay.
@@ -157,25 +159,41 @@ pub fn generated<'a>(call: &Call<'a>) -> Option<&'a str> {
     images.iter().find_map(|image| image.hash.as_deref())
 }
 
+/// `element` showing `image`, which a click opens over the whole window.
+fn opens(scene: &Scene, id: String, image: Arc<RenderImage>, element: Div) -> AnyElement {
+    let entity = scene.entity.clone();
+    element
+        .id(SharedString::from(id))
+        .cursor_pointer()
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            let shown = Shown {
+                source: Source::Decoded(image.clone()),
+                name: None,
+                mime: None,
+            };
+            entity.update(cx, |_, cx| cx.emit(TranscriptEvent::ViewImage(shown)));
+        })
+        .into_any_element()
+}
+
 /// A picture at its own size, made smaller to fit the column; nothing until it is read.
 pub fn view(scene: &Scene, hash: &str) -> Option<AnyElement> {
     let image = scene.transcript.pictures.borrow_mut().get(hash)?;
     let size = image.size(0);
     let (width, height) = (size.width.0.max(1) as f32, size.height.0.max(1) as f32);
     let scale = (WIDEST / width).min(TALLEST / height).min(1.);
-    Some(
-        div()
-            .flex_shrink_0()
-            .w(px(width * scale + 2.))
-            .h(px(height * scale + 2.))
-            .max_w_full()
-            .overflow_hidden()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(color::edge())
-            .child(img(image).size_full().object_fit(ObjectFit::Contain))
-            .into_any_element(),
-    )
+    let frame = div()
+        .flex_shrink_0()
+        .w(px(width * scale + 2.))
+        .h(px(height * scale + 2.))
+        .max_w_full()
+        .overflow_hidden()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(color::edge())
+        .child(img(image.clone()).size_full().object_fit(ObjectFit::Contain));
+    Some(opens(scene, format!("picture-{hash}"), image, frame))
 }
 
 /// Several pictures side by side, wrapping.
@@ -191,17 +209,15 @@ pub fn thumbnails(scene: &Scene, hashes: &[&str]) -> Option<AnyElement> {
         .take(THUMBNAILS)
         .filter_map(|hash| {
             let image = scene.transcript.pictures.borrow_mut().get(hash)?;
-            Some(
-                div()
-                    .size(px(24.))
-                    .flex_shrink_0()
-                    .overflow_hidden()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(color::edge())
-                    .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                    .into_any_element(),
-            )
+            let square = div()
+                .size(px(24.))
+                .flex_shrink_0()
+                .overflow_hidden()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(color::edge())
+                .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover));
+            Some(opens(scene, format!("thumbnail-{hash}"), image, square))
         })
         .collect();
     let more = hashes.len().saturating_sub(THUMBNAILS);

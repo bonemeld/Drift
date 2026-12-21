@@ -141,6 +141,18 @@ pub fn follow_resize(root: Div, cx: &mut Context<Shell>) -> Div {
         let width = shell.browser_width;
         shell.keep_browser_width(Some(width), cx)
     }))
+    .on_drag_move(
+        cx.listener(|shell, event: &DragMoveEvent<crate::debug::ResizeDebug>, _, cx| {
+            let review = shell.review.as_ref().map_or(0., |_| shell.review_width);
+            let browser = if shell.browser_open() { shell.browser_width } else { 0. };
+            let width = f32::from(event.bounds.right() - event.event.position.x) - review - browser;
+            shell.resize_debug(width, cx)
+        }),
+    )
+    .on_drop(cx.listener(|shell, _: &crate::debug::ResizeDebug, _, cx| {
+        let width = shell.debug_width;
+        shell.keep_debug_width(Some(width), cx)
+    }))
 }
 
 /// The sidebar's right edge: drag it to resize, double-click it for the width it started with.

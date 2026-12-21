@@ -96,6 +96,9 @@ pub struct Shell {
     pub sidebar_width: f32,
     pub review_width: f32,
     pub browser_width: f32,
+    pub debug_width: f32,
+    pub debug: Option<crate::debug::Debug>,
+    pub lightbox: Option<crate::lightbox::Lightbox>,
     pub browsers: crate::browser::Browsers,
     /// The review panel right of the chat, when open.
     pub review: Option<crate::review::ReviewPanel>,
@@ -260,6 +263,7 @@ impl Shell {
                     }
                 }
                 TranscriptEvent::Send(text) => this.send_text(text.clone(), cx),
+                TranscriptEvent::ViewImage(shown) => this.open_lightbox(shown.clone(), window, cx),
                 TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
                     this.run_workspace_command(name.clone(), arguments.clone(), window, cx)
@@ -315,6 +319,9 @@ impl Shell {
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
             review_width: crate::review::saved_width(prefs.review_width),
             browser_width: crate::browser::saved_width(prefs.browser_width),
+            debug_width: crate::debug::saved_width(prefs.debug_width),
+            debug: None,
+            lightbox: None,
             browsers: Default::default(),
             review: None,
             dismissed_findings: HashSet::new(),
@@ -1381,6 +1388,7 @@ impl Render for Shell {
                             })
                             .child(crate::composer::render(self, window, cx)),
                     )
+                    .children(self.render_debug(cx))
                     .children(self.render_browser(window, cx))
                     .children(self.render_review(cx)),
             );
@@ -1411,6 +1419,7 @@ impl Render for Shell {
             .child(crate::sidebar::render(self, cx))
             .child(chat)
             .children(crate::modal::render(self, cx))
+            .children(self.render_lightbox())
     }
 }
 

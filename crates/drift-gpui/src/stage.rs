@@ -15,6 +15,27 @@ const SETTLED: Duration = Duration::from_millis(1200);
 /// Between the stages of `a+b`, so each acts on what the one before it drew.
 const STEP: Duration = Duration::from_millis(400);
 
+/// A made-up picture over the window.
+fn stage_lightbox(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+    let picture = image::RgbaImage::from_fn(640, 400, |x, y| image::Rgba([(x / 3) as u8, (y / 2) as u8, 160, 255]));
+    let mut png = Vec::new();
+    if image::DynamicImage::ImageRgba8(picture)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .is_err()
+    {
+        return;
+    }
+    let shown = crate::lightbox::Shown {
+        source: crate::lightbox::Source::Encoded(std::sync::Arc::new(gpui_kit::Image::from_bytes(
+            gpui_kit::ImageFormat::Png,
+            png,
+        ))),
+        name: Some("gradient.png".into()),
+        mime: Some("image/png".into()),
+    };
+    shell.open_lightbox(shown, window, cx);
+}
+
 pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     let Some(stage) = shell.stage.clone() else {
         return;
@@ -41,7 +62,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `provider=id` (its Settings row open), `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `provider=id` (its Settings row open), `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -53,6 +74,8 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         }
         "workers" => shell.stage_workers(cx),
         "docks" => shell.stage_docks(cx),
+        "debug" => shell.toggle_debug(cx),
+        "lightbox" => stage_lightbox(shell, window, cx),
         "walk" => shell.stage_walk(cx),
         "comment" => shell.stage_comment(window, cx),
         "queue" | "queue-edit" => {

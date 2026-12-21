@@ -379,6 +379,10 @@ impl Shell {
         }));
     }
 
+    pub fn browser_open(&self) -> bool {
+        self.browsers.pane.is_some()
+    }
+
     pub fn resize_browser(&mut self, width: f32, cx: &mut Context<Self>) {
         let width = width.clamp(NARROWEST, WIDEST).round();
         if width != self.browser_width {

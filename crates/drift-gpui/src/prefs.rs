@@ -29,6 +29,8 @@ pub struct Prefs {
     pub review_width: Option<f32>,
     /// The browser pane's width in points, once the user has dragged its edge.
     pub browser_width: Option<f32>,
+    /// The debug dock's width in points, once the user has dragged its edge.
+    pub debug_width: Option<f32>,
     /// Day headings between each workspace's conversations.
     pub day_dividers: bool,
     /// Replies show what the model reasoned, folded.

@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use gpui_kit::{
-    AnyElement, Image, ImageFormat, IntoElement, ObjectFit, ParentElement as _, Styled as _, StyledImage as _, div,
-    img, px,
+    AnyElement, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, div, img, px,
 };
 
-use super::{Scene, Transcript};
+use super::{Scene, Transcript, TranscriptEvent};
 use crate::design::{color, type_};
 use crate::i18n::t;
+use crate::lightbox::{Shown, Source};
 
 /// A part's file, as its row holds it.
 pub struct Sent<'a> {
@@ -47,12 +48,27 @@ fn kind(mime: &str) -> &'static str {
 
 pub fn view(scene: &Scene, file: Sent) -> AnyElement {
     if let Some(image) = scene.transcript.image(file.id, file.mime, file.url) {
-        return img(image)
-            .size(px(80.))
-            .object_fit(ObjectFit::Cover)
-            .rounded(px(6.))
-            .border_1()
-            .border_color(color::edge())
+        let shown = Shown {
+            source: Source::Encoded(image.clone()),
+            name: Some(file.name.to_string()),
+            mime: Some(file.mime.to_string()),
+        };
+        let entity = scene.entity.clone();
+        return div()
+            .id(SharedString::from(format!("sent-{}", file.id)))
+            .cursor_pointer()
+            .on_click(move |_, _, cx| {
+                let shown = shown.clone();
+                entity.update(cx, |_, cx| cx.emit(TranscriptEvent::ViewImage(shown)));
+            })
+            .child(
+                img(image)
+                    .size(px(80.))
+                    .object_fit(ObjectFit::Cover)
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(color::edge()),
+            )
             .into_any_element();
     }
     let label = div()

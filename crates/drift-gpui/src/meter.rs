@@ -6,8 +6,8 @@ use std::time::Duration;
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    Anchor, AnyElement, App, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, px, svg,
 };
 
 use crate::app::Shell;
@@ -186,17 +186,38 @@ fn usage_section(shell: &Shell, session: &str, provider: &str, cx: &App) -> Opti
     )
 }
 
-pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let session = shell.open_session(cx)?;
-    let model = shell.choice(Some(&session)).model;
-    let provider = model.as_ref().map(|model| model.provider.clone());
-    let (asked, entity) = (provider.clone(), cx.entity());
+/// How full the open conversation's context is, for the chosen model when it has one.
+fn fill_of(shell: &Shell, session: &str, cx: &App) -> Option<Fill> {
+    let model = shell.choice(Some(session)).model;
     let chosen = model.as_ref().and_then(|model| choice::find(&shell.providers, model));
-    let fill = shell
+    shell
         .transcript
         .read(cx)
-        .fill(|own| chosen.or_else(|| choice::find(&shell.providers, own)));
-    let percent = fill.as_ref().map_or(0, |fill| fill.percent);
+        .fill(|own| chosen.or_else(|| choice::find(&shell.providers, own)))
+}
+
+/// The meter's card: the window and what fills it, then the plan's limits; the debug dock shows it too.
+pub fn details(shell: &Shell, session: &str, cx: &App) -> AnyElement {
+    let provider = shell.choice(Some(session)).model.map(|model| model.provider);
+    let body = match fill_of(shell, session, cx) {
+        Some(fill) => card(&fill, shell.transcript.read(cx)),
+        None => div()
+            .text_color(color::ink_faint())
+            .child(t("drift.context.pending"))
+            .into_any_element(),
+    };
+    div()
+        .text_size(px(12.))
+        .child(body)
+        .children(provider.and_then(|provider| usage_section(shell, session, &provider, cx)))
+        .into_any_element()
+}
+
+pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    let session = shell.open_session(cx)?;
+    let asked = shell.choice(Some(&session)).model.map(|model| model.provider);
+    let entity = cx.entity();
+    let percent = fill_of(shell, &session, cx).map(|fill| fill.percent);
     let trigger = div()
         .id("context-trigger")
         .on_hover(cx.listener(move |shell, hovered: &bool, _, cx| {
@@ -204,6 +225,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 shell.refresh_usage(provider, false, cx);
             }
         }))
+        .on_click(cx.listener(|shell, _, _, cx| shell.toggle_debug(cx)))
         .flex()
         .flex_shrink_0()
         .items_center()
@@ -212,34 +234,27 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .ml(px(8.))
         .px(px(4.))
         .rounded(px(6.))
+        .cursor_pointer()
         .hover(|meter| meter.bg(color::raised()))
         .text_size(px(10.9))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(match percent {
-            70.. => tone(percent),
+        .text_color(match percent.unwrap_or(0) {
+            70.. => tone(percent.unwrap_or(0)),
             _ => color::ink_faint(),
         })
         .child(
             ProgressCircle::new("context-ring")
-                .value(percent as f32)
-                .color(tone(percent))
+                .value(percent.unwrap_or(0) as f32)
+                .color(tone(percent.unwrap_or(0)))
                 .size(px(16.)),
         )
-        .child(fill.as_ref().map_or("--".into(), |fill| format!("{}%", fill.percent)));
-    let transcript: Entity<Transcript> = shell.transcript.clone();
+        .child(percent.map_or("--".into(), |percent| format!("{percent}%")));
     let card = HoverCard::new("context-meter")
         .anchor(Anchor::TopRight)
         .appearance(false)
         .open_delay(Duration::from_millis(150))
         .trigger(trigger)
         .content(move |_, _, cx| {
-            let body = match &fill {
-                Some(fill) => card(fill, transcript.read(cx)),
-                None => div()
-                    .text_color(color::ink_faint())
-                    .child(t("drift.context.pending"))
-                    .into_any_element(),
-            };
             div()
                 .mt(px(6.))
                 .w(px(WIDTH))
@@ -250,13 +265,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .shadow_lg()
                 .px(px(12.))
                 .py(px(10.))
-                .text_size(px(12.))
-                .child(body)
-                .children(
-                    provider
-                        .as_deref()
-                        .and_then(|provider| usage_section(entity.read(cx), &session, provider, cx)),
-                )
+                .child(details(entity.read(cx), &session, cx))
         });
     Some(card.into_any_element())
 }

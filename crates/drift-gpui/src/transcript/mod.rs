@@ -150,6 +150,8 @@ pub enum TranscriptEvent {
     },
     /// Send this prompt to the open conversation, behind its turn when one runs.
     Send(String),
+    /// Open a picture over the whole window.
+    ViewImage(crate::lightbox::Shown),
     /// Open the review panel on the turn started by prompt `message_id`, at the file `focus`.
     Review {
         message_id: String,
@@ -302,6 +304,11 @@ impl Transcript {
 
     pub fn session_id(&self) -> Option<&str> {
         self.session_id.as_deref()
+    }
+
+    /// The messages read so far, oldest first.
+    pub fn messages(&self) -> &[MessageWithParts] {
+        &self.messages
     }
 
     /// Shows `session_id`; a newer open wins over a slower older one.

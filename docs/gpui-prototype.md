@@ -167,6 +167,10 @@ composer, and nothing else.
 - Shows the conversation's browser beside the chat (the header globe or Ctrl+Shift+B): its tabs, an address bar, a
   dialog the page holds and the page streamed in process, driven by clicks, scrolling and typing; Ctrl+V pastes the
   user's clipboard and what the page copies lands on it. The edge drags to resize and double-click resets it.
+- Opens the debug dock from the context meter: the meter's card kept open and every message, each unfolding to its
+  JSON; its edge drags to resize.
+- Opens a picture over the whole window from the transcript, a sent file or a staged one: fitted, zoomed with the
+  wheel, the toolbar or keys about the pointer, dragged to pan, double-clicked to zoom in or back.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

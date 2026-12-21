@@ -252,7 +252,19 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let chips = shell.attachments.iter().map(|file| {
         let id = file.id;
         let preview = match &file.thumbnail {
-            Some(image) => img(image.clone()).size(px(28.)).rounded(px(4.)).into_any_element(),
+            Some(image) => {
+                let shown = crate::lightbox::Shown {
+                    source: crate::lightbox::Source::Encoded(image.clone()),
+                    name: Some(file.name.clone()),
+                    mime: Some(file.mime.clone()),
+                };
+                div()
+                    .id(SharedString::from(format!("staged-{id}")))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |shell, _, window, cx| shell.open_lightbox(shown.clone(), window, cx)))
+                    .child(img(image.clone()).size(px(28.)).rounded(px(4.)))
+                    .into_any_element()
+            }
             None => svg()
                 .path("icons/file-text.svg")
                 .size(px(16.))
