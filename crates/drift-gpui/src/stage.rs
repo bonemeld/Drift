@@ -62,7 +62,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `provider=id` (its Settings row open), `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -82,6 +82,13 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             if let Some(session) = open {
                 shell.queue.stage(stage, &session, window, cx);
             }
+        }
+        _ if stage.starts_with("preview=") => {
+            let (path, line) = match stage["preview=".len()..].rsplit_once('#') {
+                Some((path, line)) => (path, line.parse().ok()),
+                None => (&stage["preview=".len()..], None),
+            };
+            shell.preview_file(path.into(), line, window, cx);
         }
         _ if stage.starts_with("provider=") => {
             shell.open_settings(crate::settings::Section::Providers, window, cx);

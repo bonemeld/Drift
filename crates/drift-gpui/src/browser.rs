@@ -41,6 +41,8 @@ pub struct Browsers {
     /// The browser start each pane last opened for, so only a new browser opens it again.
     opened_for: HashMap<String, i64>,
     pane: Option<Pane>,
+    /// An address to show once the conversation's pane opens.
+    pending: Option<(String, String)>,
 }
 
 /// The page as last drawn: the picture and the size in CSS pixels it shows.
@@ -300,6 +302,9 @@ impl Shell {
                 shell.focus_page(window, cx);
             }
         });
+        if let Some((_, url)) = self.browsers.pending.take_if(|(waiting, _)| *waiting == session) {
+            let _ = view.inputs.send(ViewInput::Navigate { url });
+        }
         Some(Pane {
             session,
             inputs: view.inputs,
@@ -377,6 +382,32 @@ impl Shell {
             })
             .ok();
         }));
+    }
+
+    /// Shows `url` in the conversation's browser, starting one when it has none.
+    pub fn browse_to(&mut self, url: String, cx: &mut Context<Self>) {
+        let Some(session) = self.open_session(cx) else {
+            return;
+        };
+        self.browsers.collapsed.remove(&session);
+        if let Some(pane) = self.browsers.pane.as_ref().filter(|pane| pane.session == session) {
+            pane.send(ViewInput::Navigate { url });
+            return cx.notify();
+        }
+        self.browsers.pending = Some((session.clone(), url));
+        if self.browsers.records.contains_key(&session) {
+            return cx.notify();
+        }
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let started = client.start_browser(&session).await;
+            this.update(cx, |this, cx| match started {
+                Ok(record) => this.put_browser(record, cx),
+                Err(error) => this.fail_with(format!("{}: {error}", t("drift.browser.startFailed")), cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn browser_open(&self) -> bool {

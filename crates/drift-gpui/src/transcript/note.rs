@@ -230,7 +230,7 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
             ..
         } => {
             let label = t_with("drift.task.result", &[("state", worker_state(outcome))]);
-            let body = message::markdown(&row.id, text, &scene.transcript.style);
+            let body = message::markdown(scene, &row.id, text);
             Some(Note::new(&row.id, "icons/layers.svg", label, description.clone()).body(body))
         }
         Part::ProcessExit { .. } => process_exit(row, &row.part),

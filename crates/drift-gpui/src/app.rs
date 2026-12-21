@@ -99,6 +99,7 @@ pub struct Shell {
     pub debug_width: f32,
     pub debug: Option<crate::debug::Debug>,
     pub lightbox: Option<crate::lightbox::Lightbox>,
+    pub preview: Option<crate::preview::Preview>,
     pub browsers: crate::browser::Browsers,
     /// The review panel right of the chat, when open.
     pub review: Option<crate::review::ReviewPanel>,
@@ -264,6 +265,7 @@ impl Shell {
                 }
                 TranscriptEvent::Send(text) => this.send_text(text.clone(), cx),
                 TranscriptEvent::ViewImage(shown) => this.open_lightbox(shown.clone(), window, cx),
+                TranscriptEvent::FollowLink(url) => this.follow_link(url, None, window, cx),
                 TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
                     this.run_workspace_command(name.clone(), arguments.clone(), window, cx)
@@ -322,6 +324,7 @@ impl Shell {
             debug_width: crate::debug::saved_width(prefs.debug_width),
             debug: None,
             lightbox: None,
+            preview: None,
             browsers: Default::default(),
             review: None,
             dismissed_findings: HashSet::new(),
@@ -1419,6 +1422,7 @@ impl Render for Shell {
             .child(crate::sidebar::render(self, cx))
             .child(chat)
             .children(crate::modal::render(self, cx))
+            .children(self.render_preview(cx))
             .children(self.render_lightbox())
     }
 }

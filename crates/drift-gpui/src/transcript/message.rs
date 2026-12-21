@@ -1,7 +1,7 @@
 //! One message's row: a person's prompt as a bubble, a reply as its text and tool rows in the order written.
 
 use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, PartRow, Role};
-use gpui_kit::component::text::{TextView, TextViewStyle};
+use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, ClipboardItem, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, px, svg,
@@ -466,7 +466,7 @@ pub fn assistant(
 fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     let row = scene.transcript.part(at)?;
     match &row.part {
-        Part::Text { text } => Some(markdown(&row.id, text, &scene.transcript.style)),
+        Part::Text { text } => Some(markdown(scene, &row.id, text)),
         Part::Reasoning { text, .. } => Some(reasoning(scene, at, row, text)),
         Part::ToolCall { .. } => tool::call_row(scene, at, row),
         Part::File { .. } => sent(scene, row),
@@ -475,19 +475,28 @@ fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     }
 }
 
-pub(super) fn markdown(id: &str, text: &str, style: &TextViewStyle) -> AnyElement {
-    prose(id, text, style, color::ink())
+pub(super) fn markdown(scene: &Scene, id: &str, text: &str) -> AnyElement {
+    prose(scene, id, text, color::ink())
 }
 
-fn prose(id: &str, text: &str, style: &TextViewStyle, ink: gpui_kit::Hsla) -> AnyElement {
+fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement {
+    let entity = scene.entity.downgrade();
+    let follow =
+        move |url: &SharedString, event: &gpui_kit::ClickEvent, _: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+            if crate::preview::follows(event) {
+                let link = TranscriptEvent::FollowLink(url.to_string());
+                entity.update(cx, |_, cx| cx.emit(link)).ok();
+            }
+        };
     div()
         .text_size(px(15.))
         .line_height(px(24.75))
         .text_color(ink)
         .child(
             TextView::markdown(SharedString::from(id.to_string()), text.to_string())
-                .style(style.clone())
+                .style(scene.transcript.style.clone())
                 .selectable(true)
+                .on_link_click(follow)
                 .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.))),
         )
         .into_any_element()
@@ -541,7 +550,7 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
             .border_l_2()
             .border_color(color::edge())
             .pl(px(12.))
-            .child(prose(&row.id, text, &scene.transcript.style, color::ink_muted()))
+            .child(prose(scene, &row.id, text, color::ink_muted()))
     });
     div().flex().flex_col().child(line).children(body).into_any_element()
 }

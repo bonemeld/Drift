@@ -32,6 +32,10 @@ serde_json = "1"
 time = { version = "0.3", features = ["local-offset"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 
+[target.'cfg(windows)'.dependencies]
+# Already built for GPUI; Windows' own PDF renderer draws previewed PDFs' pages.
+windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Storage_Streams", "Win32_System_WinRT"] }
+
 [profile.dev]
 debug = "line-tables-only"
 

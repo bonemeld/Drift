@@ -67,7 +67,7 @@ pub struct Transcript {
     scroller: Entity<MessageScrollerState>,
     running: bool,
     /// Markdown as Drift draws it, with the dark code theme the kit picked.
-    style: TextViewStyle,
+    pub style: TextViewStyle,
     /// How each message's parts fold into rows, one list per message.
     groups: Vec<Vec<Group>>,
     /// Rows the user opened or closed, by part or group key; the rest open as their kind does.
@@ -152,6 +152,8 @@ pub enum TranscriptEvent {
     Send(String),
     /// Open a picture over the whole window.
     ViewImage(crate::lightbox::Shown),
+    /// Follow a link a reply wrote: a web page in the browser, a file in a preview.
+    FollowLink(String),
     /// Open the review panel on the turn started by prompt `message_id`, at the file `focus`.
     Review {
         message_id: String,
