@@ -30,7 +30,7 @@ mod queue;
 mod review;
 mod search;
 pub mod sessions;
-mod settings;
+pub mod settings;
 mod voice;
 mod websearch;
 pub mod workspaces;

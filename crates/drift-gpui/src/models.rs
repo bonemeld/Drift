@@ -19,6 +19,8 @@ pub struct Models {
     query: Entity<InputState>,
     /// Providers whose models are listed; a search lists every provider's.
     expanded: HashSet<String>,
+    /// One model's details, shown in place of the list until closed.
+    pub details: Option<crate::model_details::Details>,
     _typing: Subscription,
 }
 
@@ -44,6 +46,7 @@ impl Shell {
         let models = Models {
             query,
             expanded: HashSet::new(),
+            details: None,
             _typing: typing,
         };
         self.modal.open = Some(Modal::Models(models));
@@ -105,6 +108,9 @@ fn found<'a>(offered: &'a [Offered], query: &str) -> Vec<&'a Offered> {
 }
 
 pub fn render(shell: &Shell, models: &Models, cx: &mut Context<Shell>) -> AnyElement {
+    if let Some(details) = &models.details {
+        return crate::model_details::render(shell, details, cx);
+    }
     let offered = choice::offered(&shell.providers, &shell.prefs);
     let query = models.query.read(cx).value().trim().to_string();
     let shown = found(&offered, &query);
@@ -153,6 +159,7 @@ pub fn render(shell: &Shell, models: &Models, cx: &mut Context<Shell>) -> AnyEle
     div()
         .flex()
         .flex_col()
+        .flex_1()
         .min_h_0()
         .child(
             div()
@@ -317,6 +324,7 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
                         .child(detail)
                 })),
         )
+        .child(details_button(&offered.item.id, cx))
         .child(
             control::toggle(SharedString::from(format!("model-on-{}", offered.item.id)), on).on_click(cx.listener(
                 move |shell, _, _, cx| {
@@ -326,4 +334,29 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
             )),
         )
         .into_any_element()
+}
+
+fn details_button(id: &str, cx: &mut Context<Shell>) -> impl IntoElement {
+    let id = id.to_string();
+    let button = div()
+        .id(SharedString::from(format!("model-details-{id}")))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .size(px(28.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|button| button.bg(color::raised()))
+        .child(
+            svg()
+                .path("icons/sliders-horizontal.svg")
+                .size(px(16.))
+                .text_color(color::ink_faint()),
+        )
+        .on_click(cx.listener(move |shell, _, _, cx| {
+            cx.stop_propagation();
+            shell.open_model_details(&id, cx);
+        }));
+    control::hinted(button, t("drift.model.details"))
 }

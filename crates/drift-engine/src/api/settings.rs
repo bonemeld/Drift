@@ -19,9 +19,9 @@ use crate::session::turn::resume::RESUME_KEY;
 use crate::session::turn::warming::PromptCache;
 
 /// Engine-wide preferences the user changes in Settings.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct EngineSettings {
+pub struct EngineSettings {
     /// Compact a conversation automatically when it nears its model's context window. Left out of a PUT, it stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_compact: Option<bool>,

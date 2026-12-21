@@ -63,6 +63,13 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         }
         "archive" => shell.open_archive(window, cx),
         "manage-models" => shell.open_models(window, cx),
+        "model-details" => {
+            shell.open_models(window, cx);
+            let offered = crate::choice::offered(&shell.providers, &shell.prefs);
+            if let Some(first) = offered.iter().find(|offered| offered.item.label.contains("Opus")) {
+                shell.open_model_details(&first.item.id, cx);
+            }
+        }
         "dividers" => shell.stage_dividers(cx),
         "aside" => {
             if let Some(open) = open.clone() {

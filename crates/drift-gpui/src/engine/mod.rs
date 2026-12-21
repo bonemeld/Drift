@@ -16,6 +16,7 @@ use drift_engine::api::sessions::{
     Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
     RetryModelBody, RevertBody, SpawnBody, SubagentBody,
 };
+use drift_engine::api::settings::EngineSettings;
 use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::background::ProcessRecord;
@@ -460,6 +461,15 @@ impl Client {
 
     pub async fn providers(&self) -> Result<Vec<ProviderStatus>, Error> {
         self.get("/providers".into()).await
+    }
+
+    pub async fn settings(&self) -> Result<EngineSettings, Error> {
+        self.get("/settings".into()).await
+    }
+
+    /// Changes the settings `change` names; one it leaves out stays as it is.
+    pub async fn put_settings(&self, change: &EngineSettings) -> Result<EngineSettings, Error> {
+        self.put("/settings".into(), change).await
     }
 }
 

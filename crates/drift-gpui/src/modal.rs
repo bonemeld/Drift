@@ -85,7 +85,13 @@ impl Shell {
         }
     }
 
+    /// Closes the dialog, or steps back from a model's details to the model manager.
     pub fn close_modal(&mut self, cx: &mut Context<Self>) {
+        if let Some(Modal::Models(models)) = &mut self.modal.open
+            && models.details.take().is_some()
+        {
+            return cx.notify();
+        }
         self.modal.open = None;
         cx.notify();
     }
