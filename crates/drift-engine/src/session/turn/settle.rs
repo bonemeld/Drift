@@ -219,19 +219,18 @@ impl Engine {
             *title = new_title.or(title.take());
             *output = Some(text);
 
-            let command = metadata
-                .as_ref()
-                .and_then(|meta| meta.engine_command.as_deref())
-                .map(str::to_string);
+            let command = metadata.as_ref().and_then(|meta| meta.engine_command.clone());
+            let cell = metadata.as_ref().and_then(|meta| meta.cell.clone());
             let mut value = meta.unwrap_or_else(ToolMetadata::null);
             value.engine_command = None;
             value.extra.remove("engineCommand");
 
-            if let Some(command) = command {
+            if command.is_some() || cell.is_some() {
                 if value.legacy.is_some() {
                     value = ToolMetadata::default();
                 }
-                value.engine_command = Some(command);
+                value.engine_command = command;
+                value.cell = cell;
             }
 
             *metadata = (!value.is_null()).then(|| Box::new(value));

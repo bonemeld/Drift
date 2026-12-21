@@ -647,6 +647,8 @@ export const drift = {
         "Ajan boyut belirtmediğinde kullanılır. Otomatik seçimi modele bırakır.",
     "drift.settings.imageGeneration.size.auto": "Otomatik",
     "drift.tool.generateImage": "Görsel üret",
+    "drift.tool.script": "Betik çalıştır",
+    "drift.tool.scriptWait": "Betiği bekle",
     "drift.tool.generatedImage": "Üretilen görsel",
     "drift.prompt.queue": "Bu turdan sonrası için sıraya al (Alt+Enter)",
     "drift.queue.label": "Sırada",

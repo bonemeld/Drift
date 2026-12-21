@@ -645,6 +645,8 @@ export const drift = {
         "Використовується, коли агент не вказує розмір. Авто залишає вибір моделі.",
     "drift.settings.imageGeneration.size.auto": "Авто",
     "drift.tool.generateImage": "Створити зображення",
+    "drift.tool.script": "Запустити скрипт",
+    "drift.tool.scriptWait": "Чекати на скрипт",
     "drift.tool.generatedImage": "Створене зображення",
     "drift.prompt.queue": "Поставити в чергу після цього ходу (Alt+Enter)",
     "drift.queue.label": "У черзі",

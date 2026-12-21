@@ -651,6 +651,8 @@ export const drift = {
         "Se usa cuando el agente no indica un tamaño. Automático deja elegir al modelo.",
     "drift.settings.imageGeneration.size.auto": "Automático",
     "drift.tool.generateImage": "Generar imagen",
+    "drift.tool.script": "Ejecutar script",
+    "drift.tool.scriptWait": "Esperar al script",
     "drift.tool.generatedImage": "Imagen generada",
     "drift.prompt.queue": "Poner en cola para después de este turno (Alt+Enter)",
     "drift.queue.label": "En cola",

@@ -641,6 +641,8 @@ export const drift = {
         "Koristi se kada agent ne navede veličinu. Automatski prepušta izbor modelu.",
     "drift.settings.imageGeneration.size.auto": "Automatski",
     "drift.tool.generateImage": "Generiši sliku",
+    "drift.tool.script": "Pokreni skriptu",
+    "drift.tool.scriptWait": "Sačekaj skriptu",
     "drift.tool.generatedImage": "Generisana slika",
     "drift.prompt.queue": "Stavi u red za poslije ovog poteza (Alt+Enter)",
     "drift.queue.label": "U redu",

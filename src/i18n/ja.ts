@@ -645,6 +645,8 @@ export const drift = {
         "エージェントがサイズを指定しないときに使います。自動ではモデルが選びます。",
     "drift.settings.imageGeneration.size.auto": "自動",
     "drift.tool.generateImage": "画像を生成",
+    "drift.tool.script": "スクリプトを実行",
+    "drift.tool.scriptWait": "スクリプトを待機",
     "drift.tool.generatedImage": "生成された画像",
     "drift.prompt.queue": "このターンの後に回す (Alt+Enter)",
     "drift.queue.label": "キュー",

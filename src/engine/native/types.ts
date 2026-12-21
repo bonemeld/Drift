@@ -4601,6 +4601,7 @@ export interface components {
             at?: string | null;
             bytes?: number | null;
             capped?: boolean | null;
+            cell?: string | null;
             changes?: components["schemas"]["HistoryChange"][] | null;
             checkChanged?: string[] | null;
             checkObserved?: string[] | null;

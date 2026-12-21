@@ -46,7 +46,17 @@ impl Engine {
                 }
             }
         }
-        meta.images = Some(crate::tool::image::stored_metadata(&stored));
+        // Images already kept, such as a script's nested calls hand on, stay beside the new ones.
+        let kept = meta
+            .images
+            .iter()
+            .flatten()
+            .filter(|image| image.data.is_none() && image.hash.is_some());
+        let kept: Vec<_> = kept
+            .cloned()
+            .chain(crate::tool::image::stored_metadata(&stored))
+            .collect();
+        meta.images = Some(kept);
 
         (meta, text)
     }

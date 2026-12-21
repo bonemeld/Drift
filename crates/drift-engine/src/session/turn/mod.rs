@@ -41,6 +41,7 @@ mod cache_watch;
 mod calls;
 mod checks;
 mod clearing;
+mod code_cells;
 mod effort;
 mod history;
 mod hooks;
@@ -358,6 +359,8 @@ struct Offer {
     tools: Vec<(llm::ToolSpec, Arc<dyn crate::tool::Tool>)>,
     /// Offered tools kept out of the model's context until `tool_search` loads them.
     deferred: std::collections::BTreeSet<String>,
+    /// Offered tools only an `exec` script calls (`code_mode`).
+    nested: std::collections::BTreeSet<String>,
     /// What the system prompt is made of now; a session sends its frozen baseline of them (`instructions`).
     sources: Vec<crate::session::prompt::Source>,
     /// When Persistent's deadline moves on, which plans the turn afresh.
@@ -478,6 +481,7 @@ impl Engine {
         }
 
         self.turns.steering.lock().unwrap().remove(&plan.session.id);
+        self.code_cells.stop_all(&plan.session.id);
         self.record_end(&plan.session, &abort);
     }
 

@@ -7,6 +7,7 @@ import type { ToolPart } from "../engine/parts";
 
 export const contextTools = new Set(["read", "glob", "grep", "list"]);
 const maxArgsPreviewChars = 120;
+const execPragma = /^[ \t]*\/\/ @exec:[^\n]*\n/;
 
 const groupKinds: Record<string, ToolGroupKind> = {
     bash: "commands",
@@ -16,6 +17,8 @@ const groupKinds: Record<string, ToolGroupKind> = {
     webfetch: "fetches",
     websearch: "fetches",
     process: "other",
+    exec: "commands",
+    wait: "commands",
     save_image: "other",
     generate_image: "other",
     skill: "other",
@@ -138,6 +141,10 @@ export function toolInfo(part: ToolPart): ToolInfo {
             return { title: t("drift.tool.fetch"), subtitle: text("url"), mono: true, host: faviconHost(text("url")) };
         case "generate_image":
             return { title: t("drift.tool.generateImage"), subtitle: text("prompt") };
+        case "exec":
+            return { title: t("drift.tool.script"), subtitle: scriptSummary(part), mono: true };
+        case "wait":
+            return { title: t("drift.tool.scriptWait"), subtitle: part.title ?? undefined };
         default:
             return delegatedToolInfo(part, input, meta);
     }
@@ -336,4 +343,19 @@ export function patchInputPaths(part: ToolPart) {
     if (typeof patch !== "string") return [];
 
     return [...patch.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)].map((match) => match[1].trim());
+}
+
+/** The JavaScript an `exec` call runs, without its leading `// @exec:` pragma. */
+export function scriptSource(part: ToolPart) {
+    const input = toolInput(part).input;
+
+    return typeof input === "string" ? input.replace(execPragma, "") : "";
+}
+
+/** The first line of a script that says something, for its row. */
+export function scriptSummary(part: ToolPart) {
+    return scriptSource(part)
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line && !line.startsWith("//"));
 }

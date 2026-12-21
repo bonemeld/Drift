@@ -644,6 +644,8 @@ export const drift = {
         "Brukes når agenten ikke oppgir en størrelse. Auto lar modellen velge.",
     "drift.settings.imageGeneration.size.auto": "Auto",
     "drift.tool.generateImage": "Generer bilde",
+    "drift.tool.script": "Kjør skript",
+    "drift.tool.scriptWait": "Vent på skript",
     "drift.tool.generatedImage": "Generert bilde",
     "drift.prompt.queue": "Sett i kø til etter denne runden (Alt+Enter)",
     "drift.queue.label": "I kø",

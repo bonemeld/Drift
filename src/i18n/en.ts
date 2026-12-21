@@ -648,6 +648,8 @@ export const drift = {
     "drift.settings.imageGeneration.size.description": "Used when the agent names no size. Auto lets the model choose.",
     "drift.settings.imageGeneration.size.auto": "Auto",
     "drift.tool.generateImage": "Generate image",
+    "drift.tool.script": "Run script",
+    "drift.tool.scriptWait": "Wait on script",
     "drift.tool.generatedImage": "Generated image",
     "drift.prompt.queue": "Queue for after this turn (Alt+Enter)",
     "drift.queue.label": "Queued",

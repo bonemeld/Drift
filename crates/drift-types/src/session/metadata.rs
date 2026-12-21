@@ -84,6 +84,7 @@ macro_rules! metadata_fields {
 
 metadata_fields! {
     engine_command: String => "engineCommand",
+    cell: String => "cell",
     command_model: String => "commandModel",
     shell_timeout_ms: Option<u64> => "shellTimeoutMs",
     output_bytes: u64 => "outputBytes",

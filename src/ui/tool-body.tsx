@@ -10,6 +10,7 @@ import { inputFields, outputView } from "./tool-io";
 import { ShellProcessStatus } from "./process-row";
 import { ReadPanel, readPage } from "./tool-read";
 import { toolDisplay } from "./tool-presentation";
+import { ScriptBody } from "./tool-script";
 import { Markdown } from "./markdown";
 import { useEngine } from "../engine";
 import { IconInfo } from "./icons";
@@ -98,6 +99,9 @@ export function ToolBody(props: { part: ToolPart; diff: string | null; error: st
                             </Show>
                         </div>
                     )}
+                </Match>
+                <Match when={props.part.name === "exec" || props.part.name === "wait"}>
+                    <ScriptBody part={props.part} />
                 </Match>
                 <Match when={props.part.name === "bash"}>
                     <ShellOutput

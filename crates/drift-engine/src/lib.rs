@@ -4,6 +4,7 @@ pub mod api;
 pub mod background;
 pub mod browser;
 pub mod cloudsync;
+pub mod code_mode;
 pub mod code_review;
 pub mod config;
 pub mod crash;
@@ -103,6 +104,8 @@ pub struct Engine {
     local_shown: llm::local::Shown,
     /// What the signed-in ChatGPT account's Codex model list offers: Daybreak and speed tiers.
     codex_offers: llm::openai::codex::Offers,
+    /// Each session's running `exec` scripts and what they stored.
+    code_cells: code_mode::Cells,
     /// The Gemini models a Google sign-in's Antigravity offers.
     antigravity_models: llm::antigravity::Inventory,
     /// What each account last reported of its subscription's usage, so picking one never waits on the network.
@@ -202,6 +205,7 @@ impl Engine {
             local_models: Default::default(),
             local_shown: Default::default(),
             codex_offers: Default::default(),
+            code_cells: Default::default(),
             antigravity_models: llm::antigravity::Inventory::new(data_dir),
             limits: Default::default(),
             unserved: Default::default(),
