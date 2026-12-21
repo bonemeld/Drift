@@ -353,7 +353,7 @@ export function scriptSource(part: ToolPart) {
 }
 
 /** The first line of a script that says something, for its row. */
-export function scriptSummary(part: ToolPart) {
+function scriptSummary(part: ToolPart) {
     return scriptSource(part)
         .split("\n")
         .map((line) => line.trim())
