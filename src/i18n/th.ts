@@ -1394,6 +1394,8 @@ export const drift = {
     "drift.reasoning.level.high": "สูง",
     "drift.reasoning.level.xhigh": "สูงมาก",
     "drift.reasoning.level.max": "สูงสุด",
+    "drift.reasoning.level.ultra": "อัลตรา",
+    "drift.reasoning.level.persistent": "ต่อเนื่อง",
     "drift.settings.about": "เกี่ยวกับ",
     "drift.settings.customCss": "CSS ที่กำหนดเอง",
     "drift.settings.customCss.description": "ใช้เฉพาะในเครื่องต่อจากสไตล์ในตัวของ Drift จำกัดไว้ที่ 20 KB",

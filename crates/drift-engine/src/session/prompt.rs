@@ -72,6 +72,10 @@ pub struct Setting<'a> {
     pub loads_skills: bool,
     /// The conversation is in Ultra; it is told so only while it can delegate.
     pub ultra: bool,
+    /// Persistent's instructions, while the conversation runs at that level.
+    pub persistent: Option<&'a str>,
+    /// Persistent's turn budget and deadline, which change with every turn.
+    pub deadline: Option<&'a str>,
     /// Whether a rule denies a permission (`skill`, `task`) for a name; a denied skill or subagent is not listed.
     pub denied: &'a dyn Fn(&str, &str) -> bool,
     /// The model's name as the catalog gives it.
@@ -182,6 +186,7 @@ pub fn sources(setting: &Setting) -> Vec<Source> {
         plans,
         scratch,
         deferred,
+        deadline,
         ..
     } = *setting;
     let mut found = vec![Source::new(
@@ -225,8 +230,50 @@ pub fn sources(setting: &Setting) -> Vec<Source> {
         "the date",
         format!("Date: {}", crate::platform::clock::local_date()),
     ));
+    if let Some(deadline) = deadline {
+        found.push(Source::new("deadline", "Persistent's deadline", deadline.to_string()));
+    }
 
     found
+}
+
+/// What Persistent tells the model, as Codex does: how to work, then this turn's budget and when it ends.
+pub(crate) struct Persistent {
+    pub instructions: String,
+    pub deadline: String,
+    /// When the deadline moves on, so work past it keeps a budget ahead.
+    pub renews: time::OffsetDateTime,
+}
+
+impl Persistent {
+    pub(crate) fn new(
+        instructions: String,
+        budget: &crate::llm::openai::codex::Budget,
+        now: time::OffsetDateTime,
+    ) -> Self {
+        let after = |seconds: u64| now.checked_add(time::Duration::seconds(i64::try_from(seconds).unwrap_or(0)));
+        let renews = after(budget.refresh_seconds).unwrap_or(now);
+        let ends = after(budget.seconds).unwrap_or(now);
+        let ends = format!(
+            "{}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
+            ends.year(),
+            u8::from(ends.month()),
+            ends.day(),
+            ends.hour(),
+            ends.minute(),
+            ends.second()
+        );
+        let sentence = budget.deadline.replace("{{ deadline }}", &ends);
+
+        Self {
+            instructions,
+            deadline: format!(
+                "<developer_instructions>{}</developer_instructions>\n\n{sentence}",
+                budget.instructions.trim()
+            ),
+            renews,
+        }
+    }
 }
 
 /// Folders and repositories outside the workspace the model may consult, each with where it is.
@@ -270,6 +317,7 @@ fn listings(setting: &Setting) -> Vec<Source> {
         loads_skills,
         denied,
         ultra,
+        persistent,
         ..
     } = *setting;
     let mut found = Vec::new();
@@ -308,6 +356,10 @@ fn listings(setting: &Setting) -> Vec<Source> {
             "Ultra",
             include_str!("prompts/ultra.txt").trim().into(),
         ));
+    }
+    if let Some(instructions) = persistent {
+        let text = format!("<persistent_mode>\n{}\n</persistent_mode>", instructions.trim());
+        found.push(Source::new("persistent", "Persistent", text));
     }
 
     found
@@ -449,6 +501,8 @@ mod tests {
             delegates,
             loads_skills: true,
             ultra: false,
+            persistent: None,
+            deadline: None,
             denied: &NONE_DENIED,
             model: "Claude Opus",
             servers: &servers,
@@ -509,6 +563,52 @@ mod tests {
     }
 
     #[test]
+    fn persistent_is_told_how_to_work_then_its_turn_s_deadline_last() {
+        let workspace = crate::platform::temp::test_run().join(format!("drift-prompt-{}", crate::random_hex(4)));
+        std::fs::create_dir_all(&workspace).unwrap();
+        let config = Config::load_with_home(&workspace, None);
+        let budget = crate::llm::openai::codex::Budget {
+            instructions: "Use the whole day.\n".into(),
+            deadline: "The task deadline is {{ deadline }}.".into(),
+            seconds: 86_400,
+            refresh_seconds: 43_200,
+        };
+        let now = time::OffsetDateTime::from_unix_timestamp(1_797_845_405).unwrap();
+        let persistent = Persistent::new("Keep going.".into(), &budget, now);
+        let setting = Setting {
+            base: family_prompt(PromptFamily::Codex),
+            family: PromptFamily::Codex,
+            workspace: &workspace,
+            workdir: None,
+            config: &config,
+            agent: None,
+            delegates: false,
+            loads_skills: false,
+            ultra: false,
+            persistent: Some(&persistent.instructions),
+            deadline: Some(&persistent.deadline),
+            denied: &NONE_DENIED,
+            model: "GPT-6.3 Astra",
+            servers: &[],
+            references: &[],
+            plans: None,
+            scratch: Path::new("scratch"),
+            deferred: &[],
+        };
+
+        let found = sources(&setting);
+        let mode = found.iter().find(|source| source.key == "persistent").unwrap();
+        assert_eq!(mode.text, "<persistent_mode>\nKeep going.\n</persistent_mode>");
+        let last = found.last().unwrap();
+        assert_eq!(last.key, "deadline", "it changes every turn, so it goes last");
+        assert_eq!(
+            last.text,
+            "<developer_instructions>Use the whole day.</developer_instructions>\n\nThe task deadline is 2026-12-22 09:30:05 UTC."
+        );
+        assert_eq!(persistent.renews.unix_timestamp(), 1_797_845_405 + 43_200);
+    }
+
+    #[test]
     fn only_skills_and_subagents_the_agent_can_use_are_listed() {
         let mut config = Config::load_with_home(&crate::platform::temp::test_run().join("drift-no-such-ws"), None);
         let skill = |name: &str| crate::config::Skill {
@@ -538,6 +638,8 @@ mod tests {
                 delegates: true,
                 loads_skills,
                 ultra: false,
+                persistent: None,
+                deadline: None,
                 denied,
                 model: "m",
                 servers: &[],
@@ -585,6 +687,8 @@ mod tests {
                 delegates: false,
                 loads_skills: true,
                 ultra: false,
+                persistent: None,
+                deadline: None,
                 denied: &NONE_DENIED,
                 model: "m",
                 servers: &[],
@@ -628,6 +732,8 @@ mod tests {
             delegates: false,
             loads_skills: true,
             ultra: false,
+            persistent: None,
+            deadline: None,
             denied: &NONE_DENIED,
             model: "m",
             servers: &[],

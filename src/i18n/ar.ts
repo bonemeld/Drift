@@ -1389,6 +1389,8 @@ export const drift = {
     "drift.reasoning.level.high": "مرتفع",
     "drift.reasoning.level.xhigh": "مرتفع جدًا",
     "drift.reasoning.level.max": "أقصى",
+    "drift.reasoning.level.ultra": "فائق",
+    "drift.reasoning.level.persistent": "مستمر",
     "drift.settings.about": "حول",
     "drift.settings.customCss": "CSS مخصص",
     "drift.settings.customCss.description": "يُطبّق محليًا بعد أنماط Drift المضمنة. الحد الأقصى 20 كيلوبايت.",

@@ -1421,6 +1421,8 @@ export const drift = {
     "drift.reasoning.level.high": "Høy",
     "drift.reasoning.level.xhigh": "Svært høy",
     "drift.reasoning.level.max": "Maksimal",
+    "drift.reasoning.level.ultra": "Ultra",
+    "drift.reasoning.level.persistent": "Utholdende",
     "drift.settings.about": "Om",
     "drift.settings.customCss": "Egendefinert CSS",
     "drift.settings.customCss.description": "Brukes lokalt etter Drifts innebygde stiler. Begrenset til 20 kB.",

@@ -211,6 +211,8 @@ fn model_from_raw(model: RawModel, provider_id: &str) -> Model {
         effort_updates,
         claude,
         tool_search,
+        code_mode: false,
+        responses_lite: false,
         mode: model.mode,
     }
 }

@@ -161,6 +161,12 @@ pub struct Model {
     /// Takes tools defined but kept out of its context until `tool_search` loads them (`tool_search_for`).
     #[serde(default)]
     pub tool_search: bool,
+    /// Its tools are nested in one JavaScript `exec` tool, as the Codex model list asks (`tool::code`).
+    #[serde(default)]
+    pub code_mode: bool,
+    /// Takes Responses Lite on a ChatGPT sign-in: tools and instructions as input items.
+    #[serde(default)]
+    pub responses_lite: bool,
 }
 
 /// Newer Claude request features, by model, after opencode v2.
@@ -524,6 +530,8 @@ fn user_model(id: &str, listed: &ProviderModel) -> Model {
         effort_updates: false,
         claude: Default::default(),
         tool_search: false,
+        code_mode: false,
+        responses_lite: false,
     }
 }
 

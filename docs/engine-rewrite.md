@@ -2489,12 +2489,29 @@ code until he picks.
   in the background; a single-flight cache lasts 15 minutes, retries a failed fetch after a minute,
   and never crosses users or ChatGPT accounts. Sign-out discards it. Until a list is cached, nothing
   changes. API keys have no such list.
+  - Only the models the list offers people stay: one it does not name, or names with
+    `visibility: hide` (`gpt-reserve`, `codex-auto-review`), is removed with its speed modes, since the
+    backend refuses it (December 2026: no `gpt-5.5`). A failed fetch leaves an empty list, which
+    changes nothing.
+  - Each model the list describes runs as Codex runs it (`offers::catalog::shape_models`). Its window
+    is `max_context_window` (872k for GPT-6.3 Astra; Codex uses 272k unless configured higher), with
+    `effective_context_window_percent` of it as the input cap, so Auto, Earlier and Later compaction
+    work from the real window. Its levels are the list's `supported_reasoning_levels`. Ultra
+    sends `multi_agent_reasoning_effort` (xhigh) when that is one of its levels, else `max`, as
+    Codex's `resolve_reasoning_effort` does (the backend answers `ultra` with 400), and puts the
+    conversation in Drift's Ultra while it runs. Persistent sends `disabled` and is offered only when
+    the list gives its `persistent_instructions` and `persistent_turn_budget`. The instructions
+    join the system prompt in `<persistent_mode>`, and the budget with its deadline (24 hours from the
+    turn's start, `YYYY-MM-DD HH:MM:SS UTC`) goes last, so a new turn's deadline is an instruction
+    update and the cached prefix stays. The deadline moves on every 12 hours (`refresh_interval_seconds`)
+    while a turn keeps working. `use_responses_lite` and `tool_mode: code_mode_only` set
+    `Model::responses_lite` and `Model::code_mode`, and `supports_reasoning_effort_updates` the in-place
+    effort changes.
   - Speed modes: a mode whose `service_tier` the list does not offer for its model is removed. The
     list names `priority` ("Fast") for the GPT-6 models of the account checked on 2026-10-10 and no
     Ultrafast; sending `service_tier: ultrafast` there is accepted but served at standard speed
     (about 80 tok/s, the same as no tier, against about 105 for `priority`). Ultrafast from
-    models.dev describes the API, so it only appears for a sign-in whose list offers it. Models the
-    list does not name keep every mode.
+    models.dev describes the API, so it only appears for a sign-in whose list offers it.
   - Daybreak: each offered Blue or Red program adds `<id>-daybreak`, named `<Name> Daybreak`,
     keeping the base entry's limits, prices, reasoning, tools and any speed-mode settings. Requests
     send the base model id with `access_programs.cyber` set to the offered program. Unknown programs

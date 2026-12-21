@@ -1360,6 +1360,8 @@ export const drift = {
     "drift.reasoning.level.high": "高",
     "drift.reasoning.level.xhigh": "极高",
     "drift.reasoning.level.max": "最高",
+    "drift.reasoning.level.ultra": "超强",
+    "drift.reasoning.level.persistent": "持续",
     "drift.settings.about": "关于",
     "drift.settings.customCss": "自定义 CSS",
     "drift.settings.customCss.description": "在 Drift 内置样式后于本地应用。上限为 20 KB。",

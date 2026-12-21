@@ -2952,6 +2952,8 @@ export interface components {
             attachment?: boolean;
             /** @description Claude features a request may use on this model (`claude_features_for`). */
             claude?: components["schemas"]["ClaudeFeatures"];
+            /** @description Its tools are nested in one JavaScript `exec` tool, as the Codex model list asks (`tool::code`). */
+            code_mode?: boolean;
             cost?: components["schemas"]["Cost"];
             /** @description Takes a reasoning effort change inside the conversation, so a level switch keeps the prompt cache. */
             effort_updates?: boolean;
@@ -2966,6 +2968,8 @@ export interface components {
             prompt?: components["schemas"]["PromptFamily"];
             reasoning?: boolean;
             release_date?: string;
+            /** @description Takes Responses Lite on a ChatGPT sign-in: tools and instructions as input items. */
+            responses_lite?: boolean;
             temperature?: boolean;
             /** @description Takes tools defined but kept out of its context until `tool_search` loads them (`tool_search_for`). */
             tool_search?: boolean;

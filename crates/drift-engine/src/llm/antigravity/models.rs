@@ -285,5 +285,7 @@ fn model(offer: &Offered, known: &BTreeMap<String, Model>) -> Model {
         effort_updates: false,
         claude: Default::default(),
         tool_search: false,
+        code_mode: false,
+        responses_lite: false,
     }
 }

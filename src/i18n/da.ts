@@ -1424,6 +1424,8 @@ export const drift = {
     "drift.reasoning.level.high": "Høj",
     "drift.reasoning.level.xhigh": "Meget høj",
     "drift.reasoning.level.max": "Maksimal",
+    "drift.reasoning.level.ultra": "Ultra",
+    "drift.reasoning.level.persistent": "Vedholdende",
     "drift.settings.about": "Om",
     "drift.settings.customCss": "Brugerdefineret CSS",
     "drift.settings.customCss.description": "Anvendes lokalt efter Drifts indbyggede stilarter. Begrænset til 20 KB.",

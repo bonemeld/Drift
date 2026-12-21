@@ -37,6 +37,11 @@ impl Plan {
     pub(super) fn reasoning(&self) -> Option<Reasoning> {
         reasoning_in(&self.model.variants, self.variant.as_deref())
     }
+
+    /// Whether the plan runs at the named level and the model offers it.
+    pub(super) fn at_level(&self, level: &str) -> bool {
+        self.variant.as_deref() == Some(level) && self.model.variants.iter().any(|variant| variant.name == level)
+    }
 }
 
 impl Engine {
@@ -320,7 +325,12 @@ impl Engine {
                 .agent(&session.agent)
                 .and_then(|agent| agent.variant.clone())
         });
-        if !moved && model.is_none() && session.agent == plan.session.agent && variant == plan.variant {
+        let renewal = plan
+            .offer
+            .renews
+            .is_some_and(|renews| renews <= time::OffsetDateTime::now_utc());
+        let same = model.is_none() && session.agent == plan.session.agent && variant == plan.variant;
+        if !moved && !renewal && same {
             return Ok(());
         }
         if session.agent != plan.session.agent {
@@ -434,6 +444,7 @@ impl Engine {
         let references = self.references_for_turn(&plan.config.references);
         let plans = self.plans_dir(&plan.session.workspace_id);
         let scratch = crate::tool::conversation_scratch(&self.store, &plan.session.id);
+        let persistent = self.persistent(plan);
         let setting = prompt::Setting {
             base: &base,
             family: plan.model.prompt,
@@ -443,7 +454,9 @@ impl Engine {
             agent: agent.as_ref(),
             delegates: tools.iter().any(|(spec, _)| spec.name == "task"),
             loads_skills: tools.iter().any(|(spec, _)| spec.name == "skill"),
-            ultra: plan.session.ultra,
+            ultra: plan.session.ultra || plan.at_level(llm::openai::codex::ULTRA),
+            persistent: persistent.as_ref().map(|persistent| persistent.instructions.as_str()),
+            deadline: persistent.as_ref().map(|persistent| persistent.deadline.as_str()),
             denied: &denied,
             model: &plan.model.name,
             servers: &servers,
@@ -458,7 +471,24 @@ impl Engine {
             tools,
             deferred,
             sources,
+            renews: persistent.map(|persistent| persistent.renews),
         }
+    }
+
+    /// Persistent's instructions and this turn's deadline, while the plan runs at that level on a model whose list
+    /// gives them.
+    fn persistent(&self, plan: &Plan) -> Option<prompt::Persistent> {
+        if !plan.at_level(llm::openai::codex::PERSISTENT) {
+            return None;
+        }
+        let model = plan.model.wire(&plan.model_ref.model);
+        let (instructions, budget) = self.codex_offers.persistent(&plan.credential, model)?;
+
+        Some(prompt::Persistent::new(
+            instructions,
+            &budget,
+            time::OffsetDateTime::now_utc(),
+        ))
     }
 
     /// The MCP tools sent for `tool_search` to load instead of up front: every tool of a server large enough that

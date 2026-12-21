@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::Offer;
+use super::{Budget, Offer, Shape};
 use crate::llm::Credential;
 
 /// The list is a few kilobytes; anything far larger is not it.
@@ -27,6 +27,40 @@ struct Entry {
     service_tiers: Vec<Tier>,
     #[serde(default)]
     supports_search_tool: bool,
+    #[serde(default)]
+    visibility: Option<String>,
+    context_window: Option<u64>,
+    max_context_window: Option<u64>,
+    effective_context_window_percent: Option<u64>,
+    #[serde(default)]
+    supported_reasoning_levels: Vec<Level>,
+    multi_agent_reasoning_effort: Option<String>,
+    #[serde(default)]
+    supports_reasoning_effort_updates: bool,
+    #[serde(default)]
+    use_responses_lite: bool,
+    tool_mode: Option<String>,
+    #[serde(default)]
+    model_messages: Messages,
+}
+
+#[derive(Deserialize)]
+struct Level {
+    effort: String,
+}
+
+#[derive(Default, Deserialize)]
+struct Messages {
+    persistent_instructions: Option<String>,
+    persistent_turn_budget: Option<TurnBudget>,
+}
+
+#[derive(Deserialize)]
+struct TurnBudget {
+    instructions: String,
+    deadline_template: String,
+    budget_seconds: u64,
+    refresh_interval_seconds: Option<u64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -80,15 +114,67 @@ fn offer(entry: Entry) -> (String, Offer) {
         .into_iter()
         .find(|program| offered.iter().any(|value| value == program))
         .map(String::from);
-    let tiers = entry.service_tiers.into_iter().map(|tier| tier.id).collect();
+    let tiers = entry.service_tiers.iter().map(|tier| tier.id.clone()).collect();
+    let shape = shape(&entry);
 
     let offer = Offer {
         program,
         tiers,
         tool_search: entry.supports_search_tool,
+        shape,
     };
 
     (entry.slug, offer)
+}
+
+/// How Codex runs the model, when the entry says at least its window.
+fn shape(entry: &Entry) -> Option<Shape> {
+    let window = entry.max_context_window.or(entry.context_window)?;
+    let levels: Vec<String> = entry
+        .supported_reasoning_levels
+        .iter()
+        .map(|level| level.effort.clone())
+        .collect();
+    let budget = entry
+        .model_messages
+        .persistent_turn_budget
+        .as_ref()
+        .map(|budget| Budget {
+            instructions: budget.instructions.clone(),
+            deadline: budget.deadline_template.clone(),
+            seconds: budget.budget_seconds,
+            refresh_seconds: budget.refresh_interval_seconds.unwrap_or(budget.budget_seconds),
+        });
+
+    Some(Shape {
+        hidden: entry.visibility.as_deref() == Some("hide"),
+        window,
+        usable_percent: entry.effective_context_window_percent.unwrap_or(100).clamp(1, 100),
+        ultra_effort: ultra_effort(entry.multi_agent_reasoning_effort.as_deref(), &levels),
+        levels,
+        effort_updates: entry.supports_reasoning_effort_updates,
+        lite: entry.use_responses_lite,
+        code_mode: entry.tool_mode.as_deref() == Some("code_mode_only"),
+        persistent: entry.model_messages.persistent_instructions.clone().zip(budget),
+    })
+}
+
+/// What Ultra sends, as Codex resolves it: the model's multi-agent effort when it lists that level, else `max`, else
+/// its strongest ordinary level.
+fn ultra_effort(multi_agent: Option<&str>, levels: &[String]) -> String {
+    let ordinary = |level: &&String| !matches!(level.as_str(), "ultra" | "persistent");
+    let listed = |wanted: &str| levels.iter().filter(ordinary).any(|level| level == wanted);
+
+    match multi_agent {
+        Some(effort) if listed(effort) => effort.to_string(),
+        _ if listed("max") => "max".into(),
+        _ => levels
+            .iter()
+            .rev()
+            .find(ordinary)
+            .cloned()
+            .unwrap_or_else(|| "medium".into()),
+    }
 }
 
 #[cfg(test)]

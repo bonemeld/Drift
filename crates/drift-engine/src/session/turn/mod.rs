@@ -384,6 +384,8 @@ struct Offer {
     deferred: std::collections::BTreeSet<String>,
     /// What the system prompt is made of now; a session sends its frozen baseline of them (`instructions`).
     sources: Vec<crate::session::prompt::Source>,
+    /// When Persistent's deadline moves on, which plans the turn afresh.
+    renews: Option<time::OffsetDateTime>,
 }
 
 struct CallScope<'a> {
