@@ -93,6 +93,11 @@ composer, and nothing else.
   before it), and a retry on the model the provider suggests (`transcript/refusal.rs`); any other failure in red.
   A compaction's summary folds behind one line (open when it failed, with Retry compaction while it is the last
   word, which undoes the compaction prompt and compacts again).
+- Shows what the model reasoned when the `showReasoning` preference is on: each reasoning part a folded
+  "Thought" row with its heading ("Thinking", breathing, while it is written), between the calls it came between.
+  While a turn waits to retry, a red line takes Thinking's place with what the provider said, the countdown and
+  attempt, and Switch model, which opens the composer's model picker and moves the waiting turn onto the pick
+  (engine `POST /sessions/{id}/retry`). Stages: `reasoning`, `retry`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

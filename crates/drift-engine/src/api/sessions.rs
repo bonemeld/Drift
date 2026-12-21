@@ -296,11 +296,15 @@ pub(super) async fn abort(
     })
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct RetryModelBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct RetryModelBody {
     pub model: ModelRef,
     /// The variant to retry at, by name: absent keeps the turn's, null asks for the model's default.
-    #[serde(default, deserialize_with = "drift_types::turn::present")]
+    #[serde(
+        default,
+        deserialize_with = "drift_types::turn::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(value_type = Option<String>, nullable = true)]
     pub variant: Option<Option<String>>,
 }

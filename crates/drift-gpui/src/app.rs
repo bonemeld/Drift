@@ -102,6 +102,8 @@ pub struct Shell {
     pub notice: Option<Notice>,
     /// The list of prompts an undo hid is open over the composer.
     pub undone_open: bool,
+    /// The model picker was opened to move a turn waiting to retry onto another model.
+    retry_switch: bool,
     pub selected_workspace: Option<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
@@ -164,7 +166,12 @@ pub fn run(client: Client, args: Args) {
 
 impl Shell {
     fn new(client: Client, args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let transcript = cx.new(|cx| Transcript::new(client.clone(), cx));
+        let prefs = Prefs::load(&args.data_dir);
+        let transcript = cx.new(|cx| {
+            let mut transcript = Transcript::new(client.clone(), cx);
+            transcript.set_reasoning(prefs.show_reasoning, cx);
+            transcript
+        });
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Ask anything...")
@@ -196,6 +203,10 @@ impl Shell {
                 TranscriptEvent::Revert(undo) => this.revert(undo, window, cx),
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
+                TranscriptEvent::SwitchRetryModel => {
+                    this.retry_switch = true;
+                    this.model_picker.update(cx, |picker, cx| picker.show(window, cx));
+                }
                 TranscriptEvent::RetryCompaction { boundary } => this.retry_compaction(boundary.clone(), cx),
             },
         );
@@ -218,7 +229,6 @@ impl Shell {
         let agent_picker = picker("pick-agent", "command.category.agent", Self::pick_agent, cx);
         let model_picker = picker("pick-model", "command.category.model", Self::pick_model, cx);
         let level_picker = picker("pick-level", "drift.composer.thinkingLevel", Self::pick_level, cx);
-        let prefs = Prefs::load(&args.data_dir);
         let mut shell = Self {
             client,
             workspaces: Vec::new(),
@@ -239,6 +249,7 @@ impl Shell {
             level_picker,
             notice: None,
             undone_open: false,
+            retry_switch: false,
             selected_workspace: None,
             transcript,
             composer,
@@ -631,9 +642,28 @@ impl Shell {
     }
 
     fn pick_model(&mut self, id: &str, cx: &mut Context<Self>) {
-        if let Some(model) = choice::model_ref(id) {
-            self.picked(|pick| pick.model = Some(model.clone()), cx);
+        let Some(model) = choice::model_ref(id) else {
+            return;
+        };
+        self.picked(|pick| pick.model = Some(model.clone()), cx);
+        if std::mem::take(&mut self.retry_switch) && self.transcript.read(cx).retrying() {
+            self.switch_retry(model, cx);
         }
+    }
+
+    /// Moves the open conversation's turn, waiting to retry, onto `model` at the level the composer now shows.
+    fn switch_retry(&mut self, model: ModelRef, cx: &mut Context<Self>) {
+        let Some(session_id) = self.open_session(cx) else {
+            return;
+        };
+        let level = self.choice(Some(&session_id)).sendable_level(&self.providers);
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = client.switch_retry_model(&session_id, model, level).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
     }
 
     fn pick_level(&mut self, id: &str, cx: &mut Context<Self>) {

@@ -27,6 +27,8 @@ pub struct Prefs {
     pub sidebar_width: Option<f32>,
     /// Day headings between each workspace's conversations.
     pub day_dividers: bool,
+    /// Replies show what the model reasoned, folded.
+    pub show_reasoning: bool,
     #[serde(skip)]
     path: PathBuf,
 }

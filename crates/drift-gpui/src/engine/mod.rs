@@ -11,8 +11,8 @@ use std::sync::Arc;
 use drift_engine::api::providers::ProviderStatus;
 use drift_engine::api::questions::AnswerBody;
 use drift_engine::api::sessions::{
-    Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession, RevertBody,
-    SpawnBody,
+    Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
+    RetryModelBody, RevertBody, SpawnBody,
 };
 use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
@@ -352,6 +352,19 @@ impl Client {
     /// Summarises the conversation now, on `choice` where it names a model or level.
     pub async fn compact(&self, session_id: &str, choice: &ModelChoice) -> Result<(), Error> {
         self.post(format!("/sessions/{}/compact", encoded(session_id)), choice)
+            .await
+    }
+
+    /// Moves a turn waiting to retry onto `model`, at `variant` when given (`Some(None)` for the model's default);
+    /// it retries at once.
+    pub async fn switch_retry_model(
+        &self,
+        session_id: &str,
+        model: ModelRef,
+        variant: Option<Option<String>>,
+    ) -> Result<(), Error> {
+        let body = RetryModelBody { model, variant };
+        self.post(format!("/sessions/{}/retry", encoded(session_id)), &body)
             .await
     }
 

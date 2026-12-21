@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, note, refusal, tool};
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, note, refusal, retry, tool};
 use crate::clock::time_of_day;
 use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
@@ -82,7 +82,7 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
 
     let column = div().flex().flex_col().items_end().gap(px(6.)).pt(px(12.)).pb(px(8.));
     let column = column.children(note::riders(scene, index, message));
-    let thinking = thinking.map(|heading| div().w_full().child(thinking_line(heading)));
+    let thinking = thinking.map(|heading| div().w_full().child(thinking_line(scene, heading)));
     if let Some((note, text)) = note::own(scene, index, message) {
         return column
             .child(note)
@@ -457,7 +457,7 @@ pub fn assistant(
             .into_any_element(),
         false => column
             .child(flow)
-            .children(thinking.map(thinking_line))
+            .children(thinking.map(|heading| thinking_line(scene, heading)))
             .into_any_element(),
     }
 }
@@ -466,6 +466,7 @@ fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     let row = scene.transcript.part(at)?;
     match &row.part {
         Part::Text { text } => Some(markdown(&row.id, text, &scene.transcript.style)),
+        Part::Reasoning { text, .. } => Some(reasoning(scene, at, row, text)),
         Part::ToolCall { .. } => tool::call_row(scene, at, row),
         Part::File { .. } => sent(scene, row),
         Part::Compaction { .. } => Some(divider(t("drift.context.compacted"))),
@@ -474,10 +475,14 @@ fn part(scene: &Scene, at: At) -> Option<AnyElement> {
 }
 
 pub(super) fn markdown(id: &str, text: &str, style: &TextViewStyle) -> AnyElement {
+    prose(id, text, style, color::ink())
+}
+
+fn prose(id: &str, text: &str, style: &TextViewStyle, ink: gpui_kit::Hsla) -> AnyElement {
     div()
         .text_size(px(15.))
         .line_height(px(24.75))
-        .text_color(color::ink())
+        .text_color(ink)
         .child(
             TextView::markdown(SharedString::from(id.to_string()), text.to_string())
                 .style(style.clone())
@@ -487,8 +492,65 @@ pub(super) fn markdown(id: &str, text: &str, style: &TextViewStyle) -> AnyElemen
         .into_any_element()
 }
 
-/// "Thinking", breathing, and the heading of what the model is reasoning about when it wrote one.
-fn thinking_line(heading: Option<String>) -> AnyElement {
+/// What the model reasoned, folded to "Thought" and its heading; "Thinking", breathing, while it still writes it.
+fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
+    let message = &scene.transcript.messages[at.message];
+    let live = scene.transcript.running && message.info.finished_at.is_none() && at.part + 1 == message.parts.len();
+    let open = scene.transcript.opened(&row.id).unwrap_or(false);
+    let word = match live {
+        true => {
+            let id = SharedString::from(format!("reasoning-{}", row.id));
+            motion::breathe(div().child(t("drift.reasoning.thinking")), id).into_any_element()
+        }
+        false => div().child(t("drift.reasoning.thought")).into_any_element(),
+    };
+    let heading =
+        reasoning_heading(text).map(|heading| div().min_w_0().truncate().text_color(color::ink_muted()).child(heading));
+    let chevron = if open {
+        "icons/chevron-down.svg"
+    } else {
+        "icons/chevron-right.svg"
+    };
+    let (entity, key) = (scene.entity.clone(), row.id.clone());
+    let line = div()
+        .id(SharedString::from(format!("thought-{}", row.id)))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .min_w_0()
+        .text_size(px(14.))
+        .text_color(color::ink_faint())
+        .cursor_pointer()
+        .hover(|line| line.text_color(color::ink_muted()))
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx));
+        })
+        .child(
+            svg()
+                .path(chevron)
+                .size(px(12.))
+                .flex_shrink_0()
+                .text_color(color::ink_faint()),
+        )
+        .child(word)
+        .children(heading);
+    let body = open.then(|| {
+        div()
+            .mt(px(6.))
+            .border_l_2()
+            .border_color(color::edge())
+            .pl(px(12.))
+            .child(prose(&row.id, text, &scene.transcript.style, color::ink_muted()))
+    });
+    div().flex().flex_col().child(line).children(body).into_any_element()
+}
+
+/// "Thinking", breathing, and the heading of what the model is reasoning about when it wrote one; while the turn
+/// waits to retry, the retry line in its place.
+fn thinking_line(scene: &Scene, heading: Option<String>) -> AnyElement {
+    if let Some(retry) = &scene.transcript.retry {
+        return retry::line(scene, retry);
+    }
     let label = div()
         .text_size(px(14.))
         .text_color(color::ink_faint())

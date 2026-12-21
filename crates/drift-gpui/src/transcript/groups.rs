@@ -49,10 +49,11 @@ fn grouped(kind: Kind) -> bool {
     kind != Kind::Edits
 }
 
-/// Whether a part draws anything in a reply.
-pub fn part_visible(part: &Part) -> bool {
+/// Whether a part draws anything in a reply; reasoning only when the user asked to see it.
+pub fn part_visible(part: &Part, reasoning: bool) -> bool {
     match part {
         Part::Text { text } => !text.trim().is_empty(),
+        Part::Reasoning { text, .. } => reasoning && !text.trim().is_empty(),
         Part::ToolCall { .. } => Call::of(part).is_some_and(|call| !call.hidden()),
         Part::Compaction { .. } | Part::File { .. } | Part::Context { .. } | Part::InstructionUpdate { .. } => true,
         _ => false,
@@ -74,10 +75,10 @@ fn assistant(message: &MessageWithParts) -> bool {
 }
 
 /// One reply's parts as groups, before its neighbours merge into them.
-fn own(index: usize, message: &MessageWithParts) -> Vec<Group> {
+fn own(index: usize, message: &MessageWithParts, reasoning: bool) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for (part, row) in message.parts.iter().enumerate() {
-        if !part_visible(&row.part) {
+        if !part_visible(&row.part, reasoning) {
             continue;
         }
         let at = At { message: index, part };
@@ -107,8 +108,8 @@ fn settled(groups: Vec<Group>) -> Vec<Group> {
 }
 
 /// The groups each message draws, for `messages[from..to]`: a reply whose calls all joined the group above
-/// draws none of its own.
-pub fn group(messages: &[MessageWithParts], from: usize, to: usize) -> Vec<Vec<Group>> {
+/// draws none of its own. Shown `reasoning` is a row of its own, between the calls it came between.
+pub fn group(messages: &[MessageWithParts], from: usize, to: usize, reasoning: bool) -> Vec<Vec<Group>> {
     let mut result: Vec<Vec<Group>> = Vec::with_capacity(to - from);
     // The group a following reply's first calls may join, as (message, group) within `result`.
     let mut trailing: Option<(usize, usize)> = None;
@@ -125,7 +126,7 @@ pub fn group(messages: &[MessageWithParts], from: usize, to: usize) -> Vec<Vec<G
             trailing = None;
         }
         let mut groups: Vec<Group> = Vec::new();
-        for fresh in own(index, message) {
+        for fresh in own(index, message, reasoning) {
             let joined = trailing.and_then(|(message, group)| {
                 let last = match message == result.len() {
                     true => groups.get_mut(group),
@@ -211,7 +212,7 @@ mod tests {
             reply("b", vec![call("read")]),
             reply("c", vec![text("Found it.")]),
         ];
-        let groups = group(&messages, 0, messages.len());
+        let groups = group(&messages, 0, messages.len(), false);
 
         assert_eq!(
             groups[1],
@@ -233,7 +234,7 @@ mod tests {
             "a",
             vec![call("bash"), call("webfetch"), text("Now"), call("bash")],
         )];
-        let groups = group(&messages, 0, 1);
+        let groups = group(&messages, 0, 1, false);
 
         assert_eq!(
             groups[0],
@@ -250,8 +251,27 @@ mod tests {
         let messages = vec![reply("a", vec![call("edit"), call("todowrite"), call("edit")])];
 
         assert_eq!(
-            group(&messages, 0, 1)[0],
+            group(&messages, 0, 1, false)[0],
             [Group::Part(at(0, 0)), Group::Part(at(0, 2))]
+        );
+    }
+
+    #[test]
+    fn shown_reasoning_is_its_own_row_between_the_calls_it_came_between() {
+        let thought = json!({ "type": "reasoning", "text": "Which file holds it?" });
+        let messages = vec![reply("a", vec![call("read"), thought, call("grep")])];
+
+        assert_eq!(
+            group(&messages, 0, 1, false)[0],
+            [Group::Explored(vec![at(0, 0), at(0, 2)])]
+        );
+        assert_eq!(
+            group(&messages, 0, 1, true)[0],
+            [
+                Group::Explored(vec![at(0, 0)]),
+                Group::Part(at(0, 1)),
+                Group::Explored(vec![at(0, 2)])
+            ]
         );
     }
 
@@ -261,7 +281,7 @@ mod tests {
             reply("a", vec![call("read")]),
             message("b", "assistant", "error", vec![call("read")]),
         ];
-        let groups = group(&messages, 0, 2);
+        let groups = group(&messages, 0, 2, false);
 
         assert_eq!(groups[0], [Group::Explored(vec![at(0, 0)])]);
         assert_eq!(groups[1], [Group::Explored(vec![at(1, 0)])]);

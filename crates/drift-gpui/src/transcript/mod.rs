@@ -7,6 +7,7 @@ mod groups;
 mod message;
 mod note;
 mod refusal;
+mod retry;
 mod tool;
 
 use std::cell::RefCell;
@@ -72,6 +73,10 @@ pub struct Transcript {
     models: HashMap<String, String>,
     /// Images sent with prompts, by part, decoded as they are first drawn.
     images: RefCell<HashMap<String, Option<Arc<gpui_kit::Image>>>>,
+    /// Replies show what the model reasoned.
+    reasoning: bool,
+    /// The turn is waiting to try its request again, as the engine last said.
+    retry: Option<retry::Retrying>,
 }
 
 /// A message to go to: by its place from the conversation's first, or by its id.
@@ -96,6 +101,8 @@ pub enum TranscriptEvent {
     },
     /// Carry on from a refusal on the model the provider suggested.
     RetryOn(drift_types::session::ModelRef),
+    /// Choose another model for the turn waiting to retry.
+    SwitchRetryModel,
     /// Undo the compaction prompt `boundary` before a failed summary, and compact again.
     RetryCompaction {
         boundary: String,
@@ -144,6 +151,8 @@ impl Transcript {
             rows: 0,
             models: HashMap::new(),
             images: RefCell::default(),
+            reasoning: false,
+            retry: None,
         }
     }
 
@@ -224,6 +233,7 @@ impl Transcript {
         self.earlier = false;
         self.reading_earlier = false;
         self.set_running(false, cx);
+        self.retry = None;
         self.rows = 0;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
         cx.notify();
@@ -329,6 +339,11 @@ impl Transcript {
     }
 
     pub fn set_running(&mut self, running: bool, cx: &mut Context<Self>) {
+        // Any word on the turn's status after a retry's wait means the wait is over.
+        if self.retry.take().is_some() {
+            self.remeasure_thinking(cx);
+            cx.notify();
+        }
         if self.running == running {
             return;
         }
@@ -345,6 +360,48 @@ impl Transcript {
         });
         self.rethink(cx);
         cx.notify();
+    }
+
+    /// Shows replies' reasoning, or hides it; every row folds again.
+    pub fn set_reasoning(&mut self, reasoning: bool, cx: &mut Context<Self>) {
+        if self.reasoning == reasoning {
+            return;
+        }
+        self.reasoning = reasoning;
+        self.regroup_all();
+        let rows = self.rows;
+        self.scroller
+            .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
+        cx.notify();
+    }
+
+    /// `--stage retry`: the turn runs and waits to try again, as after an overloaded provider.
+    #[cfg(feature = "snapshot")]
+    pub fn stage_retry(&mut self, cx: &mut Context<Self>) {
+        self.set_running(true, cx);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as i64);
+        self.retry = Some(retry::Retrying {
+            attempt: 2,
+            message: "Overloaded: the provider is busy, try again shortly.".into(),
+            next_at: now + 4_000,
+        });
+        self.rethink(cx);
+        self.remeasure_thinking(cx);
+        self.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx));
+        cx.notify();
+    }
+
+    /// Whether the open conversation's turn is waiting to retry.
+    pub fn retrying(&self) -> bool {
+        self.retry.is_some()
+    }
+
+    fn remeasure_thinking(&self, cx: &mut Context<Self>) {
+        if let Some(at) = self.thinking_at {
+            self.remeasure(at, cx);
+        }
     }
 
     /// The calls waiting for the user's leave, from every conversation; those here say so on their rows.
@@ -435,13 +492,13 @@ impl Transcript {
     }
 
     fn regroup_all(&mut self) {
-        self.groups = groups::group(&self.messages, 0, self.messages.len());
+        self.groups = groups::group(&self.messages, 0, self.messages.len(), self.reasoning);
     }
 
     /// Folds the flow of replies around `index` again, and remeasures the rows whose groups changed.
     fn regroup(&mut self, index: usize, cx: &mut Context<Self>) {
         let (from, to) = groups::flow_around(&self.messages, index);
-        let fresh = groups::group(&self.messages, from, to);
+        let fresh = groups::group(&self.messages, from, to, self.reasoning);
         let changed: Vec<usize> = (from..to)
             .filter(|at| self.groups.get(*at) != fresh.get(at - from))
             .collect();
@@ -495,6 +552,19 @@ impl Transcript {
                 delta,
                 offset,
             } if *session_id == open => self.append((message_id, part_id), delta, *offset, cx),
+            Event::SessionRetry {
+                session_id,
+                attempt,
+                message,
+                next_at,
+            } if *session_id == open => {
+                self.retry = Some(retry::Retrying {
+                    attempt: *attempt,
+                    message: message.clone(),
+                    next_at: *next_at,
+                });
+                self.remeasure_thinking(cx);
+            }
             _ => return,
         }
         self.rethink(cx);
