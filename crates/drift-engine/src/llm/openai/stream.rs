@@ -7,7 +7,9 @@ use std::collections::{HashMap, HashSet};
 use super::api_error;
 
 /// The item kinds a reply is made of; others (hosted tools, compaction) carry nothing Drift shows.
-const SHOWN: [&str; 3] = ["message", "reasoning", "function_call"];
+const SHOWN: [&str; 4] = ["message", "reasoning", "function_call", "custom_tool_call"];
+/// The calls among them.
+const CALLS: [&str; 2] = ["function_call", "custom_tool_call"];
 
 /// Which streamed items are open and which had deltas, so item-level events map to the right block kind and an
 /// item given whole only at its end is neither lost nor doubled.
@@ -42,6 +44,8 @@ impl StreamState {
             | "response.reasoning_summary_text.delta"
             | "response.reasoning_text.delta"
             | "response.function_call_arguments.delta" => self.delta(kind, value),
+            // A freeform call's text is given whole when it is done; its deltas only time the reply.
+            "response.custom_tool_call_input.delta" => vec![Chunk::Generating],
             "response.refusal.delta" => self.refusal_delta(value),
             "response.refusal.done" => self.refusal_done(value),
             "response.reasoning_summary_part.added" if value["summary_index"].as_u64().unwrap_or(0) > 0 => {
@@ -123,7 +127,7 @@ impl StreamState {
             }
             "message" => vec![Chunk::TextStart],
             "reasoning" => vec![Chunk::ReasoningStart],
-            "function_call" => {
+            "function_call" | "custom_tool_call" => {
                 self.called_tools = true;
                 let id = item["call_id"]
                     .as_str()
@@ -155,7 +159,7 @@ impl StreamState {
             self.streamed.remove(&key);
             return Vec::new();
         }
-        let nameless = kind == "function_call" && item["name"].as_str().is_none_or(str::is_empty);
+        let nameless = CALLS.contains(&kind) && item["name"].as_str().is_none_or(str::is_empty);
         if !SHOWN.contains(&kind) || (!begun && nameless) {
             return Vec::new();
         }
@@ -167,6 +171,7 @@ impl StreamState {
         if let Some(encrypted) = item["encrypted_content"].as_str().filter(|_| kind == "reasoning") {
             chunks.push(Chunk::ReasoningSignature(encrypted.into()));
         }
+        chunks.extend(kept(item).map(Chunk::PartSignature));
         chunks.push(Chunk::BlockStop);
 
         chunks
@@ -318,6 +323,22 @@ fn refusal_in(response: &Value) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// The fields a call or message carries that Drift replays as given: a call's encrypted content and a message's
+/// `phase` (commentary or final answer), which Codex sends back with each.
+fn kept(item: &Value) -> Option<String> {
+    let names: &[&str] = match item["type"].as_str()? {
+        "function_call" | "custom_tool_call" => &["encrypted_content"],
+        "message" => &["phase"],
+        _ => return None,
+    };
+    let fields: serde_json::Map<String, Value> = names
+        .iter()
+        .filter_map(|name| Some((name.to_string(), item.get(*name).filter(|value| value.is_string())?.clone())))
+        .collect();
+
+    (!fields.is_empty()).then(|| Value::Object(fields).to_string())
+}
+
 /// An item's whole content as its `output_item.done` gives it, for an item whose deltas never came.
 fn whole(item: &Value) -> Option<Chunk> {
     let joined = |parts: &Value, kind: &str, separator: &str| {
@@ -333,6 +354,10 @@ fn whole(item: &Value) -> Option<Chunk> {
     let (text, chunk): (String, fn(String) -> Chunk) = match item["type"].as_str()? {
         "message" => (joined(&item["content"], "output_text", ""), Chunk::TextDelta),
         "reasoning" => (joined(&item["summary"], "summary_text", "\n\n"), Chunk::ReasoningDelta),
+        "custom_tool_call" => {
+            let input = serde_json::json!({ crate::llm::FREEFORM_INPUT: item["input"].as_str()? });
+            (input.to_string(), Chunk::ToolInputDelta)
+        }
         _ => (item["arguments"].as_str()?.to_string(), Chunk::ToolInputDelta),
     };
 

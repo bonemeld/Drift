@@ -2429,9 +2429,22 @@ code until he picks.
   - `reasoning.context: all_turns` beside the effort. It is the backend's default today (a probe
     showed earlier turns' reasoning counted with or without it); pinning it keeps that if the
     default changes.
+- Responses Lite, on a ChatGPT sign-in for a model whose Codex list says `use_responses_lite` (GPT-6.3
+  Astra and the rest of December 2026's list), as Codex 0.179 sends it: no `instructions` or `tools`
+  fields; the input starts with one `additional_tools` item (role developer, every tool in a
+  `functions` namespace) and the system prompt as a developer message. It sends
+  `parallel_tool_calls: false`, which Lite requires (code mode batches calls inside one script
+  instead), `include` with `output.encrypted_content`, `stream_options.reasoning_summary_delivery:
+  sequential_cutoff`, and the Lite switch, as the `x-openai-internal-codex-responses-lite: true`
+  header over SSE or `client_metadata.ws_request_header_x_openai_internal_codex_responses_lite` over a
+  WebSocket. Checked live on 2026-12-21.
+- A freeform tool (a schema naming its grammar under `x-format`, `ToolSpec::freeform`) goes as a
+  `custom` tool; its calls stream as `custom_tool_call` items whose text is stored as `{"input": ...}`
+  and replayed as `custom_tool_call`, answered by `custom_tool_call_output`. A call's
+  `encrypted_content` and a message's `phase` (commentary or final answer) are kept as the part's
+  provider signature, a JSON object of those fields, and replayed as given to the model that wrote
+  them, as Codex replays them.
 - Codex features Drift does not adopt on the ChatGPT route:
-  - Responses Lite (`X-OpenAI-Internal-Codex-Responses-Lite`) requires `parallel_tool_calls: false`,
-    which would serialize every tool batch.
   - Mid-response `response.interrupt` is refused (`interrupt_not_supported`) outside Lite, so Stop
     still closes the stream.
   - Server-side compaction (`compaction_trigger`) returns encrypted compaction only that model can

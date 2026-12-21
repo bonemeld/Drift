@@ -87,7 +87,7 @@ impl OpenAi {
         let turn = turn_state::Turn::of(request).filter(|_| subscription);
         // A socket refuses a PDF in any request after its first ("requires preparation"); SSE takes them all.
         if self.sse_only || carries_pdf(request) {
-            let http = self.with_body(http, &body(request, subscription), subscription)?;
+            let http = self.with_body(lite(http, request, subscription), &body(request, subscription), subscription)?;
             return self.stream_http(http, turn).await;
         }
 
@@ -110,7 +110,7 @@ impl OpenAi {
             return Ok(stream);
         }
 
-        let http = self.with_body(http, &prepared.body, subscription)?;
+        let http = self.with_body(lite(http, request, subscription), &prepared.body, subscription)?;
         self.stream_http(http, turn).await
     }
 
@@ -189,6 +189,15 @@ impl OpenAi {
         });
 
         Ok(Box::pin(futures_util::stream::iter(limits).chain(chunks)))
+    }
+}
+
+/// Responses Lite's header over SSE; a WebSocket request names it in its `client_metadata` instead, as Codex does.
+fn lite(http: reqwest::RequestBuilder, request: &Request, subscription: bool) -> reqwest::RequestBuilder {
+    if request.responses_lite && subscription {
+        http.header(request::LITE_HEADER, "true")
+    } else {
+        http
     }
 }
 
@@ -437,7 +446,7 @@ mod tests {
         }
     }
 
-    mod requests {
+    pub(super) mod requests {
         use super::*;
 
         #[test]
@@ -506,7 +515,7 @@ mod tests {
             );
         }
 
-        pub(super) fn request() -> Request {
+        pub(in crate::llm::openai) fn request() -> Request {
             Request {
                 model: "gpt-5.4".into(),
                 system: "You are Drift.".into(),
@@ -571,6 +580,7 @@ mod tests {
                 top_k: None,
                 antigravity: None,
                 mode: None,
+                responses_lite: false,
                 context_window: None,
             }
         }
