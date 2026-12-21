@@ -75,7 +75,7 @@ fn subscription_endpoints_require_the_matching_credential_kind() {
 
 #[test]
 fn credentials_come_from_the_engines_store() {
-    use drift_engine::llm::Credential as Engine;
+    use crate::Credential as Engine;
     let signed_in = Engine::OAuth {
         access: "a".into(),
         refresh: "r".into(),
@@ -106,7 +106,7 @@ fn credentials_come_from_the_engines_store() {
 
 #[test]
 fn each_account_is_asked_for_its_usage_said_to_be_expired_or_left_out() {
-    use drift_engine::llm::Credential as Engine;
+    use crate::Credential as Engine;
     let signed_in = Engine::OAuth {
         access: "a".into(),
         refresh: "r".into(),
@@ -457,6 +457,6 @@ fn antigravity_shows_the_gemini_groups_five_hour_and_weekly_limits_and_a_spent_o
         ]
     );
     assert_eq!(source("google"), Some(Source::Antigravity));
-    let key = drift_engine::llm::Credential::ApiKey { key: "AIza".into() };
+    let key = crate::Credential::ApiKey { key: "AIza".into() };
     assert_eq!(lookup(Source::Antigravity, Some(key)), None);
 }

@@ -35,9 +35,9 @@ pub struct ProviderStatus {
     pub family: Option<ProviderFamily>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ApiKeyBody {
+pub struct ApiKeyBody {
     pub key: String,
 }
 
@@ -92,6 +92,19 @@ pub(super) async fn set_key(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Plan usage, one entry per account in use order; null when the provider, or every sign-in it has, reports no plan.
+#[utoipa::path(get, path = "/providers/{id}/usage", operation_id = "providerUsage", responses((status = 200, body = Option<Vec<crate::llm::usage::AccountUsage>>), (status = 502)))]
+pub(super) async fn usage(
+    State(engine): State<Arc<Engine>>,
+    Path(id): Path<String>,
+) -> Result<Json<Option<Vec<crate::llm::usage::AccountUsage>>>, ApiError> {
+    let accounts = engine.account_credentials(&id).await;
+    let usage = crate::llm::usage::provider_usage(&id, accounts)
+        .await
+        .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, "usage", error))?;
+    Ok(Json(usage))
+}
+
 #[utoipa::path(delete, path = "/providers/{id}/credentials", operation_id = "removeProviderCredentials", responses((status = 204)))]
 pub(super) async fn remove(State(engine): State<Arc<Engine>>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
     engine.credentials.remove(&id).map_err(credentials_error)?;
@@ -104,9 +117,9 @@ pub(super) async fn remove(State(engine): State<Arc<Engine>>, Path(id): Path<Str
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum OAuthMode {
+pub enum OAuthMode {
     /// Claude Pro or Max.
     Max,
     /// Anthropic Console.
@@ -119,14 +132,14 @@ pub(super) enum OAuthMode {
     Antigravity,
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct OAuthStartBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct OAuthStartBody {
     pub mode: OAuthMode,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct OAuthStarted {
+pub struct OAuthStarted {
     /// Open this in a browser.
     pub url: String,
     pub state: String,
@@ -137,8 +150,8 @@ pub(super) struct OAuthStarted {
     pub user_code: Option<String>,
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct OAuthFinishBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct OAuthFinishBody {
     /// For `code` flows: `code#state`, the callback URL, or its query string. Empty for `auto` flows.
     #[serde(default)]
     pub input: String,

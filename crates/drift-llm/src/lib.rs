@@ -33,6 +33,7 @@ pub mod sse;
 pub mod testing;
 #[cfg(test)]
 pub(crate) mod tests;
+pub mod usage;
 pub mod vertex;
 pub mod xai;
 

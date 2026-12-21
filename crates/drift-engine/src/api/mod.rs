@@ -187,6 +187,7 @@ fn provider_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(providers::remove))
         .routes(routes!(providers::oauth_start))
         .routes(routes!(providers::oauth_finish))
+        .routes(routes!(providers::usage))
         .routes(routes!(local_servers::get, local_servers::set))
         .routes(routes!(provider_accounts::reorder))
         .routes(routes!(provider_accounts::change, provider_accounts::remove))

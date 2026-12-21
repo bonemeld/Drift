@@ -50,15 +50,15 @@ impl ProviderAccount {
     }
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct AccountOrderBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AccountOrderBody {
     /// Every account id, first used first.
     pub order: Vec<String>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AccountChangeBody {
+pub struct AccountChangeBody {
     /// A new name; empty clears it. Left out, the name stays.
     #[serde(default)]
     pub label: Option<String>,
