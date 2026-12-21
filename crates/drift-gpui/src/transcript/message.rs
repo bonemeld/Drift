@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, note, tool};
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, note, refusal, tool};
 use crate::clock::time_of_day;
 use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
@@ -64,12 +64,18 @@ pub fn text(message: &MessageWithParts) -> String {
 
 pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> AnyElement {
     let message = &scene.transcript.messages[index];
+    // Once its summary is written, that row marks the compaction; the prompt's line stands in until then.
+    let summarised = scene
+        .transcript
+        .messages
+        .get(index + 1)
+        .is_some_and(|next| next.info.summary);
     let mut compactions = Vec::new();
     let mut files = Vec::new();
     for row in &message.parts {
         match &row.part {
             Part::File { .. } => files.extend(sent(scene, row)),
-            Part::Compaction { .. } => compactions.push(divider(t("drift.context.compacted"))),
+            Part::Compaction { .. } if !summarised => compactions.push(divider(t("drift.context.compacted"))),
             _ => {}
         }
     }
@@ -284,6 +290,139 @@ fn divider(label: &str) -> AnyElement {
         .into_any_element()
 }
 
+/// What went wrong with a reply: a quiet line for a stop or a pause, the refusal notice, or the error; a summary
+/// that failed while it is the conversation's last word offers to compact again.
+fn trouble(scene: &Scene, index: usize) -> Option<AnyElement> {
+    let message = &scene.transcript.messages[index];
+    let problem = problem(&message.info)?;
+    if problem.interrupted {
+        return Some(divider(&problem.text));
+    }
+    if message.info.ending == Some(Ending::Refused) {
+        return Some(refusal::notice(scene, index, problem.text));
+    }
+    let error = div()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(color::danger().opacity(0.4))
+        .bg(color::danger().opacity(0.1))
+        .px(px(12.))
+        .py(px(8.))
+        .text_size(px(14.))
+        .text_color(color::danger())
+        .child(problem.text);
+    let last_word = index + 1 == scene.transcript.messages.len() && !scene.transcript.running;
+    let retry = (message.info.summary && last_word)
+        .then(|| compaction_retry(scene, index))
+        .flatten();
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(8.))
+            .child(error)
+            .children(retry)
+            .into_any_element(),
+    )
+}
+
+/// Undoes the compaction prompt before a failed summary and compacts again.
+fn compaction_retry(scene: &Scene, index: usize) -> Option<AnyElement> {
+    let boundary = scene.transcript.messages[..index]
+        .iter()
+        .rev()
+        .find(|message| message.info.role == Role::User)
+        .filter(|message| {
+            message
+                .parts
+                .iter()
+                .any(|row| matches!(row.part, Part::Compaction { .. }))
+        })?;
+    let (entity, boundary) = (scene.entity.clone(), boundary.info.id.clone());
+    let button = div()
+        .id(SharedString::from(format!("compact-again-{index}")))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(color::edge())
+        .px(px(8.))
+        .py(px(4.))
+        .text_size(px(12.))
+        .text_color(color::ink_muted())
+        .cursor_pointer()
+        .hover(|button| {
+            button
+                .text_color(color::ink())
+                .border_color(color::accent().opacity(0.5))
+        })
+        .on_click(move |_, _, cx| {
+            let retry = TranscriptEvent::RetryCompaction {
+                boundary: boundary.clone(),
+            };
+            entity.update(cx, |_, cx| cx.emit(retry));
+        })
+        .child(t("drift.message.compactionRetry"));
+    Some(button.into_any_element())
+}
+
+/// A summary's fold: a line across the column saying it compacted (or is compacting, or failed); open, the summary.
+fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) -> AnyElement {
+    let message = &scene.transcript.messages[index];
+    let failed = problem(&message.info).is_some_and(|problem| !problem.interrupted);
+    let key = format!("summary-{}", message.info.id);
+    // A failed summary stays open so its error and retry are seen.
+    let open = scene.transcript.opened(&key).unwrap_or(failed);
+    let label = match (writing, failed) {
+        (true, _) => t("drift.context.compacting"),
+        (false, true) => t("drift.message.compactionFailed"),
+        (false, false) => t("drift.message.compactedSummary"),
+    };
+    let chevron = if open {
+        "icons/chevron-down.svg"
+    } else {
+        "icons/chevron-right.svg"
+    };
+    let rule = || div().flex_1().h(px(1.)).bg(color::edge());
+    let (entity, toggled) = (scene.entity.clone(), key.clone());
+    let line = div()
+        .id(SharedString::from(key))
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .py(px(4.))
+        .text_size(px(12.))
+        .text_color(color::ink_faint())
+        .cursor_pointer()
+        .hover(|line| line.text_color(color::ink_muted()))
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |transcript, cx| transcript.toggle(&toggled, open, index, cx));
+        })
+        .child(rule())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(svg().path(chevron).size(px(12.)).text_color(color::ink_faint()))
+                .child(label),
+        )
+        .child(rule());
+    let label = match writing {
+        true => motion::breathe(line, SharedString::from(format!("compacting-{index}"))).into_any_element(),
+        false => line.into_any_element(),
+    };
+    let inside = open.then(|| {
+        div()
+            .mt(px(8.))
+            .border_l_2()
+            .border_color(color::edge())
+            .pl(px(12.))
+            .child(inside)
+    });
+    div().flex().flex_col().child(label).children(inside).into_any_element()
+}
+
 /// A reply: its groups in order, what went wrong with it, and while it is the turn's newest, that it thinks.
 pub fn assistant(
     scene: &Scene,
@@ -303,34 +442,24 @@ pub fn assistant(
         Group::Run(members) => tool::run(scene, members),
         Group::Part(at) => part(scene, *at),
     });
-    let problem = problem(&message.info).map(|problem| match problem.interrupted {
-        true => div()
-            .text_size(px(12.8))
-            .text_color(color::ink_faint())
-            .child(problem.text)
-            .into_any_element(),
-        false => div()
-            .rounded(px(8.))
-            .bg(color::danger().opacity(0.08))
-            .px(px(12.))
-            .py(px(8.))
-            .text_size(px(14.))
-            .text_color(color::danger())
-            .child(problem.text)
-            .into_any_element(),
-    });
-
-    div()
+    let flow = div()
         .flex()
         .flex_col()
         .gap(px(6.))
-        .py(px(4.))
-        .children(message.info.summary.then(|| divider(t("drift.context.compacted"))))
         .children(rows)
-        .children(problem)
-        .children(ends_turn.then(|| reply_actions(scene, message)))
-        .children(thinking.map(thinking_line))
-        .into_any_element()
+        .children(trouble(scene, index))
+        .children(ends_turn.then(|| reply_actions(scene, message)));
+    let column = div().flex().flex_col().gap(px(6.)).py(px(4.));
+    // A summary being written says so on its own line, in place of Thinking.
+    match message.info.summary {
+        true => column
+            .child(summary_fold(scene, index, flow.into_any_element(), thinking.is_some()))
+            .into_any_element(),
+        false => column
+            .child(flow)
+            .children(thinking.map(thinking_line))
+            .into_any_element(),
+    }
 }
 
 fn part(scene: &Scene, at: At) -> Option<AnyElement> {

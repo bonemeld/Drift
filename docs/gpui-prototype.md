@@ -88,6 +88,11 @@ composer, and nothing else.
   background command's exit (its command, output tail and full log), changed instructions by source, a plugin's
   context, and the engine's word to carry on. A prompt no one typed as text shows as a note in place of its
   bubble: an answer to a question, the orchestrator's nudge, or a slash command with what it sent.
+- Says what went wrong with a reply: a stop or pause as a quiet line across the column; a safety refusal with
+  the provider's policy area and explanation, what was new in the refused request (prompts, files, the calls just
+  before it), and a retry on the model the provider suggests (`transcript/refusal.rs`); any other failure in red.
+  A compaction's summary folds behind one line (open when it failed, with Retry compaction while it is the last
+  word, which undoes the compaction prompt and compacts again).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

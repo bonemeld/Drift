@@ -6,6 +6,7 @@ mod file;
 mod groups;
 mod message;
 mod note;
+mod refusal;
 mod tool;
 
 use std::cell::RefCell;
@@ -92,6 +93,12 @@ pub enum TranscriptEvent {
     /// A new conversation with the history through this reply.
     Fork {
         message_id: String,
+    },
+    /// Carry on from a refusal on the model the provider suggested.
+    RetryOn(drift_types::session::ModelRef),
+    /// Undo the compaction prompt `boundary` before a failed summary, and compact again.
+    RetryCompaction {
+        boundary: String,
     },
 }
 

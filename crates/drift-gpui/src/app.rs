@@ -195,6 +195,8 @@ impl Shell {
             |this, _, event: &TranscriptEvent, window, cx| match event {
                 TranscriptEvent::Revert(undo) => this.revert(undo, window, cx),
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
+                TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
+                TranscriptEvent::RetryCompaction { boundary } => this.retry_compaction(boundary.clone(), cx),
             },
         );
         let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming, searching];
@@ -961,6 +963,48 @@ impl Shell {
                     this.fail(&error, cx);
                 })
                 .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Carries on after a refusal on the model the provider suggested, as the agent the composer shows.
+    fn retry_on(&mut self, model: ModelRef, cx: &mut Context<Self>) {
+        let Some(session_id) = self.open_session(cx) else {
+            return;
+        };
+        let now = self.choice(Some(&session_id));
+        let prompt = Prompt {
+            parts: vec![Part::Text {
+                text: t("drift.refusal.retryPrompt").into(),
+            }],
+            model: Some(model),
+            agent: Some(now.agent),
+            ..Default::default()
+        };
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = client.submit(&session_id, &prompt).await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Undoes the compaction prompt before a summary that failed, then compacts again on what the composer shows.
+    fn retry_compaction(&mut self, boundary: String, cx: &mut Context<Self>) {
+        let Some(session_id) = self.open_session(cx) else {
+            return;
+        };
+        let choice = self.compaction_choice(&session_id);
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let again = async {
+                client.revert(&session_id, &boundary, true).await?;
+                client.compact(&session_id, &choice).await
+            };
+            if let Err(error) = again.await {
+                this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }
         })
         .detach();

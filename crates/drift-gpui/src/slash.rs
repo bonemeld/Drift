@@ -383,13 +383,18 @@ impl Shell {
         .detach();
     }
 
-    /// `/compact` summarises now on the model and level the composer shows.
-    fn compact(&mut self, session: String, cx: &mut Context<Self>) {
-        let now = self.choice(Some(&session));
-        let choice = ModelChoice {
+    /// The model and level a summary is written on: what the composer shows.
+    pub fn compaction_choice(&self, session: &str) -> ModelChoice {
+        let now = self.choice(Some(session));
+        ModelChoice {
             variant: now.sendable_level(&self.providers),
             model: now.model,
-        };
+        }
+    }
+
+    /// `/compact` summarises now on the model and level the composer shows.
+    fn compact(&mut self, session: String, cx: &mut Context<Self>) {
+        let choice = self.compaction_choice(&session);
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             if let Err(error) = client.compact(&session, &choice).await {
