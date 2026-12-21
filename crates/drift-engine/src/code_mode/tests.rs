@@ -1,5 +1,7 @@
+use super::script::MAX_CELLS;
 use super::*;
 use crate::tool::Tool;
+use tokio_util::sync::CancellationToken;
 
 struct Plain(ToolSpec);
 
@@ -115,13 +117,23 @@ fn a_pragma_sets_the_budget_as_codex_reads_it() {
 #[test]
 fn a_session_keeps_a_bounded_set_of_cells() {
     let cells = Cells::default();
-    let (first, _) = cells.start("s", "await new Promise(() => {});".into(), &[]);
+    let (first, _) = cells.start(
+        "s",
+        "await new Promise(() => {});".into(),
+        &[],
+        CancellationToken::new(),
+    );
     for _ in 1..MAX_CELLS {
-        cells.start("s", "await new Promise(() => {});".into(), &[]);
+        cells.start(
+            "s",
+            "await new Promise(() => {});".into(),
+            &[],
+            CancellationToken::new(),
+        );
     }
     assert!(cells.get("s", &first).is_some());
 
-    let (newest, _) = cells.start("s", "1".into(), &[]);
+    let (newest, _) = cells.start("s", "1".into(), &[], CancellationToken::new());
     assert!(cells.get("s", &first).is_none(), "the oldest gives way");
     assert_eq!(newest, (MAX_CELLS + 1).to_string());
     cells.stop_all("s");

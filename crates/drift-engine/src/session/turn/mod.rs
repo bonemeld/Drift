@@ -378,7 +378,7 @@ struct Switch {
 }
 
 /// What a turn offers the model: each tool's spec and the tool itself, held until the turn ends.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Offer {
     tools: Vec<(llm::ToolSpec, Arc<dyn crate::tool::Tool>)>,
     /// Offered tools kept out of the model's context until `tool_search` loads them.

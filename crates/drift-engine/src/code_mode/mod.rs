@@ -4,16 +4,18 @@
 mod cell;
 mod declarations;
 mod output;
+mod script;
 
 pub use cell::Reach;
 pub(crate) use cell::{Cell, Ending, Event};
 pub(crate) use output::{DEFAULT_MAX_TOKENS, Status, result};
+pub(crate) use script::{Cells, Out, Script};
 
 use crate::llm::{FREEFORM, ToolSpec};
 use crate::tool::{Ask, Context, Output, RunFuture, Tool, ToolError};
 use serde_json::{Value, json};
-use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 pub const EXEC: &str = "exec";
 pub const WAIT: &str = "wait";
@@ -31,8 +33,6 @@ const DIRECT: [&str; 7] = [
 pub(crate) const EXEC_YIELD_MS: u64 = 30_000;
 /// How long `wait` waits for more, as Codex's `wait` describes it.
 pub(crate) const WAIT_YIELD_MS: u64 = 10_000;
-/// Running cells a session keeps; starting one more stops the oldest.
-const MAX_CELLS: usize = 16;
 const PRAGMA: &str = "// @exec:";
 /// The largest integer JavaScript holds exactly, the most a pragma field may ask.
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
@@ -315,72 +315,6 @@ fn pragma_fields(directive: &str) -> Result<serde_json::Map<String, Value>, Stri
     }
 
     Ok(fields)
-}
-
-/// Each session's running cells and the values its scripts `store`.
-#[derive(Default)]
-pub(crate) struct Cells {
-    sessions: Mutex<HashMap<String, SessionCells>>,
-}
-
-#[derive(Default)]
-struct SessionCells {
-    next: u64,
-    running: VecDeque<(String, Arc<Cell>)>,
-    stored: Arc<Mutex<HashMap<String, String>>>,
-}
-
-impl Cells {
-    /// Starts a cell running `code`, stopping the session's oldest when it already has [`MAX_CELLS`].
-    pub(crate) fn start(&self, session: &str, code: String, reach: &[Reach]) -> (String, Arc<Cell>) {
-        let mut sessions = self.sessions.lock().unwrap();
-        let cells = sessions.entry(session.into()).or_default();
-        cells.next += 1;
-        let id = cells.next.to_string();
-        if cells.running.len() >= MAX_CELLS
-            && let Some((_, oldest)) = cells.running.pop_front()
-        {
-            oldest.terminate();
-        }
-        let cell = Arc::new(Cell::start(code, reach, cells.stored.clone()));
-        cells.running.push_back((id.clone(), cell.clone()));
-
-        (id, cell)
-    }
-
-    pub(crate) fn get(&self, session: &str, id: &str) -> Option<Arc<Cell>> {
-        let sessions = self.sessions.lock().unwrap();
-        let cells = sessions.get(session)?;
-
-        cells
-            .running
-            .iter()
-            .find(|(known, _)| known == id)
-            .map(|(_, cell)| cell.clone())
-    }
-
-    /// Forgets a cell that ended.
-    pub(crate) fn close(&self, session: &str, id: &str) {
-        if let Some(cells) = self.sessions.lock().unwrap().get_mut(session) {
-            cells.running.retain(|(known, _)| known != id);
-        }
-    }
-
-    /// Stops every cell the session still runs, at the end of its turn; what its scripts stored stays.
-    pub(crate) fn stop_all(&self, session: &str) {
-        let Some(cells) = self
-            .sessions
-            .lock()
-            .unwrap()
-            .get_mut(session)
-            .map(|cells| std::mem::take(&mut cells.running))
-        else {
-            return;
-        };
-        for (_, cell) in cells {
-            cell.terminate();
-        }
-    }
 }
 
 #[cfg(test)]

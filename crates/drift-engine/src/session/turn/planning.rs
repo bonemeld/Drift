@@ -42,6 +42,35 @@ impl Plan {
     pub(super) fn at_level(&self, level: &str) -> bool {
         self.variant.as_deref() == Some(level) && self.model.variants.iter().any(|variant| variant.name == level)
     }
+
+    /// The plan as an `exec` script's calls keep it while the turn goes on without them.
+    pub(super) fn for_script(&self) -> Self {
+        Self {
+            session: self.session.clone(),
+            workspace: self.workspace.clone(),
+            workdir: self.workdir.clone(),
+            root: self.root.clone(),
+            owner: self.owner.clone(),
+            config: self.config.clone(),
+            catalog: self.catalog.clone(),
+            model_ref: self.model_ref.clone(),
+            model: self.model.clone(),
+            provider: self.provider.clone(),
+            credential: self.credential.clone(),
+            account: self.account.clone(),
+            variant: self.variant.clone(),
+            offer: self.offer.clone(),
+            mcp_tools: self.mcp_tools.clone(),
+            mcp_servers: self.mcp_servers.clone(),
+            mcp_commands: self.mcp_commands.clone(),
+            bootstrap: self.bootstrap.clone(),
+            turn_only: self.turn_only,
+            retry_switch: None,
+            requested: self.requested,
+            cache_stretched: self.cache_stretched,
+            refusal_retry: None,
+        }
+    }
 }
 
 impl Engine {
