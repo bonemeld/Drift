@@ -35,6 +35,8 @@ pub struct Prefs {
     pub hidden_models: Vec<String>,
     /// Providers in the order the user dragged them into in the model manager.
     pub provider_order: Vec<String>,
+    /// Shortcuts the user changed, by action; none is a shortcut taken away.
+    pub keybinds: std::collections::BTreeMap<String, Option<String>>,
     #[serde(skip)]
     path: PathBuf,
 }

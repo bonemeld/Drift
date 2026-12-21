@@ -401,6 +401,14 @@ impl Client {
         Ok(())
     }
 
+    pub async fn set_ultra(&self, session_id: &str, on: bool) -> Result<Session, Error> {
+        let body = PatchSession {
+            ultra: Some(on),
+            ..Default::default()
+        };
+        self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
+    }
+
     /// Keeps `count` of the conversation's background subagents working; 0 stops counting.
     pub async fn keep_busy(&self, session_id: &str, count: u8) -> Result<Session, Error> {
         let body = PatchSession {

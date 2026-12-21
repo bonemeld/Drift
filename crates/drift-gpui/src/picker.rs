@@ -3,7 +3,7 @@
 use gpui_kit::base::Popup;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::{
-    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FontWeight,
+    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
     px, svg,
@@ -34,6 +34,17 @@ pub enum PickerEvent {
     Closed,
     /// The button beside the search box: manage what the list offers.
     Manage,
+    /// The switch below the list.
+    Footer,
+}
+
+/// A switch below the list that belongs with the choice, such as Ultra beside the level.
+#[derive(Clone, PartialEq)]
+pub struct Footer {
+    pub label: SharedString,
+    pub icon: &'static str,
+    pub hint: SharedString,
+    pub on: bool,
 }
 
 pub struct Picker {
@@ -52,6 +63,9 @@ pub struct Picker {
     closed_by: Option<Point<Pixels>>,
     /// Said by a button beside the search box that manages what the list offers; none when nothing does.
     manage: Option<&'static str>,
+    /// An icon before the chip's text, in its own colour: the provider's mark, or Ultra's.
+    mark: Option<(SharedString, Hsla)>,
+    footer: Option<Footer>,
     _typing: Subscription,
 }
 
@@ -84,6 +98,8 @@ impl Picker {
             list: ScrollHandle::new(),
             closed_by: None,
             manage: None,
+            mark: None,
+            footer: None,
             _typing: typing,
         }
     }
@@ -101,6 +117,23 @@ impl Picker {
             self.selected = selected;
             self.fallback = fallback;
             cx.notify();
+        }
+    }
+
+    /// The chip's icon and the switch below the list.
+    pub fn set_extras(&mut self, mark: Option<(SharedString, Hsla)>, footer: Option<Footer>, cx: &mut Context<Self>) {
+        if self.mark != mark || self.footer != footer {
+            self.mark = mark;
+            self.footer = footer;
+            cx.notify();
+        }
+    }
+
+    /// Opens the list, or closes it when it is open: what its shortcut does.
+    pub fn flip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.open {
+            true => self.close(window, cx),
+            false => self.show(window, cx),
         }
     }
 
@@ -245,7 +278,7 @@ impl Picker {
                     )
                     .children(self.manage.map(|hint| {
                         let button = div()
-                            .id((self.name, 3usize))
+                            .id((self.name, 4usize))
                             .flex()
                             .flex_shrink_0()
                             .items_center()
@@ -276,9 +309,39 @@ impl Picker {
                     .track_scroll(&self.list)
                     .py(px(4.))
                     .children(rows),
-            );
+            )
+            .children(self.footer.as_ref().map(|footer| self.footer_row(footer, cx)));
 
         motion::fade_in(panel, (self.name, 2usize), motion::POP).into_any_element()
+    }
+
+    fn footer_row(&self, footer: &Footer, cx: &mut Context<Self>) -> impl IntoElement {
+        let ink = match footer.on {
+            true => color::accent(),
+            false => color::ink_muted(),
+        };
+        let row = div()
+            .id((self.name, 5usize))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(12.))
+            .py(px(6.))
+            .text_size(px(14.))
+            .text_color(ink)
+            .cursor_pointer()
+            .hover(|row| row.bg(color::raised()))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Footer)))
+            .child(svg().path(footer.icon).size(px(14.)).text_color(ink))
+            .child(div().flex_1().min_w_0().truncate().child(footer.label.clone()))
+            .when(footer.on, |row| {
+                row.child(svg().path("icons/check.svg").size(px(14.)).text_color(ink))
+            });
+        div()
+            .border_t_1()
+            .border_color(color::edge())
+            .py(px(4.))
+            .child(control::hinted(row, footer.hint.clone()))
     }
 
     fn row(&self, index: usize, item: &Item, cx: &mut Context<Self>) -> AnyElement {
@@ -363,6 +426,11 @@ impl Render for Picker {
             .hover(|chip| chip.bg(color::raised()).text_color(color::ink()))
             .when(self.open, |chip| chip.bg(color::raised()).text_color(color::ink()))
             .on_click(cx.listener(Self::toggle))
+            .children(
+                self.mark
+                    .clone()
+                    .map(|(icon, ink)| svg().path(icon).size(px(14.)).flex_shrink_0().text_color(ink)),
+            )
             .child(div().max_w(px(160.)).truncate().child(said))
             .child(
                 svg()

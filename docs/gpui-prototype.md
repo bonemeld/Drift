@@ -137,6 +137,8 @@ composer, and nothing else.
   (`question+click=X,Y`).
 - Manages models from the model picker's sliders button: every connected provider's models, each or a whole provider turned on or off for the picker, providers dragged into the order the picker lists them; kept in `ui.json`.
 - Shows a model's details from its row in the model manager: abilities, window and longest reply, prices by tier, and its own compaction point, saved to the engine's settings; Escape steps back to the list.
+- Puts the provider's mark on the model chip, cut from the web app's sprite (`providers/<id>.svg`), and Ultra below the levels: on for the open conversation, or held for the next one until its first prompt; the level chip shows Ultra's mark while it is on.
+- Shortcuts by the web app's actions and default combos, the user's own kept in `ui.json`: Ctrl+/ and Ctrl+. open the model and level lists, and the composer, search, attach, rename, archive and Ultra ones run where their features exist.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

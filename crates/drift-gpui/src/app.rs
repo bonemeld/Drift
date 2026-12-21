@@ -27,7 +27,7 @@ use drift_engine::store::Workspace;
 use gpui_kit::component::input::{Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
     AnyElement, AppContext as _, Bounds, ClickEvent, Context, DragMoveEvent, Entity, ExternalPaths, Image, ImageFormat,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathPromptOptions, Render,
     StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
     WindowControlArea, WindowOptions, div, img, point, px, size, svg,
 };
@@ -105,6 +105,8 @@ pub struct Shell {
     pub undone_open: bool,
     /// The model picker was opened to move a turn waiting to retry onto another model.
     retry_switch: bool,
+    /// Ultra for the conversation the next prompt starts.
+    pub ultra_next: bool,
     pub selected_workspace: Option<String>,
     pub transcript: Entity<Transcript>,
     pub composer: Entity<TextareaState>,
@@ -135,7 +137,7 @@ pub struct Notice {
 
 pub fn run(client: Client, args: Args) {
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::AllAssets)
+        .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
             let mut args = args;
@@ -239,6 +241,7 @@ impl Shell {
                     PickerEvent::Picked(id) => picked(this, id, cx),
                     PickerEvent::Closed => this.composer.update(cx, |composer, cx| composer.focus(window, cx)),
                     PickerEvent::Manage => this.open_models(window, cx),
+                    PickerEvent::Footer => this.toggle_ultra(cx),
                 }
             };
             subscriptions.push(cx.subscribe_in(&picker, window, chosen));
@@ -268,6 +271,7 @@ impl Shell {
             notice: None,
             undone_open: false,
             retry_switch: false,
+            ultra_next: false,
             selected_workspace: None,
             transcript,
             composer,
@@ -647,15 +651,20 @@ impl Shell {
         let models = choice::model_items(&self.providers, &self.prefs);
         let model = now.model.as_ref();
         let (chosen, name) = (model.map(choice::model_id), model.map(|model| self.model_name(model)));
+        let mark = model.map(|model| (crate::assets::provider_mark(&model.provider), color::ink_muted()));
         self.model_picker.update(cx, |picker, cx| {
-            picker.set(models, chosen, name.unwrap_or_default(), cx)
+            picker.set(models, chosen, name.unwrap_or_default(), cx);
+            picker.set_extras(mark, None, cx);
         });
 
         let levels = choice::level_items(model.and_then(|model| choice::find(&self.providers, model)));
         let level = now.level(&self.providers);
         let label = choice::level_label(&level);
-        self.level_picker
-            .update(cx, |picker, cx| picker.set(levels, Some(level), label, cx));
+        let (mark, footer) = crate::ultra::level_extras(self.ultra_on(open.as_deref()));
+        self.level_picker.update(cx, |picker, cx| {
+            picker.set(levels, Some(level), label, cx);
+            picker.set_extras(mark, Some(footer), cx);
+        });
     }
 
     /// Records a pick: for the open conversation until its next prompt carries it, and as this device's choice
@@ -974,6 +983,7 @@ impl Shell {
 
         let client = self.client.clone();
         let first = self.choice(None);
+        let ultra = self.ultra_next;
         cx.spawn_in(window, async move |this, cx| {
             let created = match workspace {
                 Some(workspace) => {
@@ -982,6 +992,10 @@ impl Shell {
                         .await
                 }
                 None => return,
+            };
+            let created = match (created, ultra) {
+                (Ok(session), true) => client.set_ultra(&session.id, true).await,
+                (created, _) => created,
             };
             this.update_in(cx, |this, window, cx| match created {
                 Ok(session) => {
@@ -992,6 +1006,7 @@ impl Shell {
                         variant: first.variant,
                     };
                     this.picks.insert(session.id.clone(), seeded);
+                    this.ultra_next = false;
                     this.put_session(&session);
                     this.open(Some(session.id.clone()), window, cx);
                     this.submit(session.id, text, false, cx);
@@ -1275,6 +1290,11 @@ impl Render for Shell {
             .on_drop(cx.listener(|shell, paths: &ExternalPaths, _, cx| {
                 shell.dropping = false;
                 shell.attach_paths(paths.paths().to_vec(), cx)
+            }))
+            .on_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
+                if shell.run_keybind(&event.keystroke, window, cx) {
+                    cx.stop_propagation();
+                }
             }));
         crate::arrange::follow_resize(root, cx)
             .child(crate::sidebar::render(self, cx))

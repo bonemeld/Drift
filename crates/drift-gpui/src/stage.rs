@@ -41,7 +41,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -55,6 +55,13 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         "queue" | "queue-edit" => {
             if let Some(session) = open {
                 shell.queue.stage(stage, &session, window, cx);
+            }
+        }
+        _ if stage.starts_with("key=") => {
+            if let Ok(keys) =
+                gpui_kit::Keystroke::parse_with_os(&stage["key=".len()..], gpui_kit::OperatingSystem::Windows)
+            {
+                shell.run_keybind(&keys, window, cx);
             }
         }
         _ if stage.starts_with("search=") => {
