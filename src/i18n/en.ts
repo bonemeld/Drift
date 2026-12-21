@@ -562,6 +562,7 @@ export const drift = {
     "drift.settings.retryRefusals.description":
         'Sends "." to try again. If it is refused again, the "." is removed and the conversation ends there.',
     "drift.turn.resumed": "Resumed after Drift restarted",
+    "drift.turn.continued": "Carried on",
     "drift.settings.webSearch": "Web search",
     "drift.settings.webSearch.provider.title": "Provider",
     "drift.settings.webSearch.provider.description": "Auto tries the providers below in order. Off removes the tool.",
@@ -1192,6 +1193,7 @@ export const drift = {
     "drift.task.state.failed": "failed",
     "drift.task.state.stopped": "stopped",
     "drift.task.state.interrupted": "interrupted",
+    "drift.task.result": "Subagent {{state}}",
     "drift.front.background": "To background",
     "drift.front.backgroundHint":
         "Let it run on in the background so the agent carries on; you can steer it or ask something meanwhile.",

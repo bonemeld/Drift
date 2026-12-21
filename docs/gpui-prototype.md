@@ -84,6 +84,10 @@ composer, and nothing else.
   weekday, or the date. Width, order and folds are kept in `ui.json`. A running turn whose open calls only wait on
   background work (a `process` wait, a waiting `task_output`) shows the hourglass, not the working dot. Stages:
   `dividers`, `drag=X,Y,X2,Y2` (held) and `drop=X,Y,X2,Y2`.
+- Folds what rides on a prompt into notes (`transcript/note.rs`): a worker's result (open for its reply), a
+  background command's exit (its command, output tail and full log), changed instructions by source, a plugin's
+  context, and the engine's word to carry on. A prompt no one typed as text shows as a note in place of its
+  bubble: an answer to a question, the orchestrator's nudge, or a slash command with what it sent.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

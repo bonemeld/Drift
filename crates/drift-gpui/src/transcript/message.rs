@@ -3,12 +3,12 @@
 use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, PartRow, Role};
 use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::{
-    AnyElement, ClipboardItem, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    AnyElement, ClipboardItem, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
+    StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, px, svg,
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, tool};
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, note, tool};
 use crate::clock::time_of_day;
 use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
@@ -62,32 +62,30 @@ pub fn text(message: &MessageWithParts) -> String {
     words.join(between)
 }
 
-pub fn user(scene: &Scene, message: &MessageWithParts, thinking: Option<Option<String>>) -> AnyElement {
-    let text = text(message);
-    let mut notices = Vec::new();
+pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> AnyElement {
+    let message = &scene.transcript.messages[index];
+    let mut compactions = Vec::new();
     let mut files = Vec::new();
     for row in &message.parts {
         match &row.part {
             Part::File { .. } => files.extend(sent(scene, row)),
-            Part::TaskResult {
-                description, outcome, ..
-            } => notices.push(notice(&format!("Subagent {outcome}"), description)),
-            Part::ProcessExit {
-                description, exit_code, ..
-            } => {
-                let what = exit_code.map_or("Background process stopped".into(), |code| {
-                    format!("Background process exited {code}")
-                });
-                notices.push(notice(&what, description));
-            }
-            Part::Compaction { .. } => notices.push(divider(t("drift.context.compacted"))),
+            Part::Compaction { .. } => compactions.push(divider(t("drift.context.compacted"))),
             _ => {}
         }
     }
 
     let column = div().flex().flex_col().items_end().gap(px(6.)).pt(px(12.)).pb(px(8.));
-    let column = column.children(notices);
+    let column = column.children(note::riders(scene, index, message));
     let thinking = thinking.map(|heading| div().w_full().child(thinking_line(heading)));
+    if let Some((note, text)) = note::own(scene, index, message) {
+        return column
+            .child(note)
+            .child(user_actions(scene, message, text))
+            .children(compactions)
+            .children(thinking)
+            .into_any_element();
+    }
+    let text = text(message);
     let files = (!files.is_empty()).then(|| {
         div()
             .max_w(px(COLUMN * 0.85))
@@ -98,7 +96,7 @@ pub fn user(scene: &Scene, message: &MessageWithParts, thinking: Option<Option<S
             .children(files)
     });
     if text.trim().is_empty() && files.is_none() {
-        return column.children(thinking).into_any_element();
+        return column.children(compactions).children(thinking).into_any_element();
     }
     let bubble = (!text.trim().is_empty()).then(|| {
         div()
@@ -118,6 +116,7 @@ pub fn user(scene: &Scene, message: &MessageWithParts, thinking: Option<Option<S
         .children(files)
         .children(bubble)
         .child(user_actions(scene, message, text))
+        .children(compactions)
         .children(thinking)
         .into_any_element()
 }
@@ -268,22 +267,6 @@ fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
         .into_any_element()
 }
 
-fn notice(what: &str, description: &str) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .text_size(px(12.8))
-        .child(div().text_color(color::ink_faint()).child(what.to_string()))
-        .child(
-            div()
-                .text_color(color::ink())
-                .font_weight(FontWeight::MEDIUM)
-                .child(description.to_string()),
-        )
-        .into_any_element()
-}
-
 /// A line across the column with a word in it, where the conversation changes footing.
 fn divider(label: &str) -> AnyElement {
     let rule = || div().flex_1().h(px(1.)).bg(color::edge());
@@ -361,7 +344,7 @@ fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     }
 }
 
-fn markdown(id: &str, text: &str, style: &TextViewStyle) -> AnyElement {
+pub(super) fn markdown(id: &str, text: &str, style: &TextViewStyle) -> AnyElement {
     div()
         .text_size(px(15.))
         .line_height(px(24.75))

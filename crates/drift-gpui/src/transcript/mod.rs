@@ -5,6 +5,7 @@ pub mod context;
 mod file;
 mod groups;
 mod message;
+mod note;
 mod tool;
 
 use std::cell::RefCell;
@@ -576,7 +577,7 @@ impl Transcript {
         let running_on = self.running && index + 1 == self.messages.len();
         let ends_turn = last_reply && message.info.finished_at.is_some() && !running_on;
         let body = match message.info.role {
-            Role::User => message::user(&scene, message, thinking),
+            Role::User => message::user(&scene, index, thinking),
             Role::Assistant => {
                 let groups = self.groups.get(index).map_or(&[][..], Vec::as_slice);
                 message::assistant(&scene, index, groups, thinking, ends_turn)

@@ -1,0 +1,362 @@
+//! Notes on a prompt: what rides along with it (a worker's result, a command that ended, a change in the
+//! instructions, a plugin's context), and prompts no one typed as text (an answer, the engine's nudge, a slash
+//! command). Each folds to a line, an icon, a label and a preview; open, it shows the rest.
+
+use std::path::PathBuf;
+
+use drift_types::session::{Clarified, InstructionChange, MessageWithParts, Part, PartRow};
+use gpui_kit::{
+    AnyElement, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+};
+
+use super::{Scene, message};
+use crate::design::{color, type_};
+use crate::i18n::{t, t_with};
+
+/// A note's widest, as Drift's `min(85%, 28rem)`.
+const WIDEST: f32 = 448.;
+
+struct Note {
+    /// The part it stands for, which keeps whether it is open.
+    key: String,
+    icon: &'static str,
+    label: AnyElement,
+    preview: String,
+    body: Option<AnyElement>,
+}
+
+impl Note {
+    fn new(key: &str, icon: &'static str, label: impl Into<SharedString>, preview: impl Into<String>) -> Self {
+        Self {
+            key: key.to_string(),
+            icon,
+            label: div().flex_shrink_0().child(label.into()).into_any_element(),
+            preview: preview.into(),
+            body: None,
+        }
+    }
+
+    fn body(mut self, body: impl IntoElement) -> Self {
+        self.body = Some(body.into_any_element());
+        self
+    }
+
+    fn render(self, scene: &Scene, index: usize) -> AnyElement {
+        let open = self.body.is_some() && scene.transcript.opened(&self.key).unwrap_or(false);
+        let chevron = self.body.is_some().then(|| {
+            let icon = if open {
+                "icons/chevron-down.svg"
+            } else {
+                "icons/chevron-right.svg"
+            };
+            svg()
+                .path(icon)
+                .size(px(12.))
+                .flex_shrink_0()
+                .text_color(color::ink_faint())
+        });
+        let preview = (!self.preview.is_empty()).then(|| {
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(color::ink())
+                .child(self.preview.replace(char::is_whitespace, " "))
+        });
+        let mut line = div()
+            .id(SharedString::from(format!("note-{}", self.key)))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .min_w_0()
+            .rounded(px(6.))
+            .px(px(8.))
+            .py(px(6.))
+            .text_size(px(12.))
+            .text_color(color::ink_muted())
+            .child(
+                svg()
+                    .path(self.icon)
+                    .size(px(14.))
+                    .flex_shrink_0()
+                    .text_color(color::ink_faint()),
+            )
+            .child(self.label)
+            .children(preview)
+            .children(chevron);
+        if self.body.is_some() {
+            let (entity, key) = (scene.entity.clone(), self.key.clone());
+            line = line
+                .cursor_pointer()
+                .hover(|line| line.bg(color::raised().opacity(0.4)))
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |transcript, cx| transcript.toggle(&key, open, index, cx));
+                });
+        }
+        let body = self.body.filter(|_| open).map(|body| {
+            div()
+                .mt(px(4.))
+                .mb(px(8.))
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .border_l_1()
+                .border_color(color::edge())
+                .px(px(12.))
+                .py(px(4.))
+                .text_size(px(14.))
+                .child(body)
+        });
+        div()
+            .max_w(px(WIDEST))
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(line)
+            .children(body)
+            .into_any_element()
+    }
+}
+
+fn faint(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(12.))
+        .text_color(color::ink_faint())
+        .child(text.into())
+}
+
+/// Text as it was written, in the code font, scrolling past a few hundred points.
+fn verbatim(id: String, text: &str) -> impl IntoElement {
+    div()
+        .id(SharedString::from(id))
+        .max_h(px(240.))
+        .overflow_y_scroll()
+        .font_family(type_::CODE_FONT)
+        .text_size(px(12.))
+        .text_color(color::ink_muted())
+        .child(text.trim_end().to_string())
+}
+
+fn worker_state(outcome: &str) -> &'static str {
+    match outcome {
+        "replied" => t("drift.task.state.replied"),
+        "failed" => t("drift.task.state.failed"),
+        "stopped" => t("drift.task.state.stopped"),
+        _ => t("drift.task.state.interrupted"),
+    }
+}
+
+/// How the user hears a changed instruction source named.
+fn source(change: &InstructionChange) -> String {
+    match change.title.is_empty() {
+        true => change.key.clone(),
+        false => change.title.clone(),
+    }
+}
+
+fn instructions(row: &PartRow, changes: &[InstructionChange]) -> Note {
+    let preview: Vec<String> = changes.iter().map(source).collect();
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .children(changes.iter().enumerate().map(|(at, change)| {
+            let said = match &change.text {
+                Some(text) => verbatim(format!("{}-{at}", row.id), text).into_any_element(),
+                None => faint(t("drift.instructions.removed")).into_any_element(),
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(faint(source(change)))
+                .child(said)
+        }));
+    Note::new(
+        &row.id,
+        "icons/info.svg",
+        t("drift.instructions.changed"),
+        preview.join(", "),
+    )
+    .body(body)
+}
+
+fn process_exit(row: &PartRow, part: &Part) -> Option<Note> {
+    let Part::ProcessExit {
+        command,
+        description,
+        exit_code,
+        output,
+        log,
+        restarted,
+        ..
+    } = part
+    else {
+        return None;
+    };
+    let label = match (restarted, exit_code) {
+        (true, _) => t("drift.process.endedRestart").to_string(),
+        (false, None) => t("drift.process.endedStopped").to_string(),
+        (false, Some(code)) => t_with("drift.process.ended", &[("code", &code.to_string())]),
+    };
+    let log = PathBuf::from(log);
+    let open = div()
+        .id(SharedString::from(format!("log-{}", row.id)))
+        .text_size(px(12.))
+        .text_color(color::accent().opacity(0.8))
+        .cursor_pointer()
+        .hover(|link| link.text_color(color::accent()))
+        .on_click(move |_, _, cx| cx.open_with_system(&log))
+        .child(t("drift.shell.openFull"));
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(faint(format!("$ {command}")).font_family(type_::CODE_FONT))
+        .when(!output.trim().is_empty(), |body| {
+            body.child(verbatim(format!("out-{}", row.id), output))
+        })
+        .child(open);
+    Some(Note::new(&row.id, "icons/code.svg", label, description.clone()).body(body))
+}
+
+/// A note for a part that rides along on a prompt, or `None` for a part that is the prompt's own.
+fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
+    match &row.part {
+        Part::TaskResult {
+            description,
+            outcome,
+            text,
+            ..
+        } => {
+            let label = t_with("drift.task.result", &[("state", worker_state(outcome))]);
+            let body = message::markdown(&row.id, text, &scene.transcript.style);
+            Some(Note::new(&row.id, "icons/layers.svg", label, description.clone()).body(body))
+        }
+        Part::ProcessExit { .. } => process_exit(row, &row.part),
+        Part::InstructionUpdate { changes, .. } => Some(instructions(row, changes)),
+        Part::Continuation { text } => {
+            let body = div().text_color(color::ink_muted()).child(text.clone());
+            Some(Note::new(&row.id, "icons/info.svg", t("drift.turn.continued"), text.clone()).body(body))
+        }
+        Part::Context { plugin, text } => Some(Note::new(&row.id, "icons/plug.svg", plugin.clone(), text.clone())),
+        _ => None,
+    }
+}
+
+/// Parts that ride along on a prompt rather than being what it says.
+fn rides(part: &Part) -> bool {
+    matches!(
+        part,
+        Part::TaskResult { .. }
+            | Part::ProcessExit { .. }
+            | Part::InstructionUpdate { .. }
+            | Part::Continuation { .. }
+            | Part::Context { .. }
+            | Part::EffortUpdate { .. }
+            | Part::Unknown { .. }
+    )
+}
+
+/// The notes for what rides along on the prompt at `index`, in the order they came.
+pub fn riders(scene: &Scene, index: usize, message: &MessageWithParts) -> Vec<AnyElement> {
+    message
+        .parts
+        .iter()
+        .filter_map(|row| rider(scene, row))
+        .map(|note| note.render(scene, index))
+        .collect()
+}
+
+fn answered(items: &[Clarified]) -> (String, impl IntoElement) {
+    let text = items
+        .iter()
+        .map(|item| format!("{}\n{}", item.question, item.answers.join(", ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let body = div().flex().flex_col().gap(px(12.)).children(items.iter().map(|item| {
+        let answer = match item.answers.is_empty() {
+            true => div()
+                .text_color(color::ink_faint())
+                .child(t("drift.question.unanswered")),
+            false => div().text_color(color::ink()).child(item.answers.join(", ")),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(faint(item.question.clone()))
+            .child(answer)
+    }));
+    (text, body)
+}
+
+/// A prompt no one typed as text, as a note in place of its bubble, with what Copy takes from it.
+pub fn own(scene: &Scene, index: usize, message: &MessageWithParts) -> Option<(AnyElement, String)> {
+    let own: Vec<&PartRow> = message.parts.iter().filter(|row| !rides(&row.part)).collect();
+    let typed = message::text(message);
+    let note = match own.as_slice() {
+        [row] => match &row.part {
+            Part::Clarification { items, .. } if !items.is_empty() => {
+                let preview = items
+                    .iter()
+                    .flat_map(|item| item.answers.iter().cloned())
+                    .collect::<Vec<_>>();
+                let (text, body) = answered(items);
+                let note = Note::new(
+                    &row.id,
+                    "icons/check.svg",
+                    t("drift.question.answered"),
+                    preview.join(", "),
+                );
+                Some((note.body(body), text))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let note = note.or_else(|| nudged(&own)).or_else(|| command(&own, &typed));
+    note.map(|(note, text)| (note.render(scene, index), text))
+}
+
+/// A prompt made only of the engine's nudges, which keep an orchestrator working toward the user's goal.
+fn nudged(own: &[&PartRow]) -> Option<(Note, String)> {
+    let texts: Vec<&str> = own
+        .iter()
+        .map(|row| match &row.part {
+            Part::Nudge { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let first = own.first()?;
+    let text = texts.join("\n\n");
+    let body = div().text_color(color::ink_muted()).child(text.clone());
+    let note = Note::new(
+        &first.id,
+        "icons/arrow-up-right.svg",
+        t("drift.orchestrator.nudge"),
+        text.clone(),
+    );
+    Some((note.body(body), text))
+}
+
+/// A prompt a slash command wrote: `/name` and its arguments, and open, what it sent when that is more.
+fn command(own: &[&PartRow], typed: &str) -> Option<(Note, String)> {
+    let (row, name, arguments) = own.iter().find_map(|row| match &row.part {
+        Part::Command { name, arguments } => Some((row, name, arguments)),
+        _ => None,
+    })?;
+    let text = format!("/{name} {arguments}").trim_end().to_string();
+    let mut note = Note::new(&row.id, "icons/square-slash.svg", "", arguments.clone());
+    note.label = div()
+        .flex_shrink_0()
+        .font_family(type_::CODE_FONT)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(color::accent())
+        .child(format!("/{name}"))
+        .into_any_element();
+    if !typed.trim().is_empty() && typed.trim() != text {
+        note = note.body(div().text_color(color::ink_muted()).child(typed.trim().to_string()));
+    }
+    Some((note, text))
+}
