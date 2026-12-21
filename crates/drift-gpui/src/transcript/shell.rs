@@ -182,7 +182,7 @@ fn omitted_rule(row: &PartRow, omitted: usize, file: Option<&str>) -> AnyElement
 
 /// A pane's copy button in its corner, shown while the pointer is on the pane; a check for a moment once it copied.
 fn copy_button(scene: &Scene, key: String, text: String, hint: &'static str, group: &'static str) -> AnyElement {
-    let copied = scene.transcript.copied(&key);
+    let copied = scene.transcript.flashing(&key);
     let icon = match copied {
         true => "icons/check.svg",
         false => "icons/copy.svg",

@@ -1,0 +1,333 @@
+//! At the end of a turn, the files it and its subagents changed, each with how much, and Undo for the whole turn.
+
+use std::time::Duration;
+
+use drift_engine::session::types::{MessageWithParts, Part, Role, ToolStatus};
+use drift_types::task::WorkerEdit;
+use gpui_kit::{
+    AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+};
+
+use super::{Scene, Transcript, TranscriptEvent, Undo, message};
+use crate::design::{color, control, type_};
+use crate::i18n::t_with;
+use crate::tools::{Call, file_name};
+
+/// How long Undo waits for its confirming click before it asks again.
+const CONFIRM: Duration = Duration::from_millis(4000);
+
+/// One file a turn changed, with how much; `by` names the subagent that changed it.
+#[derive(Debug, PartialEq)]
+struct Edited {
+    path: String,
+    name: String,
+    additions: usize,
+    deletions: usize,
+    by: Option<String>,
+}
+
+/// A message that goes on with the turn before it: a reply, or a user message holding only the engine's notices.
+fn continues_turn(message: &MessageWithParts) -> bool {
+    message.info.role == Role::Assistant
+        || (!message.parts.is_empty()
+            && message.parts.iter().all(|row| {
+                matches!(
+                    row.part,
+                    Part::TaskResult { .. } | Part::ProcessExit { .. } | Part::Nudge { .. }
+                )
+            }))
+}
+
+impl Transcript {
+    /// Where the turn ending at `end` starts: the first message after its prompt.
+    fn turn_start(&self, end: usize) -> usize {
+        let mut start = end;
+        while start > 0 && continues_turn(&self.messages[start - 1]) {
+            start -= 1;
+        }
+        start
+    }
+
+    /// The reply that ends the turn `index` is in.
+    pub(super) fn turn_end(&self, index: usize) -> usize {
+        let mut end = index;
+        while end + 1 < self.messages.len() && continues_turn(&self.messages[end + 1]) {
+            end += 1;
+        }
+        end
+    }
+
+    /// The files the turn ending at `end` and its subagents changed, in the order they were first changed.
+    fn edited(&self, start: usize, end: usize) -> Vec<Edited> {
+        let mut files: Vec<Edited> = Vec::new();
+        let mut add = |path: &str, label: &str, additions: usize, deletions: usize, by: Option<&str>| {
+            let key = path.replace('\\', "/").to_lowercase();
+            let same = |file: &Edited| file.by.as_deref() == by && file.path.replace('\\', "/").to_lowercase() == key;
+            match files.iter_mut().find(|file| same(file)) {
+                Some(file) => {
+                    file.additions += additions;
+                    file.deletions += deletions;
+                }
+                None => files.push(Edited {
+                    path: path.to_string(),
+                    name: file_name(label),
+                    additions,
+                    deletions,
+                    by: by.map(str::to_string),
+                }),
+            }
+        };
+        let rows = self.messages[start..=end].iter().flat_map(|message| &message.parts);
+        let mut workers: Vec<(&str, String, &[WorkerEdit])> = Vec::new();
+        for row in rows {
+            if let Some((session, name, edits)) = self.worker_of(&row.part) {
+                // A continued subagent's later record holds every edit its transcript made by then.
+                match workers.iter_mut().find(|worker| worker.0 == session) {
+                    Some(worker) => worker.2 = edits,
+                    None => workers.push((session, name, edits)),
+                }
+                continue;
+            }
+            let Some(call) = Call::of(&row.part) else {
+                continue;
+            };
+            for (path, label, additions, deletions) in call_changes(&call) {
+                add(path, label, additions, deletions, None);
+            }
+        }
+        for (_, name, edits) in workers {
+            for edit in edits {
+                add(&edit.path, &edit.path, edit.additions, edit.deletions, Some(&name));
+            }
+        }
+        files
+    }
+
+    /// The subagent an ended `task` call ran, by its transcript, named by the call, with the files it changed.
+    fn worker_of<'a>(&'a self, part: &'a Part) -> Option<(&'a str, String, &'a [WorkerEdit])> {
+        let Part::ToolCall {
+            name,
+            call_id,
+            status,
+            input,
+            ..
+        } = part
+        else {
+            return None;
+        };
+        if name != "task" || !matches!(status, ToolStatus::Done | ToolStatus::Error) {
+            return None;
+        }
+        let task = self
+            .tasks
+            .iter()
+            .filter(|task| &task.call_id == call_id)
+            .max_by_key(|task| task.created_at)?;
+        let called = input["description"].as_str().map(str::to_string);
+        Some((
+            task.session_id.as_str(),
+            called.unwrap_or_else(|| task.description.clone()),
+            task.edits.as_deref().unwrap_or_default(),
+        ))
+    }
+}
+
+/// Each file a finished editing call changed: its path, the name to show, and the lines it added and took away.
+fn call_changes<'a>(call: &Call<'a>) -> Vec<(&'a str, &'a str, usize, usize)> {
+    if call.status != ToolStatus::Done || !matches!(call.name, "edit" | "write" | "apply_patch") {
+        return Vec::new();
+    }
+    let changes = call.file_changes();
+    if changes.is_empty() {
+        let path = call.text("filePath");
+        let diff = call.diff().filter(|diff| !path.is_empty() && !diff.trim().is_empty());
+        return diff
+            .map(|diff| {
+                let (additions, deletions) = counted(diff);
+                (path, path, additions, deletions)
+            })
+            .into_iter()
+            .collect();
+    }
+    changes
+        .iter()
+        .map(|change| {
+            let label = match change.relative_path.as_str() {
+                "" => change.file_path.as_str(),
+                relative => relative,
+            };
+            (change.file_path.as_str(), label, change.additions, change.deletions)
+        })
+        .collect()
+}
+
+/// How many lines a unified diff adds and takes away.
+fn counted(diff: &str) -> (usize, usize) {
+    let body = diff
+        .lines()
+        .filter(|line| !line.starts_with("+++") && !line.starts_with("---"));
+    body.fold((0, 0), |(added, removed), line| match line.as_bytes().first() {
+        Some(b'+') => (added + 1, removed),
+        Some(b'-') => (added, removed + 1),
+        _ => (added, removed),
+    })
+}
+
+fn counts(additions: usize, deletions: usize) -> AnyElement {
+    div()
+        .flex()
+        .flex_shrink_0()
+        .gap(px(4.))
+        .font_family(type_::CODE_FONT)
+        .text_size(px(12.))
+        .child(div().text_color(color::ok()).child(format!("+{additions}")))
+        .child(div().text_color(color::danger()).child(format!("-{deletions}")))
+        .into_any_element()
+}
+
+fn file_row(file: &Edited) -> AnyElement {
+    let by = file.by.as_ref().map(|name| {
+        div()
+            .min_w_0()
+            .truncate()
+            .text_size(px(12.))
+            .text_color(color::ink_faint())
+            .child(t_with("drift.editedFiles.by", &[("name", name)]))
+    });
+    let row = div()
+        .id(SharedString::from(format!(
+            "edited-{}-{}",
+            file.by.as_deref().unwrap_or_default(),
+            file.path
+        )))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .rounded(px(6.))
+        .px(px(8.))
+        .py(px(4.))
+        .child(
+            svg()
+                .path("icons/file-text.svg")
+                .size(px(16.))
+                .flex_shrink_0()
+                .text_color(color::ink_faint()),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(color::ink_muted())
+                .child(file.name.clone()),
+        )
+        .children(by)
+        .child(div().flex_1())
+        .child(counts(file.additions, file.deletions));
+    control::hinted(row, file.path.clone()).into_any_element()
+}
+
+/// The card under the reply at `index` that ends its turn; none when the turn changed no file.
+pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
+    let transcript = scene.transcript;
+    let start = transcript.turn_start(index);
+    let files = transcript.edited(start, index);
+    if files.is_empty() {
+        return None;
+    }
+    let (additions, deletions) = files.iter().fold((0, 0), |(added, removed), file| {
+        (added + file.additions, removed + file.deletions)
+    });
+    let key = match files.len() {
+        1 => "drift.editedFiles.title.one",
+        _ => "drift.editedFiles.title.other",
+    };
+    let title = t_with(key, &[("count", &files.len().to_string())]);
+    let undo = start
+        .checked_sub(1)
+        .map(|prompt| &transcript.messages[prompt])
+        .filter(|prompt| prompt.info.role == Role::User)
+        .map(|prompt| undo_button(scene, prompt));
+
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(color::edge().opacity(0.7))
+            .p(px(6.))
+            .text_size(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .min_w_0()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .child(div().min_w_0().truncate().text_color(color::ink_muted()).child(title))
+                    .child(counts(additions, deletions))
+                    .child(div().flex_1())
+                    .children(undo),
+            )
+            .children(files.iter().map(file_row))
+            .into_any_element(),
+    )
+}
+
+/// Undo for the whole turn: a first click asks to be sure, a second within a few seconds goes back to its prompt.
+fn undo_button(scene: &Scene, prompt: &MessageWithParts) -> AnyElement {
+    let key = format!("undo-turn-{}", prompt.info.id);
+    let confirming = scene.transcript.flashing(&key);
+    let (entity, id, restored) = (scene.entity.clone(), prompt.info.id.clone(), message::text(prompt));
+    let label = match confirming {
+        true => "drift.editedFiles.confirm",
+        false => "drift.editedFiles.undo",
+    };
+    let button = div()
+        .id(SharedString::from(key.clone()))
+        .flex_shrink_0()
+        .rounded(px(4.))
+        .px(px(6.))
+        .py(px(2.))
+        .text_size(px(12.))
+        .cursor_pointer()
+        .map(|button| match confirming {
+            true => button
+                .text_color(color::danger())
+                .hover(|button| button.bg(color::raised())),
+            false => button
+                .text_color(color::ink_faint())
+                .hover(|button| button.bg(color::raised()).text_color(color::ink())),
+        })
+        .child(crate::i18n::t(label))
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |transcript, cx| {
+                if !confirming {
+                    return transcript.flash(key.clone(), CONFIRM, cx);
+                }
+                transcript.unflash(cx);
+                cx.emit(TranscriptEvent::Revert(Undo {
+                    message_id: id.clone(),
+                    keep_files: false,
+                    text: restored.clone(),
+                }));
+            });
+        });
+    control::hinted(button, crate::i18n::t("drift.editedFiles.undoHint")).into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diff_counts_its_lines() {
+        assert_eq!(
+            counted("--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+new\n+more\n same"),
+            (2, 1)
+        );
+    }
+}

@@ -117,6 +117,10 @@ composer, and nothing else.
   draw them and decoded off the window's thread, kept within 64 MB of pixels (those on screen always stay): up to
   three thumbnails and a count at a closed row's end, a read picture as its body under its path, a returned one
   under a call's output, a generated image under its row. Stage `scroll=X,Y,DY` scrolls the list.
+- Ends a turn that changed files with a card (`transcript/edited.rs`): "Edited N files" with its totals, each file
+  with its lines added and taken away, a subagent's files marked "by" it (from its task record's edits), and Undo,
+  which asks "Undo this turn?" for four seconds before going back to the turn's prompt. Until the review panel
+  arrives (step 6) the card lists every file; then it shows three and See all, each opening the review.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

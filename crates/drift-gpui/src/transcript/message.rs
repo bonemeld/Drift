@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, file, note, refusal, retry, tool};
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, refusal, retry, tool};
 use crate::clock::time_of_day;
 use crate::design::{color, control, motion};
 use crate::i18n::{t, t_with};
@@ -448,6 +448,7 @@ pub fn assistant(
         .gap(px(6.))
         .children(rows)
         .children(trouble(scene, index))
+        .children(ends_turn.then(|| edited::card(scene, index)).flatten())
         .children(ends_turn.then(|| reply_actions(scene, message)));
     let column = div().flex().flex_col().gap(px(6.)).py(px(4.));
     // A summary being written says so on its own line, in place of Thinking.

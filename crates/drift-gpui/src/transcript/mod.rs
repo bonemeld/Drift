@@ -3,6 +3,7 @@
 mod body;
 pub mod context;
 mod delegate;
+mod edited;
 mod file;
 mod groups;
 mod message;
@@ -97,8 +98,8 @@ pub struct Transcript {
     processes: Vec<ProcessRecord>,
     /// Each command's output pane by part, so one scrolled to its end follows what the command prints.
     scrolls: RefCell<HashMap<String, ScrollHandle>>,
-    /// The copy button that just copied, until its check goes.
-    copied: Option<(String, Task<()>)>,
+    /// The button that just acted and says so for a moment: a copy's check, or Undo asking to be sure.
+    flash: Option<(String, Task<()>)>,
     /// Pictures tool calls returned, read as rows draw them.
     pictures: RefCell<picture::Pictures>,
 }
@@ -186,7 +187,7 @@ impl Transcript {
             activity: HashMap::new(),
             processes: Vec::new(),
             scrolls: RefCell::default(),
-            copied: None,
+            flash: None,
             pictures: RefCell::default(),
         }
     }
@@ -504,7 +505,10 @@ impl Transcript {
         if self.tasks == tasks && self.activity == activity && self.processes == processes {
             return;
         }
-        self.tasks = tasks;
+        if self.tasks != tasks {
+            self.tasks = tasks;
+            self.remeasure_delegated(cx);
+        }
         self.activity = activity;
         if self.processes != processes {
             self.processes = processes;
@@ -512,6 +516,22 @@ impl Transcript {
             self.remeasure_backgrounded(cx);
         }
         cx.notify();
+    }
+
+    /// The replies ending turns that delegated, whose card lists the files each worker changed.
+    fn remeasure_delegated(&self, cx: &mut Context<Self>) {
+        let ends: HashSet<usize> = (0..self.messages.len())
+            .filter(|index| {
+                self.messages[*index]
+                    .parts
+                    .iter()
+                    .any(|row| matches!(&row.part, Part::ToolCall { name, .. } if name == "task"))
+            })
+            .map(|index| self.turn_end(index))
+            .collect();
+        for index in ends {
+            self.remeasure(index, cx);
+        }
     }
 
     /// The messages holding a command that went on in the background, whose status line follows its process.
@@ -542,16 +562,27 @@ impl Transcript {
     /// Puts `text` on the clipboard; the button `key` shows a check for a moment.
     fn copy(&mut self, key: String, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.flash(key, COPIED, cx);
+    }
+
+    /// Marks the button `key` for `lasting`, or until another button is marked.
+    fn flash(&mut self, key: String, lasting: Duration, cx: &mut Context<Self>) {
         let clear = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(COPIED).await;
+            cx.background_executor().timer(lasting).await;
             this.update(cx, |this, cx| {
-                this.copied = None;
+                this.flash = None;
                 cx.notify();
             })
             .ok();
         });
-        self.copied = Some((key, clear));
+        self.flash = Some((key, clear));
         cx.notify();
+    }
+
+    fn unflash(&mut self, cx: &mut Context<Self>) {
+        if self.flash.take().is_some() {
+            cx.notify();
+        }
     }
 
     /// Asks the engine for the pictures rows drew that are not read yet.
@@ -590,8 +621,8 @@ impl Transcript {
         cx.notify();
     }
 
-    fn copied(&self, key: &str) -> bool {
-        self.copied.as_ref().is_some_and(|(copied, _)| copied == key)
+    fn flashing(&self, key: &str) -> bool {
+        self.flash.as_ref().is_some_and(|(flashed, _)| flashed == key)
     }
 
     /// Markdown as the transcript draws it.
