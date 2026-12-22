@@ -3,6 +3,7 @@
 pub mod claude_code;
 pub mod oauth;
 mod request;
+mod threads;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -82,12 +83,42 @@ impl Anthropic {
             }
         }
 
-        stream_from(
-            super::mode_headers(http, request, betas).json(&body),
-            &self.timeouts,
-            subscription,
-        )
-        .await
+        let key = request
+            .connection
+            .as_deref()
+            .filter(|_| subscription && request.cache_conversation);
+        if key.is_some() {
+            betas.push(threads::BETA);
+        }
+        let http = super::mode_headers(http, request, betas);
+        match key {
+            Some(key) => self.stream_thread(http, key, body).await,
+            None => stream_from(http.json(&body), &self.timeouts, subscription).await,
+        }
+    }
+
+    /// Continues the conversation's thread with only its new messages when the server has the rest, else starts a
+    /// new one with all of it; a thread the server lost or will not continue is started again at once.
+    async fn stream_thread(
+        &self,
+        mut http: reqwest::RequestBuilder,
+        key: &str,
+        mut body: Value,
+    ) -> Result<ChunkStream, Error> {
+        let threads = threads::Threads::shared();
+        let recorder = threads::Recorder::new(threads.clone(), key, &body);
+        if let Some(continued) = threads.continuing(key, &body) {
+            let again = http
+                .try_clone()
+                .ok_or_else(|| Error::Transport("the request could not be copied".into()))?;
+            match read(http.json(&continued), &self.timeouts, true, Some(recorder.clone())).await {
+                Err(error) if threads::lost(&error) => http = again,
+                opened => return opened,
+            }
+        }
+        threads::create(&mut body);
+
+        read(http.json(&body), &self.timeouts, true, Some(recorder)).await
     }
 }
 
@@ -117,6 +148,16 @@ pub(super) async fn stream_from(
     timeouts: &super::http::Timeouts,
     subscription: bool,
 ) -> Result<ChunkStream, Error> {
+    read(http, timeouts, subscription, None).await
+}
+
+/// [`stream_from`], keeping the reply for the conversation's thread when `recorder` is given.
+async fn read(
+    http: reqwest::RequestBuilder,
+    timeouts: &super::http::Timeouts,
+    subscription: bool,
+    mut recorder: Option<threads::Recorder>,
+) -> Result<ChunkStream, Error> {
     let response = super::http::send(http, timeouts).await?;
     let status = response.status();
     if !status.is_success() {
@@ -132,7 +173,13 @@ pub(super) async fn stream_from(
         let items: Vec<Result<Chunk, Error>> = match event {
             Err(error) => vec![Err(Error::Transport(error.to_string()))],
             Ok(event) => match chunks(&event.event, &event.data) {
-                Ok(chunks) => chunks.into_iter().map(|c| Ok(unprefix(c, subscription))).collect(),
+                Ok(chunks) => {
+                    if let Some(recorder) = recorder.as_mut() {
+                        chunks.iter().for_each(|chunk| recorder.chunk(chunk));
+                        recorder.event(&event.event, &event.data);
+                    }
+                    chunks.into_iter().map(|c| Ok(unprefix(c, subscription))).collect()
+                }
                 Err(error) => vec![Err(error)],
             },
         };
@@ -177,7 +224,14 @@ fn unprefix(chunk: Chunk, subscription: bool) -> Chunk {
 
 pub(super) fn api_error(status: u16, text: &str) -> Error {
     let parsed: Value = serde_json::from_str(text).unwrap_or_default();
-    let kind = parsed["error"]["type"].as_str().unwrap_or("api_error").to_string();
+    // A thread's refusals share their type with other faults; only their code tells them apart.
+    let code = parsed["error"]["details"]["error_code"]
+        .as_str()
+        .filter(|code| code.starts_with("thread_"));
+    let kind = code
+        .or(parsed["error"]["type"].as_str())
+        .unwrap_or("api_error")
+        .to_string();
     let message = super::error_message(text);
 
     // A barred organization is no stale token: renewing cannot help, and another account may serve.

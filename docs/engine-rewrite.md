@@ -2274,6 +2274,17 @@ code until he picks.
   as Claude Code does, so a call's input streams as the model writes it. A subscription
   turn's `cost` is what the same usage would cost at the API's rates, as compaction's already
   was, so the cost shown is what the subscription saves rather than zero.
+- A Claude subscription conversation runs in a message thread (`message-threads-2026-08-12`, as
+  Claude Code 2.1.354 sends it; `llm/anthropic/threads.rs`). The server keeps the thread's system
+  prompt, tools and history, so once a reply completes, the conversation's next request sends
+  `thread: {type: "continue", previous_message_id}`, the billing block and only the messages after
+  that reply: a long conversation's follow-up is a few KB instead of its whole history. It continues
+  only when every field but the messages is unchanged, the history up to the reply is what the
+  reply answered (cache breakpoints aside), and the reply as replayed says the same text and calls;
+  otherwise it sends `thread: {type: "create"}` and all of it. The server lets each reply be
+  continued once and keeps the cache as for a whole request, so caching is unchanged. A thread it
+  lost, already continued or whose fields changed (`thread_*` error codes) is started again at
+  once with the whole conversation. One-off requests, API keys and cloud routes send no thread.
 - Google AI Pro and Ultra sign in on the `google` provider through Antigravity's OAuth client
   (`llm/antigravity.rs`), since Google switched off the Gemini CLI's consumer sign-in on 2026-06-18.
   Using it from another client is against Google's terms and can get the account suspended; the
