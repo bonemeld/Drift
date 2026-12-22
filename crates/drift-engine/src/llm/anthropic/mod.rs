@@ -180,8 +180,9 @@ pub(super) fn api_error(status: u16, text: &str) -> Error {
     let kind = parsed["error"]["type"].as_str().unwrap_or("api_error").to_string();
     let message = super::error_message(text);
 
+    // A barred organization is no stale token: renewing cannot help, and another account may serve.
     match status {
-        401 | 403 => Error::Unauthenticated(message),
+        401 | 403 if !super::plan_lacks_model(&message) => Error::Unauthenticated(message),
         _ => Error::api(status, kind, message),
     }
 }

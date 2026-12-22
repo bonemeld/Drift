@@ -447,13 +447,14 @@ fn hopeless(kind: &str, message: &str) -> bool {
 
 /// What providers say, lowercased, when the signed-in account's plan does not include the model, whatever
 /// status and kind come with it: Anthropic answers 429 `rate_limit_error`, Codex 400. An organization without
-/// Fast mode, or a key whose credits are spent, cannot serve a Fast model either.
-const PLAN_LACKS_MODEL: [&str; 5] = [
+/// Fast mode, or a key whose credits are spent, cannot serve a Fast model either, and one that bars sign-ins none.
+const PLAN_LACKS_MODEL: [&str; 6] = [
     "usage credits are required",
     "not supported when using codex with a chatgpt account",
     "not available on your plan",
     "fast mode is not enabled",
     "credit balance is too low",
+    "oauth authentication is currently not allowed",
 ];
 
 fn plan_lacks_model(message: &str) -> bool {
