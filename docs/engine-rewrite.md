@@ -2269,7 +2269,9 @@ code until he picks.
 - Claude subscription sign-in is the PKCE flow Claude Code uses (`llm/anthropic/oauth.rs`).
   Requests made with a subscription token must look like Claude Code's:
   `llm/anthropic/claude_code.rs` adds the identity and billing system blocks, prefixes tool
-  names with `mcp_` and the adapter strips the prefix from what comes back. A subscription
+  names with `mcp_` and the adapter strips the prefix from what comes back. It sends Claude Code
+  2.1.354's version and `sdk-cli` entrypoint, and marks every loaded tool `eager_input_streaming`
+  as Claude Code does, so a call's input streams as the model writes it. A subscription
   turn's `cost` is what the same usage would cost at the API's rates, as compaction's already
   was, so the cost shown is what the subscription saves rather than zero.
 - Google AI Pro and Ultra sign in on the `google` provider through Antigravity's OAuth client
@@ -2685,7 +2687,8 @@ code until he picks.
     would have. One retry per refusal: an answered step lets a later refusal be retried again.
   - Accounts on different plans see different models. A refusal saying the plan lacks the model
     (Anthropic's 429 "Usage credits are required for this model", Codex's "not supported when using
-    Codex with a ChatGPT account"; `Error::plan_lacks_model`) is never retried with backoff: the
+    Codex with a ChatGPT account", and Anthropic's 403 "OAuth authentication is currently not allowed
+    for this organization", which no token renewal fixes; `Error::plan_lacks_model`) is never retried with backoff: the
     account is passed over for that model for six hours (`Engine::unserved`) and the step goes to the
     next account at once, as for spent usage, while the account stays in use for every other model.
     Codex lists are fetched for every ChatGPT account and the catalog shows what any of them offers;
