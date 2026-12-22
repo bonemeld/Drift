@@ -8,14 +8,14 @@ use super::oauth::sha256;
 
 pub const BETAS: &str = "oauth-2025-04-20,interleaved-thinking-2025-05-14";
 const IDENTITY: &str = "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
-const VERSION: &str = "2.1.335";
+const VERSION: &str = "2.1.354";
 const ENTRYPOINT: &str = "sdk-cli";
 const SALT: &str = "59cf53e54c78";
 const SALT_POSITIONS: [usize; 3] = [4, 7, 20];
 const TOOL_PREFIX: &str = "mcp_";
 
 pub fn user_agent() -> String {
-    format!("claude-cli/{VERSION} (external, cli)")
+    format!("claude-cli/{VERSION} (external, {ENTRYPOINT})")
 }
 
 /// Rewrites a Messages API body in place: identity and billing system blocks, prefixed tool names.
@@ -32,6 +32,10 @@ pub fn transform(body: &mut Value) {
     if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
         for tool in tools {
             rename(&mut tool["name"]);
+            // Claude Code streams every loaded tool's input as it is written, so a call can start sooner.
+            if tool.get("input_schema").is_some() && tool.get("defer_loading").is_none() {
+                tool["eager_input_streaming"] = json!(true);
+            }
         }
     }
 
@@ -147,7 +151,7 @@ mod tests {
         assert_eq!(system.len(), 3);
         let billing = system[0]["text"].as_str().unwrap();
         assert!(
-            billing.starts_with("x-anthropic-billing-header: cc_version=2.1.335."),
+            billing.starts_with("x-anthropic-billing-header: cc_version=2.1.354."),
             "{billing}"
         );
         assert!(billing.contains("cc_entrypoint=sdk-cli; cch="));
@@ -155,6 +159,21 @@ mod tests {
         assert_eq!(system[2]["text"], "You are Drift.");
         assert_eq!(body["tools"][0]["name"], "mcp_Bash");
         assert_eq!(body["tools"][1]["name"], "mcp_Read");
+    }
+
+    #[test]
+    fn loaded_tools_stream_their_input_eagerly_and_deferred_ones_stay_as_they_were() {
+        let mut body = json!({
+            "tools": [
+                { "name": "bash", "input_schema": {} },
+                { "name": "later", "input_schema": {}, "defer_loading": true },
+                { "type": "web_search_20250305", "name": "web_search" }
+            ]
+        });
+        transform(&mut body);
+        assert_eq!(body["tools"][0]["eager_input_streaming"], true);
+        assert!(body["tools"][1].get("eager_input_streaming").is_none());
+        assert!(body["tools"][2].get("eager_input_streaming").is_none());
     }
 
     #[test]
