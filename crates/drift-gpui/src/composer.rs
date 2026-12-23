@@ -128,7 +128,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             .child(notice.text.clone());
         motion::fade_in(line, "notice", motion::ENTER)
     });
-    let undone = undone_card(shell, cx);
+    let undone = shell.prefs.cards.revert.then(|| undone_card(shell, cx)).flatten();
     let docks = shell.docks(open.as_deref(), cx);
 
     let menu = shell.slash_menu(cx).filter(slash::Menu::open);

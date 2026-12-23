@@ -13,6 +13,7 @@ use crate::clock::time_of_day;
 use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, text_px};
 use crate::i18n::{t, t_with};
 use crate::search::highlighted;
+use crate::thinking;
 use crate::tools::agent_label;
 
 /// A reply's own failure or interruption, as its row says it.
@@ -575,16 +576,22 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
     div().flex().flex_col().child(line).children(body).into_any_element()
 }
 
-/// "Thinking", breathing, and the heading of what the model is reasoning about when it wrote one; while the turn
+/// The thinking indicator, and the heading of what the model is reasoning about when it wrote one; while the turn
 /// waits to retry, the retry line in its place.
 fn thinking_line(scene: &Scene, heading: Option<String>) -> AnyElement {
     if let Some(retry) = &scene.transcript.retry {
         return retry::line(scene, retry);
     }
-    let label = div()
-        .text_size(text_px(14.))
-        .text_color(color::ink_faint())
-        .child(t("drift.chat.thinking"));
+    let look = &scene.transcript.look;
+    let mark = match scene.transcript.waits.clone().filter(|_| look.waiting) {
+        Some(waits) => {
+            return div()
+                .py(px(4.))
+                .child(thinking::waiting("waits", &look.thinking, waits))
+                .into_any_element();
+        }
+        None => thinking::indicator("thinking", &look.thinking),
+    };
     let heading = heading.map(|heading| {
         div()
             .min_w_0()
@@ -598,7 +605,7 @@ fn thinking_line(scene: &Scene, heading: Option<String>) -> AnyElement {
         .items_center()
         .gap(px(8.))
         .py(px(4.))
-        .child(motion::breathe(label, "thinking"))
+        .child(mark)
         .children(heading)
         .into_any_element()
 }

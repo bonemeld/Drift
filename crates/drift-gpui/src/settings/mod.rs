@@ -24,9 +24,11 @@ mod registry;
 mod remote;
 mod rows;
 mod rules;
+mod search;
 mod shortcuts;
 mod skills;
 mod storage;
+mod thinking;
 mod tools;
 mod usage;
 mod websearch;
@@ -47,7 +49,7 @@ use crate::modal::Modal;
 
 pub use providers::Providers;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Section {
     General,
     Appearance,
@@ -152,6 +154,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
 
 pub struct Settings {
     pub section: Section,
+    search: search::Search,
     pub providers: Providers,
     /// The engine's own settings, once read.
     pub engine: Option<drift_engine::api::settings::EngineSettings>,
@@ -181,7 +184,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Names the page shown, so each starts scrolled to its top.
+    /// Names the section's page shown.
     fn page(&self) -> SharedString {
         let within = match self.section {
             Section::Prompts => Some(self.prompts.page()),
@@ -202,6 +205,7 @@ impl Shell {
     pub fn open_settings(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
         let settings = Settings {
             section,
+            search: search::Search::new(window, cx),
             providers: Providers::new(window, cx),
             engine: None,
             error: None,
@@ -223,8 +227,8 @@ impl Shell {
             remote: Default::default(),
             images: None,
         };
+        settings.search.focus(window, cx);
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
-        self.modal.focus_dialog(window, cx);
         self.show_section(section, cx);
         self.read_engine_settings(cx);
         cx.notify();
@@ -314,9 +318,42 @@ impl Shell {
 }
 
 pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
-    let body = match settings.section {
+    let body = match settings.search.query(cx) {
+        Some(query) => search::results(&query, cx),
+        None => section(shell, settings, window, cx),
+    };
+    div()
+        .flex()
+        .flex_1()
+        .min_h_0()
+        .size_full()
+        .child(nav(settings.section, cx))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(header(settings, cx))
+                .child(
+                    div()
+                        .id(settings.shown_page(cx))
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .px(px(16.))
+                        .py(px(16.))
+                        .children(banner(settings))
+                        .child(body),
+                ),
+        )
+        .into_any_element()
+}
+
+fn section(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    match settings.section {
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
-        Section::Appearance => appearance::render(shell, &settings.faces, cx),
+        Section::Appearance => appearance::render(shell, &settings.faces, window, cx),
         Section::Code => code::render(shell, &settings.faces, cx),
         Section::Notifications => notifications::render(shell, cx),
         Section::Shortcuts => shortcuts::render(shell, settings.capture.as_ref(), cx),
@@ -333,33 +370,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Storage => storage::render(settings, cx),
         Section::Remote => remote::render(settings, window, cx),
         Section::About => about::render(shell, cx),
-    };
-    div()
-        .flex()
-        .flex_1()
-        .min_h_0()
-        .size_full()
-        .child(nav(settings.section, cx))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .child(header(settings.section, cx))
-                .child(
-                    div()
-                        .id(settings.page())
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .px(px(16.))
-                        .py(px(16.))
-                        .children(banner(settings))
-                        .child(body),
-                ),
-        )
-        .into_any_element()
+    }
 }
 
 /// What went wrong, or else what just went right.
@@ -399,7 +410,7 @@ fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
                 .when(!on, |item| {
                     item.hover(|item| item.bg(color::ink().opacity(0.05)).text_color(color::ink()))
                 })
-                .on_click(cx.listener(move |shell, _, _, cx| shell.show_section(section, cx)))
+                .on_click(cx.listener(move |shell, _, window, cx| shell.choose_section(section, window, cx)))
                 .child(
                     svg()
                         .path(section.icon())
@@ -435,7 +446,7 @@ fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
         .children(groups)
 }
 
-fn header(section: Section, cx: &mut Context<Shell>) -> impl IntoElement {
+fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
     let close = div()
         .id("settings-close")
         .flex()
@@ -463,7 +474,9 @@ fn header(section: Section, cx: &mut Context<Shell>) -> impl IntoElement {
             div()
                 .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(t(section.label())),
+                .flex_1()
+                .child(t(settings.section.label())),
         )
-        .child(close)
+        .child(settings.search.render(cx))
+        .child(close.ml(px(8.)))
 }

@@ -109,6 +109,8 @@ pub struct Transcript {
     activity: HashMap<String, Activity>,
     /// The commands this conversation runs in the background, as the engine last said.
     processes: Vec<ProcessRecord>,
+    /// What the turn waits on, while it does nothing else.
+    waits: Option<String>,
     /// Each command's output pane by part, so one scrolled to its end follows what the command prints.
     scrolls: RefCell<HashMap<String, ScrollHandle>>,
     /// The button that just acted and says so for a moment: a copy's check, or Undo asking to be sure.
@@ -221,6 +223,7 @@ impl Transcript {
             opened: HashMap::new(),
             waiting: HashSet::new(),
             thinking_at: None,
+            waits: None,
             #[cfg(feature = "snapshot")]
             open_all: false,
             ticker: None,
@@ -537,6 +540,17 @@ impl Transcript {
         cx.notify();
     }
 
+    /// `--stage thinking`: the turn runs, or only waits on `waits`.
+    #[cfg(feature = "snapshot")]
+    pub fn stage_thinking(&mut self, waits: Option<String>, cx: &mut Context<Self>) {
+        self.set_running(true, cx);
+        self.waits = waits;
+        self.rethink(cx);
+        self.remeasure_thinking(cx);
+        self.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx));
+        cx.notify();
+    }
+
     /// `--stage retry`: the turn runs and waits to try again, as after an overloaded provider.
     #[cfg(feature = "snapshot")]
     pub fn stage_retry(&mut self, cx: &mut Context<Self>) {
@@ -641,6 +655,14 @@ impl Transcript {
     }
 
     /// The workers this conversation launched and how far each has got, and its background commands, for their rows.
+    pub fn set_waits(&mut self, waits: Option<String>, cx: &mut Context<Self>) {
+        if self.waits != waits {
+            self.waits = waits;
+            self.remeasure_thinking(cx);
+            cx.notify();
+        }
+    }
+
     pub fn set_work(
         &mut self,
         tasks: Vec<TaskRecord>,

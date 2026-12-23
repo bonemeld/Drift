@@ -49,6 +49,8 @@ pub struct Prefs {
     pub keybinds: crate::keybinds::Overrides,
     /// How the transcript shows calls, summaries and edited files, and which files preview.
     pub look: Look,
+    /// The cards over the composer that show.
+    pub cards: Cards,
     /// The accent by name or `#rrggbb`; none is the base's own.
     pub accent: Option<String>,
     /// The faces the user chose for the interface and for code; none is the default.
@@ -64,6 +66,83 @@ pub struct Prefs {
     pub mcp_logos: BTreeMap<String, String>,
     #[serde(skip)]
     path: PathBuf,
+}
+
+/// The cards over the composer the user may hide: the todo list, background work, and undone prompts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cards {
+    pub todos: bool,
+    pub tasks: bool,
+    pub revert: bool,
+}
+
+impl Default for Cards {
+    fn default() -> Self {
+        Self {
+            todos: true,
+            tasks: true,
+            revert: true,
+        }
+    }
+}
+
+/// The figure a turn at work is marked with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Figure {
+    #[default]
+    Orbs,
+    Float,
+    Dots,
+    Pulse,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tint {
+    #[default]
+    Neutral,
+    Accent,
+    /// Slowly through every hue.
+    Spectrum,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pace {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+}
+
+/// How a turn at work shows in the transcript.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Thinking {
+    pub figure: Figure,
+    pub tint: Tint,
+    pub speed: Pace,
+    /// Text follows the figure.
+    pub label: bool,
+    /// Light sweeps across that text.
+    pub shimmer: bool,
+    /// The user's own text; empty is the word Thinking.
+    pub text: String,
+}
+
+impl Default for Thinking {
+    fn default() -> Self {
+        Self {
+            figure: Figure::default(),
+            tint: Tint::default(),
+            speed: Pace::default(),
+            label: false,
+            shimmer: true,
+            text: String::new(),
+        }
+    }
 }
 
 /// How a command's row shows its output: always folded, open only while it runs, or always open.
@@ -188,6 +267,9 @@ pub struct Look {
     pub previews: PreviewMode,
     /// The kinds a custom preview mode leaves to the editor, by their keys.
     pub unpreviewed: Vec<String>,
+    pub thinking: Thinking,
+    /// A turn that only waits on background work shows an hourglass.
+    pub waiting: bool,
 }
 
 impl Default for Look {
@@ -201,6 +283,8 @@ impl Default for Look {
             summaries_folded: true,
             previews: PreviewMode::default(),
             unpreviewed: Vec::new(),
+            thinking: Thinking::default(),
+            waiting: true,
         }
     }
 }

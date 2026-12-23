@@ -360,10 +360,10 @@ impl Shell {
         let Some(session) = session else {
             return Vec::new();
         };
-        [self.todo_dock(session, cx), self.work_dock(session, cx)]
-            .into_iter()
-            .flatten()
-            .collect()
+        let shown = self.prefs.cards.clone();
+        let todos = shown.todos.then(|| self.todo_dock(session, cx)).flatten();
+        let work = shown.tasks.then(|| self.work_dock(session, cx)).flatten();
+        todos.into_iter().chain(work).collect()
     }
 
     fn todo_dock(&self, session: &str, cx: &mut Context<Self>) -> Option<AnyElement> {

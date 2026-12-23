@@ -538,7 +538,7 @@ fn status_dot(shell: &Shell, session_id: &str) -> Option<AnyElement> {
         true => shell.work.only_waits(session_id),
         false => background != Background::default(),
     };
-    if waits {
+    if waits && shell.prefs.look.waiting {
         let hourglass = div()
             .id(SharedString::from(format!("hourglass-{session_id}")))
             .flex_shrink_0()

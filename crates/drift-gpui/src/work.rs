@@ -299,8 +299,14 @@ impl Shell {
         };
         let (tasks, activity) = self.work.delegation(&open);
         let processes = self.work.processes.get(&open).cloned().unwrap_or_default();
-        self.transcript
-            .update(cx, |transcript, cx| transcript.set_work(tasks, activity, processes, cx));
+        let waits = self
+            .work
+            .only_waits(&open)
+            .then(|| crate::sidebar::waiting_text(self.work.background(&open)));
+        self.transcript.update(cx, |transcript, cx| {
+            transcript.set_waits(waits, cx);
+            transcript.set_work(tasks, activity, processes, cx);
+        });
     }
 
     /// Reads a conversation's workers, commands and subagents' conversations, as opening it or a restart needs.

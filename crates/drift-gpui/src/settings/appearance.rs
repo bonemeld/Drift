@@ -109,7 +109,7 @@ fn said(key: &str) -> SharedString {
     find(key).map_or_else(|| key.to_string().into(), Into::into)
 }
 
-pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, faces: &Faces, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let face = face_row(
         "ui-font",
         (
@@ -127,6 +127,8 @@ pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyEleme
         .child(rows::group(t("drift.settings.typography"), [face]))
         .child(rows::group(t("drift.textSize.title"), sizes(shell, cx)))
         .child(rows::group(t("drift.personalize.title"), [corners(shell, cx)]))
+        .child(super::thinking::render(&shell.prefs.look, window, cx))
+        .child(super::thinking::cards(&shell.prefs.cards, cx))
         .into_any_element()
 }
 

@@ -52,6 +52,7 @@ mod slash;
 mod sound;
 #[cfg(feature = "snapshot")]
 mod stage;
+mod thinking;
 mod tools;
 mod transcript;
 mod ultra;

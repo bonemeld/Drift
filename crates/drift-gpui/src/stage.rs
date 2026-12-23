@@ -73,7 +73,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `type=words`, `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `remote` (its page with devices), `request` (a device asking to connect), `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `type=words`, `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `thinking`, `waits`, `workers`, `docks`, `debug`, `remote` (its page with devices), `request` (a device asking to connect), `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -154,6 +154,12 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             .transcript
             .update(cx, |transcript, cx| transcript.set_reasoning(true, cx)),
         "retry" => shell.transcript.update(cx, |transcript, cx| transcript.stage_retry(cx)),
+        "thinking" | "waits" => {
+            let waits = (stage == "waits").then(|| "Waiting on 2 workers, 1 command".to_string());
+            shell
+                .transcript
+                .update(cx, |transcript, cx| transcript.stage_thinking(waits, cx));
+        }
         "shell" => shell.transcript.update(cx, |transcript, cx| transcript.stage_shell(cx)),
         "rename" => {
             if let Some(session) = open {
