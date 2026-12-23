@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use super::panel::{self, Item};
-use super::{Settings, registry, rows};
+use super::{Settings, plugins, registry, rows};
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, px, text_px};
@@ -244,7 +244,7 @@ fn installed(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> Any
     let bundles: Vec<AnyElement> = skills
         .bundles
         .iter()
-        .map(|bundle| bundle_row(shell, bundle, cx))
+        .map(|bundle| plugins::elsewhere(shell, bundle, plugins::skills_on(bundle), cx))
         .collect();
     div()
         .flex()
@@ -276,6 +276,7 @@ fn skill_row(
     });
     let row = panel::item(Item {
         id: format!("skill-{}", skill.path).into(),
+        logo: None,
         title: skill.name.clone().into(),
         badges: badge
             .map(|name| rows::badge(name, color::ink_muted(), false))
@@ -364,30 +365,6 @@ fn pack_group(shell: &Shell, settings: &Settings, pack: &Pack, cx: &mut Context<
     )
 }
 
-/// A bundle's skills are switched with the bundle.
-fn bundle_row(shell: &Shell, bundle: &Bundle, cx: &mut Context<Shell>) -> AnyElement {
-    let on = match bundle.enabled {
-        true => bundle.skills.iter().filter(|skill| skill.enabled).count(),
-        false => 0,
-    };
-    let (on, count) = (on.to_string(), bundle.skills.len().to_string());
-    let about = t_with("drift.skills.packCount", &[("on", &on), ("count", &count)]);
-    let row = panel::item(Item {
-        id: format!("skills-bundle-{}", bundle.id).into(),
-        title: bundle.name.clone().into(),
-        badges: Vec::new(),
-        lines: vec![div().child(about).into_any_element()],
-        actions: Vec::new(),
-    });
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .child(shell.logo_tile(bundle.image.as_deref(), (&bundle.name, 36.), cx))
-        .child(row.flex_1())
-        .into_any_element()
-}
-
 /// A pack before it is installed, with its skills to choose from.
 fn pack_page(shell: &Shell, settings: &Settings, pack: &RegistryPlugin, cx: &mut Context<Shell>) -> AnyElement {
     let skills = &settings.skills;
@@ -402,6 +379,7 @@ fn pack_page(shell: &Shell, settings: &Settings, pack: &RegistryPlugin, cx: &mut
             let toggle = several.then(|| control::toggle(format!("choose-switch-{name}"), on).into_any_element());
             let row = panel::item(Item {
                 id: format!("choose-{name}").into(),
+                logo: None,
                 title: name.clone().into(),
                 badges: Vec::new(),
                 lines: vec![div().truncate().child(skill.description.clone()).into_any_element()],

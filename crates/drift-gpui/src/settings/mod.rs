@@ -16,6 +16,7 @@ mod notifications;
 mod options;
 mod panel;
 mod permissions;
+mod plugins;
 mod providers;
 mod registry;
 mod rows;
@@ -54,6 +55,7 @@ pub enum Section {
     Usage,
     Skills,
     Mcp,
+    Plugins,
     Languages,
     Permissions,
 }
@@ -72,6 +74,7 @@ impl Section {
             Self::Usage => "drift.usage.title",
             Self::Skills => "drift.settings.skills",
             Self::Mcp => "dialog.mcp.title",
+            Self::Plugins => "drift.settings.plugins",
             Self::Languages => "drift.lsp.title",
             Self::Permissions => "drift.settings.permissions",
         }
@@ -90,6 +93,7 @@ impl Section {
             Self::Usage => "icons/gauge.svg",
             Self::Skills => "icons/book-open.svg",
             Self::Mcp => "icons/plug.svg",
+            Self::Plugins => "icons/puzzle.svg",
             Self::Languages => "icons/server.svg",
             Self::Permissions => "icons/shield-check.svg",
         }
@@ -117,6 +121,7 @@ const GROUPS: [(&str, &[Section]); 2] = [
             Section::Usage,
             Section::Skills,
             Section::Mcp,
+            Section::Plugins,
             Section::Languages,
             Section::Permissions,
         ],
@@ -144,9 +149,24 @@ pub struct Settings {
     skills: skills::Skills,
     registry: registry::Browse,
     mcp: mcp::Mcp,
+    plugins: plugins::Plugins,
     languages: languages::Languages,
     permissions: permissions::Permissions,
     images: Option<drift_engine::api::images::ImageGenerationState>,
+}
+
+impl Settings {
+    /// Names the page shown, so each starts scrolled to its top.
+    fn page(&self) -> SharedString {
+        let within = self.registry.page().or_else(|| self.plugins.page());
+        let form = self.mcp.form.is_some();
+        format!(
+            "settings-{}-{}-{form}",
+            self.section.label(),
+            within.unwrap_or_default()
+        )
+        .into()
+    }
 }
 
 impl Shell {
@@ -166,6 +186,7 @@ impl Shell {
             skills: Default::default(),
             registry: Default::default(),
             mcp: Default::default(),
+            plugins: Default::default(),
             languages: Default::default(),
             permissions: Default::default(),
             images: None,
@@ -191,6 +212,7 @@ impl Shell {
             settings.notice = None;
             settings.mcp.form = None;
             settings.registry.close();
+            settings.plugins.close();
             settings.capture = None;
         }
         match section {
@@ -204,7 +226,15 @@ impl Shell {
                 self.read_workspace_browser(cx);
             }
             Section::Skills => self.read_skills(cx),
-            Section::Mcp => self.read_mcp(cx),
+            Section::Mcp => {
+                self.read_mcp(cx);
+                self.read_plugins(cx);
+            }
+            Section::Plugins => {
+                self.read_mcp(cx);
+                self.read_plugins(cx);
+                self.read_registry(false, cx);
+            }
             Section::Languages => self.read_language_servers(cx),
             Section::Permissions => self.read_permissions(cx),
             _ => {}
@@ -260,7 +290,8 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
         Section::Skills => skills::render(shell, settings, window, cx),
-        Section::Mcp => mcp::render(shell, &settings.mcp, window, cx),
+        Section::Mcp => mcp::render(shell, settings, window, cx),
+        Section::Plugins => plugins::render(shell, settings, window, cx),
         Section::Languages => languages::render(&settings.languages, cx),
         Section::Permissions => permissions::render(shell, settings, window, cx),
     };
@@ -279,7 +310,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
                 .child(header(settings.section, cx))
                 .child(
                     div()
-                        .id("settings-content")
+                        .id(settings.page())
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()

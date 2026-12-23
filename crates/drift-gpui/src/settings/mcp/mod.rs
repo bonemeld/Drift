@@ -5,6 +5,7 @@ mod form;
 
 use std::future::Future;
 
+use drift_engine::config::bundles::Bundle;
 use drift_engine::mcp::{Era, ServerStatus, State, Transport};
 use gpui_kit::{
     AnyElement, Context, Hsla, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
@@ -12,7 +13,7 @@ use gpui_kit::{
 };
 
 use super::panel::{self, Item};
-use super::rows;
+use super::{Settings, plugins, rows};
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, px};
@@ -29,6 +30,12 @@ pub struct Mcp {
     busy: Option<String>,
     /// The server whose removal was asked for once.
     removing: Option<String>,
+}
+
+impl Mcp {
+    pub fn server(&self, name: &str) -> Option<&ServerStatus> {
+        self.servers.iter().find(|server| server.server.name == name)
+    }
 }
 
 /// What a finished action leaves to do: say something, or open a sign-in page.
@@ -222,7 +229,7 @@ impl Shell {
         );
     }
 
-    fn sign_in_mcp(&mut self, name: String, cx: &mut Context<Self>) {
+    pub fn sign_in_mcp(&mut self, name: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         self.act_on_mcp(
             &name.clone(),
@@ -250,7 +257,8 @@ impl Shell {
     }
 }
 
-pub fn render(shell: &Shell, mcp: &Mcp, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let mcp = &settings.mcp;
     if let Some(form) = &mcp.form {
         return editor::render(form, mcp.busy.is_some(), window, cx);
     }
@@ -269,7 +277,7 @@ pub fn render(shell: &Shell, mcp: &Mcp, window: &mut Window, cx: &mut Context<Sh
         .into_iter()
         .map(|server| server_row(server, mcp, workspace, cx))
         .collect();
-    lines.extend(bundle_rows(&bundled));
+    lines.extend(bundle_rows(shell, &settings.plugins.bundles, &bundled, cx));
     if lines.is_empty() {
         lines.push(panel::plain(t("dialog.mcp.empty")));
     }
@@ -277,32 +285,32 @@ pub fn render(shell: &Shell, mcp: &Mcp, window: &mut Window, cx: &mut Context<Sh
     rows::group_with(t("drift.mcp.servers"), Some(add.into_any_element()), lines)
 }
 
-fn bundle_rows(servers: &[&ServerStatus]) -> Vec<AnyElement> {
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for bundle in servers.iter().filter_map(|server| server.server.bundle.as_deref()) {
-        match counts.iter_mut().find(|(id, _)| *id == bundle) {
-            Some((_, count)) => *count += 1,
-            None => counts.push((bundle, 1)),
-        }
-    }
-    counts
-        .into_iter()
-        .map(|(id, count)| {
+/// The bundles that brought servers, each switched on its own page.
+fn bundle_rows(
+    shell: &Shell,
+    bundles: &[Bundle],
+    servers: &[&ServerStatus],
+    cx: &mut Context<Shell>,
+) -> Vec<AnyElement> {
+    let brought = |bundle: &Bundle| {
+        let servers = servers.iter();
+        servers
+            .filter(|server| server.server.bundle.as_ref() == Some(&bundle.id))
+            .count()
+    };
+    bundles
+        .iter()
+        .map(|bundle| (bundle, brought(bundle)))
+        .filter(|(_, count)| *count > 0)
+        .map(|(bundle, count)| {
             let about = t_with("drift.bundles.fromBundle", &[("count", &count.to_string())]);
-            panel::item(Item {
-                id: format!("mcp-bundle-{id}").into(),
-                title: id.to_string().into(),
-                badges: Vec::new(),
-                lines: vec![div().child(about).into_any_element()],
-                actions: Vec::new(),
-            })
-            .into_any_element()
+            plugins::elsewhere(shell, bundle, about, cx)
         })
         .collect()
 }
 
 /// The server's state in words, and the colour they are said in.
-fn status(server: &ServerStatus, busy: bool, workspace: Option<&str>) -> (String, Hsla) {
+pub fn status(server: &ServerStatus, busy: bool, workspace: Option<&str>) -> (String, Hsla) {
     let off_here = server.state != State::Disabled && workspace.is_some_and(|id| !on_in(server, id));
     let (key, ink) = match server.state {
         _ if busy => ("common.loading", color::ink_faint()),
@@ -362,6 +370,7 @@ fn server_row(server: &ServerStatus, mcp: &Mcp, workspace: Option<&str>, cx: &mu
         .child(protocol(server));
     panel::item(Item {
         id: format!("mcp-{name}").into(),
+        logo: None,
         title: name.clone().into(),
         badges: Vec::new(),
         lines: vec![about.into_any_element()],

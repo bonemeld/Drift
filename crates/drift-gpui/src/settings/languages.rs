@@ -161,6 +161,7 @@ fn server_row(server: &LspStatus, languages: &Languages, cx: &mut Context<Shell>
         .map(|why| div().text_color(color::danger()).child(why.clone()).into_any_element());
     let row = panel::item(Item {
         id: format!("lsp-{}", server.name).into(),
+        logo: None,
         title: server.label.clone().into(),
         badges: source
             .map(|source| rows::badge(source, color::ink_muted(), false))

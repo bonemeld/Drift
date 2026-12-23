@@ -129,6 +129,7 @@ pub fn line_button(id: impl Into<SharedString>, icon: &'static str, says: impl I
 /// Something installed or connected: its name with badges, lines about it under that, and its controls.
 pub struct Item {
     pub id: SharedString,
+    pub logo: Option<AnyElement>,
     pub title: SharedString,
     pub badges: Vec<AnyElement>,
     pub lines: Vec<AnyElement>,
@@ -159,6 +160,7 @@ pub fn item(item: Item) -> Stateful<Div> {
         .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
+        .children(item.logo)
         .child(
             div()
                 .flex()

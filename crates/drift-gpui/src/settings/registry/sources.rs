@@ -24,6 +24,12 @@ pub struct Sources {
     busy: bool,
 }
 
+impl Sources {
+    pub fn editing(&self) -> bool {
+        self.draft.is_some()
+    }
+}
+
 /// A source as typed; `token` is none until one is typed, which keeps the saved one.
 #[derive(Clone)]
 struct Draft {
@@ -339,6 +345,7 @@ fn source_row(source: &RegistrySource, busy: bool, cx: &mut Context<Shell>) -> A
     };
     panel::item(Item {
         id: format!("source-{}", source.id).into(),
+        logo: None,
         title: source.name.clone().into(),
         badges,
         lines: vec![

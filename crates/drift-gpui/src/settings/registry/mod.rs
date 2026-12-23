@@ -14,7 +14,7 @@ use super::fields::{self, Look};
 use super::{Section, Settings, panel, rows};
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, text_px};
-use crate::i18n::{t, t_with};
+use crate::i18n::{find, t, t_with};
 use sources::Sources;
 
 #[derive(Default)]
@@ -24,6 +24,8 @@ pub struct Browse {
     found: Option<PluginRegistry>,
     loading: bool,
     query: String,
+    /// The category listed; every one when empty.
+    category: String,
     /// The entry whose page is shown.
     pub chosen: Option<RegistryPlugin>,
     /// The chosen pack's skills that were turned off before installing it.
@@ -32,6 +34,21 @@ pub struct Browse {
 }
 
 impl Browse {
+    /// The page shown in place of the installed list.
+    pub fn page(&self) -> Option<String> {
+        let chosen = self.chosen.as_ref().map(|plugin| format!("entry-{}", plugin.id));
+        let sources = self
+            .sources
+            .as_ref()
+            .map(|sources| format!("sources-{}", sources.editing()));
+        chosen.or(sources).or_else(|| self.open.then(|| "registry".to_string()))
+    }
+
+    /// Everything the registries offer.
+    pub fn offered(&self) -> impl Iterator<Item = &RegistryPlugin> {
+        self.found.iter().flat_map(|found| &found.plugins)
+    }
+
     /// Back to the installed list, keeping what was read.
     pub fn close(&mut self) {
         *self = Self {
@@ -46,6 +63,10 @@ impl Browse {
 fn listed(section: Section, plugin: &RegistryPlugin) -> bool {
     let skills = matches!(plugin.kind, PluginKind::Skill | PluginKind::Skills);
     skills == (section == Section::Skills)
+}
+
+fn in_category(plugin: &RegistryPlugin, category: &str) -> bool {
+    category.is_empty() || plugin.category == category
 }
 
 /// Whether an entry matches a search: its name, what it says of itself, its source, its hooks or its skills.
@@ -162,10 +183,9 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         note(t_with("drift.registry.sources.failed", &named))
     });
     let shown: Vec<&RegistryPlugin> = browse
-        .found
-        .iter()
-        .flat_map(|found| &found.plugins)
-        .filter(|plugin| listed(settings.section, plugin) && matches(plugin, &browse.query))
+        .offered()
+        .filter(|plugin| listed(settings.section, plugin) && in_category(plugin, &browse.category))
+        .filter(|plugin| matches(plugin, &browse.query))
         .collect();
     let empty = shown.is_empty().then(|| {
         panel::plain(match browse.loading {
@@ -182,6 +202,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         .flex_col()
         .gap(px(12.))
         .child(search(settings, window, cx))
+        .children((settings.section == Section::Plugins).then(|| categories(browse, cx)))
         .children(failures)
         .children(empty)
         .child(div().grid().grid_cols(2).gap(px(8.)).children(cards))
@@ -201,6 +222,26 @@ pub fn note(text: impl Into<SharedString>) -> AnyElement {
         .text_color(color::warn())
         .child(text.into())
         .into_any_element()
+}
+
+const CATEGORIES: [&str; 6] = ["safety", "quality", "workflow", "context", "notify", "languages"];
+
+fn category_label(category: &str) -> String {
+    let said = find(&format!("drift.plugins.category.{category}"));
+    said.map_or_else(|| category.to_string(), str::to_string)
+}
+
+fn categories(browse: &Browse, cx: &mut Context<Shell>) -> AnyElement {
+    let every = (SharedString::default(), t("drift.plugins.category.all").into());
+    let options = CATEGORIES.map(|key| (key.into(), category_label(key).into()));
+    let picked = rows::segmented(
+        "registry-category",
+        [every].into_iter().chain(options).collect(),
+        &browse.category,
+        std::rc::Rc::new(|shell, key, cx| shell.edit_registry(|registry| registry.category = key.to_string(), cx)),
+        cx,
+    );
+    div().flex().child(picked).into_any_element()
 }
 
 fn search(settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
@@ -230,7 +271,7 @@ fn search(settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> 
 fn installed(settings: &Settings, plugin: &RegistryPlugin) -> bool {
     match settings.section {
         Section::Skills => settings.skills.has_pack(&plugin.id),
-        _ => false,
+        _ => settings.plugins.has(plugin),
     }
 }
 
@@ -282,7 +323,7 @@ fn card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Co
         .cursor_pointer()
         .hover(|card| card.bg(color::raised().opacity(0.4)))
         .on_click(cx.listener(move |shell, _, _, cx| {
-            shell.edit_registry(|registry| registry.chosen = Some(chosen.clone()), cx);
+            shell.choose_entry(chosen.clone(), cx);
         }))
         .child(head)
         .child(
@@ -297,8 +338,8 @@ fn card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Co
         .into_any_element()
 }
 
-/// Whose source it is from, and what kind of thing it is.
-fn badges(plugin: &RegistryPlugin) -> Vec<AnyElement> {
+/// Whose source it is from, what kind of thing it is, and what a component is about and hooks into.
+pub fn badges(plugin: &RegistryPlugin) -> Vec<AnyElement> {
     let mut badges: Vec<AnyElement> = plugin
         .source_name
         .iter()
@@ -314,6 +355,11 @@ fn badges(plugin: &RegistryPlugin) -> Vec<AnyElement> {
         PluginKind::Wasm => None,
     };
     badges.extend(kind.map(|kind| rows::badge(kind, color::accent(), true)));
+    if matches!(plugin.kind, PluginKind::Wasm | PluginKind::Bundle) && !plugin.category.is_empty() {
+        badges.push(rows::badge(category_label(&plugin.category), color::accent(), true));
+    }
+    let hooks = plugin.hooks.iter();
+    badges.extend(hooks.map(|hook| rows::badge(hook.clone(), color::ink_muted(), false)));
     badges
 }
 
@@ -421,7 +467,7 @@ mod tests {
     fn skills_and_packs_are_listed_under_skills_and_the_rest_under_plugins() {
         for (kind, skills) in [("skill", true), ("skills", true), ("wasm", false), ("bundle", false)] {
             assert_eq!(listed(Section::Skills, &plugin(kind)), skills, "{kind}");
-            assert_eq!(listed(Section::Mcp, &plugin(kind)), !skills, "{kind}");
+            assert_eq!(listed(Section::Plugins, &plugin(kind)), !skills, "{kind}");
         }
     }
 

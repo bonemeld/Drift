@@ -1,18 +1,21 @@
 //! The routes only Settings asks.
 
 use drift_engine::api::browser::{CredentialInput, EnginePath, WorkspaceBrowser};
+use drift_engine::api::bundles::{BundleEnabled, PartSwitch};
 use drift_engine::api::images::{BlobImage, ImageGenerationState, ImageKey};
 use drift_engine::api::lsp::{LspEnabled, LspServer};
 use drift_engine::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
-use drift_engine::api::settings::{EngineSettings, SkillEnabled};
+use drift_engine::api::settings::{EngineSettings, PluginConfig, PluginEnabled, SkillEnabled};
 use drift_engine::api::websearch::{FullKey, SearchKey, WebSearchState};
 use drift_engine::browser::Kind;
 use drift_engine::browser::engines::EngineStatus;
 use drift_engine::browser::project::Credential;
-use drift_engine::config::bundles::Bundle;
+use drift_engine::config::bundles::{Bundle, InstallBundle};
+use drift_engine::config::plugins::Install;
 use drift_engine::config::registry::PluginRegistry;
 use drift_engine::config::skills::{InstallPack, Pack, UserSkill};
 use drift_engine::config::sources::SourceInput;
+use drift_engine::hook::PluginInfo;
 use drift_engine::imagegen::ImageGeneration;
 use drift_engine::lsp::LspStatus;
 use drift_engine::mcp::{ServerConfigInput, ServerStatus};
@@ -104,6 +107,50 @@ impl Client {
 
     pub async fn bundles(&self) -> Result<Vec<Bundle>, Error> {
         self.get("/bundles".into()).await
+    }
+
+    /// Installs a bundle, or one already here again.
+    pub async fn install_bundle(&self, bundle: &InstallBundle) -> Result<Vec<Bundle>, Error> {
+        self.post("/bundles".into(), bundle).await
+    }
+
+    pub async fn remove_bundle(&self, id: &str) -> Result<Vec<Bundle>, Error> {
+        self.send(Method::DELETE, format!("/bundles?id={}", encoded(id)), None)
+            .await
+    }
+
+    pub async fn enable_bundle(&self, bundle: &BundleEnabled) -> Result<Vec<Bundle>, Error> {
+        self.put("/bundles/enabled".into(), bundle).await
+    }
+
+    pub async fn enable_bundle_part(&self, part: &PartSwitch) -> Result<Vec<Bundle>, Error> {
+        self.put("/bundles/parts".into(), part).await
+    }
+
+    pub async fn plugins(&self) -> Result<Vec<PluginInfo>, Error> {
+        self.get("/plugins".into()).await
+    }
+
+    /// Reads drift.json again and loads every plugin afresh.
+    pub async fn reload_plugins(&self) -> Result<Vec<PluginInfo>, Error> {
+        self.post("/plugins/reload".into(), &()).await
+    }
+
+    pub async fn install_plugin(&self, plugin: &Install) -> Result<Vec<PluginInfo>, Error> {
+        self.post("/plugins/install".into(), plugin).await
+    }
+
+    pub async fn remove_plugin(&self, path: &str) -> Result<Vec<PluginInfo>, Error> {
+        self.send(Method::DELETE, format!("/plugins?path={}", encoded(path)), None)
+            .await
+    }
+
+    pub async fn configure_plugin(&self, plugin: &PluginConfig) -> Result<Vec<PluginInfo>, Error> {
+        self.put("/plugins/config".into(), plugin).await
+    }
+
+    pub async fn enable_plugin(&self, plugin: &PluginEnabled) -> Result<Vec<PluginInfo>, Error> {
+        self.put("/plugins/enabled".into(), plugin).await
     }
 
     pub async fn web_search(&self) -> Result<WebSearchState, Error> {
