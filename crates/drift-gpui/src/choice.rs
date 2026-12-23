@@ -251,7 +251,7 @@ fn today() -> i64 {
 }
 
 /// Days since 1970 of a `YYYY-MM-DD` date; `None` for anything else.
-fn days(date: &str) -> Option<i64> {
+pub fn days(date: &str) -> Option<i64> {
     let mut parts = date.splitn(3, '-').map(|part| part.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
     // Howard Hinnant's days-from-civil, with the year starting in March so a leap day falls at its end.

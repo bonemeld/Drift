@@ -31,6 +31,11 @@ pub fn field<E: gpui_kit::Styled>(control: E) -> E {
     control.bg(color::field()).border_1().border_color(color::edge_strong())
 }
 
+/// A plain button with an edge that shows on the panel.
+pub fn button(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
+    control::button(id, label, control::Tone::Plain).border_color(color::edge_strong())
+}
+
 /// A titled block of rows.
 pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyElement>) -> AnyElement {
     div()

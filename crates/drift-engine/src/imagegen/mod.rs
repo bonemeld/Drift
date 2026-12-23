@@ -74,7 +74,7 @@ impl Default for ImageGeneration {
 }
 
 /// A provider as Settings lists it.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageProvider {
     pub id: String,

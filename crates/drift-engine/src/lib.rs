@@ -40,6 +40,8 @@ use store::Store;
 use tool::Registry;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The user's limit on shell commands, in milliseconds, 0 for none.
+const SHELL_TIMEOUT_KEY: &str = "shellTimeout";
 
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -218,16 +220,32 @@ impl Engine {
     }
 
     /// `None` lets shell commands run as long as they need. Applies to calls that start afterwards.
+    /// Kept for this run only; [`Engine::save_shell_timeout`] also stores it.
     pub fn set_shell_timeout(&self, timeout: Option<std::time::Duration>) {
         *self.shell_timeout.write().unwrap() = Some(timeout);
     }
 
     /// How long a shell command may run when the model does not say.
     pub fn shell_timeout(&self) -> Option<std::time::Duration> {
-        self.shell_timeout
-            .read()
-            .unwrap()
-            .unwrap_or(Some(tool::bash::DEFAULT_TIMEOUT))
+        let set = *self.shell_timeout.read().unwrap();
+
+        set.unwrap_or_else(|| self.saved_shell_timeout())
+    }
+
+    fn saved_shell_timeout(&self) -> Option<std::time::Duration> {
+        match self.store.setting(SHELL_TIMEOUT_KEY).ok().flatten() {
+            Some(0) => None,
+            Some(millis) => Some(std::time::Duration::from_millis(millis)),
+            None => Some(tool::bash::DEFAULT_TIMEOUT),
+        }
+    }
+
+    /// Stores the limit in milliseconds, 0 for none, and applies it to calls that start afterwards.
+    pub(crate) fn save_shell_timeout(&self, millis: u64) -> rusqlite::Result<()> {
+        self.store.set_setting(SHELL_TIMEOUT_KEY, &millis)?;
+        self.set_shell_timeout((millis > 0).then(|| std::time::Duration::from_millis(millis)));
+
+        Ok(())
     }
 
     /// Ties a session's permission checks to its workspace's "always" grants, loading them on first use.

@@ -12,9 +12,9 @@ use crate::Engine;
 use crate::imagegen::{ImageGeneration, ImageProvider, PROVIDERS, SETTINGS_KEY, Size};
 
 /// Settings > Image generation: the choice, and each provider with its models and whether it has a key.
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ImageGenerationState {
+pub struct ImageGenerationState {
     pub settings: ImageGeneration,
     pub providers: Vec<ImageProvider>,
 }
@@ -61,9 +61,9 @@ pub(super) async fn put(
     Ok(state(&engine))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ImageKey {
+pub struct ImageKey {
     pub provider: String,
     /// Empty to remove the saved key.
     pub key: String,

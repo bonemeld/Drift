@@ -2,6 +2,7 @@
 //! linked into this process today, a connection to another computer's later, with the same API either way.
 
 mod local;
+mod settings;
 
 use std::fmt;
 use std::future::Future;
@@ -22,7 +23,6 @@ use drift_engine::api::sessions::{
     Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
     RetryModelBody, RevertBody, SpawnBody, SubagentBody,
 };
-use drift_engine::api::settings::EngineSettings;
 use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
 use drift_engine::api::{Answer, ErrorBody, Method};
 use drift_engine::background::ProcessRecord;
@@ -642,15 +642,6 @@ impl Client {
     /// Each account's plan usage; none when the provider reports no plan.
     pub async fn provider_usage(&self, provider: &str) -> Result<Option<Vec<AccountUsage>>, Error> {
         self.get(format!("/providers/{}/usage", encoded(provider))).await
-    }
-
-    pub async fn settings(&self) -> Result<EngineSettings, Error> {
-        self.get("/settings".into()).await
-    }
-
-    /// Changes the settings `change` names; one it leaves out stays as it is.
-    pub async fn put_settings(&self, change: &EngineSettings) -> Result<EngineSettings, Error> {
-        self.put("/settings".into(), change).await
     }
 }
 

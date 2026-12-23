@@ -5,14 +5,22 @@ mod accounts;
 mod appearance;
 mod code;
 mod connect;
+mod fields;
 mod general;
+mod images;
 mod local;
 mod notifications;
 mod options;
+mod panel;
 mod providers;
 mod rows;
 mod shortcuts;
+mod tools;
 mod usage;
+mod websearch;
+
+use std::collections::HashSet;
+use std::future::Future;
 
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -21,6 +29,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, corner_px, icon_px, px, text_px};
+use crate::engine::Error;
 use crate::i18n::t;
 use crate::modal::Modal;
 
@@ -33,6 +42,7 @@ pub enum Section {
     Code,
     Notifications,
     Shortcuts,
+    Tools,
     Providers,
     Usage,
 }
@@ -45,6 +55,7 @@ impl Section {
             Self::Code => "drift.settings.code",
             Self::Notifications => "drift.settings.notifications",
             Self::Shortcuts => "settings.tab.shortcuts",
+            Self::Tools => "drift.settings.execution",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -57,6 +68,7 @@ impl Section {
             Self::Code => "icons/code-xml.svg",
             Self::Notifications => "icons/bell.svg",
             Self::Shortcuts => "icons/keyboard.svg",
+            Self::Tools => "icons/wrench.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -75,7 +87,10 @@ const GROUPS: [(&str, &[Section]); 2] = [
             Section::Shortcuts,
         ],
     ),
-    ("settings.section.server", &[Section::Providers, Section::Usage]),
+    (
+        "settings.section.server",
+        &[Section::Tools, Section::Providers, Section::Usage],
+    ),
 ];
 
 pub struct Settings {
@@ -88,6 +103,12 @@ pub struct Settings {
     faces: appearance::Faces,
     /// The shortcut being changed.
     capture: Option<shortcuts::Capture>,
+    /// The rows opened to show the panel under them.
+    unfolded: HashSet<SharedString>,
+    /// The shell timeout is being typed rather than picked.
+    custom_timeout: bool,
+    web: websearch::Web,
+    images: Option<drift_engine::api::images::ImageGenerationState>,
 }
 
 impl Shell {
@@ -99,6 +120,10 @@ impl Shell {
             error: None,
             faces: appearance::Faces::new(&self.prefs, window, cx),
             capture: None,
+            unfolded: HashSet::new(),
+            custom_timeout: false,
+            web: websearch::Web::default(),
+            images: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
         self.modal.focus_dialog(window, cx);
@@ -120,20 +145,60 @@ impl Shell {
             settings.error = None;
             settings.capture = None;
         }
-        if section == Section::Usage {
-            self.refresh_linked_usage(false, cx);
+        match section {
+            Section::Usage => self.refresh_linked_usage(false, cx),
+            Section::Tools => {
+                self.read_web_search(cx);
+                self.read_image_generation(cx);
+            }
+            _ => {}
         }
+        cx.notify();
+    }
+
+    fn settings_error(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
+        if let Some(settings) = self.settings() {
+            settings.error = Some(error.into());
+        }
+        cx.notify();
+    }
+
+    /// Waits for `asked` and hands its answer to the open settings, or shows why there is none.
+    fn ask<T: 'static>(
+        &mut self,
+        asked: impl Future<Output = Result<T, Error>> + 'static,
+        take: impl FnOnce(&mut Settings, T) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(settings) = self.settings() {
+            settings.error = None;
+        }
+        cx.spawn(async move |this, cx| {
+            let answer = asked.await;
+            this.update(cx, |this, cx| {
+                if let Some(settings) = this.settings() {
+                    match answer {
+                        Ok(value) => take(settings, value),
+                        Err(error) => settings.error = Some(error.to_string()),
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 }
 
-pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let body = match settings.section {
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
         Section::Appearance => appearance::render(shell, &settings.faces, cx),
         Section::Code => code::render(shell, &settings.faces, cx),
         Section::Notifications => notifications::render(shell, cx),
         Section::Shortcuts => shortcuts::render(shell, settings.capture.as_ref(), cx),
+        Section::Tools => tools::render(settings, window, cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };

@@ -246,3 +246,31 @@ async fn language_servers_are_listed_with_how_each_stands_and_an_unknown_one_is_
         .json(&json!({ "name": "nothing-like-this" }));
     assert_eq!(response_status(refused).await, 422);
 }
+
+#[tokio::test]
+async fn the_shell_timeout_is_saved_and_an_impossible_one_changes_nothing() {
+    let harness = harness().await;
+    let default = crate::tool::bash::DEFAULT_TIMEOUT.as_millis() as u64;
+    assert_eq!(
+        json_response(harness.get("/settings")).await["shellTimeoutMs"],
+        json!(default)
+    );
+
+    let set = harness.put("/settings").json(&json!({ "shellTimeoutMs": 300_000 }));
+    assert_eq!(json_response(set).await["shellTimeoutMs"], 300_000);
+    let short = harness.put("/settings").json(&json!({ "shellTimeoutMs": 5_000 }));
+    assert_eq!(response_status(short).await, 400);
+    assert_eq!(
+        harness.engine.shell_timeout(),
+        Some(std::time::Duration::from_secs(300))
+    );
+    assert_eq!(
+        harness.engine.saved_shell_timeout(),
+        Some(std::time::Duration::from_secs(300)),
+        "a restart reads the same limit"
+    );
+
+    let none = harness.put("/settings").json(&json!({ "shellTimeoutMs": 0 }));
+    assert_eq!(json_response(none).await["shellTimeoutMs"], 0);
+    assert_eq!(harness.engine.shell_timeout(), None);
+}

@@ -18,6 +18,9 @@ use crate::session::turn::refusal_retry::RETRY_REFUSALS_KEY;
 use crate::session::turn::resume::RESUME_KEY;
 use crate::session::turn::warming::PromptCache;
 
+/// The shell limits Settings takes, in milliseconds: a minute to a day.
+const SHELL_TIMEOUTS: std::ops::RangeInclusive<u64> = 60_000..=86_400_000;
+
 /// Engine-wide preferences the user changes in Settings.
 #[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +65,10 @@ pub struct EngineSettings {
     /// while background processes are on. Left out of a PUT, it stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent_wake: Option<bool>,
+    /// How long a shell command may run when the model does not say, in milliseconds: a minute to a day, or 0 for no
+    /// limit. Left out of a PUT, it stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell_timeout_ms: Option<u64>,
     /// Every session answers its own asks; only a deny rule still refuses. Left out of a PUT, it stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_accept_all: Option<bool>,
@@ -115,6 +122,8 @@ pub(super) struct EngineSettingsInput {
     #[serde(default)]
     pub subagent_wake: Option<bool>,
     #[serde(default)]
+    pub shell_timeout_ms: Option<u64>,
+    #[serde(default)]
     pub auto_accept_all: Option<bool>,
     #[serde(default)]
     pub registry_sources: Option<Vec<SourceInput>>,
@@ -144,6 +153,7 @@ fn current(engine: &Engine) -> EngineSettings {
         // The stored choice, so turning background processes back on restores it.
         shell_handoff: Some(engine.store.setting(HANDOFF_KEY).ok().flatten().unwrap_or(true)),
         subagent_wake: Some(engine.store.setting(WAKE_KEY).ok().flatten().unwrap_or(true)),
+        shell_timeout_ms: Some(engine.shell_timeout().map_or(0, |limit| limit.as_millis() as u64)),
         auto_accept_all: Some(engine.auto_accept_all()),
         registry_sources: Some(engine.registry_sources()),
         prompt_cache: Some(engine.prompt_cache()),
@@ -179,15 +189,7 @@ pub(super) async fn put(
     if let Some(browser) = &body.browser {
         engine.set_browser_settings(browser)?;
     }
-    if let Some(on) = body.background_processes {
-        engine.store.set_setting(PROCESSES_KEY, &on)?;
-    }
-    if let Some(on) = body.shell_handoff {
-        engine.store.set_setting(HANDOFF_KEY, &on)?;
-    }
-    if let Some(on) = body.subagent_wake {
-        engine.store.set_setting(WAKE_KEY, &on)?;
-    }
+    put_shell(&engine, &body)?;
     if let Some(on) = body.auto_accept_all {
         engine.set_auto_accept_all(on)?;
     }
@@ -230,8 +232,32 @@ fn refusal(body: &EngineSettingsInput) -> Result<(), ApiError> {
         let why = LimitError::TagOutOfRange.to_string();
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "task_tag_limits", why));
     }
+    if body
+        .shell_timeout_ms
+        .is_some_and(|limit| limit != 0 && !SHELL_TIMEOUTS.contains(&limit))
+    {
+        let why = "the shell timeout is a minute to a day, or 0 for none";
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "shell_timeout_ms", why));
+    }
     if let Some(problem) = body.prompt_cache.as_ref().and_then(PromptCache::problem) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "prompt_cache", problem));
+    }
+
+    Ok(())
+}
+
+fn put_shell(engine: &Engine, body: &EngineSettingsInput) -> Result<(), ApiError> {
+    if let Some(on) = body.background_processes {
+        engine.store.set_setting(PROCESSES_KEY, &on)?;
+    }
+    if let Some(on) = body.shell_handoff {
+        engine.store.set_setting(HANDOFF_KEY, &on)?;
+    }
+    if let Some(on) = body.subagent_wake {
+        engine.store.set_setting(WAKE_KEY, &on)?;
+    }
+    if let Some(limit) = body.shell_timeout_ms {
+        engine.save_shell_timeout(limit)?;
     }
 
     Ok(())

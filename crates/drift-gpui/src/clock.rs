@@ -21,6 +21,22 @@ pub fn date_and_time(ms: i64) -> String {
     })
 }
 
+/// The day an ISO time names, such as `22 Dec 2026`; none for anything else.
+pub fn iso_day(text: &str) -> Option<String> {
+    let days = crate::choice::days(text.get(..10)?)?;
+    Some(day(days * 86_400_000 + 43_200_000))
+}
+
+#[cfg(windows)]
+fn day(ms: i64) -> String {
+    windows::local(ms).map_or_else(String::new, |local| windows::date(&local, "d MMM yyyy"))
+}
+
+#[cfg(not(windows))]
+fn day(ms: i64) -> String {
+    time_of_day(ms)
+}
+
 #[cfg(not(windows))]
 pub fn time_of_day(ms: i64) -> String {
     let minutes = ms.max(0) / 60_000;

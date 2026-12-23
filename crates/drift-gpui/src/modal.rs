@@ -244,7 +244,7 @@ fn remove_body(name: &str, cx: &mut Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let modal = shell.modal.open.as_ref()?;
     let body = match modal {
         Modal::RemoveWorkspace { name, .. } => remove_body(name, cx),
@@ -253,7 +253,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         } => edit_body(shell, path, icon, preview.as_ref(), cx),
         Modal::Archive(archive) => crate::archive::render(shell, archive, cx),
         Modal::Models(models) => crate::models::render(shell, models, cx),
-        Modal::Settings(settings) => within(Area::Settings, || crate::settings::render(shell, settings, cx)),
+        Modal::Settings(settings) => within(Area::Settings, || crate::settings::render(shell, settings, window, cx)),
         Modal::Palette(palette) => crate::palette::render(shell, palette, cx),
     };
     let palette = matches!(modal, Modal::Palette(_));
@@ -305,6 +305,15 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 shell.close_modal(cx);
             }
         }))
-        .child(card.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()));
+        .child(card.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|shell, _, window, cx| {
+                cx.stop_propagation();
+                // A click beside a settings box leaves it, which saves it.
+                if matches!(shell.modal.open, Some(Modal::Settings(_))) && !window.default_prevented() {
+                    shell.modal.focus_dialog(window, cx);
+                }
+            }),
+        ));
     Some(motion::fade_in(overlay, "modal-fade", motion::ENTER).into_any_element())
 }

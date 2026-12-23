@@ -11,9 +11,9 @@ use crate::Engine;
 use crate::websearch::{KeyCheck, SETTINGS_KEY, SearchProvider, WebSearch};
 
 /// Settings > Web search: the choice, and every provider with its keys shown by their last characters.
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct WebSearchState {
+pub struct WebSearchState {
     pub settings: WebSearch,
     pub providers: Vec<SearchProvider>,
 }
@@ -53,9 +53,9 @@ pub(super) async fn put(
     Ok(state(&engine))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct SearchKey {
+pub struct SearchKey {
     /// A built-in provider's id.
     pub provider: String,
     pub key: String,
@@ -82,8 +82,8 @@ pub(super) struct KeyAt {
     pub index: usize,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct FullKey {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct FullKey {
     pub key: String,
 }
 

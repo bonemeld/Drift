@@ -1523,7 +1523,7 @@ impl Render for Shell {
                     .then(|| within(Area::Sidebar, || crate::sidebar::render(self, cx).into_any_element())),
             )
             .child(chat)
-            .children(crate::modal::render(self, cx))
+            .children(crate::modal::render(self, window, cx))
             .children(self.render_preview(cx))
             .children(self.render_lightbox())
     }

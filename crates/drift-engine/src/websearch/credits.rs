@@ -1,6 +1,6 @@
 //! What each built-in key has left, read from its provider's account endpoint, which spends no credit.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
@@ -9,7 +9,7 @@ use super::{Attempt, SearchError, last_four, send};
 use crate::Engine;
 
 /// How a key answered a check.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum KeyState {
     Ok,
@@ -19,7 +19,7 @@ pub enum KeyState {
 }
 
 /// What a provider says a key can still spend.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Balance {
     pub left: i64,
@@ -33,7 +33,7 @@ pub struct Balance {
 }
 
 /// One key's check; Exa tells a plain key only that it works, so its balance is absent.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyCheck {
     pub provider: String,
