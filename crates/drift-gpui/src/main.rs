@@ -59,10 +59,12 @@ mod slash;
 mod sound;
 #[cfg(feature = "snapshot")]
 mod stage;
+mod startup;
 mod thinking;
 mod tools;
 mod transcript;
 mod ultra;
+mod update;
 mod usage;
 mod viewer;
 mod voice;
@@ -138,6 +140,7 @@ fn parse() -> Result<Args, String> {
 }
 
 fn main() {
+    startup::mark("start");
     // reqwest is built without a bundled TLS provider so the engine can share its host's.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args = parse().unwrap_or_else(|message| {
@@ -159,6 +162,7 @@ fn main() {
             alert(&format!("Drift could not start: {error}"));
             std::process::exit(1);
         });
+    startup::mark("engine open");
     let remote = local.remote();
     app::run(engine::Client::new(local), remote, (args, again));
 }

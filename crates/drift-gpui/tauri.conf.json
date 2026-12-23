@@ -1,0 +1,22 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "Drift",
+    "mainBinaryName": "drift",
+    "version": "3.0.0",
+    "identifier": "dev.drift.app",
+    "bundle": {
+        "active": true,
+        "targets": ["nsis"],
+        "icon": ["../../src-tauri/icons/icon.ico"],
+        "windows": {
+            "webviewInstallMode": { "type": "skip" }
+        },
+        "externalBin": ["../../src-tauri/binaries/whisper-cli", "../../src-tauri/binaries/whisper-cli-vulkan"],
+        "resources": {
+            "../../LICENSE": "licenses/drift-LICENSE.txt",
+            "../../licenses/opencode-LICENSE.txt": "licenses/opencode-LICENSE.txt",
+            "../../licenses/seti-ui-LICENSE.md": "licenses/seti-ui-LICENSE.md",
+            "../../licenses/slang-grammar-LICENSE.txt": "licenses/slang-grammar-LICENSE.txt"
+        }
+    }
+}

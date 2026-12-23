@@ -83,6 +83,7 @@ fn prefs(kept: &Kept) -> Prefs {
     prefs.workspace = kept.text("drift.workspace");
     kept.put("drift.workspace.order", &mut prefs.order);
     kept.put("drift.workspace.collapsed", &mut prefs.collapsed);
+    prefs.updates_off = kept.get("drift.autoUpdate") == Some(false);
     kept.put("drift.sidebar.hidden", &mut prefs.sidebar_hidden);
     kept.put("drift.sidebar.width", &mut prefs.sidebar_width);
     kept.put("drift.review.width", &mut prefs.review_width);
@@ -349,6 +350,7 @@ mod tests {
     #[test]
     fn its_settings_become_this_versions() {
         let prefs = prefs(&kept(json!({
+            "drift.autoUpdate": false,
             "drift.theme": "drift-slate",
             "drift.theme.corners": "sharp",
             "drift.text.sidebar": 9,
@@ -366,6 +368,7 @@ mod tests {
             "drift.composer.history": [{ "text": "hello", "mentions": ["a.rs"] }],
         })));
 
+        assert!(prefs.updates_off);
         assert_eq!(prefs.theme.as_deref(), Some("drift-midnight"));
         assert_eq!(prefs.accent.as_deref(), Some("teal"));
         assert_eq!(prefs.sizes.corners, Corners::Sharp);

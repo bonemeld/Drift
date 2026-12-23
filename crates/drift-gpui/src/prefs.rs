@@ -22,6 +22,8 @@ pub struct Prefs {
     pub variant: Option<Option<String>>,
     /// The base the window is drawn in, by id.
     pub theme: Option<String>,
+    /// Newer versions are not looked for.
+    pub updates_off: bool,
     /// The conversation open last, and the workspace it or a new one was in, which Drift opens on.
     pub session: Option<String>,
     pub workspace: Option<String>,

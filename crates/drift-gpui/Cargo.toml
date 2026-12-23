@@ -1,11 +1,16 @@
 [package]
 name = "drift-gpui"
-version = "0.1.0"
+version = "3.0.0"
 edition = "2024"
 publish = false
 
 # A prototype of Drift's window on GPUI, outside the app's workspace so its toolchain and build stay apart.
 [workspace]
+
+# The name the app installs as.
+[[bin]]
+name = "drift"
+path = "src/main.rs"
 
 [features]
 # `--snapshot FILE.png` draws the window offscreen through the kit's test support: how changes are checked
@@ -26,6 +31,10 @@ markdown = "1"
 # Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
 gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+# Checks a downloaded update against the key releases are signed with.
+minisign-verify = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+semver = { version = "1", features = ["serde"] }
 # Embeds the alert sounds. `debug-embed` for the kit's icons too: without it a debug build reads them from the
 # builder's disk, so it shows none on any other machine.
 rust-embed = { version = "8.7", features = ["debug-embed"] }

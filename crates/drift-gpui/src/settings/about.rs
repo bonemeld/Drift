@@ -45,12 +45,24 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         t("drift.about.row.app.description"),
     )
     .child(number);
+    let (can, ability) = match shell.installed {
+        true => ("drift.about.row.updates.installed", "drift.about.updates.available"),
+        false => ("drift.about.row.updates.local", "drift.about.updates.unavailable"),
+    };
+    let updates = rows::row("about-updates", t("drift.about.row.updates.title"), t(can)).child(rows::badge(
+        t(ability),
+        color::ink_muted(),
+        false,
+    ));
     div()
         .flex()
         .flex_col()
         .gap(px(24.))
         .child(top)
-        .child(rows::group(t("drift.about.group.build"), [version.into_any_element()]))
+        .child(rows::group(
+            t("drift.about.group.build"),
+            [version.into_any_element(), updates.into_any_element()],
+        ))
         .child(rows::group(
             t("drift.about.group.links"),
             [rows::row(

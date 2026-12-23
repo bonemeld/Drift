@@ -1,7 +1,7 @@
 // Builds on another machine over ssh, as this PC's own builds must stay small: `bun scripts/remote.ts <job>` on the
 // machine named by DRIFT_REMOTE (an ssh host with git, rustup and bun). `run "<command>"` sends the working tree,
 // uncommitted changes and all, and runs the command in its checkout; `gates` runs the gates; `release` builds the
-// committed tree and copies drift.exe back into target/release. Builds there run below normal priority through
+// committed native app and copies drift.exe and its installer back into crates/drift-gpui/target/release. Builds there run below normal priority through
 // sccache, so the machine's own work keeps its cores.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -56,7 +56,8 @@ function snapshot(head: string) {
 function send(commit: string, head: string) {
     const marker = join(resolve(root, git("rev-parse", "--git-dir")), `drift3-remote-${host}`);
     const sent = existsSync(marker) ? readFileSync(marker, "utf8").trim() : "";
-    const known = sent && Bun.spawnSync(["git", "merge-base", "--is-ancestor", sent, head], { cwd: root }).exitCode === 0;
+    const known =
+        sent && Bun.spawnSync(["git", "merge-base", "--is-ancestor", sent, head], { cwd: root }).exitCode === 0;
     onRemote(`New-Item -ItemType Directory -Force ${remote}/tools | Out-Null`);
     if (!known || sent !== commit) {
         git("update-ref", ref, commit);
@@ -160,7 +161,17 @@ if (job !== "run") {
     sendBinaries();
     sendNode();
 }
-const steps = job === "run" ? [command] : appSteps(job === "gates" ? "run gates" : "x tauri build --no-bundle");
+const native = "crates/drift-gpui";
+/** The native app has a target of its own, and GPUI compiles its shaders with the Windows SDK's compiler. */
+const releaseSteps = [
+    "& $env:USERPROFILE/.bun/bin/bun.exe install --frozen-lockfile --silent",
+    `Set-Location ${native}`,
+    `$env:CARGO_TARGET_DIR = '${remote}/src/${native}/target'`,
+    "$env:GPUI_FXC_PATH = (Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/fxc.exe' | Select-Object -Last 1).FullName",
+    "cmd /c 'cargo build --release --locked 2>&1'",
+    "if ($LASTEXITCODE -eq 0) { cmd /c '%USERPROFILE%\\.bun\\bin\\bun.exe x tauri bundle 2>&1' }",
+];
+const steps = job === "run" ? [command] : job === "gates" ? appSteps("run gates") : releaseSteps;
 const timed = [
     "$watch = [Diagnostics.Stopwatch]::StartNew()",
     ...steps,
@@ -175,7 +186,10 @@ try {
     process.exit(1);
 }
 if (job === "release") {
-    const out = join(process.env.CARGO_TARGET_DIR ?? join(root, "target"), "release", "drift.exe");
-    run(["scp", "-q", `${host}:${remote}/src/target/release/drift.exe`, out]);
+    const out = join(root, native, "target", "release");
+    mkdirSync(out, { recursive: true });
+    for (const built of ["drift.exe", "bundle/nsis/*-setup.exe"]) {
+        run(["scp", "-q", `${host}:${remote}/src/${native}/target/release/${built}`, out]);
+    }
     console.log(`release built on ${host} at ${commit.slice(0, 10)}, copied to ${out}`);
 }

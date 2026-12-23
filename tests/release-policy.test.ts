@@ -290,32 +290,45 @@ test("release notes reject a signature for a different installer", () => {
 test("release stamping updates every package version and is idempotent", () => {
     const temporary = tempFolder("tests", "release-policy-");
     try {
-        const manifests = ["package.json", "src-tauri/tauri.conf.json", "src-android/tauri.conf.json"];
-        mkdirSync(path.join(temporary, "src-tauri"));
-        mkdirSync(path.join(temporary, "src-android"));
+        const native = "crates/drift-gpui";
+        const manifests = [
+            "package.json",
+            "src-tauri/tauri.conf.json",
+            "src-android/tauri.conf.json",
+            `${native}/tauri.conf.json`,
+        ];
+        for (const folder of ["src-tauri", "src-android", native]) {
+            mkdirSync(path.join(temporary, folder), { recursive: true });
+        }
         for (const relative of manifests) writeFileSync(path.join(temporary, relative), '{"version":"1.0.0"}\n');
         writeFileSync(
             path.join(temporary, "Cargo.toml"),
             '[workspace]\nmembers = []\n\n[workspace.package]\nversion = "1.0.0"\n',
+        );
+        writeFileSync(
+            path.join(temporary, native, "Cargo.toml"),
+            '[package]\nname = "drift-gpui"\nversion = "1.0.0"\n\n[dependencies]\nserde = "1"\n',
         );
         // Every crate of this workspace, read from the real lock file, so a new crate cannot be left on the old version.
         const crates = [
             ...readFileSync(path.join(root, "Cargo.lock"), "utf8").matchAll(/^name = "(drift[\w-]*)"$/gm),
         ].map((match) => match[1]);
         expect(crates).toContain("drift-remote-client");
-        writeFileSync(
-            path.join(temporary, "Cargo.lock"),
-            crates.map((name) => `[[package]]\nname = "${name}"\nversion = "1.0.0"\n`).join("\n"),
-        );
+        const locked = crates.map((name) => `[[package]]\nname = "${name}"\nversion = "1.0.0"\n`).join("\n");
+        const other = '\n[[package]]\nname = "serde"\nversion = "0.0.1"\n';
+        for (const folder of [".", native]) writeFileSync(path.join(temporary, folder, "Cargo.lock"), locked + other);
 
         expect(stampReleaseVersion("v2.3.4", temporary)).toBe("2.3.4");
         expect(stampReleaseVersion("v2.3.4", temporary)).toBe("2.3.4");
-        for (const relative of [...manifests, "Cargo.toml"]) {
+        for (const relative of [...manifests, "Cargo.toml", `${native}/Cargo.toml`]) {
             expect(readFileSync(path.join(temporary, relative), "utf8")).toContain("2.3.4");
         }
-        const lock = readFileSync(path.join(temporary, "Cargo.lock"), "utf8");
-        expect(lock).not.toContain("1.0.0");
-        expect(lock.match(/2\.3\.4/g), "the engine crates carry the app's version too").toHaveLength(crates.length);
+        for (const folder of [".", native]) {
+            const lock = readFileSync(path.join(temporary, folder, "Cargo.lock"), "utf8");
+            expect(lock).not.toContain("1.0.0");
+            expect(lock).toContain("0.0.1");
+            expect(lock.match(/2\.3\.4/g), "the engine crates carry the app's version").toHaveLength(crates.length);
+        }
     } finally {
         rmSync(temporary, { recursive: true, force: true });
     }

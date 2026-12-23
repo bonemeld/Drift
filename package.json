@@ -1,6 +1,6 @@
 {
     "name": "drift",
-    "version": "2.6.0",
+    "version": "3.0.0",
     "private": true,
     "type": "module",
     "scripts": {
@@ -14,8 +14,8 @@
         "i18n": "bun scripts/i18n.ts",
         "bench:engine": "bun scripts/bench-engine.ts",
         "phone": "bun scripts/phone.ts",
-        "build:native": "bun scripts/release-policy.ts stamp-dev && tauri build --no-bundle",
-        "package": "bun scripts/release-policy.ts stamp-dev && tauri build",
+        "build:native": "bun scripts/release-policy.ts stamp-dev && cd crates/drift-gpui && cargo build --release",
+        "package": "bun run build:native && cd crates/drift-gpui && tauri bundle",
         "gates": "bun scripts/gates.ts",
         "test": "bun test --parallel=8 tests",
         "test:conformance": "bun test tests/conformance",

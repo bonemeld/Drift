@@ -2222,7 +2222,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "drift-base"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -2232,7 +2232,7 @@ dependencies = [
 
 [[package]]
 name = "drift-engine"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "aho-corasick",
  "argon2",
@@ -2287,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "drift-gpui"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "drift-engine",
@@ -2298,10 +2298,13 @@ dependencies = [
  "gpui-pre",
  "image",
  "markdown",
+ "minisign-verify",
+ "reqwest",
  "rusqlite",
  "rust-embed",
  "rustls",
  "rusty-leveldb",
+ "semver",
  "serde",
  "serde_json",
  "time",
@@ -2312,7 +2315,7 @@ dependencies = [
 
 [[package]]
 name = "drift-llm"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "aho-corasick",
  "base64 0.22.1",
@@ -2348,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "drift-pairing"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "serde",
  "sha2 0.10.9",
@@ -2356,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "drift-remote"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2388,7 +2391,7 @@ dependencies = [
 
 [[package]]
 name = "drift-store"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "drift-base",
  "drift-types",
@@ -2402,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "drift-types"
-version = "2.6.0"
+version = "3.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5644,6 +5647,12 @@ name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "miniz_oxide"

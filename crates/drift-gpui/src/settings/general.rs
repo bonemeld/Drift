@@ -118,6 +118,22 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
         .child(previews(&shell.prefs.look, cx))
         .child(agents(shell, engine, cx))
         .child(summaries(&shell.prefs.look, engine, cx))
+        .child(rows::group(
+            t("settings.general.section.updates"),
+            [rows::switch(
+                "updates",
+                copy(
+                    "settings.updates.row.startup.title",
+                    "settings.updates.row.startup.description",
+                ),
+                Some(!shell.prefs.updates_off),
+                Rc::new(|shell, cx| {
+                    shell.prefs.update(|prefs| prefs.updates_off = !prefs.updates_off);
+                    cx.notify();
+                }),
+                cx,
+            )],
+        ))
         .into_any_element()
 }
 

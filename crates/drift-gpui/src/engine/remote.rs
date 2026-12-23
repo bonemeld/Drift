@@ -47,6 +47,15 @@ impl Remote {
         self.engine.browsers.stop_all();
     }
 
+    /// Does `work` on the engine's runtime, which anything on the network needs.
+    pub fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T, String>> + Send + 'static,
+    ) -> Pending<Result<T, String>> {
+        let done = self.runtime.spawn(work);
+        Box::pin(async move { done.await.map_err(|error| error.to_string())? })
+    }
+
     /// Does `act` on the engine's runtime, which the gateway's connections live on.
     pub fn run<T, F>(&self, act: impl FnOnce(Arc<RemoteAccess>) -> F + Send + 'static) -> Pending<Result<T, Error>>
     where

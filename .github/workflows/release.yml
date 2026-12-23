@@ -94,11 +94,14 @@ jobs:
               with:
                   bun-version: 1.3.14
 
-            - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+            # crates/drift-gpui/rust-toolchain.toml pins the version the native app builds with.
+            - name: Rust toolchain
+              working-directory: crates/drift-gpui
+              run: rustup toolchain install
 
             - uses: Swatinem/rust-cache@f13886b937689c021905a6b90929199931d60db1 # v2.8.1
               with:
-                  workspaces: .
+                  workspaces: crates/drift-gpui
 
             - name: Install dependencies
               run: |
@@ -149,13 +152,20 @@ jobs:
               env:
                   TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
                   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-              run: bunx tauri build -c src-tauri/ci.conf.json
+              working-directory: crates/drift-gpui
+              shell: pwsh
+              run: |
+                  # GPUI compiles its shaders with the Windows SDK's compiler, which is not on the path.
+                  $env:GPUI_FXC_PATH = (Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/*/x64/fxc.exe" | Select-Object -Last 1).FullName
+                  cargo build --release --locked
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  bunx tauri bundle -c ci.conf.json
 
             - name: Write update manifest
               shell: pwsh
               run: |
                   $version = "${{ needs.tag-policy.outputs.version }}"
-                  $bundle = "target/release/bundle/nsis"
+                  $bundle = "crates/drift-gpui/target/release/bundle/nsis"
                   $sigFile = Get-ChildItem "$bundle/*.sig" | Select-Object -First 1
                   $exeFile = Get-ChildItem "$bundle/*-setup.exe" | Select-Object -First 1
                   if (-not $sigFile -or -not $exeFile) {
@@ -184,7 +194,7 @@ jobs:
             - name: Stage release artifacts
               shell: pwsh
               run: |
-                  $bundle = "target/release/bundle/nsis"
+                  $bundle = "crates/drift-gpui/target/release/bundle/nsis"
                   New-Item -ItemType Directory -Path release-artifacts | Out-Null
                   Copy-Item "$bundle/*-setup.exe", "$bundle/*.sig", "$bundle/latest.json" release-artifacts
                   Move-Item release-notes.md release-artifacts

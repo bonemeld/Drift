@@ -29,6 +29,10 @@ const ROWS: [(Section, &[Row]); 18] = [
             ),
             ("drift.preview.settings.title", "drift.preview.settings.description"),
             (
+                "settings.updates.row.startup.title",
+                "settings.updates.row.startup.description",
+            ),
+            (
                 "command.permissions.autoaccept.enable",
                 "toast.permissions.autoaccept.on.description",
             ),
@@ -409,6 +413,7 @@ const ROWS: [(Section, &[Row]); 18] = [
         Section::About,
         &[
             ("drift.about.row.app.title", "drift.about.row.app.description"),
+            ("drift.about.row.updates.title", "drift.about.row.updates.installed"),
             ("drift.about.row.website.title", "drift.about.row.website.description"),
         ],
     ),

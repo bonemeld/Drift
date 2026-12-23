@@ -164,6 +164,10 @@ pub struct Shell {
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: String,
     pub settling: crate::placement::Settling,
+    /// This is the installed app, which can update itself.
+    pub installed: bool,
+    /// A newer version, once one is found.
+    pub update: Option<crate::update::Offer>,
     pub subscriptions: Vec<Subscription>,
 }
 
@@ -241,6 +245,7 @@ pub fn run(
                 })
             })
             .expect("the window opens");
+            crate::startup::mark("window open");
             // Opened a second time, Drift shows the window it has.
             cx.spawn(async move |cx| {
                 while again.recv().await.is_some() {
@@ -435,11 +440,17 @@ impl Shell {
             logos: Default::default(),
             placeholder: t("prompt.placeholder.simple").into(),
             settling: None,
+            installed: args.installed,
+            update: None,
             subscriptions,
         };
         shell.listen(cx);
+        window.on_next_frame(|_, _| crate::startup::mark("first frame"));
         if args.snapshot.is_none() {
             shell.follow_window(window, cx);
+            if args.installed {
+                shell.follow_updates(cx);
+            }
         }
         Self::answer_notifications(window, cx);
         if let Some(id) = args.session.clone() {
@@ -539,6 +550,7 @@ impl Shell {
         self.show_waiting(cx);
 
         if !again {
+            crate::startup::mark("sidebar filled");
             self.drop_missing(cx);
         }
         let open = self.open_session(cx);
@@ -1481,6 +1493,7 @@ impl Shell {
                     .window_control_area(WindowControlArea::Drag),
             )
             .children(self.render_find(cx))
+            .children(self.render_update(cx))
             .child(
                 control::hinted(
                     header_icon("header-review", "icons/file-diff.svg"),

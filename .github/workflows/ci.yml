@@ -128,3 +128,35 @@ jobs:
 
             - name: Native lint
               run: cargo clippy --workspace --all-targets -- -D warnings
+
+    native:
+        runs-on: windows-latest
+        defaults:
+            run:
+                working-directory: crates/drift-gpui
+        steps:
+            - uses: actions/checkout@v4
+
+            # The app's own rust-toolchain.toml pins the version and components.
+            - name: Rust toolchain
+              run: rustup toolchain install
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: crates/drift-gpui
+
+            # GPUI compiles its shaders with the Windows SDK's compiler, which is not on the path.
+            - name: Find the shader compiler
+              shell: pwsh
+              run: |
+                  $fxc = Get-ChildItem "C:/Program Files (x86)/Windows Kits/10/bin/*/x64/fxc.exe" | Select-Object -Last 1
+                  "GPUI_FXC_PATH=$($fxc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+            - name: Format
+              run: cargo fmt --check
+
+            - name: Lint
+              run: cargo clippy --all-targets --features snapshot -- -D warnings
+
+            - name: Test
+              run: cargo test

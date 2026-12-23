@@ -229,21 +229,19 @@ function replaceRequired(content: string, pattern: RegExp, replacement: string, 
     return content.replace(pattern, replacement);
 }
 
-const workspaceCrates = [
-    "drift",
-    "drift-android",
-    "drift-engine",
-    "drift-engined",
-    "drift-migrate",
-    "drift-pairing",
-    "drift-remote-client",
-];
+/** The native app's folder. */
+const native = "crates/drift-gpui";
 
 export function stampReleaseVersion(tag: string, root = path.resolve(import.meta.dirname, "..")) {
     const version = versionFromTag(tag);
 
     // Only the version string is replaced, so the files keep the formatting Prettier gave them.
-    for (const relative of ["package.json", "src-tauri/tauri.conf.json", "src-android/tauri.conf.json"]) {
+    for (const relative of [
+        "package.json",
+        "src-tauri/tauri.conf.json",
+        "src-android/tauri.conf.json",
+        `${native}/tauri.conf.json`,
+    ]) {
         const file = path.join(root, relative);
         const stamped = replaceRequired(
             readFileSync(file, "utf8"),
@@ -256,28 +254,21 @@ export function stampReleaseVersion(tag: string, root = path.resolve(import.meta
     }
 
     // Every crate inherits the workspace's version, so the engine reports the same one as the shell.
-    const cargoManifest = path.join(root, "Cargo.toml");
-    writeFileSync(
-        cargoManifest,
-        replaceRequired(
-            readFileSync(cargoManifest, "utf8"),
-            /(^\[workspace\.package\][\s\S]*?^version = ")[^"]+("$)/m,
-            `$1${version}$2`,
-            cargoManifest,
-        ),
-    );
-
-    const cargoLock = path.join(root, "Cargo.lock");
-    let lock = readFileSync(cargoLock, "utf8");
-    for (const crate of workspaceCrates) {
-        lock = replaceRequired(
-            lock,
-            new RegExp(`(^\\[\\[package\\]\\]\\r?\\nname = "${crate}"\\r?\\nversion = ")[^"]+("$)`, "m"),
-            `$1${version}$2`,
-            cargoLock,
-        );
+    // The native app is a workspace of its own, so it states the version itself.
+    for (const [relative, table] of [
+        ["Cargo.toml", "workspace\\.package"],
+        [`${native}/Cargo.toml`, "package"],
+    ] as const) {
+        const file = path.join(root, relative);
+        const pattern = new RegExp(`(^\\[${table}\\][\\s\\S]*?^version = ")[^"]+("$)`, "m");
+        writeFileSync(file, replaceRequired(readFileSync(file, "utf8"), pattern, `$1${version}$2`, file));
     }
-    writeFileSync(cargoLock, lock);
+
+    for (const relative of ["Cargo.lock", `${native}/Cargo.lock`]) {
+        const file = path.join(root, relative);
+        const pattern = /(^name = "drift[\w-]*"\r?\nversion = ")[^"]+("$)/gm;
+        writeFileSync(file, replaceRequired(readFileSync(file, "utf8"), pattern, `$1${version}$2`, file));
+    }
 
     return version;
 }
