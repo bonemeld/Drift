@@ -14,6 +14,7 @@ mod findings;
 mod groups;
 mod message;
 mod note;
+mod orchestrated;
 pub mod picture;
 mod refusal;
 mod retry;

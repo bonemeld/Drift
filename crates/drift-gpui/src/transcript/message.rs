@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, refusal, retry, tool};
+use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, orchestrated, refusal, retry, tool};
 use crate::clock::time_of_day;
 use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, text_px};
 use crate::i18n::{t, t_with};
@@ -53,13 +53,14 @@ pub fn text(message: &MessageWithParts) -> String {
         Role::User => "\n",
         Role::Assistant => "\n\n",
     };
-    let words: Vec<&str> = message
+    let words: Vec<_> = message
         .parts
         .iter()
         .filter_map(|row| match &row.part {
-            Part::Text { text } if !text.trim().is_empty() => Some(text.as_str()),
+            Part::Text { text } => Some(orchestrated::prose(text)),
             _ => None,
         })
+        .filter(|words| !words.trim().is_empty())
         .collect();
     words.join(between)
 }
@@ -501,13 +502,29 @@ pub fn assistant(
 fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     let row = scene.transcript.part(at)?;
     match &row.part {
-        Part::Text { text } => Some(markdown(scene, &row.id, text)),
+        Part::Text { text } => Some(said(scene, at, row, text)),
         Part::Reasoning { text, .. } => Some(reasoning(scene, at, row, text)),
         Part::ToolCall { .. } => tool::call_row(scene, at, row),
         Part::File { .. } => sent(scene, row),
         Part::Compaction { .. } => Some(divider(t("drift.context.compacted"))),
         _ => None,
     }
+}
+
+/// A reply's words, and apart from them the status an orchestrator ends with.
+fn said(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
+    let words = orchestrated::prose(text);
+    let Some(status) = orchestrated::note(scene, at.message, row, text) else {
+        return markdown(scene, &row.id, &words);
+    };
+    let words = (!words.trim().is_empty()).then(|| markdown(scene, &row.id, &words));
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .children(words)
+        .child(status)
+        .into_any_element()
 }
 
 pub(super) fn markdown(scene: &Scene, id: &str, text: &str) -> AnyElement {

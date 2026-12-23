@@ -17,7 +17,7 @@ use crate::i18n::{t, t_with};
 /// A note's widest, as Drift's `min(85%, 28rem)`.
 const WIDEST: f32 = 448.;
 
-struct Note {
+pub(super) struct Note {
     /// The part it stands for, which keeps whether it is open.
     key: String,
     icon: &'static str,
@@ -27,7 +27,12 @@ struct Note {
 }
 
 impl Note {
-    fn new(key: &str, icon: &'static str, label: impl Into<SharedString>, preview: impl Into<String>) -> Self {
+    pub(super) fn new(
+        key: &str,
+        icon: &'static str,
+        label: impl Into<SharedString>,
+        preview: impl Into<String>,
+    ) -> Self {
         Self {
             key: key.to_string(),
             icon,
@@ -37,12 +42,12 @@ impl Note {
         }
     }
 
-    fn body(mut self, body: impl IntoElement) -> Self {
+    pub(super) fn body(mut self, body: impl IntoElement) -> Self {
         self.body = Some(body.into_any_element());
         self
     }
 
-    fn render(self, scene: &Scene, index: usize) -> AnyElement {
+    pub(super) fn render(self, scene: &Scene, index: usize) -> AnyElement {
         let open = self.body.is_some() && scene.transcript.opened(&self.key).unwrap_or(false);
         let chevron = self.body.is_some().then(|| {
             let icon = if open {

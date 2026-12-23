@@ -10,7 +10,7 @@ use gpui_kit::component::text::{RangeHighlight, RenderedText, TextViewState};
 use gpui_kit::{AppContext as _, Context, Entity, Subscription};
 
 use super::groups::{self, Group};
-use super::{Transcript, message};
+use super::{Transcript, message, orchestrated};
 use crate::design::color;
 use crate::search::{holds, matches};
 use crate::tools::Call;
@@ -149,10 +149,13 @@ impl Find {
         let parts = message.parts.iter().filter_map(|row| {
             let count = match &row.part {
                 part if !groups::part_visible(part, reasoning) => 0,
-                Part::Text { text } | Part::Reasoning { text, .. } => match self.exact.get(&row.id) {
-                    Some((length, count)) if *length == text.len() => *count,
-                    _ => matches(text, &self.needle).len(),
-                },
+                Part::Text { text } | Part::Reasoning { text, .. } => {
+                    let text = orchestrated::prose(text);
+                    match self.exact.get(&row.id) {
+                        Some((length, count)) if *length == text.len() => *count,
+                        _ => matches(&text, &self.needle).len(),
+                    }
+                }
                 part => usize::from(Call::of(part).is_some_and(|call| says(&call, &self.needle))),
             };
             let unit = row.id.clone();
