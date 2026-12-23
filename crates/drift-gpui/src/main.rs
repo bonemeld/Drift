@@ -2,6 +2,7 @@
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
 mod account;
+mod alerts;
 mod app;
 mod archive;
 mod arrange;
@@ -41,6 +42,7 @@ mod search;
 mod settings;
 mod sidebar;
 mod slash;
+mod sound;
 #[cfg(feature = "snapshot")]
 mod stage;
 mod tools;
@@ -49,6 +51,8 @@ mod ultra;
 mod usage;
 mod viewer;
 mod walk;
+#[cfg(windows)]
+mod winrt;
 mod work;
 
 use std::path::PathBuf;

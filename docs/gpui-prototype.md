@@ -182,6 +182,9 @@ composer, and nothing else.
   interface's face; each repaints at once, markdown included, and is kept in `ui.json`.
 - Settings > Code: the code face, size and tab width, wrapping in previews and diffs, line numbers in diffs, and
   whether a changed line is marked by a symbol, a bar or its background; a sample diff shows each choice.
+- Alerts when a conversation finishes, fails or waits on you: a sound, and a Windows notification while the window is
+  not in front, which opens that conversation when clicked. A turn that fails midway says so, one you stopped says
+  nothing, and a subagent's end is left to its parent. Settings > Notifications picks which, and each one's sound.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

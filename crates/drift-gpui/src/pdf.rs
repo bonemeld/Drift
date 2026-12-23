@@ -18,32 +18,22 @@ const PAGE_WIDTH: u32 = 1800;
 #[cfg(windows)]
 mod native {
     use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
-    use windows::Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream};
-    use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
+    use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
+
+    use crate::winrt;
 
     pub struct Document(PdfDocument);
 
-    fn ready() {
-        // SAFETY: joining the thread's multithreaded apartment has no preconditions; one it already joined says so.
-        let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
-    }
-
     pub fn open(bytes: &[u8]) -> windows::core::Result<(Document, u32)> {
-        ready();
-        let stream = InMemoryRandomAccessStream::new()?;
-        let writer = DataWriter::CreateDataWriter(&stream)?;
-        writer.WriteBytes(bytes)?;
-        writer.StoreAsync()?.join()?;
-        writer.DetachStream()?;
-        stream.Seek(0)?;
-        let document = PdfDocument::LoadFromStreamAsync(&stream)?.join()?;
+        winrt::ready();
+        let document = PdfDocument::LoadFromStreamAsync(&winrt::stream(bytes)?)?.join()?;
         let pages = document.PageCount()?;
         Ok((Document(document), pages))
     }
 
     /// Page `index` as a PNG `width` pixels wide.
     pub fn page(document: &Document, index: u32, width: u32) -> windows::core::Result<Vec<u8>> {
-        ready();
+        winrt::ready();
         let page = document.0.GetPage(index)?;
         let options = PdfPageRenderOptions::new()?;
         options.SetDestinationWidth(width)?;

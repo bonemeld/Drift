@@ -7,6 +7,7 @@ mod code;
 mod connect;
 mod general;
 mod local;
+mod notifications;
 mod options;
 mod providers;
 mod rows;
@@ -29,6 +30,7 @@ pub enum Section {
     General,
     Appearance,
     Code,
+    Notifications,
     Providers,
     Usage,
 }
@@ -39,6 +41,7 @@ impl Section {
             Self::General => "settings.tab.general",
             Self::Appearance => "settings.general.section.appearance",
             Self::Code => "drift.settings.code",
+            Self::Notifications => "drift.settings.notifications",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -49,6 +52,7 @@ impl Section {
             Self::General => "icons/settings.svg",
             Self::Appearance => "icons/palette.svg",
             Self::Code => "icons/code-xml.svg",
+            Self::Notifications => "icons/bell.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -59,7 +63,12 @@ impl Section {
 const GROUPS: [(&str, &[Section]); 2] = [
     (
         "settings.section.desktop",
-        &[Section::General, Section::Appearance, Section::Code],
+        &[
+            Section::General,
+            Section::Appearance,
+            Section::Code,
+            Section::Notifications,
+        ],
     ),
     ("settings.section.server", &[Section::Providers, Section::Usage]),
 ];
@@ -113,6 +122,7 @@ pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> An
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
         Section::Appearance => appearance::render(shell, &settings.faces, cx),
         Section::Code => code::render(shell, &settings.faces, cx),
+        Section::Notifications => notifications::render(shell, settings.error.as_ref(), cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };

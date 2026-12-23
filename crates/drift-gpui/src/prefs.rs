@@ -7,6 +7,8 @@ use drift_types::session::ModelRef;
 use drift_types::turn::present;
 use serde::{Deserialize, Serialize};
 
+use crate::alerts::Kind;
+
 const FILE: &str = "ui.json";
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -52,6 +54,8 @@ pub struct Prefs {
     pub code_font: Option<String>,
     /// How code and diffs are set: size, tabs, wrapping and how changed lines are marked.
     pub code: Code,
+    /// Which alerts reach the desktop and what each plays.
+    pub alerts: Alerts,
     #[serde(skip)]
     path: PathBuf,
 }
@@ -64,6 +68,42 @@ pub enum CommandRows {
     Collapsed,
     Running,
     Open,
+}
+
+/// One kind of alert: whether it reaches the desktop, and the sound it plays, by id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Alert {
+    pub notify: bool,
+    pub sound: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Alerts {
+    agent: Alert,
+    permissions: Alert,
+    errors: Alert,
+    /// The user's own sound, by its file's name in the sounds folder.
+    pub custom: Option<String>,
+}
+
+impl Alerts {
+    pub fn of(&self, kind: Kind) -> &Alert {
+        match kind {
+            Kind::Agent => &self.agent,
+            Kind::Permissions => &self.permissions,
+            Kind::Errors => &self.errors,
+        }
+    }
+
+    pub fn of_mut(&mut self, kind: Kind) -> &mut Alert {
+        match kind {
+            Kind::Agent => &mut self.agent,
+            Kind::Permissions => &mut self.permissions,
+            Kind::Errors => &mut self.errors,
+        }
+    }
 }
 
 /// How a diff marks an added or removed line.
@@ -170,6 +210,16 @@ impl Prefs {
             path,
             ..saved.unwrap_or_default()
         }
+    }
+
+    /// The folder the user's own sounds are kept in, beside the preferences.
+    pub fn sounds(&self) -> PathBuf {
+        self.path.with_file_name("sounds")
+    }
+
+    /// The file of the user's own sound.
+    pub fn own_sound(&self) -> Option<PathBuf> {
+        self.alerts.custom.as_ref().map(|name| self.sounds().join(name))
     }
 
     /// Changes the preferences and writes them, whole, beside the old file before taking its place.

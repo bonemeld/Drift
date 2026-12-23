@@ -92,6 +92,7 @@ pub struct Shell {
     /// The base the window is drawn in.
     pub theme: String,
     pub prefs: Prefs,
+    pub alerts: crate::alerts::Alerts,
     /// The sidebar's width now, which follows a drag of its edge before it is kept.
     pub sidebar_width: f32,
     pub review_width: f32,
@@ -156,11 +157,15 @@ pub struct Notice {
     pub error: bool,
 }
 
+/// Who notifications come from; not the 2.6 line's `dev.drift.app`, which may be running too.
+const IDENTITY: &str = "dev.drift.next";
+
 pub fn run(client: Client, args: Args) {
     gpui_kit::application()
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.set_app_identity(IDENTITY, "Drift");
             let mut args = args;
             let prefs = Prefs::load(&args.data_dir);
             if args.theme.is_empty() {
@@ -322,6 +327,7 @@ impl Shell {
             next_attachment: 0,
             dropping: false,
             theme: args.theme.clone(),
+            alerts: Default::default(),
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
             review_width: crate::review::saved_width(prefs.review_width),
             browser_width: crate::browser::saved_width(prefs.browser_width),
@@ -366,6 +372,7 @@ impl Shell {
             _subscriptions: subscriptions,
         };
         shell.listen(cx);
+        Self::answer_notifications(window, cx);
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {
                 shell.submit(id.clone(), text, false, cx);
@@ -814,6 +821,7 @@ impl Shell {
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        self.alert_to(&event, cx);
         self.work.note(&event);
         if matches!(event, Event::PartCreated { .. } | Event::PartUpdated { .. }) {
             self.share_work(cx);
@@ -1158,6 +1166,7 @@ impl Shell {
             };
             if let Err(error) = sent {
                 this.update(cx, |this, cx| {
+                    this.alert_unsent(&session_id, error.to_string(), cx);
                     this.failed.insert(session_id);
                     this.fail(&error, cx);
                 })

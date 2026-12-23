@@ -16,6 +16,9 @@ use crate::design::{color, control};
 
 /// The one width every dropdown takes, so a column of them lines up.
 const PICKER_WIDTH: f32 = 208.;
+/// A dropdown with more options than this scrolls, this tall.
+const LONG: usize = 12;
+const LONG_HEIGHT: f32 = 320.;
 
 /// What a control does to the settings when changed.
 pub type Change = Rc<dyn Fn(&mut Shell, &mut Context<Shell>)>;
@@ -109,6 +112,7 @@ pub fn switch(
 
 /// A dropdown of `options`, each a key and its label, showing `selected`'s label; `checked` marks every key a
 /// multiple choice has on, and `label` replaces the shown label when given.
+/// A dropdown's options by key, one with no key a heading over those after it.
 pub struct Dropdown {
     pub options: Vec<(SharedString, SharedString)>,
     pub selected: Vec<SharedString>,
@@ -132,7 +136,14 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
         .label(shown)
         .dropdown_caret(true)
         .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
+            let menu = match options.len() > LONG {
+                true => menu.scrollable(true).max_h(px(LONG_HEIGHT)),
+                false => menu,
+            };
             options.iter().fold(menu.min_w(px(PICKER_WIDTH)), |menu, (key, label)| {
+                if key.is_empty() {
+                    return menu.label(label.clone());
+                }
                 let (key, pick, shell) = (key.clone(), pick.clone(), shell.clone());
                 let item = PopupMenuItem::new(label.clone())
                     .checked(selected.contains(&key))
