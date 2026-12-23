@@ -9,6 +9,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::error::ApiError;
 use crate::Engine;
 use crate::event::Event;
+use crate::retention::Deletion;
 use crate::session::backup::{Backup, Restored};
 use crate::session::command::subagent::SubagentStart;
 use crate::session::compaction::ModelChoice;
@@ -16,7 +17,7 @@ use crate::session::revert::Undone;
 use crate::session::tasks::TaskRecord;
 use crate::session::turn::{Prompt, Receipt};
 use crate::session::types::{MessageWithParts, ModelRef, Session, Visibility};
-use crate::store::{NewSession, Purge, SessionFilter};
+use crate::store::{NewSession, SessionFilter};
 
 const DEFAULT_LIMIT: usize = 50;
 const MAX_LIMIT: usize = 200;
@@ -423,58 +424,20 @@ pub(super) async fn delete(
     Path(id): Path<String>,
     Query(query): Query<DeleteQuery>,
 ) -> Result<StatusCode, ApiError> {
-    let session = engine
-        .store
-        .session(&id)?
-        .ok_or_else(|| ApiError::not_found("session"))?;
-    if query.archived && session.archived_at.is_none() {
-        return Err(restored());
+    match engine.delete_session(&id, query.archived).await? {
+        Deletion::Deleted => Ok(StatusCode::NO_CONTENT),
+        Deletion::Missing => Err(ApiError::not_found("session")),
+        Deletion::Active => Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "active",
+            "the session was restored; it is kept",
+        )),
+        Deletion::Busy => Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "busy",
+            "the session's turn did not stop; it is kept",
+        )),
     }
-    let worktree = session.worktree.map(|name| (session.workspace_id, name));
-
-    // The turn has stopped before its rows go, so it never writes into a session that is gone.
-    let removed = engine
-        .exclusively(&id, async { Ok(remove_rows(&engine, &id, query.archived)) })
-        .await
-        .map_err(|_| {
-            ApiError::new(
-                StatusCode::CONFLICT,
-                "busy",
-                "the session's turn did not stop; it is kept",
-            )
-        })?;
-    removed?;
-    engine.stop_warming(&id);
-    engine.processes.stop_session(&id);
-    engine.browsers.stop_session(&id);
-    engine.permissions.forget_session(&id);
-    engine.questions.forget_session(&id);
-
-    engine.hub.publish(Event::SessionDeleted { session_id: id });
-    if let Some((workspace_id, name)) = worktree {
-        engine.retire_worktree(&workspace_id, &name).await;
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-fn remove_rows(engine: &Engine, id: &str, archived: bool) -> Result<(), ApiError> {
-    if !archived {
-        return if engine.store.delete_session(id)? {
-            Ok(())
-        } else {
-            Err(ApiError::not_found("session"))
-        };
-    }
-
-    match engine.store.purge_archived(id)? {
-        Purge::Deleted => Ok(()),
-        Purge::Active => Err(restored()),
-        Purge::Missing => Err(ApiError::not_found("session")),
-    }
-}
-
-fn restored() -> ApiError {
-    ApiError::new(StatusCode::CONFLICT, "active", "the session was restored; it is kept")
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

@@ -278,6 +278,27 @@ fn same_folder(kept: &str, path: &str) -> bool {
 }
 
 impl Store {
+    /// Workspaces removed before `before` whose folder no listed workspace has.
+    pub fn removed_before(&self, before: i64) -> rusqlite::Result<Vec<String>> {
+        self.read()
+            .prepare_cached(
+                "SELECT id FROM workspace gone WHERE removed_at < ?1 AND NOT EXISTS (
+                     SELECT 1 FROM workspace WHERE removed_at IS NULL
+                     AND LOWER(REPLACE(path, '\\', '/')) = LOWER(REPLACE(gone.path, '\\', '/')))",
+            )?
+            .query_map([before], |row| row.get(0))?
+            .collect()
+    }
+
+    /// Drops a removed workspace itself, once its conversations are gone.
+    pub fn forget_workspace(&self, id: &str) -> rusqlite::Result<bool> {
+        let dropped = self
+            .lock()
+            .prepare_cached("DELETE FROM workspace WHERE id = ?1 AND removed_at IS NOT NULL")?
+            .execute([id])?;
+        Ok(dropped > 0)
+    }
+
     /// The workspace's conversations, archived and subagents included; `None` when it is not a removed workspace.
     pub fn removed_workspace_sessions(&self, id: &str) -> rusqlite::Result<Option<Vec<String>>> {
         let conn = self.read();

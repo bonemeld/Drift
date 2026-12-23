@@ -15,6 +15,7 @@ pub mod lsp;
 pub mod mcp;
 pub mod permission;
 pub mod question;
+pub mod retention;
 pub mod session;
 pub mod storage;
 pub mod tool;
@@ -358,7 +359,8 @@ impl Engine {
     }
 
     /// Runs housekeeping at startup and every [`MAINTENANCE_INTERVAL`] until the engine drops.
-    /// Removes unreferenced snapshots and images, and expired shell output logs.
+    /// Removes conversations and workspaces put away for a week, unreferenced snapshots and images, and expired shell
+    /// output logs.
     pub async fn maintain(self: Arc<Self>) {
         let engine = Arc::downgrade(&self);
         drop(self);
@@ -373,6 +375,9 @@ impl Engine {
 
     /// One round of housekeeping now (Settings > Storage asks for it); the number of images dropped.
     pub async fn clean_up(&self) -> usize {
+        if let Err(error) = self.purge_expired().await {
+            eprintln!("drift: what was put away is not purged yet: {error}");
+        }
         self.prune_snapshots().await;
         self.prune_tool_output(TOOL_OUTPUT_RETENTION);
 

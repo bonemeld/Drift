@@ -239,6 +239,14 @@ impl Store {
         transaction(&self.lock(), |connection| delete_tree(connection, id))
     }
 
+    /// Conversations archived before `before`.
+    pub fn archived_before(&self, before: i64) -> rusqlite::Result<Vec<String>> {
+        self.read()
+            .prepare_cached("SELECT id FROM session WHERE archived_at < ?1")?
+            .query_map([before], |row| row.get(0))?
+            .collect()
+    }
+
     /// The archive purge: removes the session and its subagents only while it is still archived, in one write, so a restore cannot lose to it.
     pub fn purge_archived(&self, id: &str) -> rusqlite::Result<Purge> {
         transaction(&self.lock(), |connection| {
