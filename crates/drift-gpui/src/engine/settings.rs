@@ -24,6 +24,7 @@ use drift_engine::lsp::LspStatus;
 use drift_engine::mcp::directory::{Directory, DirectoryServer, Searched};
 use drift_engine::mcp::{ServerConfigInput, ServerStatus};
 use drift_engine::permission::{Grant, Rule};
+use drift_engine::storage::Storage;
 use drift_engine::websearch::{KeyCheck, WebSearch};
 
 use super::{Client, Error, Method, encoded};
@@ -320,6 +321,21 @@ impl Client {
             None => self.send::<()>(Method::DELETE, path, None).await?,
         }
         self.permission_grants(workspace).await
+    }
+
+    /// What Drift keeps on disk.
+    pub async fn storage(&self) -> Result<Storage, Error> {
+        self.get("/storage".into()).await
+    }
+
+    /// Removes what nothing needs any more, and says what is left.
+    pub async fn clean_storage(&self) -> Result<Storage, Error> {
+        self.post("/storage/clean".into(), &()).await
+    }
+
+    /// Gives the database's free space back to the disk, and says what is left.
+    pub async fn compact_storage(&self) -> Result<Storage, Error> {
+        self.post("/storage/compact".into(), &()).await
     }
 
     /// Every language server Drift could use, with the workspace's own.

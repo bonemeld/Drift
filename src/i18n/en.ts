@@ -1481,6 +1481,8 @@ export const drift = {
     "drift.storage.compacting": "Compacting...",
     "drift.storage.estimated": "Sizes are estimated from a sample so this screen opens instantly.",
     "drift.storage.free": "Reusable space",
+    "drift.storage.freed": "Freed {{size}}.",
+    "drift.storage.freedNothing": "There was nothing to free.",
     "drift.storage.prune": "Clean up now",
     "drift.storage.prune.action": "Clean up",
     "drift.storage.prune.description":

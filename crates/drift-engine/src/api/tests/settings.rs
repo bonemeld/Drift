@@ -305,9 +305,26 @@ async fn an_agents_changes_are_applied_kept_over_a_restart_and_reset() {
     let reopened = crate::Engine::open_with(&harness.engine.data_dir, options).unwrap();
     assert_eq!(prompt(&reopened), "Plan briefly.");
 
-    assert_eq!(
-        json_response(harness.delete("/agents/plan/override")).await,
-        json!({})
-    );
+    assert_eq!(json_response(harness.delete("/agents/plan/override")).await, json!({}));
     assert_eq!(prompt(&harness.engine), before);
+}
+
+#[tokio::test]
+async fn storage_is_sized_cleaned_and_compacted() {
+    let harness = harness().await;
+    session_with_model(&harness).await;
+    let output = harness.engine.data_dir.join("tool-output/ses_gone");
+    std::fs::create_dir_all(&output).unwrap();
+    std::fs::write(output.join("out.txt"), vec![0u8; 1000]).unwrap();
+
+    let held = json_response(harness.get("/storage")).await;
+    assert_eq!(
+        (held["output"].as_i64(), held["threads"].as_i64()),
+        (Some(1000), Some(1))
+    );
+    assert!(held["total"].as_i64().unwrap() >= 1000);
+    let cleaned = json_response(harness.post("/storage/clean")).await;
+    assert_eq!(cleaned["output"], 1000, "output younger than a week stays");
+    let compacted = json_response(harness.post("/storage/compact")).await;
+    assert_eq!(compacted["free"], 0);
 }

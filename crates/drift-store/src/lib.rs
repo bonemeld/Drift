@@ -21,6 +21,7 @@ pub(crate) mod tasks;
 mod todos;
 mod tree;
 mod turn_claims;
+mod usage;
 
 pub use admission::{Admission, Admit, Admitted, Handover, Pick};
 pub use connections::blocking;

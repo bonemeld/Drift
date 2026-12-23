@@ -1,6 +1,7 @@
 //! Settings: a dialog with its sections listed down the left and the chosen one beside them. Sections join the
 //! list as they are built.
 
+mod about;
 mod accounts;
 mod appearance;
 mod browser;
@@ -24,6 +25,7 @@ mod rows;
 mod rules;
 mod shortcuts;
 mod skills;
+mod storage;
 mod tools;
 mod usage;
 mod websearch;
@@ -61,6 +63,8 @@ pub enum Section {
     Languages,
     Prompts,
     Permissions,
+    Storage,
+    About,
 }
 
 impl Section {
@@ -81,6 +85,8 @@ impl Section {
             Self::Languages => "drift.lsp.title",
             Self::Prompts => "drift.settings.prompts",
             Self::Permissions => "drift.settings.permissions",
+            Self::Storage => "drift.storage",
+            Self::About => "drift.settings.about",
         }
     }
 
@@ -101,12 +107,14 @@ impl Section {
             Self::Languages => "icons/server.svg",
             Self::Prompts => "icons/message-square-text.svg",
             Self::Permissions => "icons/shield-check.svg",
+            Self::Storage => "icons/database.svg",
+            Self::About => "icons/info.svg",
         }
     }
 }
 
 /// The sections by group, in the order the list shows them.
-const GROUPS: [(&str, &[Section]); 2] = [
+const GROUPS: [(&str, &[Section]); 3] = [
     (
         "settings.section.desktop",
         &[
@@ -132,6 +140,7 @@ const GROUPS: [(&str, &[Section]); 2] = [
             Section::Permissions,
         ],
     ),
+    ("drift.settings.section", &[Section::Storage, Section::About]),
 ];
 
 pub struct Settings {
@@ -159,6 +168,7 @@ pub struct Settings {
     languages: languages::Languages,
     prompts: prompts::Prompts,
     permissions: permissions::Permissions,
+    storage: storage::Kept,
     images: Option<drift_engine::api::images::ImageGenerationState>,
 }
 
@@ -201,6 +211,7 @@ impl Shell {
             languages: Default::default(),
             prompts: Default::default(),
             permissions: Default::default(),
+            storage: Default::default(),
             images: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
@@ -250,6 +261,7 @@ impl Shell {
             Section::Languages => self.read_language_servers(cx),
             Section::Prompts => self.read_prompts(cx),
             Section::Permissions => self.read_permissions(cx),
+            Section::Storage => self.read_storage(cx),
             _ => {}
         }
         cx.notify();
@@ -308,6 +320,8 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Languages => languages::render(&settings.languages, cx),
         Section::Prompts => prompts::render(shell, settings, window, cx),
         Section::Permissions => permissions::render(shell, settings, window, cx),
+        Section::Storage => storage::render(settings, cx),
+        Section::About => about::render(shell, cx),
     };
     div()
         .flex()

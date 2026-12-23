@@ -16,6 +16,7 @@ pub mod mcp;
 pub mod permission;
 pub mod question;
 pub mod session;
+pub mod storage;
 pub mod tool;
 pub mod voice;
 pub mod websearch;

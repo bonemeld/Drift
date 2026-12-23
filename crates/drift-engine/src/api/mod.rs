@@ -31,6 +31,7 @@ mod review;
 mod search;
 pub mod sessions;
 pub mod settings;
+mod storage;
 mod voice;
 pub mod websearch;
 pub mod workspaces;
@@ -59,6 +60,8 @@ fn documented() -> OpenApiRouter<Arc<Engine>> {
         .merge(session_routes())
         .merge(session_action_routes())
         .merge(settings_routes())
+        .merge(registry_routes())
+        .merge(storage_routes())
         .merge(media_routes())
         .merge(plugin_routes())
         .merge(skill_routes())
@@ -127,13 +130,24 @@ fn settings_routes() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::new()
         .routes(routes!(settings::get, settings::put))
         .routes(routes!(settings::tools))
+        .routes(routes!(websearch::get, websearch::put))
+        .routes(routes!(websearch::get_key, websearch::add_key, websearch::remove_key))
+        .routes(routes!(websearch::check))
+}
+
+fn registry_routes() -> OpenApiRouter<Arc<Engine>> {
+    OpenApiRouter::new()
         .routes(routes!(settings::fetch_registry))
         .routes(routes!(settings::plugin_registry))
         .routes(routes!(mcp::directory))
         .routes(routes!(mcp::search_directory))
-        .routes(routes!(websearch::get, websearch::put))
-        .routes(routes!(websearch::get_key, websearch::add_key, websearch::remove_key))
-        .routes(routes!(websearch::check))
+}
+
+fn storage_routes() -> OpenApiRouter<Arc<Engine>> {
+    OpenApiRouter::new()
+        .routes(routes!(storage::read))
+        .routes(routes!(storage::clean))
+        .routes(routes!(storage::compact))
 }
 
 /// Image generation and voice: settings, keys, and the requests they make.
