@@ -185,6 +185,9 @@ composer, and nothing else.
 - Alerts when a conversation finishes, fails or waits on you: a sound, and a Windows notification while the window is
   not in front, which opens that conversation when clicked. A turn that fails midway says so, one you stopped says
   nothing, and a subagent's end is left to its parent. Settings > Notifications picks which, and each one's sound.
+- Settings > Shortcuts: click an action's keys and press new ones; a shortcut has one action, so taking one in use
+  leaves its old action without. Keys move between conversations and workspaces, back and forward through the ones
+  visited, open one by its place (Ctrl+1 to Ctrl+9), and hide the sidebar. What has no action yet is not listed.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

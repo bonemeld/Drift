@@ -93,6 +93,7 @@ pub struct Shell {
     pub theme: String,
     pub prefs: Prefs,
     pub alerts: crate::alerts::Alerts,
+    pub visits: crate::nav::Visits,
     /// The sidebar's width now, which follows a drag of its edge before it is kept.
     pub sidebar_width: f32,
     pub review_width: f32,
@@ -328,6 +329,7 @@ impl Shell {
             dropping: false,
             theme: args.theme.clone(),
             alerts: Default::default(),
+            visits: Default::default(),
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
             review_width: crate::review::saved_width(prefs.review_width),
             browser_width: crate::browser::saved_width(prefs.browser_width),
@@ -979,6 +981,7 @@ impl Shell {
         }
         let running = id.as_deref().is_some_and(|id| self.running.contains(id));
         if let Some(id) = &id {
+            self.visits.visit(id, self.selected_workspace.as_deref());
             self.read_queue(id.clone(), cx);
             self.read_work(id.clone(), cx);
             self.read_browser(id.clone(), cx);
@@ -1323,6 +1326,13 @@ impl Shell {
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let title = self.header_title(cx);
+        let sidebar = self.prefs.sidebar_hidden.then(|| {
+            control::hinted(
+                header_icon("header-sidebar", "icons/panel-left.svg"),
+                t("drift.mobile.openNavigation"),
+            )
+            .on_click(cx.listener(|shell, _, _, cx| shell.toggle_sidebar(cx)))
+        });
         div()
             .flex()
             .flex_shrink_0()
@@ -1331,6 +1341,7 @@ impl Shell {
             .pl(px(16.))
             .border_b_1()
             .border_color(color::edge_soft())
+            .children(sidebar)
             .children(title)
             .child(
                 div()
@@ -1447,7 +1458,7 @@ impl Render for Shell {
                 }
             }));
         crate::arrange::follow_resize(root, cx)
-            .child(crate::sidebar::render(self, cx))
+            .children((!self.prefs.sidebar_hidden).then(|| crate::sidebar::render(self, cx)))
             .child(chat)
             .children(crate::modal::render(self, cx))
             .children(self.render_preview(cx))

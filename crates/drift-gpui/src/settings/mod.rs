@@ -11,6 +11,7 @@ mod notifications;
 mod options;
 mod providers;
 mod rows;
+mod shortcuts;
 mod usage;
 
 use gpui_kit::{
@@ -31,6 +32,7 @@ pub enum Section {
     Appearance,
     Code,
     Notifications,
+    Shortcuts,
     Providers,
     Usage,
 }
@@ -42,6 +44,7 @@ impl Section {
             Self::Appearance => "settings.general.section.appearance",
             Self::Code => "drift.settings.code",
             Self::Notifications => "drift.settings.notifications",
+            Self::Shortcuts => "settings.tab.shortcuts",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -53,6 +56,7 @@ impl Section {
             Self::Appearance => "icons/palette.svg",
             Self::Code => "icons/code-xml.svg",
             Self::Notifications => "icons/bell.svg",
+            Self::Shortcuts => "icons/keyboard.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -68,6 +72,7 @@ const GROUPS: [(&str, &[Section]); 2] = [
             Section::Appearance,
             Section::Code,
             Section::Notifications,
+            Section::Shortcuts,
         ],
     ),
     ("settings.section.server", &[Section::Providers, Section::Usage]),
@@ -81,6 +86,8 @@ pub struct Settings {
     /// What went wrong reading or saving them.
     pub error: Option<String>,
     faces: appearance::Faces,
+    /// The shortcut being changed.
+    capture: Option<shortcuts::Capture>,
 }
 
 impl Shell {
@@ -91,6 +98,7 @@ impl Shell {
             engine: None,
             error: None,
             faces: appearance::Faces::new(&self.prefs, window, cx),
+            capture: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
         self.modal.focus_dialog(window, cx);
@@ -109,6 +117,8 @@ impl Shell {
     fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
         if let Some(settings) = self.settings() {
             settings.section = section;
+            settings.error = None;
+            settings.capture = None;
         }
         if section == Section::Usage {
             self.refresh_linked_usage(false, cx);
@@ -122,7 +132,8 @@ pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> An
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
         Section::Appearance => appearance::render(shell, &settings.faces, cx),
         Section::Code => code::render(shell, &settings.faces, cx),
-        Section::Notifications => notifications::render(shell, settings.error.as_ref(), cx),
+        Section::Notifications => notifications::render(shell, cx),
+        Section::Shortcuts => shortcuts::render(shell, settings.capture.as_ref(), cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };

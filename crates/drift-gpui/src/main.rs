@@ -32,6 +32,7 @@ mod meter;
 mod modal;
 mod model_details;
 mod models;
+mod nav;
 mod pdf;
 mod picker;
 mod prefs;

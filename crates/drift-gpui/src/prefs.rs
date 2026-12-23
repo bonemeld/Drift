@@ -25,6 +25,8 @@ pub struct Prefs {
     pub collapsed: BTreeSet<String>,
     /// Workspaces in the order the user dragged them into; one this does not name sits above them.
     pub order: Vec<String>,
+    /// The sidebar is out of the way.
+    pub sidebar_hidden: bool,
     /// The sidebar's width in points, once the user has dragged its edge.
     pub sidebar_width: Option<f32>,
     /// The review panel's width in points, once the user has dragged its edge.
@@ -44,7 +46,7 @@ pub struct Prefs {
     /// Providers in the order the user dragged them into in the model manager.
     pub provider_order: Vec<String>,
     /// Shortcuts the user changed, by action; none is a shortcut taken away.
-    pub keybinds: std::collections::BTreeMap<String, Option<String>>,
+    pub keybinds: crate::keybinds::Overrides,
     /// How the transcript shows calls, summaries and edited files, and which files preview.
     pub look: Look,
     /// The accent by name or `#rrggbb`; none is the base's own.

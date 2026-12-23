@@ -88,7 +88,7 @@ impl Shell {
     }
 }
 
-pub fn render(shell: &Shell, error: Option<&String>, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     let alerts = &shell.prefs.alerts;
     let desktop: Vec<_> = Kind::ALL
         .into_iter()
@@ -115,12 +115,6 @@ pub fn render(shell: &Shell, error: Option<&String>, cx: &mut Context<Shell>) ->
         .gap(px(20.))
         .child(rows::group(t("settings.general.section.notifications"), desktop))
         .child(rows::group(t("settings.general.section.sounds"), sounds))
-        .children(error.map(|error| {
-            div()
-                .text_size(px(12.))
-                .text_color(color::danger())
-                .child(error.clone())
-        }))
         .into_any_element()
 }
 
