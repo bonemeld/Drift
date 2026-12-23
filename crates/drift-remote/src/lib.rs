@@ -222,6 +222,15 @@ impl RemoteAccess {
         Ok(())
     }
 
+    /// Tells the gateway to finish, for when the whole process is about to end and take the rest with it.
+    pub fn close(&self) {
+        if let Ok(running) = self.running.try_lock()
+            && let Some(running) = running.as_ref()
+        {
+            let _ = running.shutdown.send(true);
+        }
+    }
+
     async fn stop(&self) {
         let running = self.running.lock().await.take();
         let Some(mut running) = running else { return };

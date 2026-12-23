@@ -1,6 +1,8 @@
 //! Drift's window drawn with GPUI instead of a webview, on the engine linked in process: a prototype to judge a port.
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod accept;
 mod account;
 mod alerts;
@@ -26,6 +28,8 @@ mod editor;
 mod engine;
 mod find;
 mod i18n;
+mod install;
+mod instance;
 mod keybinds;
 mod lightbox;
 mod linking;
@@ -41,6 +45,7 @@ mod nav;
 mod palette;
 mod pdf;
 mod picker;
+mod placement;
 mod prefs;
 mod preview;
 mod queue;
@@ -67,8 +72,14 @@ mod work;
 
 use std::path::PathBuf;
 
+use instance::Launch;
+
 pub struct Args {
     pub data_dir: PathBuf,
+    /// Who notifications come from.
+    pub identity: &'static str,
+    /// This is the installed app, which took over an earlier version's data.
+    pub installed: bool,
     /// Use the sign-ins the app stores in the keychain, which a running Drift refreshes too, not its own.
     pub app_accounts: bool,
     pub session: Option<String>,
@@ -89,9 +100,12 @@ pub struct Args {
 }
 
 fn parse() -> Result<Args, String> {
+    let install = install::Install::find();
     let mut args = Args {
-        data_dir: default_data_dir(),
-        app_accounts: false,
+        identity: install.identity(),
+        installed: install.installed,
+        app_accounts: install.installed,
+        data_dir: install.data_dir,
         session: None,
         prompt: None,
         theme: String::new(),
@@ -122,14 +136,6 @@ fn parse() -> Result<Args, String> {
     Ok(args)
 }
 
-/// Its own folder, never the app's: two engines on one `drift.db` would both think they own it.
-fn default_data_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("drift-gpui")
-}
-
 fn main() {
     // reqwest is built without a bundled TLS provider so the engine can share its host's.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -137,10 +143,32 @@ fn main() {
         eprintln!("drift-gpui: {message}");
         std::process::exit(2);
     });
+    // Two engines on one `drift.db` would both think they own it.
+    let again = match instance::launch(&args.data_dir, args.installed) {
+        Launch::First(again) => again,
+        Launch::Again => return,
+        Launch::Older => return alert("An older Drift is still running. Close it, then open Drift again."),
+    };
     let local = engine::Local::open(&args.data_dir, args.app_accounts).unwrap_or_else(|error| {
-        eprintln!("drift-gpui: {error}");
+        alert(&format!("Drift could not start: {error}"));
         std::process::exit(1);
     });
     let remote = local.remote();
-    app::run(engine::Client::new(local), remote, args);
+    app::run(engine::Client::new(local), remote, (args, again));
+}
+
+/// Says `text` where there is no window of Drift's to say it in.
+fn alert(text: &str) {
+    eprintln!("drift-gpui: {text}");
+    #[cfg(all(windows, not(debug_assertions)))]
+    // SAFETY: both strings outlive the call, which returns once the box is closed.
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MessageBoxW};
+        MessageBoxW(
+            None,
+            &windows::core::HSTRING::from(text),
+            windows::core::w!("Drift"),
+            MB_ICONWARNING,
+        );
+    }
 }

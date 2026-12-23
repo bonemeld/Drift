@@ -163,7 +163,8 @@ pub struct Shell {
     pub logos: crate::logos::Logos,
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: String,
-    _subscriptions: Vec<Subscription>,
+    pub settling: crate::placement::Settling,
+    pub subscriptions: Vec<Subscription>,
 }
 
 pub struct Notice {
@@ -177,15 +178,22 @@ const WINDOW: gpui_kit::Size<gpui_kit::Pixels> = gpui_kit::Size {
     height: gpui_kit::px(820.),
 };
 
-/// Who notifications come from; not the 2.6 line's `dev.drift.app`, which may be running too.
-const IDENTITY: &str = "dev.drift.next";
-
-pub fn run(client: Client, (remote, signals): (Remote, UnboundedReceiver<Signal>), args: Args) {
+pub fn run(
+    client: Client,
+    (remote, signals): (Remote, UnboundedReceiver<Signal>),
+    (args, mut again): (Args, UnboundedReceiver<()>),
+) {
     gpui_kit::application()
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            cx.set_app_identity(IDENTITY, "Drift");
+            cx.set_app_identity(args.identity, "Drift");
+            let closing = remote.clone();
+            cx.on_app_quit(move |_| {
+                closing.close();
+                async {}
+            })
+            .detach();
             let mut args = args;
             let prefs = Prefs::load(&args.data_dir);
             if args.theme.is_empty() {
@@ -195,24 +203,36 @@ pub fn run(client: Client, (remote, signals): (Remote, UnboundedReceiver<Signal>
             crate::design::type_::set_code(prefs.code);
             crate::design::set_sizes(prefs.sizes);
             color::apply(&args.theme, prefs.accent.as_deref(), cx);
+            let placed = prefs
+                .window
+                .as_ref()
+                .filter(|_| args.snapshot.is_none())
+                .and_then(|saved| crate::placement::restored(saved, cx));
+            let (placed, screen) = placed.unzip();
             let options = WindowOptions {
+                display_id: screen,
                 titlebar: Some(TitlebarOptions {
                     title: Some("Drift".into()),
                     appears_transparent: true,
                     traffic_light_position: None,
                 }),
                 // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
-                window_bounds: Some(WindowBounds::Windowed(match args.snapshot {
-                    Some(_) => Bounds::new(Default::default(), WINDOW),
-                    None => Bounds::centered(None, WINDOW, cx),
-                })),
-                window_min_size: Some(size(gpui_kit::px(900.), gpui_kit::px(560.))),
+                window_bounds: placed.or_else(|| {
+                    Some(WindowBounds::Windowed(match args.snapshot {
+                        Some(_) => Bounds::new(Default::default(), WINDOW),
+                        None => Bounds::centered(None, WINDOW, cx),
+                    }))
+                }),
+                window_min_size: Some(size(
+                    gpui_kit::px(crate::placement::LEAST.0),
+                    gpui_kit::px(crate::placement::LEAST.1),
+                )),
                 // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
                 show: args.snapshot.is_none(),
                 focus: args.snapshot.is_none(),
                 ..Default::default()
             };
-            gpui_kit::open_window(options, cx, move |window, cx| {
+            let (window, _) = gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
                     let shell = Shell::new((client, remote), &args, window, cx);
                     // A snapshot never takes the port, which a running Drift may be using.
@@ -221,6 +241,13 @@ pub fn run(client: Client, (remote, signals): (Remote, UnboundedReceiver<Signal>
                 })
             })
             .expect("the window opens");
+            // Opened a second time, Drift shows the window it has.
+            cx.spawn(async move |cx| {
+                while again.recv().await.is_some() {
+                    window.update(cx, |_, window, _| window.activate_window()).ok();
+                }
+            })
+            .detach();
         });
 }
 
@@ -407,9 +434,13 @@ impl Shell {
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
             logos: Default::default(),
             placeholder: t("prompt.placeholder.simple").into(),
-            _subscriptions: subscriptions,
+            settling: None,
+            subscriptions,
         };
         shell.listen(cx);
+        if args.snapshot.is_none() {
+            shell.follow_window(window, cx);
+        }
         Self::answer_notifications(window, cx);
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {

@@ -26,6 +26,8 @@ pub struct Prefs {
     pub collapsed: BTreeSet<String>,
     /// Workspaces in the order the user dragged them into; one this does not name sits above them.
     pub order: Vec<String>,
+    /// Where the window was last.
+    pub window: Option<crate::placement::Placement>,
     /// The sidebar is out of the way.
     pub sidebar_hidden: bool,
     /// The sidebar's width in points, once the user has dragged its edge.

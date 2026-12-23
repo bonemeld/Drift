@@ -38,6 +38,15 @@ impl Remote {
         (remote, heard)
     }
 
+    /// Closes everything this process keeps open, as Drift closes: the gateway, background commands and browsers.
+    pub fn close(&self) {
+        if let Some(access) = self.access.get() {
+            access.close();
+        }
+        self.engine.processes.stop_all();
+        self.engine.browsers.stop_all();
+    }
+
     /// Does `act` on the engine's runtime, which the gateway's connections live on.
     pub fn run<T, F>(&self, act: impl FnOnce(Arc<RemoteAccess>) -> F + Send + 'static) -> Pending<Result<T, Error>>
     where

@@ -5,6 +5,25 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 fn main() {
+    details();
+    words();
+}
+
+/// The exe's icon, name and version.
+fn details() {
+    const ICON: &str = "../../src-tauri/icons/icon.ico";
+    println!("cargo:rerun-if-changed={ICON}");
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
+        winresource::WindowsResource::new()
+            .set_icon(ICON)
+            .set("ProductName", "Drift")
+            .set("FileDescription", "Drift")
+            .compile()
+            .expect("the exe's details compile");
+    }
+}
+
+fn words() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/i18n/en.ts");
     println!("cargo:rerun-if-changed={}", source.display());
     let text = std::fs::read_to_string(&source).expect("src/i18n/en.ts is read");

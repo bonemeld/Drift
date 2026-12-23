@@ -211,6 +211,13 @@ composer, and nothing else.
 - Drafts (`drafts.rs`): each conversation, and each workspace's next one, keeps its own text, files and comments while another is open. Up in an empty composer brings back the last 100 prompts sent, and Down goes forward again.
 - Dictation (`voice/`, off until turned on in Settings > Voice): a microphone button listens over WASAPI at 16 kHz, cuts what it hears where the speaker pauses (`phrases.rs`), and puts each phrase into the draft it was spoken into, in order. A quiet microphone in a silent room is still heard, because the level that counts as speech follows the room's hum. A phrase that could not be transcribed waits with Retry and Discard. The engine transcribes, on this computer or with a provider.
 - Reads a reply aloud (`voice/reading.rs`) with Windows' own voices or a provider's, on its button or as each reply finishes: prose only, code blocks and tables named, paths by file name (`speakable.rs`). A new prompt, Stop, or another conversation ends it. Snapshot builds play muted.
+- Runs once to a data folder: opening Drift again brings the running window to the front, and the installed app will
+  not start beside a running 2.6 on the same data.
+- Opens its window where it was left, on the same screen, at the same size and maximized or not, as long as enough of
+  its top edge is still on a screen to drag it by.
+- Uses the installed app's data, sign-ins and notification identity only when it is the installed copy (an
+  `uninstall.exe` beside the exe); a build run from anywhere else keeps its own in `%LOCALAPPDATA%\drift-gpui`.
+- Stops the gateway, background commands and browsers as it closes.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
