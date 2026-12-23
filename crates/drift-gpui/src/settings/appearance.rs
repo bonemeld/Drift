@@ -9,6 +9,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _, rgb,
 };
 
+use super::colors::{Colors, customised};
 use super::rows;
 use crate::app::Shell;
 use crate::design::color::{self, ACCENTS, BASES};
@@ -109,7 +110,15 @@ fn said(key: &str) -> SharedString {
     find(key).map_or_else(|| key.to_string().into(), Into::into)
 }
 
-pub fn render(shell: &Shell, faces: &Faces, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(
+    shell: &Shell,
+    (faces, colors): (&Faces, &Colors),
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let own = customised(shell).then(|| colors.palette(shell, cx));
+    let mut personal = colors.backdrop(shell, cx);
+    personal.push(corners(shell, cx));
     let face = face_row(
         "ui-font",
         (
@@ -122,11 +131,14 @@ pub fn render(shell: &Shell, faces: &Faces, window: &mut Window, cx: &mut Contex
         .flex()
         .flex_col()
         .gap(px(20.))
-        .child(rows::group(t("settings.general.row.theme.title"), [gallery(shell, cx)]))
-        .child(rows::group(t("drift.accent.title"), [accents(shell, cx)]))
+        .child(rows::group(
+            t("settings.general.row.theme.title"),
+            [gallery(shell, cx)].into_iter().chain(own),
+        ))
+        .child(rows::group(t("drift.accent.title"), [accents(shell, colors, cx)]))
         .child(rows::group(t("drift.settings.typography"), [face]))
         .child(rows::group(t("drift.textSize.title"), sizes(shell, cx)))
-        .child(rows::group(t("drift.personalize.title"), [corners(shell, cx)]))
+        .child(rows::group(t("drift.personalize.title"), personal))
         .child(super::thinking::render(&shell.prefs.look, window, cx))
         .child(super::thinking::cards(&shell.prefs.cards, cx))
         .into_any_element()
@@ -194,10 +206,8 @@ fn corners(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
 /// Every base as a small window in its own colours and the chosen accent.
 fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     let accent = shell.prefs.accent.as_deref();
-    let cards = BASES.iter().map(|base| {
-        let tokens = base.tokens;
-        let on = shell.theme == base.id || (shell.theme.is_empty() && base.id == BASES[0].id);
-        let id = base.id;
+    let cards = color::bases().map(|(id, tokens)| {
+        let on = shell.theme == id || (shell.theme.is_empty() && id == BASES[0].id);
         let window = div()
             .flex()
             .h(px(64.))
@@ -262,10 +272,11 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-/// Auto, which is the base's own, then every named accent.
-fn accents(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
+/// Auto, which is the base's own, then every named accent and one of the user's own.
+fn accents(shell: &Shell, colors: &Colors, cx: &mut Context<Shell>) -> AnyElement {
     let tokens = color::base(&shell.theme);
     let chosen = shell.prefs.accent.clone().unwrap_or_default();
+    let own = chosen.starts_with('#');
     let swatch = |key: &'static str, shade: u32, cx: &mut Context<Shell>| {
         let on = chosen == key;
         let label = said(&format!("drift.accent.{}", if key.is_empty() { "auto" } else { key }));
@@ -304,6 +315,14 @@ fn accents(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                 .text_color(color::ink_muted())
                 .child(t("drift.accent.description")),
         )
-        .child(div().flex().flex_wrap().gap(px(8.)).children(dots))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .children(dots)
+                .child(colors.accent(own)),
+        )
         .into_any_element()
 }

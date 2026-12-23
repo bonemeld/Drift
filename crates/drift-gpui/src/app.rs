@@ -166,6 +166,8 @@ pub struct Shell {
     pub settling: crate::placement::Settling,
     /// This is the installed app, which can update itself.
     pub installed: bool,
+    /// The user's picture behind the conversation.
+    pub backdrop: Option<Arc<gpui_kit::RenderImage>>,
     /// A newer version, once one is found.
     pub update: Option<crate::update::Offer>,
     pub subscriptions: Vec<Subscription>,
@@ -206,6 +208,7 @@ pub fn run(
             crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
             crate::design::type_::set_code(prefs.code);
             crate::design::set_sizes(prefs.sizes);
+            color::set_custom(&prefs.custom_theme);
             color::apply(&args.theme, prefs.accent.as_deref(), cx);
             let placed = prefs
                 .window
@@ -246,6 +249,14 @@ pub fn run(
             })
             .expect("the window opens");
             crate::startup::mark("window open");
+            let (read, mut colored) = tokio::sync::mpsc::unbounded_channel();
+            crate::highlight::start(read);
+            cx.spawn(async move |cx| {
+                while colored.recv().await.is_some() {
+                    cx.update(|cx| cx.refresh_windows());
+                }
+            })
+            .detach();
             // Opened a second time, Drift shows the window it has.
             cx.spawn(async move |cx| {
                 while again.recv().await.is_some() {
@@ -441,10 +452,12 @@ impl Shell {
             placeholder: t("prompt.placeholder.simple").into(),
             settling: None,
             installed: args.installed,
+            backdrop: None,
             update: None,
             subscriptions,
         };
         shell.listen(cx);
+        shell.read_backdrop(cx);
         window.on_next_frame(|_, _| crate::startup::mark("first frame"));
         if args.snapshot.is_none() {
             shell.follow_window(window, cx);
@@ -669,6 +682,7 @@ impl Shell {
         crate::design::type_::set_faces(self.prefs.ui_font.as_deref(), self.prefs.code_font.as_deref());
         crate::design::type_::set_code(self.prefs.code);
         crate::design::set_sizes(self.prefs.sizes);
+        color::set_custom(&self.prefs.custom_theme);
         color::apply(&self.theme, self.prefs.accent.as_deref(), cx);
         let style = crate::transcript::Transcript::style_now(cx);
         self.transcript
@@ -1556,12 +1570,14 @@ impl Render for Shell {
             });
         }
         let chat = div()
+            .relative()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
             .bg(color::bg())
+            .children(self.render_backdrop())
             .child(self.render_header(cx))
             .child(
                 div()

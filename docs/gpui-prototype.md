@@ -226,6 +226,11 @@ composer, and nothing else.
   startup"), offers it in the title bar, and on a click downloads the installer, checks its signature and version against
   the key releases are signed with, and hands over to it.
 - Shows an orchestrator's status as a note under its reply, not as the block it wrote for the engine.
+- Takes colours of the user's own: an accent from a picker, and a Custom base mixed from three colours, which can
+  start as a copy of any other base. A picture can lie behind the conversation, with how much of it shows and how
+  blurred it is; it is kept in the data folder, scaled down.
+- Colours code in diffs as well as in replies, in six palettes (Code, Syntax theme). Diffs are read on a thread of
+  their own and drawn plain until then; HLSL and Slang are read as C++.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -121,6 +121,10 @@ fn theme(kept: &Kept, prefs: &mut Prefs) {
     };
     prefs.ui_font = kept.text("drift.theme.uiFont");
     prefs.code_font = kept.text("drift.theme.codeFont");
+    kept.put("drift.theme.custom", &mut prefs.custom_theme);
+    kept.put("drift.code.syntaxTheme", &mut prefs.code.syntax);
+    kept.put("drift.backdrop.dim", &mut prefs.backdrop.dim);
+    kept.put("drift.backdrop.blur", &mut prefs.backdrop.blur);
     kept.put("drift.code.fontSize", &mut prefs.code.font_size);
     kept.put("drift.code.tabWidth", &mut prefs.code.tab_width);
     kept.put("drift.code.wordWrap", &mut prefs.code.word_wrap);
@@ -204,6 +208,19 @@ fn voice(kept: &Kept, prefs: &mut Prefs) {
     voice.voices.remove(drift_engine::voice::LOCAL);
 }
 
+/// Its background picture, kept inside its settings, as the file this version draws; whether there is one.
+fn own_backdrop(kept: &Kept, folder: &Path) -> bool {
+    kept.text("drift.backdrop.image")
+        .and_then(|url| from_url(&url))
+        .is_some_and(|picture| crate::backdrop::keep(&picture, folder).is_ok())
+}
+
+/// The bytes a `data:` URL holds.
+fn from_url(url: &str) -> Option<Vec<u8>> {
+    let (_, encoded) = url.split_once(";base64,")?;
+    base64::engine::general_purpose::STANDARD.decode(encoded).ok()
+}
+
 /// Its own sound, kept inside its settings, as the file this version plays: the file's name.
 fn own_sound(kept: &Kept, sounds: &Path) -> Option<String> {
     let mut url = String::new();
@@ -212,8 +229,7 @@ fn own_sound(kept: &Kept, sounds: &Path) -> Option<String> {
     kept.part("drift.notifications.customSound", "name", &mut name);
     let name = Path::new(&name).file_name()?.to_str()?;
     sound::mime(Path::new(name))?;
-    let (_, encoded) = url.split_once(";base64,")?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(encoded).ok()?;
+    let bytes = from_url(&url)?;
     std::fs::create_dir_all(sounds).ok()?;
     std::fs::write(sounds.join(name), bytes).ok()?;
     Some(name.to_string())
@@ -327,6 +343,7 @@ pub fn carry_over(data_dir: &Path, web: &Path) -> Left {
     let mut carried = prefs(&kept);
     let sounds = data_dir.join("sounds");
     carried.alerts.custom = own_sound(&kept, &sounds);
+    carried.backdrop.on = own_backdrop(&kept, data_dir);
     Prefs::load(data_dir).update(|prefs| prefs.replace(carried));
     left(&database).unwrap_or_default()
 }

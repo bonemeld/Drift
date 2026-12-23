@@ -164,7 +164,10 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             true => color::edge_strong(),
             false => color::edge(),
         })
-        .bg(color::surface())
+        .bg(match shell.backdrop {
+            Some(_) => color::surface().opacity(0.88),
+            None => color::surface(),
+        })
         .capture_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
             let keys = &event.keystroke;
             if keys.key == "enter" && keys.modifiers.alt && !keys.modifiers.control {

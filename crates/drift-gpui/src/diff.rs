@@ -1,11 +1,14 @@
 //! A proposed or made change, drawn from its unified diff as the Code settings say.
 
+use std::ops::Range;
+
 use gpui_kit::{
-    AnyElement, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
+    AnyElement, Div, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledText, div, prelude::FluentBuilder as _,
 };
 
-use crate::design::{color, corner_px, px, type_};
+use crate::design::{color, corner_px, px, syntax, type_};
+use crate::highlight;
 use crate::i18n::t_with;
 use crate::prefs::{Code, Indicator};
 
@@ -84,7 +87,51 @@ fn mark_color(kind: Kind) -> Option<Hsla> {
     }
 }
 
-fn row(line: &Row<'_>, code: &Code) -> Div {
+/// The file a diff's own header says it changes.
+fn named(diff: &str) -> &str {
+    let header = diff.lines().find_map(|line| line.strip_prefix("+++ "));
+    header.map_or("", |path| path.trim_end())
+}
+
+/// Each row's text with its tabs set, and what its code is coloured in.
+fn colored(id: &SharedString, path: &str, rows: &[Row<'_>], code: &Code) -> Vec<StyledText> {
+    let texts: Vec<String> = rows.iter().map(|row| code.untab(row.text)).collect();
+    // Each side is read as the file it is: a removed line would otherwise break up the code around it.
+    let sides = [("new", Kind::Removed), ("old", Kind::Added)].map(|(side, other)| {
+        let mut whole = String::new();
+        let mut starts = vec![None; rows.len()];
+        for ((row, text), start) in rows.iter().zip(&texts).zip(&mut starts) {
+            if row.kind != other {
+                *start = Some(whole.len());
+                whole.push_str(text);
+                whole.push('\n');
+            }
+        }
+        (highlight::names(format!("{id}-{side}"), path, &whole), starts)
+    });
+    let styled = texts.into_iter().enumerate().map(|(at, text)| {
+        let (names, starts) = &sides[usize::from(rows[at].kind == Kind::Removed)];
+        let start = starts[at].unwrap_or_default();
+        let inks = inks(names, start..start + text.len());
+        StyledText::new(text).with_highlights(inks)
+    });
+    styled.collect()
+}
+
+/// The colours of the piece of a text at `within`, counted from its start.
+fn inks(names: &highlight::Names, within: Range<usize>) -> Vec<(Range<usize>, HighlightStyle)> {
+    let first = names.partition_point(|(range, _)| range.end <= within.start);
+    names[first..]
+        .iter()
+        .take_while(|(range, _)| range.start < within.end)
+        .map(|(range, name)| {
+            let range = range.start.max(within.start) - within.start..range.end.min(within.end) - within.start;
+            (range, syntax::ink(name).into())
+        })
+        .collect()
+}
+
+fn row(line: &Row<'_>, text: StyledText, code: &Code) -> Div {
     if line.kind == Kind::Gap {
         return div()
             .my(px(4.))
@@ -98,7 +145,7 @@ fn row(line: &Row<'_>, code: &Code) -> Div {
     } else {
         color::ink_muted()
     };
-    let text = div().pr(px(12.)).child(code.untab(line.text));
+    let text = div().pr(px(12.)).child(text);
     div()
         .flex()
         .pl(px(6.))
@@ -144,9 +191,12 @@ fn row(line: &Row<'_>, code: &Code) -> Div {
         })
 }
 
-/// `diff` as marked lines in a box that scrolls past `max_height`.
-pub fn unified(id: impl Into<ElementId>, diff: &str, max_height: f32) -> AnyElement {
+/// `diff`, a change to the file at `path`, as marked lines in a box that scrolls past `max_height`; without a path, to
+/// the one it names itself.
+pub fn unified(id: impl Into<SharedString>, path: &str, diff: &str, max_height: f32) -> AnyElement {
     let code = type_::code();
+    let id = id.into();
+    let path = if path.is_empty() { named(diff) } else { path };
     let rows = rows(diff);
     let cut = (rows.len() > MAX_LINES).then(|| {
         div().px(px(8.)).py(px(4.)).text_color(color::ink_faint()).child(t_with(
@@ -155,6 +205,8 @@ pub fn unified(id: impl Into<ElementId>, diff: &str, max_height: f32) -> AnyElem
         ))
     });
     let size = code.size();
+    let shown = &rows[..rows.len().min(MAX_LINES)];
+    let texts = colored(&id, path, shown, &code);
 
     div()
         .id(id)
@@ -167,7 +219,7 @@ pub fn unified(id: impl Into<ElementId>, diff: &str, max_height: f32) -> AnyElem
         .font_family(type_::code_font())
         .text_size(px(size))
         .line_height(px((size * 1.5).round()))
-        .children(rows.iter().take(MAX_LINES).map(|line| row(line, &code)))
+        .children(shown.iter().zip(texts).map(|(line, text)| row(line, text, &code)))
         .children(cut)
         .into_any_element()
 }
@@ -195,5 +247,13 @@ mod tests {
     #[test]
     fn a_bare_change_counts_from_one() {
         assert_eq!(rows("+a\n+b").last().and_then(|row| row.number), Some(2));
+    }
+
+    #[test]
+    fn a_line_has_the_colours_of_its_own_piece_of_the_text() {
+        let names = vec![(0..5, "keyword"), (6..12, "string"), (14..20, "comment")];
+        let ranges: Vec<_> = inks(&names, 8..16).into_iter().map(|(range, _)| range).collect();
+        assert_eq!(ranges, [0..4, 6..8]);
+        assert_eq!(named("--- a/x.rs\n+++ b/y.rs\n@@ -1 +1 @@"), "b/y.rs");
     }
 }

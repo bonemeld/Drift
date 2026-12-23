@@ -6,6 +6,7 @@ mod accounts;
 mod appearance;
 mod browser;
 mod code;
+mod colors;
 mod connect;
 mod fields;
 mod general;
@@ -168,6 +169,7 @@ pub struct Settings {
     /// What just went right.
     notice: Option<String>,
     faces: appearance::Faces,
+    colors: colors::Colors,
     /// The shortcut being changed.
     capture: Option<shortcuts::Capture>,
     /// The rows opened to show the panel under them.
@@ -217,6 +219,7 @@ impl Shell {
             error: None,
             notice: None,
             faces: appearance::Faces::new(&self.prefs, window, cx),
+            colors: colors::Colors::new(&self.prefs, window, cx),
             capture: None,
             unfolded: HashSet::new(),
             custom_timeout: false,
@@ -361,7 +364,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
 fn section(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     match settings.section {
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
-        Section::Appearance => appearance::render(shell, &settings.faces, window, cx),
+        Section::Appearance => appearance::render(shell, (&settings.faces, &settings.colors), window, cx),
         Section::Code => code::render(shell, &settings.faces, cx),
         Section::Notifications => notifications::render(shell, cx),
         Section::Voice => voice::render(shell, settings, window, cx),

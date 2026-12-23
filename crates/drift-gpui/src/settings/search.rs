@@ -76,6 +76,7 @@ const ROWS: [(Section, &[Row]); 18] = [
         &[
             ("settings.general.row.theme.title", ""),
             ("drift.accent.title", "drift.accent.description"),
+            ("drift.backdrop.title", "drift.backdrop.description"),
             ("drift.corners.title", "drift.corners.description"),
             ("drift.textSize.interface", "drift.textSize.interface.description"),
             ("drift.textSize.conversation", "drift.textSize.conversation.description"),
@@ -131,6 +132,7 @@ const ROWS: [(Section, &[Row]); 18] = [
                 "settings.general.row.font.title",
                 "settings.general.row.font.description",
             ),
+            ("drift.code.syntaxTheme.title", "drift.code.syntaxTheme.description"),
             ("drift.code.fontSize.title", "drift.code.fontSize.description"),
             ("drift.code.tabWidth.title", "drift.code.tabWidth.description"),
             ("drift.code.wordWrap.title", "drift.code.wordWrap.description"),

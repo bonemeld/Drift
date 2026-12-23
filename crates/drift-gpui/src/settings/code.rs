@@ -5,12 +5,13 @@ use std::rc::Rc;
 use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
 
 use crate::design::px;
+use crate::design::syntax::Syntax;
 
 use super::appearance::Faces;
-use super::rows::{self, Change};
+use super::rows::{self, Change, Dropdown};
 use crate::app::Shell;
 use crate::diff;
-use crate::i18n::{t, t_with};
+use crate::i18n::{find, t, t_with};
 use crate::prefs::{Code, Indicator};
 
 /// A small edit shown as the transcript shows diffs, so every setting below can be seen as it changes.
@@ -53,15 +54,39 @@ fn flip(field: fn(&mut Code) -> &mut bool) -> Change {
 
 pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyElement {
     let code = shell.prefs.code;
+    let palettes = Syntax::ALL
+        .into_iter()
+        .map(|(_, key)| {
+            let label = find(&format!("drift.code.theme.{key}")).unwrap_or(key);
+            (key.into(), label.into())
+        })
+        .collect();
+    let chosen = Syntax::ALL.iter().find(|(syntax, _)| *syntax == code.syntax);
+    let palette = rows::row(
+        "syntax-theme",
+        t("drift.code.syntaxTheme.title"),
+        t("drift.code.syntaxTheme.description"),
+    )
+    .child(rows::dropdown(
+        "syntax-theme-pick",
+        Dropdown::one(palettes, chosen.map_or("automatic", |(_, key)| key)),
+        Rc::new(|shell, key, cx| {
+            if let Some((syntax, _)) = Syntax::ALL.iter().find(|(_, known)| *known == key) {
+                shell.change_code(|code| code.syntax = *syntax, cx);
+            }
+        }),
+        cx,
+    ))
+    .into_any_element();
     let sample = div()
         .py(px(10.))
-        .child(diff::unified("code-sample", SAMPLE, 320.))
+        .child(diff::unified("code-sample", "greet.ts", SAMPLE, 320.))
         .into_any_element();
     div()
         .flex()
         .flex_col()
         .gap(px(20.))
-        .child(rows::group(t("drift.code.syntax"), [sample, faces.code_row()]))
+        .child(rows::group(t("drift.code.syntax"), [sample, palette, faces.code_row()]))
         .child(rows::group(t("drift.code.layout"), layout(&code, cx)))
         .child(rows::group(t("drift.code.diffs"), diffs(&code, cx)))
         .into_any_element()

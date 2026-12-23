@@ -532,6 +532,7 @@ pub(super) fn markdown(scene: &Scene, id: &str, text: &str) -> AnyElement {
 }
 
 fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement {
+    let text = &*crate::highlight::fences(text);
     let entity = scene.entity.downgrade();
     let follow =
         move |url: &SharedString, event: &gpui_kit::ClickEvent, _: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {

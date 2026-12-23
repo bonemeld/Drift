@@ -478,7 +478,7 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
         .diff
         .as_deref()
         .filter(|change| !change.is_empty())
-        .map(|change| div().mb(px(8.)).child(diff::unified("permit-diff", change, 320.)));
+        .map(|change| div().mb(px(8.)).child(diff::unified("permit-diff", "", change, 320.)));
 
     let card = div()
         .w_full()

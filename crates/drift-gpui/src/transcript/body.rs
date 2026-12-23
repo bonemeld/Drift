@@ -116,13 +116,16 @@ fn clip(text: &str, max: usize) -> String {
     }
 }
 
-/// The path of the file a call read or changed, above what it shows.
-fn path_line(call: &Call) -> Option<AnyElement> {
-    let path = call
-        .file_changes()
+/// The file a call read or changed.
+fn path_of<'a>(call: &Call<'a>) -> &'a str {
+    call.file_changes()
         .first()
-        .map(|file| file.file_path.as_str())
-        .unwrap_or_else(|| call.text("filePath"));
+        .map_or_else(|| call.text("filePath"), |file| file.file_path.as_str())
+}
+
+/// Its path, above what the call shows.
+fn path_line(call: &Call) -> Option<AnyElement> {
+    let path = path_of(call);
     (!path.is_empty()).then(|| {
         div()
             .px(px(4.))
@@ -154,6 +157,7 @@ fn patch(row: &PartRow, call: &Call) -> AnyElement {
             )
             .child(diff::unified(
                 SharedString::from(format!("patch-{}-{index}", row.id)),
+                &file.file_path,
                 &file.patch,
                 320.,
             ))
@@ -192,11 +196,13 @@ fn change(row: &PartRow, call: &Call) -> Option<AnyElement> {
         (call.name == "write" && !content.is_empty()).then(|| added(content))
     };
     let patch = call.diff().map(str::to_string).or_else(written)?;
+    let path = path_of(call);
     Some(
         div()
             .children(path_line(call))
             .child(diff::unified(
                 SharedString::from(format!("diff-{}", row.id)),
+                path,
                 &patch,
                 320.,
             ))

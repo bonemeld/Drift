@@ -9,6 +9,7 @@ use drift_types::turn::present;
 use serde::{Deserialize, Serialize};
 
 use crate::alerts::Kind;
+use crate::design::syntax::Syntax;
 
 const FILE: &str = "ui.json";
 
@@ -61,6 +62,10 @@ pub struct Prefs {
     pub cards: Cards,
     /// The accent by name or `#rrggbb`; none is the base's own.
     pub accent: Option<String>,
+    /// The colours of the custom base.
+    pub custom_theme: crate::design::color::Custom,
+    /// The picture behind the conversation.
+    pub backdrop: crate::backdrop::Backdrop,
     /// The faces the user chose for the interface and for code; none is the default.
     pub ui_font: Option<String>,
     pub code_font: Option<String>,
@@ -265,6 +270,7 @@ pub struct Code {
     pub diff_word_wrap: bool,
     pub diff_line_numbers: bool,
     pub diff_indicator: Indicator,
+    pub syntax: Syntax,
 }
 
 impl Code {
@@ -275,6 +281,7 @@ impl Code {
         diff_word_wrap: false,
         diff_line_numbers: true,
         diff_indicator: Indicator::Background,
+        syntax: Syntax::Automatic,
     };
     pub const SIZES: [u8; 6] = [11, 12, 13, 14, 15, 16];
     pub const TABS: [u8; 3] = [2, 4, 8];
@@ -366,6 +373,11 @@ impl Prefs {
     pub fn replace(&mut self, other: Self) {
         let path = std::mem::take(&mut self.path);
         *self = Self { path, ..other };
+    }
+
+    /// The folder the preferences are in, where what they name is kept too.
+    pub fn folder(&self) -> PathBuf {
+        self.path.parent().map(Path::to_path_buf).unwrap_or_default()
     }
 
     /// The folder the user's own sounds are kept in, beside the preferences.

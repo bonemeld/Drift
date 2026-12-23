@@ -15,7 +15,7 @@ path = "src/main.rs"
 [features]
 # `--snapshot FILE.png` draws the window offscreen through the kit's test support: how changes are checked
 # without capturing the screen.
-snapshot = ["gpui-kit/test-support", "dep:image"]
+snapshot = ["gpui-kit/test-support"]
 # Debug builds run under `dx serve --hot-patch` take each saved change to a view without restarting.
 hot = ["gpui/hot-reload"]
 
@@ -26,11 +26,15 @@ drift-pairing = { path = "../drift-pairing" }
 drift-remote = { path = "../drift-remote" }
 drift-types = { path = "../drift-types" }
 gpui-kit = { version = "0.12", features = ["syntect"] }
+# Already built for the kit, which colours only its own code blocks.
+syntect = { version = "5.3", default-features = false, features = ["parsing"] }
+two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
 # Already built for the kit's Markdown; only to read a reply aloud without its marks.
 markdown = "1"
 # Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
 gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
-image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+# Already built for GPUI; scales and blurs the picture behind the conversation.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 # Checks a downloaded update against the key releases are signed with.
 minisign-verify = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }

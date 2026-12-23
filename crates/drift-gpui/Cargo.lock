@@ -2307,8 +2307,10 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "syntect",
  "time",
  "tokio",
+ "two-face",
  "windows 0.62.2",
  "winresource",
 ]
