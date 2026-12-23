@@ -112,7 +112,9 @@ fn gateway() -> Router {
     Router::new()
         .route(
             "/auth/options",
-            get(|| async { axum::Json(json!({ "api": 1, "version": "test", "computer": "PC" })) }),
+            get(|| async {
+                axum::Json(json!({ "api": drift_pairing::API_VERSION, "version": "test", "computer": "PC" }))
+            }),
         )
         .route("/auth/me", get(|| async { "{}" }))
         .route("/auth/logout", axum::routing::post(|| async { StatusCode::NO_CONTENT }))
