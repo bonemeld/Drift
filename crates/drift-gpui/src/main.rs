@@ -62,6 +62,7 @@ mod sound;
 #[cfg(feature = "snapshot")]
 mod stage;
 mod startup;
+mod taskbar;
 mod thinking;
 mod tools;
 mod transcript;

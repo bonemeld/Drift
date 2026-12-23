@@ -376,6 +376,15 @@ pub fn accent_for(tokens: &Tokens, accent: Option<&str>) -> u32 {
     hex(accent).unwrap_or(tokens.accent)
 }
 
+/// The accent in use, in its shade for a light or a dark surface that is not the app's own.
+pub fn accent_on(light_surface: bool) -> u32 {
+    let accent = now().accent;
+    let pair = ACCENTS
+        .iter()
+        .find(|(_, dark, light)| [*dark, *light].contains(&accent));
+    pair.map_or(accent, |(_, dark, light)| if light_surface { *light } else { *dark })
+}
+
 /// Makes `base` the theme in `accent`, an unknown name the default, and sets the kit's own widgets to match.
 pub fn apply(base_id: &str, chosen: Option<&str>, cx: &mut App) {
     let mut tokens = base(base_id);

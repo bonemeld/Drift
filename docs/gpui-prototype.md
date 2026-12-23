@@ -231,6 +231,10 @@ composer, and nothing else.
   blurred it is; it is kept in the data folder, scaled down.
 - Colours code in diffs as well as in replies, in six palettes (Code, Syntax theme). Diffs are read on a thread of
   their own and drawn plain until then; HLSL and Slang are read as C++.
+- Fades a reply's words in as they are written, at a speed the user picks; code blocks have a Copy button and scroll
+  sideways unless Wrap code is on; Page Up and Page Down in the composer turn the conversation's pages; a short
+  citation such as `mod.rs:12` opens the one file the conversation touched that ends so; cards over the composer tuck
+  behind it or stand apart; the taskbar icon is the logo in the accent, in the shade the taskbar's own colour needs.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

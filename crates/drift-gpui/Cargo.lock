@@ -2299,6 +2299,7 @@ dependencies = [
  "image",
  "markdown",
  "minisign-verify",
+ "raw-window-handle",
  "reqwest",
  "rusqlite",
  "rust-embed",

@@ -254,7 +254,12 @@ impl Shell {
                 let named = PathBuf::from(&path);
                 let resolved = match named.is_absolute() {
                     true => Some(named),
-                    false => base.or_else(|| self.workspace_root(cx)).map(|root| root.join(&path)),
+                    false => {
+                        let direct = base.or_else(|| self.workspace_root(cx)).map(|root| root.join(&path));
+                        let touched = direct.as_ref().is_none_or(|direct| !direct.exists());
+                        let touched = touched.then(|| self.transcript.read(cx).touched(&path)).flatten();
+                        touched.or(direct)
+                    }
                 };
                 if let Some(resolved) = resolved {
                     self.preview_file(resolved, line, window, cx);

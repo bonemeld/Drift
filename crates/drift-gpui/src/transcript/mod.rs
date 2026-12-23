@@ -22,8 +22,10 @@ mod shell;
 mod tool;
 mod tool_move;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -34,13 +36,15 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, HighlightStyle,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, ScrollHandle, SharedString,
-    StyleRefinement, Styled as _, Task, Window, div,
+    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, HighlightStyle,
+    InteractiveElement as _, IntoElement, Overflow, ParentElement as _, Pixels, PlatformInput, Render, RenderImage,
+    ScrollDelta, ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled as _, Task, Window, canvas, div,
+    point,
 };
 
-use crate::design::{color, px};
+use crate::design::{color, px, type_};
 use crate::engine::Client;
+use crate::tools::Call;
 use crate::work::Activity;
 use drift_engine::session::tasks::TaskRecord;
 use groups::{At, Group};
@@ -96,6 +100,8 @@ pub struct Transcript {
     fold: groups::Fold,
     /// How calls, summaries and edited files show, as the user set.
     look: crate::prefs::Look,
+    /// Where the transcript was drawn last.
+    bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Findings the user dismissed in the review panel, by id, which no longer count as open.
     dismissed: HashSet<String>,
     /// The turn is waiting to try its request again, as the engine last said.
@@ -239,6 +245,7 @@ impl Transcript {
             images: RefCell::default(),
             fold: groups::Fold::new(false),
             look: crate::prefs::Look::default(),
+            bounds: Rc::default(),
             dismissed: HashSet::new(),
             retry: None,
             spawned: false,
@@ -320,6 +327,13 @@ impl Transcript {
 
     /// Markdown as the theme in use draws it.
     pub fn style_now(cx: &App) -> TextViewStyle {
+        let mut code_block = StyleRefinement::default();
+        if !type_::code().word_wrap {
+            // A row of its own width, which the block then scrolls to.
+            code_block = code_block.flex().whitespace_nowrap();
+            code_block.overflow.x = Some(Overflow::Scroll);
+            code_block.overflow.y = Some(Overflow::Scroll);
+        }
         TextViewStyle {
             inline_code: HighlightStyle {
                 color: Some(color::accent()),
@@ -328,8 +342,43 @@ impl Transcript {
             is_dark: cx.theme().mode.is_dark(),
             paragraph_gap: gpui_kit::rems(0.7),
             highlight_theme: cx.theme().highlight_theme.clone(),
+            code_block,
             ..Default::default()
         }
+    }
+
+    /// Where the transcript was drawn last.
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds.get()
+    }
+
+    /// The file `cited` is the end of, among those the newest message to touch one so named touched.
+    pub fn touched(&self, cited: &str) -> Option<PathBuf> {
+        self.messages.iter().rev().find_map(|message| {
+            let calls = message.parts.iter().filter_map(|part| Call::of(&part.part));
+            let files: Vec<&str> = calls.flat_map(|call| call.edited_paths()).collect();
+            crate::links::meant(cited, files).map(PathBuf::from)
+        })
+    }
+
+    /// The part being written now, by id.
+    fn live_part(&self) -> Option<&str> {
+        let last = self.messages.last().filter(|_| self.running)?;
+        let writing = last.info.role == Role::Assistant && last.info.finished_at.is_none();
+        last.parts.last().filter(|_| writing).map(|part| part.id.as_str())
+    }
+
+    /// Turns a page of a transcript at `bounds` up or down, as the wheel would, by the edge where nothing else scrolls.
+    pub fn page(bounds: Bounds<Pixels>, up: bool, window: &Window, cx: &mut App) {
+        let page = bounds.size.height * 0.85;
+        let event = ScrollEvent {
+            position: point(bounds.left() + px(4.), bounds.center().y),
+            delta: ScrollDelta::Pixels(point(px(0.), if up { page } else { -page })),
+            ..Default::default()
+        };
+        window.defer(cx, move |window, cx| {
+            window.dispatch_event(PlatformInput::Scroll(event), cx);
+        });
     }
 
     pub fn session_id(&self) -> Option<&str> {
@@ -1171,6 +1220,13 @@ impl Render for Transcript {
         .with_row_style(StyleRefinement::default().pb(px(0.)))
         .with_content_style(StyleRefinement::default().pt(px(20.)).pb(px(24.)));
 
-        div().size_full().min_h_0().child(rows)
+        let bounds = self.bounds.clone();
+        let measure = canvas(move |now, _, _| bounds.set(now), |_, (), _, _| {});
+        div()
+            .relative()
+            .size_full()
+            .min_h_0()
+            .child(measure.absolute().size_full())
+            .child(rows)
     }
 }

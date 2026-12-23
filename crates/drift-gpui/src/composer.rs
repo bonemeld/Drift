@@ -1,7 +1,7 @@
 //! The composer: the text box, and under it the agent, model and level, then attach and send or stop.
 
 use gpui_kit::base::Popup;
-use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MoveUp, Paste, Textarea};
+use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MovePageDown, MovePageUp, MoveUp, Paste, Textarea};
 use gpui_kit::{
     Anchor, AnyElement, ClickEvent, Context, Div, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
     KeyDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
@@ -11,6 +11,7 @@ use gpui_kit::{
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{Area, color, corner_px, icon_px, motion, px, text_in, text_px};
+use crate::dock::stacked;
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 use crate::{mention, slash};
@@ -195,6 +196,9 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         )
         .child(toolbar)
         .children(drop);
+    let field = field
+        .capture_action(cx.listener(|shell, _: &MovePageUp, window, cx| shell.page(true, window, cx)))
+        .capture_action(cx.listener(|shell, _: &MovePageDown, window, cx| shell.page(false, window, cx)));
     let field = match (panel.is_some(), shell.aside.is_some()) {
         (true, _) => menu_keys(field, cx),
         (false, true) => field.capture_action(cx.listener(|shell, _: &Escape, _, cx| {
@@ -222,8 +226,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex_col()
         .items_center()
         .children(notice)
-        .children(crate::aside::render(shell, open.as_deref(), cx))
         .children(crate::queue::render(shell, open.as_deref(), cx))
+        .children(crate::aside::render(shell, open.as_deref(), cx))
         .children(docks)
         .children(undone)
         .children(cards)
@@ -235,6 +239,14 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                     .when_some(panel, |popup, panel| popup.content(panel)),
             ),
         )
+}
+
+impl Shell {
+    fn page(&self, up: bool, window: &Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let bounds = self.transcript.read(cx).bounds();
+        crate::transcript::Transcript::page(bounds, up, window, cx);
+    }
 }
 
 /// The keys a list over the composer takes while it is up: Up, Down, Tab and Escape; Enter comes through `send`.
@@ -336,10 +348,9 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     });
 
     Some(
-        div()
+        stacked(div(), shell.prefs.cards.separate)
             .w_full()
             .max_w(px(COLUMN))
-            .mb(px(8.))
             .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge())

@@ -21,6 +21,7 @@ use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, corner_px, icon_px, motion, px, text_px, type_};
 use crate::diff;
+use crate::dock::{TUCK, stacked};
 use crate::i18n::{t, t_with};
 
 /// What a conversation waits on the user for, as its sidebar row says.
@@ -322,7 +323,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let mut cards = Vec::new();
     if let Some(request) = shell.attention.permissions.first() {
         let thread = thread_link(shell, &request.session_id, open.as_deref(), cx);
-        cards.push(permission_card(request, thread, cx));
+        cards.push(permission_card(request, thread, shell.prefs.cards.separate, cx));
     }
     if let Some(request) = shell.attention.question() {
         let thread = thread_link(shell, &request.session_id, open.as_deref(), cx);
@@ -409,7 +410,12 @@ fn reason(reason: Reason) -> &'static str {
     })
 }
 
-fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: &mut Context<Shell>) -> AnyElement {
+fn permission_card(
+    request: &PermissionRequest,
+    thread: Option<AnyElement>,
+    separate: bool,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let ask = &request.ask;
     // A call with no description of its own is titled with its target; that is shown once, below.
     let title = (ask.title != ask.pattern).then(|| ask.title.clone());
@@ -483,7 +489,6 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
     let card = div()
         .w_full()
         .max_w(px(crate::transcript::COLUMN))
-        .mb(px(8.))
         .rounded(corner_px(12.))
         .border_1()
         .border_color(color::warn().opacity(0.4))
@@ -491,6 +496,7 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
         .shadow_lg()
         .px(px(12.))
         .py(px(10.))
+        .map(|card| stacked(card, separate).pb(px(if separate { 10. } else { 10. + TUCK })))
         .child(header)
         .children(target)
         .children(why)
@@ -544,10 +550,9 @@ fn question_card(
     };
     let draft = progress.draft();
 
-    let card = div()
+    let card = stacked(div(), shell.prefs.cards.separate)
         .w_full()
         .max_w(px(crate::transcript::COLUMN))
-        .mb(px(8.))
         .rounded(corner_px(12.))
         .border_1()
         .border_color(color::edge_strong())

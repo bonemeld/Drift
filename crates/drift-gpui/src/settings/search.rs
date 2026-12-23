@@ -27,6 +27,14 @@ const ROWS: [(Section, &[Row]); 18] = [
                 "drift.settings.dayDividers.title",
                 "drift.settings.dayDividers.description",
             ),
+            (
+                "drift.settings.responseAnimation.title",
+                "drift.settings.responseAnimation.description",
+            ),
+            (
+                "drift.settings.responseAnimation.speed.title",
+                "drift.settings.responseAnimation.speed.description",
+            ),
             ("drift.preview.settings.title", "drift.preview.settings.description"),
             (
                 "settings.updates.row.startup.title",
@@ -91,6 +99,10 @@ const ROWS: [(Section, &[Row]); 18] = [
             ),
             ("drift.settings.thinking", "drift.settings.thinking.preview.description"),
             ("drift.settings.waiting.title", "drift.settings.waiting.description"),
+            (
+                "drift.settings.composerCards.style.title",
+                "drift.settings.composerCards.style.description",
+            ),
             (
                 "drift.settings.composerCards.todos.title",
                 "drift.settings.composerCards.todos.description",

@@ -9,6 +9,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
+use crate::dock::stacked;
 use crate::i18n::t;
 use crate::transcript::COLUMN;
 
@@ -139,11 +140,10 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
             )
             .into_any_element(),
     };
-    let card = div()
+    let card = stacked(div(), shell.prefs.cards.separate)
         .id("aside")
         .w_full()
         .max_w(px(COLUMN))
-        .mb(px(8.))
         .rounded(corner_px(8.))
         .border_1()
         .border_color(color::accent().opacity(0.4))

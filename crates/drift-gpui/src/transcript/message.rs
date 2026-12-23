@@ -1,7 +1,9 @@
 //! One message's row: a person's prompt as a bubble, a reply as its text and tool rows in the order written.
 
+use std::time::Duration;
+
 use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, PartRow, Role};
-use gpui_kit::component::text::TextView;
+use gpui_kit::component::text::{TextView, TextViewMotion};
 use gpui_kit::{
     AnyElement, ClipboardItem, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, svg,
@@ -10,7 +12,7 @@ use gpui_kit::{
 use super::groups::{At, Group};
 use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, orchestrated, refusal, retry, tool};
 use crate::clock::time_of_day;
-use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, text_px};
+use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::search::highlighted;
 use crate::thinking;
@@ -531,6 +533,9 @@ pub(super) fn markdown(scene: &Scene, id: &str, text: &str) -> AnyElement {
     prose(scene, id, text, color::ink())
 }
 
+/// About how many characters a word and its space are.
+const WORD: u32 = 6;
+
 fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement {
     let text = &*crate::highlight::fences(text);
     let entity = scene.entity.downgrade();
@@ -541,6 +546,9 @@ fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement
                 entity.update(cx, |_, cx| cx.emit(link)).ok();
             }
         };
+    let look = &scene.transcript.look;
+    let live = look.reveal && motion::enabled() && scene.transcript.live_part() == Some(id);
+    let character = Duration::from_secs(1) / look.reveal_speed.max(1);
     div()
         .text_size(text_in(Area::Conversation, 15.))
         .line_height(text_in(Area::Conversation, 24.75))
@@ -551,6 +559,11 @@ fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement
                 None => TextView::markdown(SharedString::from(id.to_string()), text.to_string()),
             }
             .style(scene.transcript.style.clone())
+            .when(live, |words| {
+                let fade = TextViewMotion::default().with_stream_fade(character * 60);
+                words.motion(fade.with_stream_fade_stagger(character * WORD))
+            })
+            .code_block_actions(|block, _, _| code_corner(block.lang(), block.code()))
             .selectable(true)
             .on_link_click(follow)
             .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.))),
@@ -558,10 +571,30 @@ fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement
         .into_any_element()
 }
 
+/// A code block's corner: its language, and Copy.
+fn code_corner(language: Option<SharedString>, code: SharedString) -> Div {
+    let copy = action(
+        "copy-code".into(),
+        "icons/copy.svg",
+        t("drift.markdown.copyCode").into(),
+    )
+    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(code.to_string())));
+    let language = language.unwrap_or_default();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(text_px(11.2))
+        .line_height(px(16.))
+        .font_family(type_::ui_font())
+        .text_color(color::ink_faint())
+        .child(crate::highlight::called(&language).to_string())
+        .child(copy)
+}
+
 /// What the model reasoned, folded to "Thought" and its heading; "Thinking", breathing, while it still writes it.
 fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
-    let message = &scene.transcript.messages[at.message];
-    let live = scene.transcript.running && message.info.finished_at.is_none() && at.part + 1 == message.parts.len();
+    let live = scene.transcript.live_part() == Some(&row.id);
     let open = scene.transcript.opened(&row.id).unwrap_or(false);
     let word = match live {
         true => {

@@ -1060,7 +1060,7 @@ export const drift = {
     "drift.skills.all": "Choose all",
     "drift.skills.none": "Choose none",
     "drift.skills.reinstall": "Reinstall",
-    "drift.skills.installed": "{{name}} is installed with {{count}} skills; they are offered from the next turn.",
+    "drift.skills.installed": "{{name}} is installed. Skills offered from the next turn: {{count}}.",
     "drift.skills.registrySearch": "Search skills",
     "drift.skills.registrySource":
         "From the Drift-Plugins registry on GitHub. A skill is Markdown the model reads; nothing runs.",
@@ -1859,7 +1859,7 @@ export const drift = {
     "drift.settings.thinking.preview.title": "Preview",
     "drift.settings.thinking.preview.description": "How a turn that is working looks in the transcript.",
     "drift.settings.thinking.style.title": "Style",
-    "drift.settings.thinking.style.description": "The animation before the text. Plugins can add their own.",
+    "drift.settings.thinking.style.description": "The animation before the text.",
     "drift.settings.thinking.style.orbs": "Orbs",
     "drift.settings.thinking.style.float": "Floating motes",
     "drift.settings.thinking.style.dots": "Dots",

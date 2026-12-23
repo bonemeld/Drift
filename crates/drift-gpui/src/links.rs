@@ -92,6 +92,26 @@ fn file(target: &str, fragment: Option<&str>) -> Link {
     Link::File { path, line }
 }
 
+/// The one of `files` a reply means by `cited`, the end of its path or all of it; none when several end so.
+pub fn meant<'a>(cited: &str, files: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    let key = |path: &str| path.replace('\\', "/").to_lowercase();
+    let cited = key(cited);
+    let cited = cited.trim_start_matches("./");
+    let mut found: Option<&str> = None;
+    for file in files {
+        let whole = key(file);
+        let fits = whole
+            .strip_suffix(cited)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('/'));
+        match found {
+            _ if !fits => {}
+            Some(other) if key(other) != whole => return None,
+            _ => found = Some(file),
+        }
+    }
+    found
+}
+
 /// What `raw`, a link's address as the reply wrote it, opens.
 pub fn classify(raw: &str) -> Link {
     if raw.is_empty() || raw.trim() != raw || raw.chars().any(char::is_control) {
@@ -130,7 +150,21 @@ pub fn classify(raw: &str) -> Link {
 
 #[cfg(test)]
 mod tests {
-    use super::{Link, classify};
+    use super::{Link, classify, meant};
+
+    #[test]
+    fn a_short_citation_means_the_one_file_that_ends_so() {
+        let files = [
+            "C:\\a\\src\\ui\\app.rs",
+            "C:/a/src/engine/mod.rs",
+            "c:/A/src/ui/App.rs",
+            "C:/a/src/ui/mod.rs",
+        ];
+        assert_eq!(meant("app.rs", files), Some(files[2]));
+        assert_eq!(meant("engine/mod.rs", files), Some(files[1]));
+        assert_eq!(meant("mod.rs", files), None);
+        assert_eq!(meant("pp.rs", files), None);
+    }
 
     fn file(path: &str, line: Option<u32>) -> Link {
         Link::File {

@@ -174,13 +174,23 @@ fn language(path: &str) -> &str {
     }
 }
 
-/// `text`, Markdown, with its fences of shader code named for what they are read as; every byte keeps its place.
+/// What a fence `language` is called: the shader languages by their own names, which [`fences`] took from them.
+pub fn called(language: &str) -> &str {
+    match language {
+        "hxx" => "hlsl",
+        "h++" => "slang",
+        language => language,
+    }
+}
+
+/// `text`, Markdown, with its fences of shader code under rarer names for what they are read as, C++; every byte
+/// keeps its place.
 pub fn fences(text: &str) -> Cow<'_, str> {
     if !text.contains("```hlsl") && !text.contains("```slang") {
         return text.into();
     }
-    text.replace("```hlsl", "```cpp ")
-        .replace("```slang", "```cpp  ")
+    text.replace("```hlsl", "```hxx ")
+        .replace("```slang", "```h++  ")
         .into()
 }
 
@@ -238,7 +248,7 @@ mod tests {
     #[test]
     fn code_is_named_by_its_files_ending() {
         assert_eq!(language("C:\\a\\shader.slang"), "cpp");
-        assert_eq!(fences("a\n```slang\nfloat4 b;\n```"), "a\n```cpp  \nfloat4 b;\n```");
+        assert_eq!(fences("a\n```slang\nfloat4 b;\n```"), "a\n```h++  \nfloat4 b;\n```");
         assert_eq!(language("src/Makefile"), "Makefile");
         assert_eq!(language("a/b.test.mts"), "ts");
 
@@ -257,7 +267,9 @@ mod tests {
         assert_eq!(named("hi"), Some("string"));
         assert_eq!(named("return"), Some("keyword"));
         assert_eq!(named("4"), Some("number"));
-        for language in ["rs", "tsx", "py", "glsl", "json", "toml", "cpp", "Makefile", "go", "cs"] {
+        for language in [
+            "hxx", "h++", "rs", "tsx", "py", "glsl", "json", "toml", "cpp", "Makefile", "go", "cs",
+        ] {
             assert!(syntax(&syntaxes, language).is_some(), "{language}");
         }
     }

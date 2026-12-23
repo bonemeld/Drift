@@ -242,6 +242,7 @@ pub fn run(
             let (window, _) = gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
                     let shell = Shell::new((client, remote), &args, window, cx);
+                    crate::taskbar::start(window, cx);
                     // A snapshot never takes the port, which a running Drift may be using.
                     shell.follow_remote(signals, args.snapshot.is_none(), window, cx);
                     shell
@@ -684,6 +685,7 @@ impl Shell {
         crate::design::set_sizes(self.prefs.sizes);
         color::set_custom(&self.prefs.custom_theme);
         color::apply(&self.theme, self.prefs.accent.as_deref(), cx);
+        crate::taskbar::paint(cx);
         let style = crate::transcript::Transcript::style_now(cx);
         self.transcript
             .update(cx, |transcript, cx| transcript.restyle(style, cx));

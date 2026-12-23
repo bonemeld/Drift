@@ -10,7 +10,7 @@ use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
 use drift_types::session::{Todo, TodoStatus};
 use gpui_kit::{
     AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Task, div, prelude::FluentBuilder as _, svg,
+    StatefulInteractiveElement as _, Styled, Task, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
@@ -176,11 +176,21 @@ fn chevron(open: bool) -> impl IntoElement {
         .text_color(color::ink_faint())
 }
 
-fn card() -> Div {
-    div()
+/// How far a tucked card reaches behind the one below it.
+pub const TUCK: f32 = 18.;
+
+/// Sets `card` over the composer: apart from what is below it, or tucked behind that.
+pub fn stacked<E: Styled>(card: E, separate: bool) -> E {
+    match separate {
+        true => card.mb(px(8.)),
+        false => card.mb(px(-TUCK)).pb(px(TUCK)),
+    }
+}
+
+fn card(separate: bool) -> Div {
+    stacked(div(), separate)
         .w_full()
         .max_w(px(COLUMN))
-        .mb(px(8.))
         .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
@@ -399,7 +409,7 @@ impl Shell {
                     .child(format!("{} · {progress}", t("session.todo.title"))),
             )
             .children(preview(current));
-        let card = card().child(header).when(open, |card| {
+        let card = card(self.prefs.cards.separate).child(header).when(open, |card| {
             card.child(
                 div()
                     .border_t_1()
@@ -417,6 +427,7 @@ impl Shell {
     fn work_dock(&mut self, session: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tasks = dock_tasks(self.work.tasks(session));
         let processes = dock_processes(self.work.processes(session));
+        let separate = self.prefs.cards.separate;
         let total = tasks.len() + processes.len();
         if total == 0 {
             return None;
@@ -454,7 +465,7 @@ impl Shell {
             )
             .children(preview(current.filter(|_| !open)));
         if !open {
-            return Some(card().child(header).into_any_element());
+            return Some(card(separate).child(header).into_any_element());
         }
         let mut rows: Vec<AnyElement> = running.iter().map(|process| self.process_row(process, cx)).collect();
         rows.extend(live.iter().map(|task| self.task_row(task, cx)));
@@ -475,7 +486,7 @@ impl Shell {
                     .children(rows),
             )
             .when(!past.is_empty(), |body| body.child(self.history(past, cx)));
-        Some(card().child(header).child(body).into_any_element())
+        Some(card(separate).child(header).child(body).into_any_element())
     }
 
     /// Ended work, folded by default and scrolled on its own so it never pushes live work out of view.

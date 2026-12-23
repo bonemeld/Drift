@@ -92,6 +92,8 @@ pub struct Cards {
     pub todos: bool,
     pub tasks: bool,
     pub revert: bool,
+    /// Each card stands on its own, rather than tucked behind the one below it.
+    pub separate: bool,
 }
 
 impl Default for Cards {
@@ -100,6 +102,7 @@ impl Default for Cards {
             todos: true,
             tasks: true,
             revert: true,
+            separate: false,
         }
     }
 }
@@ -329,6 +332,9 @@ pub struct Look {
     pub previews: PreviewMode,
     /// The kinds a custom preview mode leaves to the editor, by their keys.
     pub unpreviewed: Vec<String>,
+    /// Words fade in as a reply is written, about this many characters a second.
+    pub reveal: bool,
+    pub reveal_speed: u32,
     pub thinking: Thinking,
     /// A turn that only waits on background work shows an hourglass.
     pub waiting: bool,
@@ -345,6 +351,8 @@ impl Default for Look {
             summaries_folded: true,
             previews: PreviewMode::default(),
             unpreviewed: Vec::new(),
+            reveal: true,
+            reveal_speed: 300,
             thinking: Thinking::default(),
             waiting: true,
         }

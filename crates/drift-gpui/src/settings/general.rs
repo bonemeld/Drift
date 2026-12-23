@@ -100,7 +100,7 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
         .gap(px(20.))
         .child(rows::group(
             t("settings.general.section.display"),
-            [rows::switch(
+            std::iter::once(rows::switch(
                 "day-dividers",
                 copy(
                     "drift.settings.dayDividers.title",
@@ -112,7 +112,8 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
                     cx.notify();
                 }),
                 cx,
-            )],
+            ))
+            .chain(reveal(&shell.prefs.look, cx)),
         ))
         .child(transcript(&shell.prefs.look, cx))
         .child(previews(&shell.prefs.look, cx))
@@ -135,6 +136,43 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
             )],
         ))
         .into_any_element()
+}
+
+/// How a reply's words come into view, and how fast.
+fn reveal(look: &Look, cx: &mut Context<Shell>) -> Vec<AnyElement> {
+    const SPEEDS: [u32; 5] = [60, 150, 300, 450, 600];
+    let mut lines = vec![rows::switch(
+        "reveal",
+        copy(
+            "drift.settings.responseAnimation.title",
+            "drift.settings.responseAnimation.description",
+        ),
+        Some(look.reveal),
+        Rc::new(|shell, cx| shell.change_look(|look| look.reveal = !look.reveal, cx)),
+        cx,
+    )];
+    if look.reveal {
+        let nearest = SPEEDS.into_iter().min_by_key(|speed| speed.abs_diff(look.reveal_speed));
+        let speeds = SPEEDS.map(|speed| (speed.to_string().into(), speed.to_string().into()));
+        let pick = rows::segmented(
+            "reveal-speed-pick",
+            speeds.to_vec(),
+            &nearest.unwrap_or_default().to_string(),
+            Rc::new(|shell, key, cx| {
+                if let Ok(speed) = key.parse() {
+                    shell.change_look(|look| look.reveal_speed = speed, cx);
+                }
+            }),
+            cx,
+        );
+        let line = rows::row(
+            "reveal-speed",
+            t("drift.settings.responseAnimation.speed.title"),
+            t("drift.settings.responseAnimation.speed.description"),
+        );
+        lines.push(line.child(pick).into_any_element());
+    }
+    lines
 }
 
 fn transcript(look: &Look, cx: &mut Context<Shell>) -> AnyElement {

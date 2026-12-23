@@ -100,6 +100,7 @@ fn prefs(kept: &Kept) -> Prefs {
     kept.part("drift.composer.cards", "todos", &mut prefs.cards.todos);
     kept.part("drift.composer.cards", "tasks", &mut prefs.cards.tasks);
     kept.part("drift.composer.cards", "revert", &mut prefs.cards.revert);
+    prefs.cards.separate = kept.text("drift.composer.cardStyle").as_deref() == Some("separate");
     theme(kept, &mut prefs);
     sizes(kept, &mut prefs);
     look(kept, &mut prefs);
@@ -167,6 +168,8 @@ fn look(kept: &Kept, prefs: &mut Prefs) {
     look.unpreviewed = types.into_iter().filter(|(_, on)| !on).map(|(kind, _)| kind).collect();
     look.unpreviewed.sort();
     kept.put("drift.waiting.indicator", &mut look.waiting);
+    kept.put("drift.responses.animate", &mut look.reveal);
+    kept.put("drift.responses.speed", &mut look.reveal_speed);
 
     let thinking = &mut look.thinking;
     const THINKING: &str = "drift.thinking.indicator";

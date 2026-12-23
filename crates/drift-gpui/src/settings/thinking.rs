@@ -171,6 +171,26 @@ pub fn cards(shown: &Cards, cx: &mut Context<Shell>) -> AnyElement {
         ("revert", |cards| &mut cards.revert),
     ];
     let said = |key: String| SharedString::from(find(&key).unwrap_or_default());
+    let styles = ["tucked", "separate"].map(|style| {
+        let label = said(format!("drift.settings.composerCards.style.{style}"));
+        (style.into(), label)
+    });
+    let style = rows::row(
+        "card-style",
+        t("drift.settings.composerCards.style.title"),
+        t("drift.settings.composerCards.style.description"),
+    )
+    .child(rows::segmented(
+        "card-style-pick",
+        styles.to_vec(),
+        if shown.separate { "separate" } else { "tucked" },
+        Rc::new(|shell, key, cx| {
+            shell.prefs.update(|prefs| prefs.cards.separate = key == "separate");
+            cx.notify();
+        }),
+        cx,
+    ))
+    .into_any_element();
     let lines = cards.map(|(name, card)| {
         let title = format!("drift.settings.composerCards.{name}");
         rows::switch(
@@ -187,5 +207,5 @@ pub fn cards(shown: &Cards, cx: &mut Context<Shell>) -> AnyElement {
             cx,
         )
     });
-    rows::group(t("drift.settings.composerCards"), lines)
+    rows::group(t("drift.settings.composerCards"), std::iter::once(style).chain(lines))
 }
