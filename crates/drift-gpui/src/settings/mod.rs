@@ -17,8 +17,10 @@ mod options;
 mod panel;
 mod permissions;
 mod providers;
+mod registry;
 mod rows;
 mod shortcuts;
+mod skills;
 mod tools;
 mod usage;
 mod websearch;
@@ -50,6 +52,7 @@ pub enum Section {
     Browser,
     Providers,
     Usage,
+    Skills,
     Mcp,
     Languages,
     Permissions,
@@ -67,6 +70,7 @@ impl Section {
             Self::Browser => "drift.settings.browser.title",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
+            Self::Skills => "drift.settings.skills",
             Self::Mcp => "dialog.mcp.title",
             Self::Languages => "drift.lsp.title",
             Self::Permissions => "drift.settings.permissions",
@@ -84,6 +88,7 @@ impl Section {
             Self::Browser => "icons/globe.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
+            Self::Skills => "icons/book-open.svg",
             Self::Mcp => "icons/plug.svg",
             Self::Languages => "icons/server.svg",
             Self::Permissions => "icons/shield-check.svg",
@@ -110,6 +115,7 @@ const GROUPS: [(&str, &[Section]); 2] = [
             Section::Browser,
             Section::Providers,
             Section::Usage,
+            Section::Skills,
             Section::Mcp,
             Section::Languages,
             Section::Permissions,
@@ -135,6 +141,8 @@ pub struct Settings {
     custom_timeout: bool,
     web: websearch::Web,
     browser: browser::Browser,
+    skills: skills::Skills,
+    registry: registry::Browse,
     mcp: mcp::Mcp,
     languages: languages::Languages,
     permissions: permissions::Permissions,
@@ -155,6 +163,8 @@ impl Shell {
             custom_timeout: false,
             web: websearch::Web::default(),
             browser: browser::Browser::default(),
+            skills: Default::default(),
+            registry: Default::default(),
             mcp: Default::default(),
             languages: Default::default(),
             permissions: Default::default(),
@@ -180,6 +190,7 @@ impl Shell {
             settings.error = None;
             settings.notice = None;
             settings.mcp.form = None;
+            settings.registry.close();
             settings.capture = None;
         }
         match section {
@@ -192,6 +203,7 @@ impl Shell {
                 self.read_browser_engines(cx);
                 self.read_workspace_browser(cx);
             }
+            Section::Skills => self.read_skills(cx),
             Section::Mcp => self.read_mcp(cx),
             Section::Languages => self.read_language_servers(cx),
             Section::Permissions => self.read_permissions(cx),
@@ -247,6 +259,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Browser => browser::render(shell, settings, window, cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
+        Section::Skills => skills::render(shell, settings, window, cx),
         Section::Mcp => mcp::render(shell, &settings.mcp, window, cx),
         Section::Languages => languages::render(&settings.languages, cx),
         Section::Permissions => permissions::render(shell, settings, window, cx),

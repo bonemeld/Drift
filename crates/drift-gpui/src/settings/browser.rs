@@ -429,6 +429,7 @@ fn sign_ins(credentials: &[Credential], open: bool, window: &mut Window, cx: &mu
     let names: Vec<&str> = credentials.iter().map(|credential| credential.name.as_str()).collect();
     let head = Head {
         id: SIGN_INS.into(),
+        logo: None,
         title: t("drift.settings.browser.credentials").into(),
         description: match names.is_empty() {
             true => t("drift.settings.browser.noCredentials").into(),

@@ -305,6 +305,7 @@ fn tag_limits(limits: Limits, open: bool, window: &mut Window, cx: &mut Context<
     };
     let head = Head {
         id: TAGS.into(),
+        logo: None,
         title: t("drift.settings.tagLimits.title").into(),
         description: summary.into(),
         actions: Vec::new(),

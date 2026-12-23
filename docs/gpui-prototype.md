@@ -200,6 +200,7 @@ composer, and nothing else.
 - Settings > Language servers (`settings/languages.rs`): each server with its state, install, guide, check and switch. A server that stops at once is reported with what it printed (`Client::last_words` in the engine).
 - Settings > Permissions (`settings/permissions.rs`): the rules every workspace follows, edited and then saved, and what one workspace always allows, grouped by the access it gives.
 - Settings > MCPs (`settings/mcp/`), also `/mcp` and the MCPs shortcut: each server with its state, sign-in, plug for this workspace and switch for all, and a page to add or change one. Saved secrets are fetched only when their eye is pressed.
+- Settings > Skills (`settings/skills.rs`): the user's skills, the open workspace's, packs and what bundles bring, each with its switch. Its Registry tab (`settings/registry/`) lists what Drift's registry and the user's own sources offer; the engine reads them (`/registries/plugins`) and their logos (`/pictures`), so the UI fetches nothing.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

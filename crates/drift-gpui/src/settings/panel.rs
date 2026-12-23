@@ -12,6 +12,7 @@ use crate::design::{color, control, corner_px, icon_px, px, text_px};
 /// A disclosure's row: what it says, and whether it is open.
 pub struct Head {
     pub id: SharedString,
+    pub logo: Option<AnyElement>,
     pub title: SharedString,
     pub description: SharedString,
     /// Shown before the chevron.
@@ -39,7 +40,7 @@ pub fn disclosure(head: Head, body: Option<AnyElement>, cx: &mut Context<Shell>)
         false => "icons/chevron-right.svg",
     };
     let opens = head.open.is_some();
-    let row = rows::row(head.id, head.title, head.description)
+    let row = rows::row_with(head.id, head.logo, (head.title, head.description))
         .border_b_0()
         .children(head.actions)
         .when(opens, |row| {

@@ -91,6 +91,7 @@ impl Engine {
         }
         let sources: Vec<_> = planned.into_iter().map(|(source, _)| source).collect();
         self.store.set_setting(REGISTRY_SOURCES_KEY, &sources)?;
+        self.registry_documents.forget();
 
         Ok(())
     }

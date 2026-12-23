@@ -14,7 +14,7 @@ mod findings;
 mod groups;
 mod message;
 mod note;
-mod picture;
+pub mod picture;
 mod refusal;
 mod retry;
 mod shell;

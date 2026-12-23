@@ -323,6 +323,7 @@ fn keys_row(
     });
     let head = Head {
         id,
+        logo: None,
         title: provider.name.clone().into(),
         description: match checks.is_empty() {
             true => provider_note(provider),

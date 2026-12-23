@@ -28,6 +28,7 @@ mod i18n;
 mod keybinds;
 mod lightbox;
 mod links;
+mod logos;
 mod mention;
 mod menus;
 mod meter;

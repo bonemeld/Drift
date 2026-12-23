@@ -378,6 +378,22 @@ pub(super) async fn fetch_registry(
         .map_err(|error| ApiError::new(axum::http::StatusCode::BAD_GATEWAY, "source", error.to_string()))
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+pub(super) struct FreshQuery {
+    /// Reads every registry again rather than what was read in the last ten minutes.
+    #[serde(default)]
+    pub fresh: bool,
+}
+
+/// What the user's plugin sources and Drift's own registry offer, with whichever could not be read.
+#[utoipa::path(get, path = "/registries/plugins", operation_id = "pluginRegistry", params(FreshQuery), responses((status = 200, body = crate::config::registry::PluginRegistry)))]
+pub(super) async fn plugin_registry(
+    State(engine): State<Arc<Engine>>,
+    axum::extract::Query(query): axum::extract::Query<FreshQuery>,
+) -> Json<crate::config::registry::PluginRegistry> {
+    Json(engine.plugin_registry(query.fresh).await)
+}
+
 /// The plugins the user's drift.json lists, loaded or with why they are not.
 #[utoipa::path(get, path = "/plugins", operation_id = "listPlugins", responses((status = 200, body = Vec<crate::hook::PluginInfo>)))]
 pub(super) async fn plugins(State(engine): State<Arc<Engine>>) -> Json<Vec<crate::hook::PluginInfo>> {
@@ -396,9 +412,9 @@ pub(super) async fn reload_plugins(State(engine): State<Arc<Engine>>) -> Json<Ve
     Json(engine.reload_plugins().await)
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct PluginEnabled {
+pub struct PluginEnabled {
     /// The plugin's entry in drift.json.
     pub path: String,
     pub enabled: bool,
@@ -437,9 +453,9 @@ pub(super) async fn remove_plugin(
         .map_err(|error| ApiError::new(axum::http::StatusCode::BAD_REQUEST, "plugin", error.to_string()))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct PluginConfig {
+pub struct PluginConfig {
     pub path: String,
     pub config: serde_json::Value,
 }
@@ -506,9 +522,9 @@ pub(super) async fn skills(
     ))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct SkillEnabled {
+pub struct SkillEnabled {
     /// The skill's folder, as listed.
     pub path: String,
     pub enabled: bool,

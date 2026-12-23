@@ -12,7 +12,7 @@ use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, px, text_px};
 use crate::i18n::t;
-use crate::settings::fields::{self, Look};
+use crate::settings::fields::{self, Look, labelled, line};
 use crate::settings::{panel, rows};
 
 /// What typing in a box changes.
@@ -72,36 +72,6 @@ fn code(placeholder: &str) -> Look {
         placeholder: placeholder.to_string().into(),
         ..Look::default()
     }
-}
-
-/// A label over what it names; a required one has a star.
-fn labelled(label: &'static str, required: bool, child: AnyElement) -> AnyElement {
-    let star = required.then(|| div().text_color(color::ink_faint()).child("*"));
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .child(
-            div()
-                .flex()
-                .gap(px(4.))
-                .text_size(text_px(12.5))
-                .font_weight(FontWeight::MEDIUM)
-                .child(t(label))
-                .children(star),
-        )
-        .child(child)
-        .into_any_element()
-}
-
-/// A box on a line of its own.
-fn line(children: impl IntoIterator<Item = AnyElement>) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .children(children)
-        .into_any_element()
 }
 
 fn choice(

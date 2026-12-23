@@ -15,6 +15,7 @@ mod overrides;
 pub mod plugins;
 mod project_commands;
 pub mod references;
+pub mod registry;
 pub mod skills;
 pub mod sources;
 mod user;

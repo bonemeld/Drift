@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::ApiError;
@@ -46,8 +46,8 @@ pub(super) async fn remove(
     engine.remove_bundle(&query.id).await.map(Json).map_err(refused)
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct BundleEnabled {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct BundleEnabled {
     pub id: String,
     pub enabled: bool,
 }
@@ -65,8 +65,8 @@ pub(super) async fn set_enabled(
         .map_err(refused)
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct PartSwitch {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct PartSwitch {
     pub id: String,
     pub kind: BundlePartKind,
     /// The part's name as the bundle lists it; ignored for `programs`.

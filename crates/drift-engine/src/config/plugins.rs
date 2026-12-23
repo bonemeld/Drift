@@ -49,7 +49,7 @@ fn file_error(operation: &'static str, path: &Path, source: std::io::Error) -> P
 }
 
 /// What a registry entry needs to be installed.
-#[derive(Clone, Debug, serde::Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Install {
     /// Becomes the file name: letters, digits, `-` and `_` only.

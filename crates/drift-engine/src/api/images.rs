@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -111,8 +111,26 @@ pub(super) async fn favicon(Path(host): Path<String>) -> Result<Json<BlobImage>,
         .await
         .ok_or_else(|| ApiError::not_found("favicon"))?;
 
-    Ok(Json(BlobImage {
+    Ok(shown(icon))
+}
+
+fn shown(icon: crate::tool::webfetch::favicon::Favicon) -> Json<BlobImage> {
+    Json(BlobImage {
         mime: icon.mime.into(),
         data: base64::engine::general_purpose::STANDARD.encode(&icon.bytes),
-    }))
+    })
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+pub(super) struct PictureUrl {
+    pub url: String,
+}
+
+/// A logo a registry names, at a public https address; the engine fetches it so the UI never does.
+#[utoipa::path(get, path = "/pictures", operation_id = "getPicture", params(PictureUrl), responses((status = 200, body = BlobImage), (status = 404)))]
+pub(super) async fn picture(Query(query): Query<PictureUrl>) -> Result<Json<BlobImage>, ApiError> {
+    crate::tool::webfetch::favicon::picture(&query.url)
+        .await
+        .map(shown)
+        .ok_or_else(|| ApiError::not_found("picture"))
 }

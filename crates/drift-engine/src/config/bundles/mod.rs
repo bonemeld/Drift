@@ -59,7 +59,7 @@ fn file_error(operation: &'static str, path: &Path, source: std::io::Error) -> B
 }
 
 /// What a registry entry of kind `bundle` needs to be installed.
-#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallBundle {
     /// Becomes the folder name: letters, digits, `-` and `_` only.
@@ -108,7 +108,7 @@ struct Installed {
 }
 
 /// The kinds of part a bundle switches one by one.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BundlePartKind {
     Skill,
@@ -146,7 +146,7 @@ impl State {
 }
 
 /// One part as the bundle's screen shows it.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BundlePart {
     pub name: String,
@@ -156,7 +156,7 @@ pub struct BundlePart {
 }
 
 /// An MCP server a bundle brought: its own name and the one Drift saved it under, whose status the MCP list carries.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BundleServer {
     pub name: String,
@@ -165,13 +165,13 @@ pub struct BundleServer {
 }
 
 /// An installed bundle with everything it holds.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
     pub id: String,
     pub name: String,
     pub version: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,

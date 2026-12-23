@@ -100,7 +100,15 @@ pub fn row(
     title: impl Into<SharedString>,
     description: impl Into<SharedString>,
 ) -> Stateful<Div> {
-    let description: SharedString = description.into();
+    row_with(id, None, (title.into(), description.into()))
+}
+
+/// A row with a picture before its title.
+pub fn row_with(
+    id: impl Into<SharedString>,
+    picture: Option<AnyElement>,
+    (title, description): (SharedString, SharedString),
+) -> Stateful<Div> {
     div()
         .id(id.into())
         .flex()
@@ -111,6 +119,7 @@ pub fn row(
         .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
+        .children(picture)
         .child(
             div()
                 .flex()
@@ -122,7 +131,7 @@ pub fn row(
                         .text_size(text_px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(color::ink())
-                        .child(title.into()),
+                        .child(title),
                 )
                 .when(!description.is_empty(), |copy| {
                     copy.child(

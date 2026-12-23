@@ -106,7 +106,7 @@ pub struct RegistrySource {
 }
 
 /// The `/settings` body's view of a source: the same, plus a token to store or clear.
-#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceInput {
     #[serde(flatten)]

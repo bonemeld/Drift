@@ -5,7 +5,7 @@ pub mod asides;
 mod auth;
 pub use auth::Remote;
 pub mod browser;
-mod bundles;
+pub mod bundles;
 mod cors;
 mod error;
 mod events;
@@ -126,6 +126,7 @@ fn settings_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(settings::get, settings::put))
         .routes(routes!(settings::tools))
         .routes(routes!(settings::fetch_registry))
+        .routes(routes!(settings::plugin_registry))
         .routes(routes!(websearch::get, websearch::put))
         .routes(routes!(websearch::get_key, websearch::add_key, websearch::remove_key))
         .routes(routes!(websearch::check))
@@ -138,6 +139,7 @@ fn media_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(images::set_key))
         .routes(routes!(images::blob))
         .routes(routes!(images::favicon))
+        .routes(routes!(images::picture))
         .routes(routes!(voice::get))
         .routes(routes!(voice::set_key, voice::remove_key))
         .routes(routes!(voice::transcribe))

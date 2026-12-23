@@ -1,4 +1,4 @@
-//! A site's icon, for the transcript to show beside a URL it fetched.
+//! Small pictures from public sites: the icon shown beside a URL that was fetched, and the logos registries name.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -13,14 +13,15 @@ pub struct Favicon {
 }
 
 const MAX_ICON: usize = 100 * 1024;
+const MAX_PICTURE: usize = 1024 * 1024;
 const MAX_HEAD: usize = 256 * 1024;
 const MAX_CACHED: usize = 512;
 const MAX_HOPS: usize = 4;
 const WAIT: Duration = Duration::from_secs(10);
-/// A site that had no icon, or refused us, is asked again after this.
+/// A site that had none, or refused us, is asked again after this.
 const MISS_TTL: Duration = Duration::from_secs(600);
 
-/// What a host gave, and when it was asked.
+/// What a host or an address gave, and when it was asked.
 type Cached = (Option<Favicon>, Instant);
 
 static CACHE: LazyLock<Mutex<HashMap<String, Cached>>> = LazyLock::new(Default::default);
@@ -31,18 +32,28 @@ pub async fn get(host: &str) -> Option<Favicon> {
     if !valid(&host) {
         return None;
     }
-    if let Some((known, at)) = CACHE.lock().ok()?.get(&host)
+    remembered(&host, find(&host)).await
+}
+
+/// The picture at a public https `url`, remembered as an icon is.
+pub async fn picture(url: &str) -> Option<Favicon> {
+    (url.starts_with("https://") && public(url)).then_some(())?;
+    remembered(url, icon(url, MAX_PICTURE)).await
+}
+
+async fn remembered(key: &str, find: impl Future<Output = Option<Favicon>>) -> Option<Favicon> {
+    if let Some((known, at)) = CACHE.lock().ok()?.get(key)
         && (known.is_some() || at.elapsed() < MISS_TTL)
     {
         return known.clone();
     }
 
-    let found = tokio::time::timeout(WAIT, find(&host)).await.ok().flatten();
+    let found = tokio::time::timeout(WAIT, find).await.ok().flatten();
     let mut cache = CACHE.lock().ok()?;
     if cache.len() >= MAX_CACHED {
         cache.clear();
     }
-    cache.insert(host, (found.clone(), Instant::now()));
+    cache.insert(key.to_string(), (found.clone(), Instant::now()));
     found
 }
 
@@ -57,17 +68,17 @@ fn valid(host: &str) -> bool {
 
 /// `/favicon.ico` first, as most sites serve one; else the icon the home page links.
 async fn find(host: &str) -> Option<Favicon> {
-    if let Some(icon) = icon(&format!("https://{host}/favicon.ico")).await {
+    if let Some(icon) = icon(&format!("https://{host}/favicon.ico"), MAX_ICON).await {
         return Some(icon);
     }
     let (base, page) = get_bytes(&format!("https://{host}/"), MAX_HEAD).await?;
     let href = icon_href(&String::from_utf8_lossy(&page))?;
-    icon(base.join(&href).ok()?.as_str()).await
+    icon(base.join(&href).ok()?.as_str(), MAX_ICON).await
 }
 
-async fn icon(url: &str) -> Option<Favicon> {
-    let (_, bytes) = get_bytes(url, MAX_ICON + 1).await?;
-    (bytes.len() <= MAX_ICON).then_some(())?;
+async fn icon(url: &str, limit: usize) -> Option<Favicon> {
+    let (_, bytes) = get_bytes(url, limit + 1).await?;
+    (bytes.len() <= limit).then_some(())?;
     Some(Favicon {
         mime: mime(&bytes)?,
         bytes,

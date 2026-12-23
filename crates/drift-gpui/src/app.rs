@@ -154,6 +154,7 @@ pub struct Shell {
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
     pub logo: Arc<Image>,
+    pub logos: crate::logos::Logos,
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: String,
     _subscriptions: Vec<Subscription>,
@@ -387,6 +388,7 @@ impl Shell {
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
+            logos: Default::default(),
             placeholder: t("prompt.placeholder.simple").into(),
             _subscriptions: subscriptions,
         };

@@ -3,15 +3,16 @@
 use std::rc::Rc;
 
 use gpui_kit::component::Sizable as _;
-use gpui_kit::component::input::{Enter, Input, InputEvent, InputState};
+use gpui_kit::component::input::{Enter, Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, Styled as _, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
 
 use super::rows;
 use crate::app::Shell;
-use crate::design::{corner_px, px, text_px, type_};
+use crate::design::{color, corner_px, px, text_px, type_};
+use crate::i18n::t;
 
 /// What saving a box's text does.
 pub type Save = Rc<dyn Fn(&mut Shell, String, &mut Context<Shell>)>;
@@ -111,6 +112,74 @@ pub fn saved(
         saved.input.clone()
     });
     boxed(&input, &look)
+}
+
+struct Area {
+    input: Entity<TextareaState>,
+    save: Save,
+}
+
+/// A box of several lines in the code font, starting as `given` and handing on every change.
+pub fn area(
+    id: impl Into<SharedString>,
+    (given, placeholder): (&str, &'static str),
+    save: Save,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let shell = cx.weak_entity();
+    let state = window.use_keyed_state(id.into(), cx, |window, cx| {
+        let input = cx.new(|cx| {
+            let mut input = TextareaState::new(window, cx).auto_grow(4, 10).placeholder(placeholder);
+            input.set_value(given.to_string(), window, cx);
+            input
+        });
+        cx.subscribe(&input, move |area: &mut Area, input, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                let (save, text) = (area.save.clone(), input.read(cx).value().to_string());
+                shell.update(cx, |shell, cx| save(shell, text, cx)).ok();
+            }
+        })
+        .detach();
+        Area { input, save }
+    });
+    let input = state.read(cx).input.clone();
+    rows::field(div())
+        .rounded(corner_px(6.))
+        .text_size(text_px(12.))
+        .font_family(type_::code_font())
+        .child(Textarea::new(&input).appearance(false))
+        .into_any_element()
+}
+
+/// A label over what it names; a required one has a star.
+pub fn labelled(label: &'static str, required: bool, child: AnyElement) -> AnyElement {
+    let star = required.then(|| div().text_color(color::ink_faint()).child("*"));
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex()
+                .gap(px(4.))
+                .text_size(text_px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .child(t(label))
+                .children(star),
+        )
+        .child(child)
+        .into_any_element()
+}
+
+/// Boxes and buttons on a line of their own.
+pub fn line(children: impl IntoIterator<Item = AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .children(children)
+        .into_any_element()
 }
 
 /// The box `id` names, kept as long as it is drawn.

@@ -1,14 +1,18 @@
 //! The routes only Settings asks.
 
 use drift_engine::api::browser::{CredentialInput, EnginePath, WorkspaceBrowser};
-use drift_engine::api::images::{ImageGenerationState, ImageKey};
+use drift_engine::api::images::{BlobImage, ImageGenerationState, ImageKey};
 use drift_engine::api::lsp::{LspEnabled, LspServer};
 use drift_engine::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
-use drift_engine::api::settings::EngineSettings;
+use drift_engine::api::settings::{EngineSettings, SkillEnabled};
 use drift_engine::api::websearch::{FullKey, SearchKey, WebSearchState};
 use drift_engine::browser::Kind;
 use drift_engine::browser::engines::EngineStatus;
 use drift_engine::browser::project::Credential;
+use drift_engine::config::bundles::Bundle;
+use drift_engine::config::registry::PluginRegistry;
+use drift_engine::config::skills::{InstallPack, Pack, UserSkill};
+use drift_engine::config::sources::SourceInput;
 use drift_engine::imagegen::ImageGeneration;
 use drift_engine::lsp::LspStatus;
 use drift_engine::mcp::{ServerConfigInput, ServerStatus};
@@ -57,6 +61,49 @@ impl Client {
     /// Changes the settings `change` names; one it leaves out stays as it is.
     pub async fn put_settings(&self, change: &EngineSettings) -> Result<EngineSettings, Error> {
         self.put("/settings".into(), change).await
+    }
+
+    /// Replaces the user's registries, with any new tokens.
+    pub async fn put_registry_sources(&self, sources: &[SourceInput]) -> Result<EngineSettings, Error> {
+        let change = serde_json::json!({ "registrySources": sources });
+        self.put("/settings".into(), &change).await
+    }
+
+    /// What the user's sources and Drift's own registry offer; `fresh` reads them all again.
+    pub async fn plugin_registry(&self, fresh: bool) -> Result<PluginRegistry, Error> {
+        self.get(format!("/registries/plugins?fresh={fresh}")).await
+    }
+
+    /// A logo a registry names.
+    pub async fn picture(&self, url: &str) -> Result<BlobImage, Error> {
+        self.get(format!("/pictures?url={}", encoded(url))).await
+    }
+
+    /// Every skill there is, with `workspace`'s own.
+    pub async fn skills(&self, workspace: Option<&str>) -> Result<Vec<UserSkill>, Error> {
+        let query = workspace.map_or_else(String::new, |id| format!("?workspace={}", encoded(id)));
+        self.get(format!("/skills{query}")).await
+    }
+
+    pub async fn enable_skill(&self, skill: &SkillEnabled) -> Result<Vec<UserSkill>, Error> {
+        self.put("/skills/enabled".into(), skill).await
+    }
+
+    pub async fn skill_packs(&self) -> Result<Vec<Pack>, Error> {
+        self.get("/skills/packs".into()).await
+    }
+
+    pub async fn install_skill_pack(&self, pack: &InstallPack) -> Result<Vec<Pack>, Error> {
+        self.post("/skills/packs".into(), pack).await
+    }
+
+    pub async fn remove_skill_pack(&self, id: &str) -> Result<Vec<Pack>, Error> {
+        self.send(Method::DELETE, format!("/skills/packs?id={}", encoded(id)), None)
+            .await
+    }
+
+    pub async fn bundles(&self) -> Result<Vec<Bundle>, Error> {
+        self.get("/bundles".into()).await
     }
 
     pub async fn web_search(&self) -> Result<WebSearchState, Error> {
