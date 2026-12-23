@@ -149,15 +149,13 @@ fn sound_row(shell: &Shell, kind: Kind, cx: &mut Context<Shell>) -> AnyElement {
         Rc::new(move |shell, id, cx| shell.pick_sound(kind, id, cx)),
         cx,
     );
-    let own = div()
+    let own = rows::field(div())
         .id(SharedString::from(format!("sound-own-{}", kind.key())))
         .flex()
         .items_center()
         .justify_center()
         .size(px(28.))
         .rounded(px(6.))
-        .border_1()
-        .border_color(color::edge())
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .child(

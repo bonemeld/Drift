@@ -188,6 +188,8 @@ composer, and nothing else.
 - Settings > Shortcuts: click an action's keys and press new ones; a shortcut has one action, so taking one in use
   leaves its old action without. Keys move between conversations and workspaces, back and forward through the ones
   visited, open one by its place (Ctrl+1 to Ctrl+9), and hide the sidebar. What has no action yet is not listed.
+- The composer's shield switches auto-accept for the open conversation, as Ctrl+Shift+A does, and is lit while on; it is
+  fixed while Settings has it on for every conversation.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

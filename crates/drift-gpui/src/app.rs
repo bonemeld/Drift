@@ -52,6 +52,7 @@ struct Loaded {
     workspaces: Vec<(Workspace, Vec<Session>)>,
     providers: Vec<ProviderStatus>,
     permissions: Vec<PermissionRequest>,
+    accept_all: bool,
     questions: Vec<QuestionRequest>,
 }
 
@@ -68,6 +69,7 @@ impl Loaded {
             workspaces,
             providers: client.providers().await?,
             permissions: client.permissions().await?,
+            accept_all: client.settings().await?.auto_accept_all.unwrap_or_default(),
             questions: client.questions().await?,
         })
     }
@@ -94,6 +96,8 @@ pub struct Shell {
     pub prefs: Prefs,
     pub alerts: crate::alerts::Alerts,
     pub visits: crate::nav::Visits,
+    /// Every conversation's calls run without asking.
+    pub accept_all: bool,
     /// The sidebar's width now, which follows a drag of its edge before it is kept.
     pub sidebar_width: f32,
     pub review_width: f32,
@@ -330,6 +334,7 @@ impl Shell {
             theme: args.theme.clone(),
             alerts: Default::default(),
             visits: Default::default(),
+            accept_all: false,
             sidebar_width: crate::arrange::saved_width(prefs.sidebar_width),
             review_width: crate::review::saved_width(prefs.review_width),
             browser_width: crate::browser::saved_width(prefs.browser_width),
@@ -457,6 +462,7 @@ impl Shell {
             self.read_calls(running, cx);
         }
         self.providers = loaded.providers;
+        self.accept_all = loaded.accept_all;
         self.share_models(cx);
         self.attention.set(loaded.permissions, loaded.questions);
         #[cfg(feature = "snapshot")]

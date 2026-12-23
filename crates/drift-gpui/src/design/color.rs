@@ -196,6 +196,10 @@ pub fn raised() -> Hsla {
 pub fn overlay() -> Hsla {
     solid(now().overlay)
 }
+/// What a control to type or pick in is filled with: darker than the panel it is let into.
+pub fn field() -> Hsla {
+    veiled(now().bg, 0xb3)
+}
 pub fn edge() -> Hsla {
     solid(now().edge)
 }

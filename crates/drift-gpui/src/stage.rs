@@ -98,7 +98,10 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             if let Ok(keys) =
                 gpui_kit::Keystroke::parse_with_os(&stage["key=".len()..], gpui_kit::OperatingSystem::Windows)
             {
-                shell.run_keybind(&keys, window, cx);
+                // Through the window, after the shell's update, as a real press arrives.
+                window.defer(cx, move |window, cx| {
+                    window.dispatch_keystroke(keys, cx);
+                });
             }
         }
         _ if stage.starts_with("search=") => {

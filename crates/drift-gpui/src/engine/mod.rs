@@ -185,6 +185,15 @@ impl Client {
         self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
     }
 
+    /// Has a conversation's calls run without asking, or ask again.
+    pub async fn set_auto_accept(&self, session_id: &str, on: bool) -> Result<Session, Error> {
+        let body = PatchSession {
+            auto_accept: Some(on),
+            ..Default::default()
+        };
+        self.patch(format!("/sessions/{}", encoded(session_id)), &body).await
+    }
+
     /// Moves a conversation and its subagents to another workspace; refused while any of them runs.
     pub async fn move_session(&self, session_id: &str, workspace_id: &str) -> Result<Moved, Error> {
         let body = MoveBody {

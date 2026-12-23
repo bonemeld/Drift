@@ -126,13 +126,12 @@ fn row(shell: &Shell, keybind: &'static Keybind, capturing: bool, cx: &mut Conte
         Some(combo) => keybinds::written(combo).into(),
         None => t("settings.shortcuts.unassigned").into(),
     };
-    let keys = div()
+    let keys = rows::field(div())
         .id(SharedString::from(format!("keys-{action}")))
         .px(px(10.))
         .py(px(4.))
         .rounded(px(6.))
-        .border_1()
-        .border_color(if capturing { color::accent() } else { color::edge() })
+        .when(capturing, |keys| keys.border_color(color::accent()))
         .text_color(if capturing { color::accent() } else { color::ink_muted() })
         .font_family(type_::code_font())
         .text_size(px(12.))

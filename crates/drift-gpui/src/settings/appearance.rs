@@ -80,11 +80,9 @@ pub fn face_row(
 ) -> AnyElement {
     rows::row(id, t(title), t(description))
         .child(
-            div()
+            rows::field(div())
                 .w(px(208.))
                 .rounded(px(6.))
-                .border_1()
-                .border_color(color::edge())
                 .px(px(8.))
                 .text_size(px(12.))
                 .child(Input::new(input).appearance(false)),

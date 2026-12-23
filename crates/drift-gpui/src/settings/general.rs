@@ -71,6 +71,9 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let saved = client.put_settings(&change).await;
             this.update(cx, |this, cx| {
+                if let Ok(engine) = &saved {
+                    this.accept_all = engine.auto_accept_all.unwrap_or_default();
+                }
                 if let Some(settings) = this.settings() {
                     match saved {
                         Ok(engine) => {

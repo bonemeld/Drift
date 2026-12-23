@@ -1,6 +1,7 @@
 //! Drift's window drawn with GPUI instead of a webview, on the engine linked in process: a prototype to judge a port.
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
+mod accept;
 mod account;
 mod alerts;
 mod app;

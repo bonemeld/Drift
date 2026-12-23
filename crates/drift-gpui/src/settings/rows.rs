@@ -25,6 +25,11 @@ pub type Change = Rc<dyn Fn(&mut Shell, &mut Context<Shell>)>;
 /// What picking one of a dropdown's or a segmented control's options does, given its key.
 pub type Pick = Rc<dyn Fn(&mut Shell, &str, &mut Context<Shell>)>;
 
+/// Draws `control` as a field let into the panel, which its own edge colour would not set apart.
+pub fn field<E: gpui_kit::Styled>(control: E) -> E {
+    control.bg(color::field()).border_1().border_color(color::edge_strong())
+}
+
 /// A titled block of rows.
 pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyElement>) -> AnyElement {
     div()
@@ -129,8 +134,7 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
     });
     let Dropdown { options, selected, .. } = dropdown;
     let shell = cx.weak_entity();
-    Button::new(SharedString::from(id.to_string()))
-        .outline()
+    field(Button::new(SharedString::from(id.to_string())).outline())
         .small()
         .w(px(PICKER_WIDTH))
         .label(shown)
@@ -180,13 +184,11 @@ pub fn segmented(
             .on_click(cx.listener(move |shell, _, _, cx| pick(shell, &key, cx)))
             .child(label)
     });
-    div()
+    field(div())
         .flex()
         .gap(px(2.))
         .p(px(2.))
         .rounded(px(7.))
-        .border_1()
-        .border_color(color::edge())
         .children(buttons)
         .into_any_element()
 }

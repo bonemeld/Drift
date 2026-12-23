@@ -96,7 +96,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .child(model)
         .child(shell.level_picker.clone())
         .child(div().flex_1())
-        .child(icon_button("icons/shield-check.svg"))
+        .children(crate::accept::shield(shell, cx))
         .child(control::hinted(
             icon_button("icons/paperclip.svg")
                 .id("attach")

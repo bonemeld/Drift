@@ -240,7 +240,8 @@ pub const KEYBINDS: [Keybind; 42] = [
         "autoAccept",
         "drift.shortcuts.autoAccept",
         Some("ctrl+shift+a"),
-    ),
+    )
+    .runs(|shell, _, cx| shell.toggle_auto_accept(cx)),
     bind(Group::Composer, "toggleUltra", "drift.shortcuts.toggleUltra", None)
         .runs(|shell, _, cx| shell.toggle_ultra(cx)),
     bind(
