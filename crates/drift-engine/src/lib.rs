@@ -252,7 +252,7 @@ impl Engine {
     }
 
     /// Stores the limit in milliseconds, 0 for none, and applies it to calls that start afterwards.
-    pub(crate) fn save_shell_timeout(&self, millis: u64) -> rusqlite::Result<()> {
+    pub fn save_shell_timeout(&self, millis: u64) -> rusqlite::Result<()> {
         self.store.set_setting(SHELL_TIMEOUT_KEY, &millis)?;
         self.set_shell_timeout((millis > 0).then(|| std::time::Duration::from_millis(millis)));
 

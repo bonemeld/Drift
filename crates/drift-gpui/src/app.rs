@@ -450,6 +450,9 @@ impl Shell {
             if let Some(at) = args.at {
                 shell.transcript.update(cx, |transcript, cx| transcript.seek(at, cx));
             }
+        } else if args.snapshot.is_none() {
+            shell.selected_workspace = shell.prefs.workspace.clone();
+            shell.open(shell.prefs.session.clone(), window, cx);
         }
         #[cfg(feature = "snapshot")]
         crate::stage::run(&mut shell, window, cx);
@@ -535,6 +538,9 @@ impl Shell {
         }
         self.show_waiting(cx);
 
+        if !again {
+            self.drop_missing(cx);
+        }
         let open = self.open_session(cx);
         if self.selected_workspace.is_none()
             && let Some(id) = &open
@@ -552,6 +558,18 @@ impl Shell {
         self.read_agents(cx);
         self.refresh_pickers(cx);
         cx.notify();
+    }
+
+    /// Lets go of the conversation and the workspace Drift opened on when they were removed since.
+    fn drop_missing(&mut self, cx: &mut Context<Self>) {
+        let gone = |shell: &Self, id: &String| shell.workspace(id).is_none();
+        if self.selected_workspace.as_ref().is_some_and(|id| gone(self, id)) {
+            self.selected_workspace = None;
+        }
+        let kept = self.prefs.session.clone();
+        if kept.is_some_and(|id| self.open_session(cx).as_ref() == Some(&id) && self.session(&id).is_none()) {
+            self.transcript.update(cx, |transcript, cx| transcript.open(None, cx));
+        }
     }
 
     /// `--stage agents|models|levels`: opens that picker once the catalog is read, so its list can be looked at.
@@ -1077,6 +1095,11 @@ impl Shell {
             self.read_work(id.clone(), cx);
             self.read_browser(id.clone(), cx);
         }
+        let workspace = self.selected_workspace.clone();
+        self.prefs.update(|prefs| {
+            prefs.session.clone_from(&id);
+            prefs.workspace = workspace;
+        });
         self.transcript.update(cx, |transcript, cx| {
             transcript.open(id, cx);
             transcript.set_running(running, cx);

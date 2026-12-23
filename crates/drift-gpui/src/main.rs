@@ -31,6 +31,7 @@ mod i18n;
 mod install;
 mod instance;
 mod keybinds;
+mod legacy;
 mod lightbox;
 mod linking;
 mod links;
@@ -149,10 +150,15 @@ fn main() {
         Launch::Again => return,
         Launch::Older => return alert("An older Drift is still running. Close it, then open Drift again."),
     };
-    let local = engine::Local::open(&args.data_dir, args.app_accounts).unwrap_or_else(|error| {
-        alert(&format!("Drift could not start: {error}"));
-        std::process::exit(1);
-    });
+    let left = match args.installed {
+        true => legacy::web_folder(args.identity).map(|web| legacy::carry_over(&args.data_dir, &web)),
+        false => None,
+    };
+    let local =
+        engine::Local::open(&args.data_dir, args.app_accounts, left.unwrap_or_default()).unwrap_or_else(|error| {
+            alert(&format!("Drift could not start: {error}"));
+            std::process::exit(1);
+        });
     let remote = local.remote();
     app::run(engine::Client::new(local), remote, (args, again));
 }

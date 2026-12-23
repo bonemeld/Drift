@@ -218,6 +218,10 @@ composer, and nothing else.
 - Uses the installed app's data, sign-ins and notification identity only when it is the installed copy (an
   `uninstall.exe` beside the exe); a build run from anywhere else keeps its own in `%LOCALAPPDATA%\drift-gpui`.
 - Stops the gateway, background commands and browsers as it closes.
+- Opens on the conversation that was open last, or a new one in the workspace that was.
+- Carries 2.6's settings over the first time the installed app opens its data: the interface's from a copy of the web
+  view's storage, the shell limit and changed agents from the database. The microphone, this computer's reading voice
+  and the window's place are chosen again. Nothing of 2.6's is changed, so it still opens as it was.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

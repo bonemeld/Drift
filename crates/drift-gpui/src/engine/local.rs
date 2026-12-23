@@ -9,6 +9,8 @@ use drift_remote::Signal;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use crate::legacy::Left;
+
 use super::{Pending, Remote, Socket, Transport, View};
 
 pub struct Local {
@@ -18,8 +20,9 @@ pub struct Local {
 }
 
 impl Local {
-    /// Sign-ins are kept in a file of the data dir's own unless `app_accounts` asks for the app's keychain.
-    pub fn open(data_dir: &Path, app_accounts: bool) -> Result<Self, String> {
+    /// Sign-ins are kept in a file of the data dir's own unless `app_accounts` asks for the app's keychain. `left` is what 2.6
+    /// kept that the engine keeps now.
+    pub fn open(data_dir: &Path, app_accounts: bool, left: Left) -> Result<Self, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_name("drift-engine")
@@ -31,6 +34,7 @@ impl Local {
         };
         let engine = Engine::open_with(data_dir, options).map_err(|error| error.to_string())?;
         let _entered = runtime.enter();
+        left.hand_over(&engine);
         drift_engine::start(&engine);
 
         Ok(Self {

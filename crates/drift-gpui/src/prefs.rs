@@ -22,6 +22,9 @@ pub struct Prefs {
     pub variant: Option<Option<String>>,
     /// The base the window is drawn in, by id.
     pub theme: Option<String>,
+    /// The conversation open last, and the workspace it or a new one was in, which Drift opens on.
+    pub session: Option<String>,
+    pub workspace: Option<String>,
     /// Workspaces whose conversations are folded away in the sidebar.
     pub collapsed: BTreeSet<String>,
     /// Workspaces in the order the user dragged them into; one this does not name sits above them.
@@ -350,6 +353,17 @@ impl Prefs {
             path,
             ..saved.unwrap_or_default()
         }
+    }
+
+    /// This version has kept preferences in `data_dir` before.
+    pub fn saved_in(data_dir: &Path) -> bool {
+        data_dir.join(FILE).exists()
+    }
+
+    /// Takes `other`'s preferences for its own, and stays in the file it is in.
+    pub fn replace(&mut self, other: Self) {
+        let path = std::mem::take(&mut self.path);
+        *self = Self { path, ..other };
     }
 
     /// The folder the user's own sounds are kept in, beside the preferences.
