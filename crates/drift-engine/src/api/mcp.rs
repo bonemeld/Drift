@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::error::ApiError;
@@ -12,8 +12,8 @@ use crate::event::Event;
 use crate::mcp::{ServerConfig, ServerConfigInput, ServerRow, ServerStatus};
 use crate::store::Renamed;
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct EnabledBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct EnabledBody {
     pub enabled: bool,
 }
 
@@ -49,8 +49,8 @@ fn workspace_path(engine: &Engine, id: Option<&str>) -> Option<std::path::PathBu
     Some(crate::tool::canonical(std::path::Path::new(&workspace.path)))
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct RenameBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct RenameBody {
     pub to: String,
 }
 
@@ -124,14 +124,14 @@ pub(super) async fn rename(
     reconnected(&engine, row, query.workspace.as_deref()).await
 }
 
-#[derive(serde::Serialize, ToSchema)]
-pub(super) struct SignInPage {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct SignInPage {
     /// Open this in the browser; when the browser comes back, the server connects signed in.
     pub url: String,
 }
 
-#[derive(serde::Serialize, ToSchema)]
-pub(super) struct SavedValue {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct SavedValue {
     pub value: String,
 }
 

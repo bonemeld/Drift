@@ -295,7 +295,8 @@ pub const KEYBINDS: [Keybind; 42] = [
         Some("ctrl+shift+b"),
     )
     .runs(|shell, _, cx| shell.toggle_browser(cx)),
-    bind(Group::Panels, "mcpServers", "dialog.mcp.title", None),
+    bind(Group::Panels, "mcpServers", "dialog.mcp.title", None)
+        .runs(|shell, window, cx| shell.open_settings(Section::Mcp, window, cx)),
     bind(Group::Panels, "archivedSessions", "drift.sidebar.archived", None).runs(Shell::open_archive),
     bind(Group::Panels, "cycleTheme", "command.theme.cycle", None).runs(|shell, _, cx| shell.cycle_theme(cx)),
     bind(Group::View, "zoomIn", "drift.shortcuts.zoomIn", Some("ctrl+="))

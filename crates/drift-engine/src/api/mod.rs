@@ -19,7 +19,7 @@ pub use axum::http::Method;
 pub use local::{Answer, Local};
 pub mod local_servers;
 pub mod lsp;
-mod mcp;
+pub mod mcp;
 mod permissions;
 pub mod processes;
 mod prompts;

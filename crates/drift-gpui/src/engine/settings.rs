@@ -3,6 +3,7 @@
 use drift_engine::api::browser::{CredentialInput, EnginePath, WorkspaceBrowser};
 use drift_engine::api::images::{ImageGenerationState, ImageKey};
 use drift_engine::api::lsp::{LspEnabled, LspServer};
+use drift_engine::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
 use drift_engine::api::settings::EngineSettings;
 use drift_engine::api::websearch::{FullKey, SearchKey, WebSearchState};
 use drift_engine::browser::Kind;
@@ -10,6 +11,7 @@ use drift_engine::browser::engines::EngineStatus;
 use drift_engine::browser::project::Credential;
 use drift_engine::imagegen::ImageGeneration;
 use drift_engine::lsp::LspStatus;
+use drift_engine::mcp::{ServerConfigInput, ServerStatus};
 use drift_engine::permission::{Grant, Rule};
 use drift_engine::websearch::{KeyCheck, WebSearch};
 
@@ -28,6 +30,11 @@ fn engine_path(kind: Kind, what: &str) -> String {
         Kind::Ie => "ie",
     };
     format!("/browser/engines/{kind}/{what}")
+}
+
+fn mcp_path(name: &str, what: &str, workspace: Option<&str>) -> String {
+    let here = workspace.map_or_else(String::new, |id| format!("?workspace={}", encoded(id)));
+    format!("/mcp/{}/{what}{here}", encoded(name))
 }
 
 fn grants_path(workspace: &str) -> String {
@@ -164,5 +171,56 @@ impl Client {
 
     pub async fn enable_language_server(&self, server: &LspEnabled) -> Result<Vec<LspStatus>, Error> {
         self.put("/lsp/enabled".into(), server).await
+    }
+
+    pub async fn mcp_servers(&self) -> Result<Vec<ServerStatus>, Error> {
+        self.get("/mcp".into()).await
+    }
+
+    /// Saves a server and connects it: whether it is new, whether read-only agents may use it, and the open workspace.
+    pub async fn save_mcp(
+        &self,
+        name: &str,
+        config: &ServerConfigInput,
+        (create, trusted, workspace): (bool, bool, Option<&str>),
+    ) -> Result<ServerStatus, Error> {
+        let here = workspace.map_or_else(String::new, |id| format!("&workspace={}", encoded(id)));
+        let query = format!("?create={create}&readOnlyTrusted={trusted}{here}");
+        self.put(format!("/mcp/{}{query}", encoded(name)), config).await
+    }
+
+    pub async fn rename_mcp(&self, name: &str, to: &str, workspace: Option<&str>) -> Result<ServerStatus, Error> {
+        let body = RenameBody { to: to.to_string() };
+        self.post(mcp_path(name, "rename", workspace), &body).await
+    }
+
+    pub async fn remove_mcp(&self, name: &str) -> Result<(), Error> {
+        self.send(Method::DELETE, format!("/mcp/{}", encoded(name)), None).await
+    }
+
+    /// Turns a server on or off in `workspace`, or with none, connects or disconnects it.
+    pub async fn connect_mcp(&self, name: &str, on: bool, workspace: Option<&str>) -> Result<ServerStatus, Error> {
+        let what = if on { "connect" } else { "disconnect" };
+        self.post(mcp_path(name, what, workspace), &()).await
+    }
+
+    pub async fn enable_mcp(&self, name: &str, enabled: bool, workspace: Option<&str>) -> Result<ServerStatus, Error> {
+        self.put(mcp_path(name, "enabled", workspace), &EnabledBody { enabled })
+            .await
+    }
+
+    /// The page to sign in on; the server connects once the browser is done with it.
+    pub async fn sign_in_mcp(&self, name: &str) -> Result<SignInPage, Error> {
+        self.post(mcp_path(name, "signin", None), &()).await
+    }
+
+    pub async fn sign_out_mcp(&self, name: &str) -> Result<ServerStatus, Error> {
+        self.send(Method::DELETE, mcp_path(name, "signin", None), None).await
+    }
+
+    /// The saved value of one of a server's environment variables or headers.
+    pub async fn mcp_saved_value(&self, name: &str, key: &str) -> Result<SavedValue, Error> {
+        self.get(format!("/mcp/{}/values/{}", encoded(name), encoded(key)))
+            .await
     }
 }

@@ -914,6 +914,8 @@ impl Shell {
                 }
             }
             Event::WorkspaceCreated { workspace } => self.put_workspace(workspace),
+            Event::McpUpdated { server } => self.mcp_changed(&server.server.name, Some(server)),
+            Event::McpRemoved { name } => self.mcp_changed(name, None),
             _ => {
                 self.transcript
                     .update(cx, |transcript, cx| transcript.apply(&event, cx));

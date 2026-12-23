@@ -155,6 +155,7 @@ pub fn all(workspace: &[WorkspaceCommand], open: Open, account: Option<Command>)
         Command::builtin("redo", "command.session.redo.description", true),
         Command::builtin("compact", "command.session.compact.description", true),
         Command::builtin("theme", "command.theme.cycle", false),
+        Command::builtin("mcp", "drift.slash.mcp", false),
     ];
     let own = workspace.iter().map(|command| Command {
         name: command.name.clone(),
@@ -385,6 +386,7 @@ impl Shell {
                 None => self.open(None, window, cx),
             },
             ("theme", _) => self.cycle_theme(cx),
+            ("mcp", _) => self.open_settings(crate::settings::Section::Mcp, window, cx),
             ("fork", Some(_)) if !matches!(args.to_lowercase().as_str(), "" | "active" | "all") => {
                 self.inform(t("drift.slash.fork.invalid").into(), cx);
             }

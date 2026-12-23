@@ -12,7 +12,7 @@ mod response;
 mod sse;
 mod state;
 mod tool;
-mod view;
+pub mod view;
 mod watch;
 
 use std::collections::HashMap;
