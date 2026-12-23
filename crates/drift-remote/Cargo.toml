@@ -1,0 +1,56 @@
+[package]
+name = "drift-remote"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+
+[lints]
+workspace = true
+
+[dependencies]
+drift-engine = { path = "../drift-engine" }
+# What finding, asking and the matching code look like to both sides.
+drift-pairing = { path = "../drift-pairing" }
+axum = { workspace = true }
+base64 = "0.22"
+futures-util = { workspace = true }
+getrandom = { workspace = true }
+hyper = "1"
+hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
+mime_guess = "2"
+# OpenTunnel relays TLS it cannot read to this process, for reaching this computer from anywhere.
+opentunnel = "0.5"
+# Password sign-in; PBKDF2 is the vetted, dependency-light choice alongside sha2.
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+# A certificate authority for each install and a leaf for each address.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
+rusqlite = { workspace = true }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# The public key in the tunnel's certificate, which the Drift app pins.
+rustls-webpki = { version = "0.103", default-features = false, features = ["alloc"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+thiserror = { workspace = true }
+time = { version = "0.3", features = ["parsing"] }
+tokio = { workspace = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tower = { version = "0.5", features = ["util"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+# Lists the network addresses a device can connect to.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+
+[dev-dependencies]
+# The other side, to link to the gateway as a phone does.
+drift-remote-client = { path = "../drift-remote-client" }
+# A device's side of the connection.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+
+# rustls-webpki is imported by its library name, webpki, which machete does not map back.
+[package.metadata.cargo-machete]
+ignored = ["rustls-webpki"]

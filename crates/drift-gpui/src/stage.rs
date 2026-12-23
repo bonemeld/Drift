@@ -36,6 +36,17 @@ fn stage_lightbox(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell
     shell.open_lightbox(shown, window, cx);
 }
 
+fn stage_request(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+    let asking = drift_remote::Prompt {
+        id: "staged".into(),
+        name: "Pixel 9".into(),
+        code: "418 207".into(),
+        address: "192.168.1.30".into(),
+        expires_at: i64::MAX,
+    };
+    shell.take_requests(vec![asking], window, cx);
+}
+
 pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     let Some(stage) = shell.stage.clone() else {
         return;
@@ -62,7 +73,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `type=words`, `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `type=words`, `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `remote` (its page with devices), `request` (a device asking to connect), `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -75,6 +86,8 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         "workers" => shell.stage_workers(cx),
         "docks" => shell.stage_docks(cx),
         "debug" => shell.toggle_debug(cx),
+        "remote" => shell.stage_remote(cx),
+        "request" => stage_request(shell, window, cx),
         "lightbox" => stage_lightbox(shell, window, cx),
         "walk" => shell.stage_walk(cx),
         "comment" => shell.stage_comment(window, cx),

@@ -5,11 +5,14 @@ use std::sync::Arc;
 
 use drift_engine::api::{self, Answer, Method};
 use drift_engine::{Engine, Options};
+use drift_remote::Signal;
 use tokio::runtime::Runtime;
+use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{Pending, Socket, Transport, View};
+use super::{Pending, Remote, Socket, Transport, View};
 
 pub struct Local {
+    engine: Arc<Engine>,
     api: api::Local,
     runtime: Arc<Runtime>,
 }
@@ -31,9 +34,15 @@ impl Local {
         drift_engine::start(&engine);
 
         Ok(Self {
-            api: api::Local::new(engine),
+            api: api::Local::new(engine.clone()),
+            engine,
             runtime: Arc::new(runtime),
         })
+    }
+
+    /// Remote Access to this engine, and what it has to say.
+    pub fn remote(&self) -> (Remote, UnboundedReceiver<Signal>) {
+        Remote::new(self.engine.clone(), self.runtime.clone())
     }
 }
 

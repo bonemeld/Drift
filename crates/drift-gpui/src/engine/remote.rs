@@ -1,0 +1,71 @@
+//! Remote Access in this process: the gateway other devices reach this computer's engine through.
+
+use std::borrow::Cow;
+use std::future::Future;
+use std::sync::Arc;
+
+use drift_engine::Engine;
+use drift_remote::{RemoteAccess, RemoteError, Signal};
+use tokio::runtime::Runtime;
+use tokio::sync::{OnceCell, mpsc};
+
+use super::{Error, Pending};
+
+/// The browser version comes with the phone's interface; until then a browser signs in to nothing.
+fn no_assets(_: &str) -> Option<Cow<'static, [u8]>> {
+    None
+}
+
+#[derive(Clone)]
+pub struct Remote {
+    engine: Arc<Engine>,
+    runtime: Arc<Runtime>,
+    signals: mpsc::UnboundedSender<Signal>,
+    /// Loaded at its first use, as its first ever makes a certificate, which the window need not wait for.
+    access: Arc<OnceCell<Arc<RemoteAccess>>>,
+}
+
+impl Remote {
+    pub(super) fn new(engine: Arc<Engine>, runtime: Arc<Runtime>) -> (Self, mpsc::UnboundedReceiver<Signal>) {
+        let (signals, heard) = mpsc::unbounded_channel();
+        let remote = Self {
+            engine,
+            runtime,
+            signals,
+            access: Arc::default(),
+        };
+
+        (remote, heard)
+    }
+
+    /// Does `act` on the engine's runtime, which the gateway's connections live on.
+    pub fn run<T, F>(&self, act: impl FnOnce(Arc<RemoteAccess>) -> F + Send + 'static) -> Pending<Result<T, Error>>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, RemoteError>> + Send,
+    {
+        let remote = self.clone();
+        let done = self.runtime.spawn(async move {
+            let load = || async {
+                RemoteAccess::load(
+                    remote.engine.clone(),
+                    drift_pairing::PORT,
+                    no_assets,
+                    remote.signals.clone(),
+                )
+            };
+            let access = remote.access.get_or_try_init(load).await?.clone();
+            act(access).await
+        });
+
+        Box::pin(async move {
+            done.await
+                .map_err(|error| Error::Unreachable(error.to_string()))?
+                .map_err(|error| Error::Refused {
+                    status: 500,
+                    code: "remote_access".into(),
+                    message: error.to_string(),
+                })
+        })
+    }
+}

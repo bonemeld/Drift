@@ -21,6 +21,7 @@ mod plugins;
 mod prompts;
 mod providers;
 mod registry;
+mod remote;
 mod rows;
 mod rules;
 mod shortcuts;
@@ -64,6 +65,7 @@ pub enum Section {
     Prompts,
     Permissions,
     Storage,
+    Remote,
     About,
 }
 
@@ -86,6 +88,7 @@ impl Section {
             Self::Prompts => "drift.settings.prompts",
             Self::Permissions => "drift.settings.permissions",
             Self::Storage => "drift.storage",
+            Self::Remote => "drift.remote.title",
             Self::About => "drift.settings.about",
         }
     }
@@ -108,6 +111,7 @@ impl Section {
             Self::Prompts => "icons/message-square-text.svg",
             Self::Permissions => "icons/shield-check.svg",
             Self::Storage => "icons/database.svg",
+            Self::Remote => "icons/wifi.svg",
             Self::About => "icons/info.svg",
         }
     }
@@ -140,7 +144,10 @@ const GROUPS: [(&str, &[Section]); 3] = [
             Section::Permissions,
         ],
     ),
-    ("drift.settings.section", &[Section::Storage, Section::About]),
+    (
+        "drift.settings.section",
+        &[Section::Storage, Section::Remote, Section::About],
+    ),
 ];
 
 pub struct Settings {
@@ -169,6 +176,7 @@ pub struct Settings {
     prompts: prompts::Prompts,
     permissions: permissions::Permissions,
     storage: storage::Kept,
+    remote: remote::Remote,
     images: Option<drift_engine::api::images::ImageGenerationState>,
 }
 
@@ -212,6 +220,7 @@ impl Shell {
             prompts: Default::default(),
             permissions: Default::default(),
             storage: Default::default(),
+            remote: Default::default(),
             images: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
@@ -262,6 +271,7 @@ impl Shell {
             Section::Prompts => self.read_prompts(cx),
             Section::Permissions => self.read_permissions(cx),
             Section::Storage => self.read_storage(cx),
+            Section::Remote => self.read_remote(cx),
             _ => {}
         }
         cx.notify();
@@ -321,6 +331,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Prompts => prompts::render(shell, settings, window, cx),
         Section::Permissions => permissions::render(shell, settings, window, cx),
         Section::Storage => storage::render(settings, cx),
+        Section::Remote => remote::render(settings, window, cx),
         Section::About => about::render(shell, cx),
     };
     div()

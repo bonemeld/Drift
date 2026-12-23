@@ -27,6 +27,7 @@ mod find;
 mod i18n;
 mod keybinds;
 mod lightbox;
+mod linking;
 mod links;
 mod logos;
 mod mention;
@@ -137,5 +138,6 @@ fn main() {
         eprintln!("drift-gpui: {error}");
         std::process::exit(1);
     });
-    app::run(engine::Client::new(local), args);
+    let remote = local.remote();
+    app::run(engine::Client::new(local), remote, args);
 }

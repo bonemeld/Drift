@@ -15,8 +15,9 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// The remote API the computer's gateway serves; a device refuses a computer whose major version differs.
-pub const API_VERSION: u32 = 1;
+/// The remote API the computer's gateway serves; a device refuses a computer whose version differs. 2 is the engine's
+/// own API and the gateway's `/auth` routes alone.
+pub const API_VERSION: u32 = 2;
 
 /// The gateway's port over TCP, and over UDP where it answers devices looking for computers nearby.
 pub const PORT: u16 = 41718;

@@ -2,6 +2,7 @@
 //! linked into this process today, a connection to another computer's later, with the same API either way.
 
 mod local;
+mod remote;
 mod settings;
 
 use std::fmt;
@@ -45,6 +46,7 @@ use serde::de::DeserializeOwned;
 pub use drift_engine::api::browser::{LocalView as View, ViewOut};
 pub use drift_engine::api::{Control, Frame, LocalSocket as Socket};
 pub use local::Local;
+pub use remote::Remote;
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 

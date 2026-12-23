@@ -8,7 +8,7 @@ use crate::Args;
 use crate::attention::Attention;
 use crate::choice::{self, Choice, Pick};
 use crate::design::{Area, Sizes, ZOOM, color, control, corner_px, icon_px, px, settled, text_px, type_, within};
-use crate::engine::{Client, Control, Error, Frame};
+use crate::engine::{Client, Control, Error, Frame, Remote};
 use crate::i18n::{t, t_with};
 use crate::mention::MentionState;
 use crate::picker::{Picker, PickerEvent};
@@ -24,6 +24,7 @@ use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::Prompt;
 use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
 use drift_engine::store::Workspace;
+use drift_remote::Signal;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
     AnyElement, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
@@ -31,6 +32,7 @@ use gpui_kit::{
     PathPromptOptions, Render, StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window,
     WindowBounds, WindowControlArea, WindowOptions, div, img, size, svg,
 };
+use tokio::sync::mpsc::UnboundedReceiver;
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
 
@@ -77,6 +79,8 @@ impl Loaded {
 
 pub struct Shell {
     pub client: Client,
+    pub remote: Remote,
+    pub linking: crate::linking::Linking,
     pub workspaces: Vec<WorkspaceEntry>,
     /// Every provider with its models, as the catalog lists them now.
     pub providers: Vec<ProviderStatus>,
@@ -174,7 +178,7 @@ const WINDOW: gpui_kit::Size<gpui_kit::Pixels> = gpui_kit::Size {
 /// Who notifications come from; not the 2.6 line's `dev.drift.app`, which may be running too.
 const IDENTITY: &str = "dev.drift.next";
 
-pub fn run(client: Client, args: Args) {
+pub fn run(client: Client, (remote, signals): (Remote, UnboundedReceiver<Signal>), args: Args) {
     gpui_kit::application()
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
@@ -207,14 +211,19 @@ pub fn run(client: Client, args: Args) {
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Shell::new(client, &args, window, cx))
+                cx.new(|cx| {
+                    let shell = Shell::new((client, remote), &args, window, cx);
+                    // A snapshot never takes the port, which a running Drift may be using.
+                    shell.follow_remote(signals, args.snapshot.is_none(), window, cx);
+                    shell
+                })
             })
             .expect("the window opens");
         });
 }
 
 impl Shell {
-    fn new(client: Client, args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new((client, remote): (Client, Remote), args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prefs = Prefs::load(&args.data_dir);
         let transcript = cx.new(|cx| {
             let mut transcript = Transcript::new(client.clone(), cx);
@@ -333,6 +342,8 @@ impl Shell {
         let review_source = picker("review-source", "drift.review.source", Self::pick_review_source, cx);
         let mut shell = Self {
             client,
+            remote,
+            linking: crate::linking::Linking::new(cx),
             workspaces: Vec::new(),
             providers: Vec::new(),
             agents: HashMap::new(),
@@ -1535,6 +1546,7 @@ impl Render for Shell {
             .children(crate::modal::render(self, window, cx))
             .children(self.render_preview(cx))
             .children(self.render_lightbox())
+            .children(self.render_request(cx))
     }
 }
 

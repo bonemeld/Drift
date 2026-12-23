@@ -1695,6 +1695,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "drift-remote"
+version = "2.6.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "drift-engine",
+ "drift-pairing",
+ "drift-remote-client",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "mime_guess",
+ "opentunnel",
+ "pbkdf2",
+ "rcgen",
+ "reqwest",
+ "rusqlite",
+ "rustls",
+ "rustls-webpki",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "tower",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "drift-remote-client"
 version = "2.6.0"
 dependencies = [

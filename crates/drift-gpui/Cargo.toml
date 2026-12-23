@@ -17,6 +17,8 @@ hot = ["gpui/hot-reload"]
 [dependencies]
 base64 = "0.22"
 drift-engine = { path = "../drift-engine" }
+drift-pairing = { path = "../drift-pairing" }
+drift-remote = { path = "../drift-remote" }
 drift-types = { path = "../drift-types" }
 gpui-kit = { version = "0.12", features = ["syntect"] }
 # Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.

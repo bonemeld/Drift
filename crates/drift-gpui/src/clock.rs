@@ -1,5 +1,7 @@
 //! Times as the user's own clock writes them.
 
+use crate::i18n::{t, t_with};
+
 /// Milliseconds since 1970, as the engine stamps its times.
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -19,6 +21,18 @@ pub fn date_and_time(ms: i64) -> String {
     windows::local(ms).map_or_else(String::new, |local| {
         format!("{} {}", windows::date(&local, "ddd, MMM d"), windows::time(&local))
     })
+}
+
+/// How long before `now` `ms` was, such as `5m ago`, to go inside a sentence.
+pub fn ago(ms: i64, now: i64) -> String {
+    let minutes = (now - ms).max(0) / 60_000;
+    let (label, count) = match minutes {
+        0 => return t("common.time.justNow").to_lowercase(),
+        1..60 => ("common.time.minutesAgo.short", minutes),
+        60..1440 => ("common.time.hoursAgo.short", minutes / 60),
+        _ => ("common.time.daysAgo.short", minutes / 1440),
+    };
+    t_with(label, &[("count", &count.to_string())])
 }
 
 /// The day an ISO time names, such as `22 Dec 2026`; none for anything else.
