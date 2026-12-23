@@ -88,6 +88,7 @@ pub struct Shell {
     agents: HashMap<String, Vec<Agent>>,
     /// The commands each workspace defines, read with its agents.
     pub commands: HashMap<String, Vec<WorkspaceCommand>>,
+    pub drafts: crate::drafts::Drafts,
     pub slash: SlashState,
     pub mention: MentionState,
     /// Files going with the next prompt, and the number the next one staged takes.
@@ -348,6 +349,7 @@ impl Shell {
             providers: Vec::new(),
             agents: HashMap::new(),
             commands: HashMap::new(),
+            drafts: Default::default(),
             slash: SlashState::default(),
             mention: MentionState::default(),
             attachments: Vec::new(),
@@ -899,6 +901,7 @@ impl Shell {
                     entry.sessions.retain(|session| session.id != *session_id);
                 }
                 self.work.drop_session(session_id);
+                self.drafts.forget(session_id);
             }
             Event::SessionStatusChanged { session_id, status } => {
                 let running = *status == SessionStatus::Running;
@@ -1041,6 +1044,7 @@ impl Shell {
             transcript.open(id, cx);
             transcript.set_running(running, cx);
         });
+        self.switch_draft(window, cx);
         self.share_revert(cx);
         self.undone_open = false;
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
@@ -1142,6 +1146,7 @@ impl Shell {
         if nothing || (open.is_none() && workspace.is_none()) {
             return;
         }
+        self.remember_sent(&text);
         self.composer
             .update(cx, |composer, cx| composer.set_value("", window, cx));
         self.notice = None;
@@ -1150,6 +1155,7 @@ impl Shell {
         }
 
         let client = self.client.clone();
+        let draft = self.drafts.at().to_string();
         let first = self.choice(None);
         let ultra = self.ultra_next;
         let account = self.take_draft_account(first.model.as_ref().map(|model| model.provider.as_str()));
@@ -1181,10 +1187,16 @@ impl Shell {
                     this.picks.insert(session.id.clone(), seeded);
                     this.ultra_next = false;
                     this.put_session(&session);
+                    this.drafts.adopt(&draft, &session.id);
                     this.open(Some(session.id.clone()), window, cx);
                     this.submit(session.id, text, false, cx);
                 }
-                Err(error) => this.unsent(text, &error, window, cx),
+                Err(error) => {
+                    // What was typed meanwhile stays; else the prompt goes back where it was written.
+                    let back = |now: &str| if now.is_empty() { text } else { now.to_string() };
+                    this.edit_draft(&draft, back, window, cx);
+                    this.fail(&error, cx);
+                }
             })
             .ok();
         })
@@ -1313,15 +1325,6 @@ impl Shell {
             }
         })
         .detach();
-    }
-
-    /// Puts back what could not be sent, unless something else was typed meanwhile, and says why.
-    fn unsent(&mut self, text: String, error: &Error, window: &mut Window, cx: &mut Context<Self>) {
-        if self.composer.read(cx).value().is_empty() {
-            self.composer
-                .update(cx, |composer, cx| composer.set_value(text, window, cx));
-        }
-        self.fail(error, cx);
     }
 
     /// Ctrl+C in the composer with nothing selected copies the message the keyboard is on.

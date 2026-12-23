@@ -196,7 +196,17 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             cx.stop_propagation();
             shell.close_aside(cx);
         })),
-        (false, false) => field,
+        (false, false) => field
+            .capture_action(cx.listener(|shell, _: &MoveUp, window, cx| {
+                if shell.recall_sent(true, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|shell, _: &MoveDown, window, cx| {
+                if shell.recall_sent(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            })),
     };
 
     div()

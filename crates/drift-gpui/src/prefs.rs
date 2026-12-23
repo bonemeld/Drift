@@ -64,6 +64,8 @@ pub struct Prefs {
     pub alerts: Alerts,
     /// The logos of installed MCP servers, by name, as the registry they came from gives them.
     pub mcp_logos: BTreeMap<String, String>,
+    /// The prompts sent, newest first, which Up in an empty composer brings back.
+    pub sent: Vec<crate::drafts::Sent>,
     #[serde(skip)]
     path: PathBuf,
 }

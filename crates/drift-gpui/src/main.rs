@@ -21,6 +21,7 @@ mod debug;
 mod design;
 mod diff;
 mod dock;
+mod drafts;
 mod editor;
 mod engine;
 mod find;
