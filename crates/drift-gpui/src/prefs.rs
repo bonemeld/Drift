@@ -50,6 +50,8 @@ pub struct Prefs {
     /// The faces the user chose for the interface and for code; none is the default.
     pub ui_font: Option<String>,
     pub code_font: Option<String>,
+    /// How code and diffs are set: size, tabs, wrapping and how changed lines are marked.
+    pub code: Code,
     #[serde(skip)]
     path: PathBuf,
 }
@@ -62,6 +64,56 @@ pub enum CommandRows {
     Collapsed,
     Running,
     Open,
+}
+
+/// How a diff marks an added or removed line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Indicator {
+    Symbols,
+    Bars,
+    #[default]
+    Background,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Code {
+    pub font_size: u8,
+    pub tab_width: u8,
+    pub word_wrap: bool,
+    pub diff_word_wrap: bool,
+    pub diff_line_numbers: bool,
+    pub diff_indicator: Indicator,
+}
+
+impl Code {
+    pub const DEFAULT: Self = Self {
+        font_size: 13,
+        tab_width: 4,
+        word_wrap: false,
+        diff_word_wrap: false,
+        diff_line_numbers: true,
+        diff_indicator: Indicator::Background,
+    };
+    pub const SIZES: [u8; 6] = [11, 12, 13, 14, 15, 16];
+    pub const TABS: [u8; 3] = [2, 4, 8];
+
+    /// The size code is set in, within the sizes offered.
+    pub fn size(&self) -> f32 {
+        f32::from(self.font_size.clamp(Self::SIZES[0], Self::SIZES[5]))
+    }
+
+    /// `text` with each tab as the spaces it is shown as.
+    pub fn untab(&self, text: &str) -> String {
+        text.replace('\t', &" ".repeat(usize::from(self.tab_width.clamp(1, 8))))
+    }
+}
+
+impl Default for Code {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
 }
 
 /// Which files a link opens in a preview: every kind with one, none, or those the user picked.

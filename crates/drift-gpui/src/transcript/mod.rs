@@ -467,6 +467,15 @@ impl Transcript {
     }
 
     /// Shows calls, summaries and edited files as `look` says; every row folds again.
+    /// Draws every row again in `style`, measured anew since sizes may have changed.
+    pub fn restyle(&mut self, style: TextViewStyle, cx: &mut Context<Self>) {
+        self.style = style;
+        let rows = self.rows;
+        self.scroller
+            .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
+        cx.notify();
+    }
+
     pub fn set_look(&mut self, look: crate::prefs::Look, cx: &mut Context<Self>) {
         let kinds = crate::tools::Kind::ALL
             .into_iter()

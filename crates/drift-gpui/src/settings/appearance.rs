@@ -12,30 +12,96 @@ use crate::app::Shell;
 use crate::design::color::{self, ACCENTS, BASES};
 use crate::design::{control, type_};
 use crate::i18n::{find, t};
+use crate::prefs::Prefs;
 
-/// The face being typed, saved on Enter or when the box loses focus.
+/// Which face a box names.
+type Slot = fn(&mut Prefs) -> &mut Option<String>;
+
+/// The faces being typed, each saved on Enter or when its box loses focus.
 pub struct Faces {
     ui: Entity<InputState>,
-    _saving: Subscription,
+    code: Entity<InputState>,
+    _saving: [Subscription; 2],
 }
 
 impl Faces {
-    pub fn new(current: Option<&str>, window: &mut Window, cx: &mut Context<Shell>) -> Self {
-        let ui = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder(type_::UI_FONT);
-            input.set_value(current.unwrap_or_default().to_string(), window, cx);
-            input
-        });
-        let saving = cx.subscribe(&ui, |shell, input, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                let face = input.read(cx).value().trim().to_string();
-                shell
-                    .prefs
-                    .update(|prefs| prefs.ui_font = (!face.is_empty()).then_some(face));
-                shell.restyle(cx);
-            }
-        });
-        Self { ui, _saving: saving }
+    pub fn new(prefs: &Prefs, window: &mut Window, cx: &mut Context<Shell>) -> Self {
+        let (ui, ui_saving) = face(
+            prefs.ui_font.as_deref(),
+            type_::UI_FONT,
+            |prefs| &mut prefs.ui_font,
+            window,
+            cx,
+        );
+        let (code, code_saving) = face(
+            prefs.code_font.as_deref(),
+            type_::CODE_FONT,
+            |prefs| &mut prefs.code_font,
+            window,
+            cx,
+        );
+        Self {
+            ui,
+            code,
+            _saving: [ui_saving, code_saving],
+        }
+    }
+}
+
+fn face(
+    current: Option<&str>,
+    default: &'static str,
+    slot: Slot,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> (Entity<InputState>, Subscription) {
+    let input = cx.new(|cx| {
+        let mut input = InputState::new(window, cx).placeholder(default);
+        input.set_value(current.unwrap_or_default().to_string(), window, cx);
+        input
+    });
+    let saving = cx.subscribe(&input, move |shell, input, event: &InputEvent, cx| {
+        if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+            let face = input.read(cx).value().trim().to_string();
+            shell
+                .prefs
+                .update(|prefs| *slot(prefs) = (!face.is_empty()).then_some(face));
+            shell.restyle(cx);
+        }
+    });
+    (input, saving)
+}
+
+/// A row whose control is a box the face's name is typed into.
+pub fn face_row(
+    id: &'static str,
+    (title, description): (&'static str, &'static str),
+    input: &Entity<InputState>,
+) -> AnyElement {
+    rows::row(id, t(title), t(description))
+        .child(
+            div()
+                .w(px(208.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(color::edge())
+                .px(px(8.))
+                .text_size(px(12.))
+                .child(Input::new(input).appearance(false)),
+        )
+        .into_any_element()
+}
+
+impl Faces {
+    pub fn code_row(&self) -> AnyElement {
+        face_row(
+            "code-font",
+            (
+                "settings.general.row.font.title",
+                "settings.general.row.font.description",
+            ),
+            &self.code,
+        )
     }
 }
 
@@ -44,20 +110,13 @@ fn said(key: &str) -> SharedString {
 }
 
 pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyElement {
-    let face = rows::row(
+    let face = face_row(
         "ui-font",
-        t("settings.general.row.uiFont.title"),
-        t("settings.general.row.uiFont.description"),
-    )
-    .child(
-        div()
-            .w(px(208.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(color::edge())
-            .px(px(8.))
-            .text_size(px(12.))
-            .child(Input::new(&faces.ui).appearance(false)),
+        (
+            "settings.general.row.uiFont.title",
+            "settings.general.row.uiFont.description",
+        ),
+        &faces.ui,
     );
     div()
         .flex()
@@ -65,7 +124,7 @@ pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyEleme
         .gap(px(20.))
         .child(rows::group(t("settings.general.row.theme.title"), [gallery(shell, cx)]))
         .child(rows::group(t("drift.accent.title"), [accents(shell, cx)]))
-        .child(rows::group(t("drift.settings.typography"), [face.into_any_element()]))
+        .child(rows::group(t("drift.settings.typography"), [face]))
         .into_any_element()
 }
 

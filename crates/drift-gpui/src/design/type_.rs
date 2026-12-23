@@ -1,17 +1,19 @@
 //! Type: the two faces and the sizes text is set in, in pixels as the web app's rem steps came out.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use gpui_kit::SharedString;
 
+use crate::prefs::Code;
+
 pub const UI_FONT: &str = "Segoe UI Variable Text";
 pub const CODE_FONT: &str = "Cascadia Code";
-pub const CODE_SIZE: f32 = 13.;
 
 thread_local! {
     /// The faces in use, the user's own or the defaults. Views are drawn on one thread, as colour is.
     static FACES: RefCell<(SharedString, SharedString)> =
         const { RefCell::new((SharedString::new_static(UI_FONT), SharedString::new_static(CODE_FONT))) };
+    static CODE: Cell<Code> = const { Cell::new(Code::DEFAULT) };
 }
 
 /// Sets the faces; an empty or missing name keeps the default.
@@ -29,4 +31,13 @@ pub fn ui_font() -> SharedString {
 
 pub fn code_font() -> SharedString {
     FACES.with(|faces| faces.borrow().1.clone())
+}
+
+/// How code and diffs are set.
+pub fn code() -> Code {
+    CODE.with(Cell::get)
+}
+
+pub fn set_code(code: Code) {
+    CODE.with(|cell| cell.set(code));
 }

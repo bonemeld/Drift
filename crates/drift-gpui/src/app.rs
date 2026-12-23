@@ -167,6 +167,7 @@ pub fn run(client: Client, args: Args) {
                 args.theme = prefs.theme.clone().unwrap_or_default();
             }
             crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
+            crate::design::type_::set_code(prefs.code);
             color::apply(&args.theme, prefs.accent.as_deref(), cx);
             let options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
@@ -547,12 +548,11 @@ impl Shell {
     /// Draws the window in the theme, accent and faces the preferences hold.
     pub fn restyle(&mut self, cx: &mut Context<Self>) {
         crate::design::type_::set_faces(self.prefs.ui_font.as_deref(), self.prefs.code_font.as_deref());
+        crate::design::type_::set_code(self.prefs.code);
         color::apply(&self.theme, self.prefs.accent.as_deref(), cx);
         let style = crate::transcript::Transcript::style_now(cx);
-        self.transcript.update(cx, |transcript, cx| {
-            transcript.style = style;
-            cx.notify();
-        });
+        self.transcript
+            .update(cx, |transcript, cx| transcript.restyle(style, cx));
         cx.refresh_windows();
     }
 

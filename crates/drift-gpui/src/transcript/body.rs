@@ -69,15 +69,16 @@ fn card() -> Div {
 }
 
 /// Text in the code face in a box that scrolls past `max_height`.
-fn code(id: SharedString, text: String, max_height: f32) -> AnyElement {
+fn code(id: SharedString, text: &str, max_height: f32) -> AnyElement {
+    let look = type_::code();
     div()
         .id(id)
         .max_h(px(max_height))
         .overflow_y_scroll()
         .font_family(type_::code_font())
-        .text_size(px(12.))
-        .line_height(px(18.))
-        .child(text)
+        .text_size(px(look.size()))
+        .line_height(px((look.size() * 1.5).round()))
+        .child(look.untab(text))
         .into_any_element()
 }
 
@@ -164,7 +165,7 @@ fn patch(row: &PartRow, call: &Call) -> AnyElement {
 fn read(row: &PartRow, call: &Call) -> AnyElement {
     let lines = code(
         SharedString::from(format!("read-{}", row.id)),
-        clip(call.output(), MAX_RETURNED),
+        &clip(call.output(), MAX_RETURNED),
         320.,
     );
     div()
@@ -405,12 +406,12 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         let shown = match (pretty, reads_as_markdown(&text)) {
             (Some(json), _) => code(
                 SharedString::from(format!("out-{}", row.id)),
-                clip(&json, MAX_RETURNED),
+                &clip(&json, MAX_RETURNED),
                 320.,
             ),
             (None, false) => code(
                 SharedString::from(format!("out-{}", row.id)),
-                clip(&text, MAX_RETURNED),
+                &clip(&text, MAX_RETURNED),
                 320.,
             ),
             (None, true) => div()

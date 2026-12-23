@@ -3,6 +3,7 @@
 
 mod accounts;
 mod appearance;
+mod code;
 mod connect;
 mod general;
 mod local;
@@ -27,6 +28,7 @@ pub use providers::Providers;
 pub enum Section {
     General,
     Appearance,
+    Code,
     Providers,
     Usage,
 }
@@ -36,6 +38,7 @@ impl Section {
         match self {
             Self::General => "settings.tab.general",
             Self::Appearance => "settings.general.section.appearance",
+            Self::Code => "drift.settings.code",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -45,6 +48,7 @@ impl Section {
         match self {
             Self::General => "icons/settings.svg",
             Self::Appearance => "icons/palette.svg",
+            Self::Code => "icons/code-xml.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -53,7 +57,10 @@ impl Section {
 
 /// The sections by group, in the order the list shows them.
 const GROUPS: [(&str, &[Section]); 2] = [
-    ("settings.section.desktop", &[Section::General, Section::Appearance]),
+    (
+        "settings.section.desktop",
+        &[Section::General, Section::Appearance, Section::Code],
+    ),
     ("settings.section.server", &[Section::Providers, Section::Usage]),
 ];
 
@@ -74,7 +81,7 @@ impl Shell {
             providers: Providers::new(window, cx),
             engine: None,
             error: None,
-            faces: appearance::Faces::new(self.prefs.ui_font.as_deref(), window, cx),
+            faces: appearance::Faces::new(&self.prefs, window, cx),
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
         self.modal.focus_dialog(window, cx);
@@ -105,6 +112,7 @@ pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> An
     let body = match settings.section {
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
         Section::Appearance => appearance::render(shell, &settings.faces, cx),
+        Section::Code => code::render(shell, &settings.faces, cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };

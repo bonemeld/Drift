@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::component::input::{Editor, EditorState, Position};
+use gpui_kit::component::input::{Editor, EditorState, Position, TabSize};
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Image, ImageFormat,
@@ -606,12 +606,17 @@ fn code_state(path: &str, text: String, line: Option<u32>, window: &mut Window, 
     let language = file_name(path)
         .rsplit_once('.')
         .map_or_else(|| "text".to_string(), |(_, ext)| ext.to_string());
+    let code = crate::design::type_::code();
     cx.new(|cx| {
         let mut state = EditorState::new(window, cx)
             .language(language)
             .line_number(true)
             .searchable(true)
-            .soft_wrap(false);
+            .tab_size(TabSize {
+                tab_size: usize::from(code.tab_width),
+                hard_tabs: false,
+            })
+            .soft_wrap(code.word_wrap);
         state.set_value(text, window, cx);
         if let Some(line) = line {
             state.set_cursor_position(Position::new(line.saturating_sub(1), 0), window, cx);

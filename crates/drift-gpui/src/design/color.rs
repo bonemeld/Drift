@@ -282,7 +282,7 @@ pub fn apply(base_id: &str, chosen: Option<&str>, cx: &mut App) {
     Theme::update(cx, |theme| {
         theme.font_family = type_::ui_font();
         theme.mono_font_family = type_::code_font();
-        theme.mono_font_size = px(type_::CODE_SIZE);
+        theme.mono_font_size = px(type_::code().size());
         let colors = &mut theme.colors;
         colors.background = bg();
         colors.foreground = ink();
