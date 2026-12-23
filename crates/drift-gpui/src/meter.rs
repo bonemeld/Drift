@@ -30,7 +30,7 @@ fn tone(percent: u64) -> Hsla {
 }
 
 /// 950, 12.3K, 1.2M.
-fn compact(count: u64) -> String {
+pub fn compact(count: u64) -> String {
     if count < 1_000 {
         return count.to_string();
     }

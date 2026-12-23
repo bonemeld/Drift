@@ -3,6 +3,7 @@
 mod catalog;
 mod client;
 mod connect;
+pub mod directory;
 mod elicit;
 mod error;
 mod oauth;

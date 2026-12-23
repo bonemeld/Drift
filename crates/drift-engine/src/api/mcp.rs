@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::error::ApiError;
+use super::settings::FreshQuery;
 use crate::Engine;
 use crate::event::Event;
+use crate::mcp::directory::{Directory, DirectoryServer, Searched};
 use crate::mcp::{ServerConfig, ServerConfigInput, ServerRow, ServerStatus};
 use crate::store::Renamed;
 
@@ -52,6 +54,31 @@ fn workspace_path(engine: &Engine, id: Option<&str>) -> Option<std::path::PathBu
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct RenameBody {
     pub to: String,
+}
+
+/// Servers to install: what the user's own registries list, then GitHub's most popular.
+#[utoipa::path(get, path = "/registries/mcp", operation_id = "mcpDirectory", params(FreshQuery), responses((status = 200, body = Directory)))]
+pub(super) async fn directory(State(engine): State<Arc<Engine>>, Query(query): Query<FreshQuery>) -> Json<Directory> {
+    Json(engine.mcp_directory(query.fresh).await)
+}
+
+#[derive(Deserialize, IntoParams)]
+pub(super) struct DirectorySearch {
+    #[param(inline)]
+    pub registry: Searched,
+    pub query: String,
+}
+
+/// What a public registry finds; the official one is slow, so each is asked on its own.
+#[utoipa::path(get, path = "/registries/mcp/search", operation_id = "searchMcpDirectory", params(DirectorySearch), responses((status = 200, body = Vec<DirectoryServer>), (status = 502, body = super::error::ErrorBody)))]
+pub(super) async fn search_directory(
+    State(engine): State<Arc<Engine>>,
+    Query(search): Query<DirectorySearch>,
+) -> Result<Json<Vec<DirectoryServer>>, ApiError> {
+    let found = engine.search_mcp(search.registry, &search.query).await;
+    found
+        .map(Json)
+        .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, "registry", error))
 }
 
 #[utoipa::path(get, path = "/mcp", operation_id = "listMcpServers", responses((status = 200, body = Vec<ServerStatus>)))]

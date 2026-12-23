@@ -167,6 +167,7 @@ impl Settings {
     fn page(&self) -> SharedString {
         let within = match self.section {
             Section::Prompts => Some(self.prompts.page()),
+            Section::Mcp => self.mcp.page().map(str::to_string).or_else(|| self.registry.page()),
             _ => self.registry.page().or_else(|| self.plugins.page()),
         };
         let form = self.mcp.form.is_some();
@@ -221,7 +222,7 @@ impl Shell {
             settings.section = section;
             settings.error = None;
             settings.notice = None;
-            settings.mcp.form = None;
+            settings.mcp.close();
             settings.registry.close();
             settings.plugins.close();
             settings.capture = None;

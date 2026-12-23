@@ -184,12 +184,17 @@ impl Documents {
 }
 
 fn drift_source() -> RegistrySource {
+    public_source(DRIFT, DRIFT_REGISTRY.into(), RegistryKind::Plugins)
+}
+
+/// A registry anyone can read, which is none of the user's.
+pub(crate) fn public_source(name: &str, url: String, kind: RegistryKind) -> RegistrySource {
     RegistrySource {
         id: String::new(),
-        name: DRIFT.into(),
-        kind: RegistryKind::Plugins,
+        name: name.into(),
+        kind,
         source: SourceKind::Url,
-        url: DRIFT_REGISTRY.into(),
+        url,
         r#ref: String::new(),
         path: String::new(),
         has_token: false,
@@ -226,7 +231,7 @@ fn add(registry: &mut PluginRegistry, source: &RegistrySource, document: Result<
 }
 
 impl Engine {
-    async fn registry_document(&self, source: &RegistrySource, fresh: bool) -> Result<Value, String> {
+    pub(crate) async fn registry_document(&self, source: &RegistrySource, fresh: bool) -> Result<Value, String> {
         if let Some(document) = self.registry_documents.kept(&source.id).filter(|_| !fresh) {
             return Ok(document);
         }

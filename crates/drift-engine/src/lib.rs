@@ -123,6 +123,7 @@ pub struct Engine {
     pub(crate) reference_fetches: session::references::Fetches,
     /// Registry documents read in the last few minutes.
     registry_documents: config::registry::Documents,
+    popular_mcp: mcp::directory::Popular,
     /// The engine itself, for work started from a call that only borrows it (a workspace's MCP servers, from planning).
     me: std::sync::Weak<Engine>,
 }
@@ -208,6 +209,7 @@ impl Engine {
             search_routing: Default::default(),
             reference_fetches: Default::default(),
             registry_documents: Default::default(),
+            popular_mcp: Default::default(),
         });
         *engine.agent_overrides.write().unwrap() = config::overrides::parsed(&engine.saved_agent_overrides());
         *engine.turns.cut_off.lock().unwrap() = cut_off;

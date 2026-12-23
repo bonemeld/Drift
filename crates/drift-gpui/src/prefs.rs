@@ -1,6 +1,6 @@
 //! What this device remembers between runs: the model, agent and level last chosen, and how the sidebar was left.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use drift_types::session::ModelRef;
@@ -60,6 +60,8 @@ pub struct Prefs {
     pub sizes: crate::design::Sizes,
     /// Which alerts reach the desktop and what each plays.
     pub alerts: Alerts,
+    /// The logos of installed MCP servers, by name, as the registry they came from gives them.
+    pub mcp_logos: BTreeMap<String, String>,
     #[serde(skip)]
     path: PathBuf,
 }

@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use drift_engine::config::registry::{PluginKind, PluginRegistry, RegistryPlugin};
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, svg,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, svg,
 };
 
 use super::fields::{self, Look};
@@ -23,7 +23,7 @@ pub struct Browse {
     pub open: bool,
     found: Option<PluginRegistry>,
     loading: bool,
-    query: String,
+    pub query: String,
     /// The category listed; every one when empty.
     category: String,
     /// The entry whose page is shown.
@@ -110,6 +110,14 @@ impl Shell {
         cx.notify();
     }
 
+    /// Reads what the shown section's registries offer.
+    fn read_offered(&mut self, fresh: bool, cx: &mut Context<Self>) {
+        match self.settings().map(|settings| settings.section) {
+            Some(Section::Mcp) => self.read_mcp_directory(fresh, cx),
+            _ => self.read_registry(fresh, cx),
+        }
+    }
+
     fn show_registry(&mut self, open: bool, cx: &mut Context<Self>) {
         let Some(settings) = self.settings() else { return };
         settings.registry.close();
@@ -117,7 +125,7 @@ impl Shell {
         settings.error = None;
         settings.notice = None;
         if open {
-            self.read_registry(false, cx);
+            self.read_offered(false, cx);
         }
         cx.notify();
     }
@@ -195,7 +203,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
     });
     let cards: Vec<AnyElement> = shown
         .into_iter()
-        .map(|plugin| card(shell, settings, plugin, cx))
+        .map(|plugin| plugin_card(shell, settings, plugin, cx))
         .collect();
     div()
         .flex()
@@ -275,9 +283,43 @@ fn installed(settings: &Settings, plugin: &RegistryPlugin) -> bool {
     }
 }
 
-fn card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Context<Shell>) -> AnyElement {
+fn plugin_card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Context<Shell>) -> AnyElement {
     let chosen = plugin.clone();
-    let tick = installed(settings, plugin).then(|| {
+    let shown = Card {
+        id: format!("registry-{}", plugin.id),
+        image: plugin.image.as_deref(),
+        name: &plugin.name,
+        by: plugin.author.clone(),
+        about: plugin.description.clone(),
+        installed: installed(settings, plugin),
+        badges: badges(plugin),
+    };
+    card(
+        shell,
+        shown,
+        move |shell, cx| shell.choose_entry(chosen.clone(), cx),
+        cx,
+    )
+}
+
+/// One thing a registry offers: its logo, name and maker, what it is, and what kind of thing.
+pub struct Card<'a> {
+    pub id: String,
+    pub image: Option<&'a str>,
+    pub name: &'a str,
+    pub by: String,
+    pub about: String,
+    pub installed: bool,
+    pub badges: Vec<AnyElement>,
+}
+
+pub fn card(
+    shell: &Shell,
+    card: Card,
+    choose: impl Fn(&mut Shell, &mut Context<Shell>) + 'static,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    let tick = card.installed.then(|| {
         svg()
             .path("icons/check.svg")
             .flex_shrink_0()
@@ -294,22 +336,22 @@ fn card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Co
                 .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color::ink())
-                .child(plugin.name.clone()),
+                .child(card.name.to_string()),
         )
         .children(tick);
     let head = div()
         .flex()
         .gap(px(10.))
-        .child(shell.logo_tile(plugin.image.as_deref(), (&plugin.name, 36.), cx))
+        .child(shell.logo_tile(card.image, (card.name, 36.), cx))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .child(name)
-                .child(div().truncate().child(plugin.author.clone())),
+                .child(div().truncate().child(card.by)),
         );
     div()
-        .id(SharedString::from(format!("registry-{}", plugin.id)))
+        .id(SharedString::from(card.id))
         .flex()
         .flex_col()
         .gap(px(8.))
@@ -322,9 +364,7 @@ fn card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Co
         .text_color(color::ink_faint())
         .cursor_pointer()
         .hover(|card| card.bg(color::raised().opacity(0.4)))
-        .on_click(cx.listener(move |shell, _, _, cx| {
-            shell.choose_entry(chosen.clone(), cx);
-        }))
+        .on_click(cx.listener(move |shell, _, _, cx| choose(shell, cx)))
         .child(head)
         .child(
             div()
@@ -332,9 +372,9 @@ fn card(shell: &Shell, settings: &Settings, plugin: &RegistryPlugin, cx: &mut Co
                 .text_ellipsis()
                 .text_size(text_px(12.))
                 .text_color(color::ink_muted())
-                .child(plugin.description.clone()),
+                .child(card.about),
         )
-        .child(div().flex().flex_wrap().gap(px(4.)).children(badges(plugin)))
+        .child(div().flex().flex_wrap().gap(px(4.)).children(card.badges))
         .into_any_element()
 }
 
@@ -365,26 +405,47 @@ pub fn badges(plugin: &RegistryPlugin) -> Vec<AnyElement> {
 
 /// The top of an entry's page: its logo, who made it, what it is, its page and where it goes.
 pub fn heading(shell: &Shell, plugin: &RegistryPlugin, folder: String, cx: &mut Context<Shell>) -> AnyElement {
-    let source = plugin.source.clone();
-    let made = [&plugin.author, &plugin.version]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ");
-    let link = div()
-        .id("registry-page")
-        .text_color(color::accent())
-        .cursor_pointer()
-        .hover(|link| link.underline())
-        .on_click(move |_, _, cx| cx.open_url(&source))
-        .child(t("drift.plugins.source"));
+    let made = [&plugin.author, &plugin.version].into_iter();
+    let made: Vec<_> = made.filter(|part| !part.is_empty()).cloned().collect();
+    let page = plugin.source.starts_with("https://").then(|| plugin.source.clone());
+    let shown = Heading {
+        image: plugin.image.as_deref(),
+        name: &plugin.name,
+        by: made.join(" \u{b7} "),
+        about: plugin.description.clone(),
+        links: page.map(|page| (t("drift.plugins.source"), page)).into_iter().collect(),
+        note: folder,
+    };
+    heading_of(shell, shown, cx)
+}
+
+/// What an entry's page starts with.
+pub struct Heading<'a> {
+    pub image: Option<&'a str>,
+    pub name: &'a str,
+    pub by: String,
+    pub about: String,
+    /// Pages to open, by what each is called.
+    pub links: Vec<(&'static str, String)>,
+    pub note: String,
+}
+
+pub fn heading_of(shell: &Shell, heading: Heading, cx: &mut Context<Shell>) -> AnyElement {
+    let links = heading.links.into_iter().map(|(label, url)| {
+        div()
+            .id(label)
+            .text_color(color::accent())
+            .cursor_pointer()
+            .hover(|link| link.underline())
+            .on_click(move |_, _, cx| cx.open_url(&url))
+            .child(label)
+    });
     div()
         .flex()
         .gap(px(12.))
         .text_size(text_px(12.))
         .text_color(color::ink_faint())
-        .child(shell.logo_tile(plugin.image.as_deref(), (&plugin.name, 48.), cx))
+        .child(shell.logo_tile(heading.image, (heading.name, 48.), cx))
         .child(
             div()
                 .flex_1()
@@ -394,24 +455,17 @@ pub fn heading(shell: &Shell, plugin: &RegistryPlugin, folder: String, cx: &mut 
                         .text_size(text_px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(color::ink())
-                        .child(plugin.name.clone()),
+                        .child(heading.name.to_string()),
                 )
-                .child(made)
+                .child(heading.by)
                 .child(
                     div()
                         .mt(px(8.))
                         .text_size(text_px(13.))
                         .text_color(color::ink_muted())
-                        .child(plugin.description.clone()),
+                        .child(heading.about),
                 )
-                .child(
-                    div()
-                        .mt(px(8.))
-                        .flex()
-                        .gap(px(12.))
-                        .when(plugin.source.starts_with("https://"), |line| line.child(link))
-                        .child(folder),
-                ),
+                .child(div().mt(px(8.)).flex().gap(px(12.)).children(links).child(heading.note)),
         )
         .into_any_element()
 }
@@ -441,6 +495,7 @@ pub fn install_buttons(
 
 impl Shell {
     pub fn leave_entry(&mut self, cx: &mut Context<Self>) {
+        self.edit_shelf(|shelf| shelf.chosen = None, cx);
         self.edit_registry(
             |registry| {
                 registry.chosen = None;

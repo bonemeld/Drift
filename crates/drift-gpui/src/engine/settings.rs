@@ -21,6 +21,7 @@ use drift_engine::config::sources::SourceInput;
 use drift_engine::hook::PluginInfo;
 use drift_engine::imagegen::ImageGeneration;
 use drift_engine::lsp::LspStatus;
+use drift_engine::mcp::directory::{Directory, DirectoryServer, Searched};
 use drift_engine::mcp::{ServerConfigInput, ServerStatus};
 use drift_engine::permission::{Grant, Rule};
 use drift_engine::websearch::{KeyCheck, WebSearch};
@@ -82,6 +83,22 @@ impl Client {
     /// What the user's sources and Drift's own registry offer; `fresh` reads them all again.
     pub async fn plugin_registry(&self, fresh: bool) -> Result<PluginRegistry, Error> {
         self.get(format!("/registries/plugins?fresh={fresh}")).await
+    }
+
+    /// The MCP servers the user's sources list, then GitHub's most popular; `fresh` reads them all again.
+    pub async fn mcp_directory(&self, fresh: bool) -> Result<Directory, Error> {
+        self.get(format!("/registries/mcp?fresh={fresh}")).await
+    }
+
+    /// What a public registry finds for `query`.
+    pub async fn search_mcp_directory(&self, registry: Searched, query: &str) -> Result<Vec<DirectoryServer>, Error> {
+        let registry = match registry {
+            Searched::Github => "github",
+            Searched::Official => "official",
+        };
+        let query = encoded(query);
+        self.get(format!("/registries/mcp/search?registry={registry}&query={query}"))
+            .await
     }
 
     /// A logo a registry names.

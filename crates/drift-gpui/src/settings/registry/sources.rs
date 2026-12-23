@@ -184,7 +184,7 @@ impl Shell {
         let sources = &mut settings.registry.sources;
         if sources.as_mut().is_some_and(|sources| sources.draft.take().is_none()) {
             *sources = None;
-            self.read_registry(true, cx);
+            self.read_offered(true, cx);
         }
         cx.notify();
     }

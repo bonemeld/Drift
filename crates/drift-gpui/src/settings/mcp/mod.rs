@@ -1,19 +1,21 @@
 //! MCP servers: each with its state, sign-in and switches, and the page one is added or changed on.
 
+mod directory;
 mod editor;
 mod form;
+mod install;
 
 use std::future::Future;
 
 use drift_engine::config::bundles::Bundle;
 use drift_engine::mcp::{Era, ServerStatus, State, Transport};
 use gpui_kit::{
-    AnyElement, Context, Hsla, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-    Window, div,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
 
 use super::panel::{self, Item};
-use super::{Settings, plugins, rows};
+use super::{Section, Settings, plugins, registry, rows};
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
 use crate::design::{color, px};
@@ -30,11 +32,40 @@ pub struct Mcp {
     busy: Option<String>,
     /// The server whose removal was asked for once.
     removing: Option<String>,
+    /// The Registry tab.
+    shelf: directory::Shelf,
+    /// The server the keyboard is on.
+    at: Option<String>,
 }
 
 impl Mcp {
     pub fn server(&self, name: &str) -> Option<&ServerStatus> {
         self.servers.iter().find(|server| server.server.name == name)
+    }
+
+    /// The registry entry whose page is shown.
+    pub fn page(&self) -> Option<&str> {
+        self.shelf
+            .chosen
+            .as_ref()
+            .map(|chosen| chosen.entry.server.name.as_str())
+    }
+
+    /// Leaves the form and the entry's page.
+    pub fn close(&mut self) {
+        self.form = None;
+        self.shelf.chosen = None;
+    }
+
+    /// The servers added on their own, by name; a bundle's are switched with the bundle.
+    fn own(&self) -> Vec<&ServerStatus> {
+        let mut own: Vec<_> = self
+            .servers
+            .iter()
+            .filter(|server| server.server.bundle.is_none())
+            .collect();
+        own.sort_by_key(|server| server.server.name.to_lowercase());
+        own
     }
 }
 
@@ -43,6 +74,8 @@ impl Mcp {
 struct Done {
     notice: Option<String>,
     page: Option<String>,
+    /// It was added from the registry, which is then left for the list.
+    installed: bool,
 }
 
 /// Whether turns in `workspace` are offered the server: that workspace's own choice, else the server's switch.
@@ -74,11 +107,32 @@ fn plug(server: &ServerStatus, workspace: Option<&str>) -> Option<Plug> {
 impl Shell {
     pub fn read_mcp(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
-        self.ask(
-            async move { client.mcp_servers().await },
-            |settings, servers| settings.mcp.servers = servers,
-            cx,
-        );
+        cx.spawn(async move |this, cx| {
+            let read = client.mcp_servers().await;
+            this.update(cx, |this, cx| match read {
+                Ok(servers) => this.took_mcp(servers, cx),
+                Err(error) => this.settings_error(error.to_string(), cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Lists the servers, and looks in the registries for the logos of any that has none.
+    fn took_mcp(&mut self, servers: Vec<ServerStatus>, cx: &mut Context<Self>) {
+        let Some(settings) = self.settings() else { return };
+        settings.mcp.servers = servers;
+        let shown = settings.section == Section::Mcp;
+        let own: Vec<String> = settings
+            .mcp
+            .own()
+            .into_iter()
+            .map(|server| server.server.name.clone())
+            .collect();
+        if shown && own.iter().any(|name| !self.prefs.mcp_logos.contains_key(name)) {
+            self.read_mcp_directory(false, cx);
+        }
+        cx.notify();
     }
 
     /// A server changed, or with none, the one named went, while settings are open.
@@ -115,6 +169,10 @@ impl Shell {
                 settings.mcp.busy = None;
                 match done {
                     Ok(done) => {
+                        if done.installed {
+                            settings.mcp.close();
+                            settings.registry.close();
+                        }
                         settings.notice = done.notice;
                         if let Some(page) = done.page {
                             cx.open_url(&page);
@@ -190,13 +248,14 @@ impl Shell {
             return cx.notify();
         }
         let client = self.client.clone();
+        self.prefs.update(|prefs| drop(prefs.mcp_logos.remove(&name)));
         self.act_on_mcp(
             &name.clone(),
             async move {
                 client.remove_mcp(&name).await?;
                 Ok(Done {
                     notice: Some(t_with("drift.mcp.removed", &[("name", &name)])),
-                    page: None,
+                    ..Done::default()
                 })
             },
             cx,
@@ -238,6 +297,7 @@ impl Shell {
                 Ok(Done {
                     notice: Some(t_with("drift.mcp.signInOpened", &[("name", &name)])),
                     page: Some(page.url),
+                    installed: false,
                 })
             },
             cx,
@@ -262,27 +322,97 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
     if let Some(form) = &mcp.form {
         return editor::render(form, mcp.busy.is_some(), window, cx);
     }
+    if let Some(chosen) = &mcp.shelf.chosen {
+        return install::render(shell, settings, chosen, window, cx);
+    }
+    if let Some(sources) = &settings.registry.sources {
+        return registry::sources::render(settings, sources, window, cx);
+    }
     let add = rows::button("mcp-add", t("drift.mcp.add")).on_click(cx.listener(|shell, _, _, cx| {
         if let Some(settings) = shell.settings() {
             settings.mcp.form = Some(Form::new());
         }
         cx.notify();
     }));
-    let mut servers: Vec<&ServerStatus> = mcp.servers.iter().collect();
-    servers.sort_by_key(|server| server.server.name.to_lowercase());
-    // A bundle's servers are switched with the bundle.
-    let (bundled, own): (Vec<_>, Vec<_>) = servers.into_iter().partition(|server| server.server.bundle.is_some());
+    let open = settings.registry.open;
+    let tabs = registry::tabs(open, (!open).then(|| add.into_any_element()), cx);
+    let body = match open {
+        true => directory::render(shell, settings, window, cx),
+        false => servers(shell, settings, window, cx),
+    };
+    div().child(tabs).child(body).into_any_element()
+}
+
+/// Every server, walked with the arrow keys: left and right turn the one they are on off and on, and Enter opens it.
+fn servers(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let mcp = &settings.mcp;
+    let focus = window.use_keyed_state("mcp-rows", cx, |_, cx| cx.focus_handle());
+    let focus = focus.read(cx).clone();
+    let at = mcp.at.as_ref().filter(|_| focus.is_focused(window));
+    let bundled: Vec<_> = mcp
+        .servers
+        .iter()
+        .filter(|server| server.server.bundle.is_some())
+        .collect();
     let workspace = shell.selected_workspace.as_deref();
-    let mut lines: Vec<AnyElement> = own
+    let mut lines: Vec<AnyElement> = mcp
+        .own()
         .into_iter()
-        .map(|server| server_row(server, mcp, workspace, cx))
+        .map(|server| server_row((shell, server), mcp, (workspace, at == Some(&server.server.name)), cx))
         .collect();
     lines.extend(bundle_rows(shell, &settings.plugins.bundles, &bundled, cx));
     if lines.is_empty() {
         lines.push(panel::plain(t("dialog.mcp.empty")));
     }
     lines.push(panel::plain(t("drift.mcp.engineDescription")));
-    rows::group_with(t("drift.mcp.servers"), Some(add.into_any_element()), lines)
+    div()
+        .id("mcp-servers")
+        .track_focus(&focus)
+        .on_key_down(cx.listener(Shell::mcp_key))
+        .child(rows::group(t("drift.mcp.servers"), lines))
+        .into_any_element()
+}
+
+/// The row a key goes to from `at`, around the ends; the first or last when it is on none.
+fn step(names: &[String], at: Option<&String>, key: &str) -> Option<String> {
+    let last = names.len().checked_sub(1)?;
+    let here = at.and_then(|at| names.iter().position(|name| name == at));
+    let to = match (key, here) {
+        ("up", Some(0) | None) | ("end", _) => last,
+        ("up", Some(at)) => at - 1,
+        ("down", Some(at)) if at < last => at + 1,
+        ("down" | "home", _) => 0,
+        _ => return None,
+    };
+    Some(names[to].clone())
+}
+
+impl Shell {
+    fn mcp_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.selected_workspace.clone();
+        let Some(settings) = self.settings() else { return };
+        let (mcp, key) = (&mut settings.mcp, event.keystroke.key.as_str());
+        if event.keystroke.modifiers.modified() {
+            return;
+        }
+        let names: Vec<String> = mcp.own().into_iter().map(|server| server.server.name.clone()).collect();
+        if let Some(to) = step(&names, mcp.at.as_ref(), key) {
+            mcp.at = Some(to);
+            cx.stop_propagation();
+            return cx.notify();
+        }
+        let Some(name) = mcp.at.clone().filter(|_| mcp.busy.is_none()) else {
+            return;
+        };
+        let offered = mcp.server(&name).and_then(|server| plug(server, workspace.as_deref()));
+        match (key, offered) {
+            ("left", Some(Plug::Disconnect)) => self.plug_mcp(name, Plug::Disconnect, cx),
+            ("right", Some(Plug::Connect)) => self.plug_mcp(name, Plug::Connect, cx),
+            ("enter", _) => self.edit_mcp_server(name, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
 }
 
 /// The bundles that brought servers, each switched on its own page.
@@ -358,8 +488,15 @@ fn protocol(server: &ServerStatus) -> String {
         .join(" \u{b7} ")
 }
 
-fn server_row(server: &ServerStatus, mcp: &Mcp, workspace: Option<&str>, cx: &mut Context<Shell>) -> AnyElement {
+fn server_row(
+    (shell, server): (&Shell, &ServerStatus),
+    mcp: &Mcp,
+    (workspace, on): (Option<&str>, bool),
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let name = &server.server.name;
+    let logo = shell.prefs.mcp_logos.get(name);
+    let walked = name.clone();
     let (says, ink) = status(server, mcp.busy.as_ref() == Some(name), workspace);
     let about = div()
         .flex()
@@ -370,12 +507,22 @@ fn server_row(server: &ServerStatus, mcp: &Mcp, workspace: Option<&str>, cx: &mu
         .child(protocol(server));
     panel::item(Item {
         id: format!("mcp-{name}").into(),
-        logo: None,
+        logo: Some(shell.logo_tile(logo.map(String::as_str), (name, 32.), cx)),
         title: name.clone().into(),
         badges: Vec::new(),
         lines: vec![about.into_any_element()],
         actions: actions(server, mcp, workspace, cx),
     })
+    .when(on, |row| row.bg(color::raised().opacity(0.6)))
+    .on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |shell, _, _, cx| {
+            if let Some(settings) = shell.settings() {
+                settings.mcp.at = Some(walked.clone());
+            }
+            cx.notify();
+        }),
+    )
     .into_any_element()
 }
 
@@ -465,6 +612,19 @@ mod tests {
             "needsSignIn": false, "signedIn": false, "unreadable": false,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn arrow_keys_go_around_the_rows() {
+        let names = ["a", "b", "c"].map(str::to_string);
+        let go = |at: Option<&str>, key: &str| step(&names, at.map(str::to_string).as_ref(), key);
+        assert_eq!(go(Some("c"), "down").as_deref(), Some("a"));
+        assert_eq!(go(Some("a"), "up").as_deref(), Some("c"));
+        assert_eq!(
+            (go(None, "down"), go(Some("b"), "end")),
+            (Some("a".into()), Some("c".into()))
+        );
+        assert_eq!((go(Some("a"), "x"), step(&[], None, "down")), (None, None));
     }
 
     #[test]
