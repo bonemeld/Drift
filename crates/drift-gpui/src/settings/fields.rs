@@ -23,6 +23,8 @@ pub struct Look {
     pub placeholder: SharedString,
     pub code: bool,
     pub masked: bool,
+    /// A saved box hands on every change as it is typed, spaces and all.
+    pub live: bool,
     /// What a draft starts with.
     pub start: SharedString,
 }
@@ -69,7 +71,7 @@ pub fn saved(
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let shell = cx.weak_entity();
+    let (shell, live) = (cx.weak_entity(), look.live);
     let state = window.use_keyed_state(id.into(), cx, |window, cx| {
         let input = cx.new(|cx| {
             let mut input = typed(&look, window, cx);
@@ -77,10 +79,11 @@ pub fn saved(
             input
         });
         cx.subscribe(&input, move |saved: &mut Saved, input, event: &InputEvent, cx| {
-            if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                return;
-            }
-            let value = input.read(cx).value().trim().to_string();
+            let value = match event {
+                InputEvent::Change if live => input.read(cx).value().to_string(),
+                InputEvent::PressEnter { .. } | InputEvent::Blur if !live => text(&input, cx),
+                _ => return,
+            };
             if value != saved.kept {
                 saved.kept = value.clone();
                 let save = saved.save.clone();
@@ -100,9 +103,10 @@ pub fn saved(
         if saved.given != given {
             saved.given = given.to_string();
             saved.kept = given.to_string();
-            saved
-                .input
-                .update(cx, |input, cx| input.set_value(given.to_string(), window, cx));
+            // A live box already holds what it handed on; setting it again would move the cursor.
+            if saved.input.read(cx).value() != given {
+                fill(&saved.input, given, window, cx);
+            }
         }
         saved.input.clone()
     });

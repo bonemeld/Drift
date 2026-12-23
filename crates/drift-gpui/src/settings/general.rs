@@ -142,6 +142,7 @@ fn transcript(look: &Look, cx: &mut Context<Shell>) -> AnyElement {
             ]),
             selected: vec![rows_key.into()],
             label: None,
+            ..Dropdown::default()
         },
         Rc::new(|shell, key, cx| {
             let rows = match key {
@@ -182,6 +183,7 @@ fn transcript(look: &Look, cx: &mut Context<Shell>) -> AnyElement {
             options: kinds,
             selected: chosen,
             label: Some(summary.into()),
+            ..Dropdown::default()
         },
         Rc::new(|shell, key, cx| {
             let key = key.to_string();
@@ -343,6 +345,7 @@ fn summaries(look: &Look, engine: Option<&EngineSettings>, cx: &mut Context<Shel
             ]),
             selected: vec![at_key.into()],
             label: None,
+            ..Dropdown::default()
         },
         Rc::new(|shell, key, cx| {
             let at = match key {

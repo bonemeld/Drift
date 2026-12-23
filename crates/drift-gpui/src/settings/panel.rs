@@ -1,8 +1,8 @@
 //! A row that opens a panel of entries under it, and the pieces a panel is built from.
 
 use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
+    AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::rows;
@@ -123,4 +123,63 @@ pub fn line_button(id: impl Into<SharedString>, icon: &'static str, says: impl I
     icon_button(id, icon, says)
         .opacity(0.)
         .group_hover("panel-line", |button| button.opacity(1.))
+}
+
+/// Something installed or connected: its name with badges, lines about it under that, and its controls.
+pub struct Item {
+    pub id: SharedString,
+    pub title: SharedString,
+    pub badges: Vec<AnyElement>,
+    pub lines: Vec<AnyElement>,
+    pub actions: Vec<AnyElement>,
+}
+
+pub fn item(item: Item) -> Stateful<Div> {
+    let name = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child(
+            div()
+                .truncate()
+                .text_size(text_px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color::ink())
+                .child(item.title),
+        )
+        .children(item.badges);
+    div()
+        .id(item.id)
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .min_h(px(52.))
+        .px(px(4.))
+        .py(px(10.))
+        .border_b_1()
+        .border_color(color::edge().opacity(0.7))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .text_size(text_px(11.5))
+                .text_color(color::ink_faint())
+                .child(name)
+                .children(item.lines),
+        )
+        .children(item.actions)
+}
+
+/// One line saying there is nothing to show, or what to do about it.
+pub fn plain(text: impl Into<SharedString>) -> AnyElement {
+    div()
+        .px(px(4.))
+        .py(px(12.))
+        .text_size(text_px(12.))
+        .text_color(color::ink_faint())
+        .child(text.into())
+        .into_any_element()
 }

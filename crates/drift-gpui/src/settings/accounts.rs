@@ -7,11 +7,11 @@ use drift_engine::llm::usage::{UsageWindow, WindowKind};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
-    svg,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, svg,
 };
 
 use super::providers::Tone;
+use super::rows;
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::engine::Error;
@@ -186,20 +186,6 @@ fn icon_button(id: SharedString, icon: &'static str, hint: SharedString, on: boo
     control::hinted(button, hint)
 }
 
-fn badge(text: SharedString, ink: gpui_kit::Hsla, tinted: bool) -> impl IntoElement {
-    div()
-        .flex_shrink_0()
-        .rounded_full()
-        .border_1()
-        .border_color(if tinted { ink.opacity(0.35) } else { color::edge() })
-        .when(tinted, |badge| badge.bg(ink.opacity(0.1)))
-        .px(px(8.))
-        .py(px(2.))
-        .text_size(text_px(10.9))
-        .text_color(ink)
-        .child(text)
-}
-
 fn account_row(
     accounts: &Accounts,
     provider: &ProviderStatus,
@@ -253,9 +239,9 @@ fn account_header(
             true => t("drift.provider.accounts.fastOnly"),
             false => t("drift.provider.accounts.apiKey"),
         };
-        badge(label.into(), color::ink_muted(), false)
+        rows::badge(label, color::ink_muted(), false)
     });
-    let in_use = (index == 0 && several).then(|| badge(t("drift.provider.accounts.inUse").into(), color::ok(), true));
+    let in_use = (index == 0 && several).then(|| rows::badge(t("drift.provider.accounts.inUse"), color::ok(), true));
     let busy = accounts.busy;
     let act = |button: Stateful<Div>, run: Action| match busy {
         true => control::disabled(button),

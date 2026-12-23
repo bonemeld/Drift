@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::client::Client;
@@ -16,7 +16,7 @@ use crate::hook::{LanguageServer, ServerSetup};
 /// How long a check waits for a server to initialize.
 const CHECK: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum LspSource {
     /// One of Drift's own.
@@ -27,7 +27,7 @@ pub enum LspSource {
     Config,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum LspState {
     /// drift.json turns it off.
@@ -44,7 +44,7 @@ pub enum LspState {
     Failed,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LspStatus {
     /// Its name in drift.json's `lsp`.
@@ -251,14 +251,19 @@ impl Servers {
         let answered = match Client::start(&program, &args, &folder).await {
             Ok(client) => {
                 let ready = client.ready_by(tokio::time::Instant::now() + CHECK).await;
+                let stopped = !client.alive();
                 client.shutdown().await;
-                if ready {
-                    Ok(())
-                } else {
-                    Err(format!(
+                match (ready, stopped) {
+                    (true, _) => Ok(()),
+                    (false, true) => {
+                        let why = client.last_words().await;
+                        let colon = if why.is_empty() { "" } else { ": " };
+                        Err(format!("it stopped before it answered{colon}{why}"))
+                    }
+                    (false, false) => Err(format!(
                         "it started but did not answer within {} seconds",
                         CHECK.as_secs()
-                    ))
+                    )),
                 }
             }
             Err(error) => Err(format!("it could not start: {error}")),

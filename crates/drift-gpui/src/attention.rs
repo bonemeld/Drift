@@ -376,17 +376,23 @@ fn thread_link(shell: &Shell, session_id: &str, open: Option<&str>, cx: &mut Con
 }
 
 fn grant_label(grant: &Grant) -> String {
+    let (kind, what) = grant_parts(grant);
+    format!("{kind}: {what}")
+}
+
+/// The kind of call a grant covers, and which ones.
+pub fn grant_parts(grant: &Grant) -> (&str, String) {
     match grant {
-        Grant::Exact { kind, target } => format!("{kind}: {target}"),
+        Grant::Exact { kind, target } => (kind, target.clone()),
         Grant::Subcommand { prefix } => {
             let what = t_with("drift.permissions.grant.subcommand", &[("prefix", prefix)]);
-            format!("bash: {what}")
+            ("bash", what)
         }
         Grant::Folder { kind, folder } => {
             let what = t_with("drift.permissions.grant.folder", &[("folder", folder)]);
-            format!("{kind}: {what}")
+            (kind, what)
         }
-        Grant::Pattern(rule) => format!("{}: {}", rule.kind, rule.pattern),
+        Grant::Pattern(rule) => (&rule.kind, rule.pattern.clone()),
     }
 }
 

@@ -7,7 +7,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    AnyElement, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
@@ -34,6 +34,26 @@ pub fn field<E: gpui_kit::Styled>(control: E) -> E {
 /// A plain button with an edge that shows on the panel.
 pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Stateful<Div> {
     control::button(id.into(), label, control::Tone::Plain).border_color(color::edge_strong())
+}
+
+/// A word beside a title, `tinted` to stand out.
+pub fn badge(text: impl Into<SharedString>, ink: Hsla, tinted: bool) -> AnyElement {
+    div()
+        .flex_shrink_0()
+        .rounded_full()
+        .border_1()
+        .border_color(if tinted {
+            ink.opacity(0.35)
+        } else {
+            color::edge_strong()
+        })
+        .when(tinted, |badge| badge.bg(ink.opacity(0.1)))
+        .px(px(8.))
+        .py(px(2.))
+        .text_size(text_px(10.9))
+        .text_color(ink)
+        .child(text.into())
+        .into_any_element()
 }
 
 /// A titled block of rows.
@@ -143,6 +163,18 @@ pub struct Dropdown {
     pub options: Vec<(SharedString, SharedString)>,
     pub selected: Vec<SharedString>,
     pub label: Option<SharedString>,
+    pub width: f32,
+}
+
+impl Default for Dropdown {
+    fn default() -> Self {
+        Self {
+            options: Vec::new(),
+            selected: Vec::new(),
+            label: None,
+            width: PICKER_WIDTH,
+        }
+    }
 }
 
 impl Dropdown {
@@ -151,7 +183,7 @@ impl Dropdown {
         Self {
             options,
             selected: vec![selected.into()],
-            label: None,
+            ..Self::default()
         }
     }
 }
@@ -164,11 +196,16 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
             .find(|(key, _)| dropdown.selected.contains(key))
             .map_or_else(SharedString::default, |(_, label)| label.clone())
     });
-    let Dropdown { options, selected, .. } = dropdown;
+    let Dropdown {
+        options,
+        selected,
+        width,
+        ..
+    } = dropdown;
     let shell = cx.weak_entity();
     field(Button::new(SharedString::from(id.to_string())).outline())
         .small()
-        .w(px(PICKER_WIDTH))
+        .w(px(width))
         .label(shown)
         .dropdown_caret(true)
         .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
@@ -176,7 +213,7 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
                 true => menu.scrollable(true).max_h(px(LONG_HEIGHT)),
                 false => menu,
             };
-            options.iter().fold(menu.min_w(px(PICKER_WIDTH)), |menu, (key, label)| {
+            options.iter().fold(menu.min_w(px(width)), |menu, (key, label)| {
                 if key.is_empty() {
                     return menu.label(label.clone());
                 }

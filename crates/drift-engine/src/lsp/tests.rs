@@ -403,6 +403,26 @@ async fn a_project_installed_server_is_found_in_node_modules_but_never_started()
 }
 
 #[tokio::test]
+async fn a_server_that_stops_at_once_is_reported_with_what_it_said() {
+    let dir = workspace("stub");
+    let script = "console.error('Unknown binary in this toolchain'); process.exit(1)";
+    let config = BTreeMap::from([(
+        "stub".to_string(),
+        LspConfig::Custom {
+            command: ["node", "-e", script].map(String::from).to_vec(),
+            extensions: vec![".stub".into()],
+            language: None,
+        },
+    )]);
+    let checked = Servers::default().check("stub", &config, &[], Some(&dir)).await;
+    assert_eq!(
+        checked,
+        Err("it stopped before it answered: Unknown binary in this toolchain".to_string())
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[tokio::test]
 async fn reading_a_file_starts_its_server_before_the_first_edit() {
     let dir = workspace("warm");
     let file = dir.join("a.fake");

@@ -9,10 +9,12 @@ mod connect;
 mod fields;
 mod general;
 mod images;
+mod languages;
 mod local;
 mod notifications;
 mod options;
 mod panel;
+mod permissions;
 mod providers;
 mod rows;
 mod shortcuts;
@@ -47,6 +49,8 @@ pub enum Section {
     Browser,
     Providers,
     Usage,
+    Languages,
+    Permissions,
 }
 
 impl Section {
@@ -61,6 +65,8 @@ impl Section {
             Self::Browser => "drift.settings.browser.title",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
+            Self::Languages => "drift.lsp.title",
+            Self::Permissions => "drift.settings.permissions",
         }
     }
 
@@ -75,6 +81,8 @@ impl Section {
             Self::Browser => "icons/globe.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
+            Self::Languages => "icons/server.svg",
+            Self::Permissions => "icons/shield-check.svg",
         }
     }
 }
@@ -93,7 +101,14 @@ const GROUPS: [(&str, &[Section]); 2] = [
     ),
     (
         "settings.section.server",
-        &[Section::Tools, Section::Browser, Section::Providers, Section::Usage],
+        &[
+            Section::Tools,
+            Section::Browser,
+            Section::Providers,
+            Section::Usage,
+            Section::Languages,
+            Section::Permissions,
+        ],
     ),
 ];
 
@@ -104,6 +119,8 @@ pub struct Settings {
     pub engine: Option<drift_engine::api::settings::EngineSettings>,
     /// What went wrong reading or saving them.
     pub error: Option<String>,
+    /// What just went right.
+    notice: Option<String>,
     faces: appearance::Faces,
     /// The shortcut being changed.
     capture: Option<shortcuts::Capture>,
@@ -113,6 +130,8 @@ pub struct Settings {
     custom_timeout: bool,
     web: websearch::Web,
     browser: browser::Browser,
+    languages: languages::Languages,
+    permissions: permissions::Permissions,
     images: Option<drift_engine::api::images::ImageGenerationState>,
 }
 
@@ -123,12 +142,15 @@ impl Shell {
             providers: Providers::new(window, cx),
             engine: None,
             error: None,
+            notice: None,
             faces: appearance::Faces::new(&self.prefs, window, cx),
             capture: None,
             unfolded: HashSet::new(),
             custom_timeout: false,
             web: websearch::Web::default(),
             browser: browser::Browser::default(),
+            languages: Default::default(),
+            permissions: Default::default(),
             images: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
@@ -149,6 +171,7 @@ impl Shell {
         if let Some(settings) = self.settings() {
             settings.section = section;
             settings.error = None;
+            settings.notice = None;
             settings.capture = None;
         }
         match section {
@@ -161,6 +184,8 @@ impl Shell {
                 self.read_browser_engines(cx);
                 self.read_workspace_browser(cx);
             }
+            Section::Languages => self.read_language_servers(cx),
+            Section::Permissions => self.read_permissions(cx),
             _ => {}
         }
         cx.notify();
@@ -182,6 +207,7 @@ impl Shell {
     ) {
         if let Some(settings) = self.settings() {
             settings.error = None;
+            settings.notice = None;
         }
         cx.spawn(async move |this, cx| {
             let answer = asked.await;
@@ -212,6 +238,8 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Browser => browser::render(shell, settings, window, cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
+        Section::Languages => languages::render(&settings.languages, cx),
+        Section::Permissions => permissions::render(shell, settings, window, cx),
     };
     div()
         .flex()
@@ -234,17 +262,29 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
                         .overflow_y_scroll()
                         .px(px(16.))
                         .py(px(16.))
-                        .children(settings.error.clone().map(|error| {
-                            div()
-                                .mb(px(12.))
-                                .text_size(text_px(12.))
-                                .text_color(color::danger())
-                                .child(error)
-                        }))
+                        .children(banner(settings))
                         .child(body),
                 ),
         )
         .into_any_element()
+}
+
+/// What went wrong, or else what just went right.
+fn banner(settings: &Settings) -> Option<AnyElement> {
+    let failed = settings.error.clone().map(|error| (error, color::danger()));
+    let (text, ink) = failed.or_else(|| settings.notice.clone().map(|notice| (notice, color::ok())))?;
+    let banner = div()
+        .mb(px(12.))
+        .rounded(corner_px(6.))
+        .border_1()
+        .border_color(ink.opacity(0.35))
+        .bg(ink.opacity(0.1))
+        .px(px(12.))
+        .py(px(8.))
+        .text_size(text_px(12.))
+        .text_color(ink)
+        .child(text);
+    Some(banner.into_any_element())
 }
 
 fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {

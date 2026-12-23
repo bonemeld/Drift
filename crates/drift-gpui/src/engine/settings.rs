@@ -2,12 +2,15 @@
 
 use drift_engine::api::browser::{CredentialInput, EnginePath, WorkspaceBrowser};
 use drift_engine::api::images::{ImageGenerationState, ImageKey};
+use drift_engine::api::lsp::{LspEnabled, LspServer};
 use drift_engine::api::settings::EngineSettings;
 use drift_engine::api::websearch::{FullKey, SearchKey, WebSearchState};
 use drift_engine::browser::Kind;
 use drift_engine::browser::engines::EngineStatus;
 use drift_engine::browser::project::Credential;
 use drift_engine::imagegen::ImageGeneration;
+use drift_engine::lsp::LspStatus;
+use drift_engine::permission::{Grant, Rule};
 use drift_engine::websearch::{KeyCheck, WebSearch};
 
 use super::{Client, Error, Method, encoded};
@@ -25,6 +28,10 @@ fn engine_path(kind: Kind, what: &str) -> String {
         Kind::Ie => "ie",
     };
     format!("/browser/engines/{kind}/{what}")
+}
+
+fn grants_path(workspace: &str) -> String {
+    format!("/workspaces/{}/permission-grants", encoded(workspace))
 }
 
 fn credential_path(workspace: &str, name: &str) -> String {
@@ -113,5 +120,49 @@ impl Client {
 
     pub async fn remove_browser_credential(&self, workspace: &str, name: &str) -> Result<Vec<Credential>, Error> {
         self.send(Method::DELETE, credential_path(workspace, name), None).await
+    }
+
+    /// The rules every workspace follows, in the order they are checked.
+    pub async fn permission_rules(&self) -> Result<Vec<Rule>, Error> {
+        self.get("/permission-rules".into()).await
+    }
+
+    /// Replaces the whole list; one that could never match is refused.
+    pub async fn save_permission_rules(&self, rules: &[Rule]) -> Result<Vec<Rule>, Error> {
+        self.put("/permission-rules".into(), &rules).await
+    }
+
+    /// What a workspace always allows.
+    pub async fn permission_grants(&self, workspace: &str) -> Result<Vec<Grant>, Error> {
+        self.get(grants_path(workspace)).await
+    }
+
+    /// Takes one grant back, or every one when none is named, and reads what is left.
+    pub async fn revoke_grant(&self, workspace: &str, grant: Option<&Grant>) -> Result<Vec<Grant>, Error> {
+        let path = grants_path(workspace);
+        match grant {
+            Some(grant) => self.post::<()>(format!("{path}/revoke"), grant).await?,
+            None => self.send::<()>(Method::DELETE, path, None).await?,
+        }
+        self.permission_grants(workspace).await
+    }
+
+    /// Every language server Drift could use, with the workspace's own.
+    pub async fn language_servers(&self, workspace: Option<&str>) -> Result<Vec<LspStatus>, Error> {
+        let query = workspace.map_or_else(String::new, |id| format!("?workspace={}", encoded(id)));
+        self.get(format!("/lsp{query}")).await
+    }
+
+    /// Starts a server, waits for it to answer and stops it.
+    pub async fn check_language_server(&self, server: &LspServer) -> Result<Vec<LspStatus>, Error> {
+        self.post("/lsp/check".into(), server).await
+    }
+
+    pub async fn install_language_server(&self, server: &LspServer) -> Result<Vec<LspStatus>, Error> {
+        self.post("/lsp/install".into(), server).await
+    }
+
+    pub async fn enable_language_server(&self, server: &LspEnabled) -> Result<Vec<LspStatus>, Error> {
+        self.put("/lsp/enabled".into(), server).await
     }
 }

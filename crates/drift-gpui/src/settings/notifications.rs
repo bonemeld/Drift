@@ -145,6 +145,7 @@ fn sound_row(shell: &Shell, kind: Kind, cx: &mut Context<Shell>) -> AnyElement {
             options: options(alerts.custom.as_ref()),
             selected: vec![chosen.into()],
             label: None,
+            ..Dropdown::default()
         },
         Rc::new(move |shell, id, cx| shell.pick_sound(kind, id, cx)),
         cx,

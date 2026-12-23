@@ -354,22 +354,12 @@ fn path_form(status: &EngineStatus, window: &mut Window, cx: &mut Context<Shell>
         .into_any_element()
 }
 
-fn plain(text: &'static str) -> AnyElement {
-    div()
-        .px(px(4.))
-        .py(px(12.))
-        .text_size(text_px(12.))
-        .text_color(color::ink_faint())
-        .child(text)
-        .into_any_element()
-}
-
 /// The open workspace's drift.json `browser` section as read, and the sign-ins stored for it.
 fn workspace_group(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let Some(name) = shell.selected_workspace_name() else {
         return rows::group(
             t("drift.settings.browser.workspace"),
-            [plain(t("drift.settings.browser.noWorkspace"))],
+            [panel::plain(t("drift.settings.browser.noWorkspace"))],
         );
     };
     let reload = rows::button("browser-reload", t("drift.settings.browser.reload"))
@@ -379,7 +369,7 @@ fn workspace_group(shell: &Shell, settings: &Settings, window: &mut Window, cx: 
     if let Some(workspace) = &settings.browser.workspace {
         lines = project_rows(&workspace.project);
         if lines.is_empty() {
-            lines.push(plain(t("drift.settings.browser.noProject")));
+            lines.push(panel::plain(t("drift.settings.browser.noProject")));
         }
         let open = settings.unfolded.contains(SIGN_INS);
         lines.push(sign_ins(&workspace.credentials, open, window, cx));

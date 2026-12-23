@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
 use tokio::sync::{Notify, oneshot, watch};
 
 use crate::platform::process;
@@ -22,6 +22,8 @@ const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 const INITIALIZE: Duration = Duration::from_secs(90);
 /// After the first errors for a change arrive, a little longer for a second round (rust-analyzer's own, then cargo's).
 const SETTLE: Duration = Duration::from_millis(300);
+/// The most of what a server prints on stderr that is kept, from its end.
+const LAST_WORDS: usize = 2000;
 /// A file larger than this is not sent; the server would only slow down.
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 
@@ -47,16 +49,20 @@ pub(super) struct Client {
     alive: AtomicBool,
     used: Mutex<Instant>,
     process: Mutex<Option<(Child, process::Tree)>>,
+    /// Reads stderr until it closes, and answers with the end of it.
+    stderr: Mutex<Option<tokio::task::JoinHandle<String>>>,
 }
 
 impl Client {
     /// Starts `program` in `root` and initializes it in the background; `Err` when it cannot start at all.
     pub(super) async fn start(program: &Path, args: &[String], root: &Path) -> std::io::Result<Arc<Self>> {
         let mut spawn = command(program, args, root);
+        spawn.stderr(Stdio::piped());
         let (mut child, tree) = process::spawn_owned(&mut spawn).await?;
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(std::io::Error::other("no pipes"));
         };
+        let stderr = child.stderr.take().map(|stderr| tokio::spawn(last_words(stderr)));
 
         let client = Arc::new(Self {
             stdin: tokio::sync::Mutex::new(stdin),
@@ -71,6 +77,7 @@ impl Client {
             alive: AtomicBool::new(true),
             used: Mutex::new(Instant::now()),
             process: Mutex::new(Some((child, tree))),
+            stderr: Mutex::new(stderr),
         });
 
         tokio::spawn(read_loop(Arc::downgrade(&client), stdout));
@@ -182,6 +189,19 @@ impl Client {
         let became = tokio::time::timeout_at(deadline, ready.wait_for(|ready| *ready || !self.alive())).await;
 
         matches!(became, Ok(Ok(_))) && self.alive()
+    }
+
+    /// What a server that has stopped printed on stderr last.
+    pub(super) async fn last_words(&self) -> String {
+        let Some(reading) = self.stderr.lock().unwrap().take() else {
+            return String::new();
+        };
+
+        tokio::time::timeout(SETTLE, reading)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
     }
 
     async fn sync(&self, file: &Path, key: &str, language: &str, text: &str) {
@@ -416,6 +436,17 @@ fn diagnostic(found: &Value) -> Diagnostic {
         column: position("character"),
         message,
     }
+}
+
+async fn last_words(mut stderr: ChildStderr) -> String {
+    let mut kept = Vec::new();
+    let mut chunk = [0; 1024];
+    while let Ok(read @ 1..) = stderr.read(&mut chunk).await {
+        kept.extend_from_slice(&chunk[..read]);
+        kept.drain(..kept.len().saturating_sub(LAST_WORDS));
+    }
+
+    String::from_utf8_lossy(&kept).trim().to_string()
 }
 
 async fn read_loop(client: Weak<Client>, stdout: ChildStdout) {
