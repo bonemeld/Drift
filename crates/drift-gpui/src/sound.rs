@@ -43,17 +43,54 @@ pub fn mime(path: &Path) -> Option<&'static str> {
     })
 }
 
+/// A voice of this computer's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Speaker {
+    pub id: String,
+    pub name: String,
+    pub language: String,
+}
+
 /// Plays a sound to its end; dropped sooner, it stops.
 #[cfg(windows)]
-pub async fn play(bytes: Vec<u8>, mime: &'static str) -> Result<(), String> {
-    let (player, mut over) = native::start(&bytes, mime).map_err(|error| error.to_string())?;
-    let ended = over.recv().await.unwrap_or(Ok(()));
-    player.Close().map_err(|error| error.to_string())?;
-    ended
+pub async fn play(bytes: Vec<u8>, mime: &str) -> Result<(), String> {
+    ended(native::file(&bytes, mime)).await
+}
+
+/// Speaks `text` in the voice asked for, or the system's own choice when it is gone; dropped sooner, it stops.
+#[cfg(windows)]
+pub async fn say(text: &str, voice: Option<&str>) -> Result<(), String> {
+    if speakers().is_empty() {
+        return Err(crate::i18n::t("drift.voice.read.noLocalVoice").into());
+    }
+    ended(native::speech(text, voice)).await
+}
+
+#[cfg(windows)]
+async fn ended(source: windows::core::Result<windows::Media::Core::MediaSource>) -> Result<(), String> {
+    let (_player, mut over) = source
+        .and_then(|source| native::start(&source))
+        .map_err(|error| error.to_string())?;
+    over.recv().await.unwrap_or(Ok(()))
+}
+
+#[cfg(windows)]
+pub fn speakers() -> Vec<Speaker> {
+    native::speakers().unwrap_or_default()
 }
 
 #[cfg(not(windows))]
-pub async fn play(_: Vec<u8>, _: &'static str) -> Result<(), String> {
+pub async fn say(_: &str, _: Option<&str>) -> Result<(), String> {
+    Err(crate::i18n::t("drift.voice.read.noLocalVoice").into())
+}
+
+#[cfg(not(windows))]
+pub fn speakers() -> Vec<Speaker> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub async fn play(_: Vec<u8>, _: &str) -> Result<(), String> {
     Err("no sound player on this platform".into())
 }
 
@@ -63,15 +100,56 @@ mod native {
     use windows::Foundation::TypedEventHandler;
     use windows::Media::Core::MediaSource;
     use windows::Media::Playback::MediaPlayer;
+    use windows::Media::SpeechSynthesis::SpeechSynthesizer;
     use windows::core::Result;
 
+    use super::Speaker;
     use crate::winrt;
 
     type Over = UnboundedReceiver<std::result::Result<(), String>>;
 
-    /// A player already playing, and word of when it stops.
-    pub fn start(bytes: &[u8], mime: &str) -> Result<(MediaPlayer, Over)> {
+    /// Silent once dropped.
+    pub struct Player(MediaPlayer);
+
+    impl Drop for Player {
+        fn drop(&mut self) {
+            self.0.Close().ok();
+        }
+    }
+
+    pub fn file(bytes: &[u8], mime: &str) -> Result<MediaSource> {
         winrt::ready();
+        MediaSource::CreateFromStream(&winrt::stream(bytes)?, &mime.into())
+    }
+
+    pub fn speakers() -> Result<Vec<Speaker>> {
+        winrt::ready();
+        SpeechSynthesizer::AllVoices()?
+            .into_iter()
+            .map(|voice| {
+                Ok(Speaker {
+                    id: voice.Id()?.to_string(),
+                    name: voice.DisplayName()?.to_string(),
+                    language: voice.Language()?.to_string(),
+                })
+            })
+            .collect()
+    }
+
+    pub fn speech(text: &str, voice: Option<&str>) -> Result<MediaSource> {
+        winrt::ready();
+        let speaker = SpeechSynthesizer::new()?;
+        for known in SpeechSynthesizer::AllVoices()? {
+            if voice.is_some_and(|voice| known.Id().is_ok_and(|id| id == voice)) {
+                speaker.SetVoice(&known)?;
+            }
+        }
+        let spoken = speaker.SynthesizeTextToStreamAsync(&text.into())?.join()?;
+        MediaSource::CreateFromStream(&spoken, &spoken.ContentType()?)
+    }
+
+    /// A player already playing, and word of when it stops.
+    pub fn start(source: &MediaSource) -> Result<(Player, Over)> {
         let (said, over) = unbounded_channel();
         let failed = said.clone();
         let player = MediaPlayer::new()?;
@@ -90,9 +168,12 @@ mod native {
                 Ok(())
             },
         ))?;
-        player.SetSource(&MediaSource::CreateFromStream(&winrt::stream(bytes)?, &mime.into())?)?;
+        // A snapshot is taken on a desk where someone works.
+        #[cfg(feature = "snapshot")]
+        player.SetIsMuted(true)?;
+        player.SetSource(source)?;
         player.Play()?;
-        Ok((player, over))
+        Ok((Player(player), over))
     }
 }
 

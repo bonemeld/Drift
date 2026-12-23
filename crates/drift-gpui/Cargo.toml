@@ -21,6 +21,8 @@ drift-pairing = { path = "../drift-pairing" }
 drift-remote = { path = "../drift-remote" }
 drift-types = { path = "../drift-types" }
 gpui-kit = { version = "0.12", features = ["syntect"] }
+# Already built for the kit's Markdown; only to read a reply aloud without its marks.
+markdown = "1"
 # Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
 gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
@@ -35,14 +37,21 @@ time = { version = "0.3", features = ["local-offset"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
-# Already built for GPUI; Windows' own PDF renderer draws previewed PDFs' pages, and its player plays alert sounds.
+# Already built for GPUI; Windows' own PDF renderer draws previewed PDFs' pages, its player plays alert sounds and
+# speech, its voices speak, and its microphones are listened to.
 windows = { version = "0.62", features = [
     "Data_Pdf",
     "Foundation",
     "Media_Core",
     "Media_Playback",
+    "Media_SpeechSynthesis",
     "Storage_Streams",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Media_Audio",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
     "Win32_System_WinRT",
+    "Win32_UI_Shell_PropertiesSystem",
 ] }
 
 [profile.dev]

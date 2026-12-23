@@ -41,13 +41,13 @@ const MODELS: [Model; 3] = [
         id: "small-q5_1",
         file: "ggml-small-q5_1.bin",
         sha1: "6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771",
-        bytes: 189_792_256,
+        bytes: 190_085_487,
     },
     Model {
         id: "base-q5_1",
         file: "ggml-base-q5_1.bin",
         sha1: "a3733eda680ef76256db5fc5dd9de8629e62c5e7",
-        bytes: 59_768_832,
+        bytes: 59_707_625,
     },
 ];
 

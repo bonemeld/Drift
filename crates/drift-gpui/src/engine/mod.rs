@@ -4,6 +4,7 @@
 mod local;
 mod remote;
 mod settings;
+mod voice;
 
 use std::fmt;
 use std::future::Future;

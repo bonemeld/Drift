@@ -121,6 +121,9 @@ pub struct Transcript {
     find: Option<find::Find>,
     /// The message the keyboard is on.
     cursor: Option<String>,
+    /// Replies have a button that reads them aloud, and the one being read.
+    reads: bool,
+    reading: Option<String>,
 }
 
 /// A message to go to: by its place from the conversation's first, or by its id.
@@ -145,6 +148,8 @@ pub enum TranscriptEvent {
     Fork {
         message_id: String,
     },
+    /// Read this reply aloud, or stop reading it.
+    ReadAloud(String),
     /// Carry on from a refusal on the model the provider suggested.
     RetryOn(drift_types::session::ModelRef),
     /// Choose another model for the turn waiting to retry.
@@ -245,6 +250,8 @@ impl Transcript {
             pictures: RefCell::default(),
             find: None,
             cursor: None,
+            reads: false,
+            reading: None,
         }
     }
 
@@ -510,6 +517,25 @@ impl Transcript {
     }
 
     /// Shows calls, summaries and edited files as `look` says; every row folds again.
+    pub fn set_reading(&mut self, reads: bool, reading: Option<String>, cx: &mut Context<Self>) {
+        (self.reads, self.reading) = (reads, reading);
+        cx.notify();
+    }
+
+    /// What reply `id` says in words.
+    pub fn reply_text(&self, id: &str) -> Option<String> {
+        let message = self.messages.iter().find(|message| message.info.id == id)?;
+        Some(message::text(message))
+    }
+
+    /// The conversation's last reply, once it is written and nothing went wrong with it.
+    pub fn finished_reply(&self) -> Option<(String, String)> {
+        let last = self.shown().checked_sub(1)?;
+        let message = &self.messages[last];
+        let well = message.info.role == Role::Assistant && message::problem(&message.info).is_none();
+        (well && self.ends_turn(last)).then(|| (message.info.id.clone(), message::text(message)))
+    }
+
     pub fn set_look(&mut self, look: crate::prefs::Look, cx: &mut Context<Self>) {
         let kinds = crate::tools::Kind::ALL
             .into_iter()

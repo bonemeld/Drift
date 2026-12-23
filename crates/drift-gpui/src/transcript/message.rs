@@ -275,7 +275,24 @@ fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
         .gap(px(12.))
         .children(said)
         .child(copy)
+        .children(scene.transcript.reads.then(|| read_button(scene, &info.id)))
         .child(fork)
+        .into_any_element()
+}
+
+/// Reads the reply aloud, or stops while it is being read.
+fn read_button(scene: &Scene, id: &str) -> AnyElement {
+    let reading = scene.transcript.reading.as_deref() == Some(id);
+    let (icon, hint) = match reading {
+        true => ("icons/square.svg", "drift.voice.read.stop"),
+        false => ("icons/volume-2.svg", "drift.voice.read.play"),
+    };
+    let (entity, message) = (scene.entity.clone(), id.to_string());
+    action(format!("read-{id}"), icon, t(hint).into())
+        .on_click(move |_, _, cx| {
+            let read = TranscriptEvent::ReadAloud(message.clone());
+            entity.update(cx, |_, cx| cx.emit(read));
+        })
         .into_any_element()
 }
 

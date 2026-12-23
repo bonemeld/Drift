@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use drift_engine::voice::LOCAL;
 use drift_types::session::ModelRef;
 use drift_types::turn::present;
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,8 @@ pub struct Prefs {
     pub sizes: crate::design::Sizes,
     /// Which alerts reach the desktop and what each plays.
     pub alerts: Alerts,
+    /// Dictation and replies read aloud.
+    pub voice: Voice,
     /// The logos of installed MCP servers, by name, as the registry they came from gives them.
     pub mcp_logos: BTreeMap<String, String>,
     /// The prompts sent, newest first, which Up in an empty composer brings back.
@@ -85,6 +88,49 @@ impl Default for Cards {
             todos: true,
             tasks: true,
             revert: true,
+        }
+    }
+}
+
+/// How speech becomes text and replies become speech; both off until turned on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Voice {
+    /// The composer has a microphone button.
+    pub dictation: bool,
+    /// The microphone by its id; none is the system's own choice.
+    pub microphone: Option<String>,
+    /// Who transcribes: this computer, or a provider by id.
+    pub provider: String,
+    /// The speech model this computer uses.
+    pub model: String,
+    /// The language spoken, or `auto`.
+    pub language: String,
+    /// Words to expect.
+    pub keyterms: Vec<String>,
+    /// Finished replies have a button that reads them.
+    pub read_aloud: bool,
+    /// Every reply is read as it finishes.
+    pub read_all: bool,
+    /// Who speaks: this computer, or a provider by id.
+    pub speech: String,
+    /// The voice chosen for each of those; one missing is that provider's default.
+    pub voices: BTreeMap<String, String>,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Self {
+            dictation: false,
+            microphone: None,
+            provider: LOCAL.into(),
+            model: "large-v3-turbo-q5_0".into(),
+            language: "en".into(),
+            keyterms: Vec::new(),
+            read_aloud: false,
+            read_all: false,
+            speech: LOCAL.into(),
+            voices: BTreeMap::new(),
         }
     }
 }

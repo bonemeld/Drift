@@ -112,6 +112,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .on_click(cx.listener(|shell, _, window, cx| shell.pick_files(window, cx))),
             t("prompt.action.attachFile"),
         ))
+        .children(crate::voice::button(shell, cx))
         .child(send);
 
     let notice = shell.notice.as_ref().map(|notice| {
@@ -177,6 +178,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             }
         }))
         .children(crate::attach::chips(shell, cx))
+        .children(crate::voice::status(shell, cx))
         .child(
             div()
                 .relative()

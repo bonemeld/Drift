@@ -102,6 +102,8 @@ impl Shell {
         if to == self.drafts.at {
             return;
         }
+        self.stop_dictation(window, cx);
+        self.stop_reading(cx);
         let from = std::mem::replace(&mut self.drafts.at, to);
         let left = Draft {
             sent: Sent {

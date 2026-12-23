@@ -89,6 +89,7 @@ pub struct Shell {
     /// The commands each workspace defines, read with its agents.
     pub commands: HashMap<String, Vec<WorkspaceCommand>>,
     pub drafts: crate::drafts::Drafts,
+    pub voice: crate::voice::Voice,
     pub slash: SlashState,
     pub mention: MentionState,
     /// Files going with the next prompt, and the number the next one staged takes.
@@ -230,6 +231,7 @@ impl Shell {
             let mut transcript = Transcript::new(client.clone(), cx);
             transcript.set_reasoning(prefs.show_reasoning, cx);
             transcript.set_look(prefs.look.clone(), cx);
+            transcript.set_reading(prefs.voice.read_aloud, None, cx);
             transcript
         });
         let composer = cx.new(|cx| {
@@ -263,6 +265,7 @@ impl Shell {
             |this, _, event: &TranscriptEvent, window, cx| match event {
                 TranscriptEvent::Revert(undo) => this.revert(undo, window, cx),
                 TranscriptEvent::Fork { message_id } => this.fork(Some(message_id.clone()), window, cx),
+                TranscriptEvent::ReadAloud(id) => this.toggle_reading(id, cx),
                 TranscriptEvent::RetryOn(model) => this.retry_on(model.clone(), cx),
                 TranscriptEvent::OpenSession(id) => this.open(Some(id.clone()), window, cx),
                 TranscriptEvent::StopProcess(id) => this.stop_process(id.clone(), cx),
@@ -350,6 +353,7 @@ impl Shell {
             agents: HashMap::new(),
             commands: HashMap::new(),
             drafts: Default::default(),
+            voice: Default::default(),
             slash: SlashState::default(),
             mention: MentionState::default(),
             attachments: Vec::new(),
@@ -905,16 +909,18 @@ impl Shell {
             }
             Event::SessionStatusChanged { session_id, status } => {
                 let running = *status == SessionStatus::Running;
+                let ended = !running && self.running.remove(session_id);
                 if running {
                     self.running.insert(session_id.clone());
-                } else {
-                    self.running.remove(session_id);
                 }
                 self.transcript.update(cx, |transcript, cx| {
                     if transcript.session_id() == Some(session_id.as_str()) {
                         transcript.set_running(running, cx);
                     }
                 });
+                if ended {
+                    self.read_finished(session_id, cx);
+                }
             }
             Event::WorkspaceUpdated { workspace } => {
                 if let Some(entry) = self.workspaces.iter_mut().find(|entry| entry.info.id == workspace.id) {
@@ -1146,6 +1152,8 @@ impl Shell {
         if nothing || (open.is_none() && workspace.is_none()) {
             return;
         }
+        self.stop_dictation(window, cx);
+        self.stop_reading(cx);
         self.remember_sent(&text);
         self.composer
             .update(cx, |composer, cx| composer.set_value("", window, cx));
@@ -1188,6 +1196,7 @@ impl Shell {
                     this.ultra_next = false;
                     this.put_session(&session);
                     this.drafts.adopt(&draft, &session.id);
+                    this.voice.moved(&draft, &session.id);
                     this.open(Some(session.id.clone()), window, cx);
                     this.submit(session.id, text, false, cx);
                 }
@@ -1340,6 +1349,7 @@ impl Shell {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        self.stop_reading(cx);
         let Some(id) = self.open_session(cx) else {
             return;
         };

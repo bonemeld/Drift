@@ -31,6 +31,7 @@ mod storage;
 mod thinking;
 mod tools;
 mod usage;
+mod voice;
 mod websearch;
 
 use std::collections::HashSet;
@@ -55,6 +56,7 @@ pub enum Section {
     Appearance,
     Code,
     Notifications,
+    Voice,
     Shortcuts,
     Tools,
     Browser,
@@ -78,6 +80,7 @@ impl Section {
             Self::Appearance => "settings.general.section.appearance",
             Self::Code => "drift.settings.code",
             Self::Notifications => "drift.settings.notifications",
+            Self::Voice => "drift.voice",
             Self::Shortcuts => "settings.tab.shortcuts",
             Self::Tools => "drift.settings.execution",
             Self::Browser => "drift.settings.browser.title",
@@ -101,6 +104,7 @@ impl Section {
             Self::Appearance => "icons/palette.svg",
             Self::Code => "icons/code-xml.svg",
             Self::Notifications => "icons/bell.svg",
+            Self::Voice => "icons/mic.svg",
             Self::Shortcuts => "icons/keyboard.svg",
             Self::Tools => "icons/wrench.svg",
             Self::Browser => "icons/globe.svg",
@@ -128,6 +132,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
             Section::Appearance,
             Section::Code,
             Section::Notifications,
+            Section::Voice,
             Section::Shortcuts,
         ],
     ),
@@ -180,6 +185,7 @@ pub struct Settings {
     permissions: permissions::Permissions,
     storage: storage::Kept,
     remote: remote::Remote,
+    voice: voice::Voice,
     images: Option<drift_engine::api::images::ImageGenerationState>,
 }
 
@@ -225,6 +231,7 @@ impl Shell {
             permissions: Default::default(),
             storage: Default::default(),
             remote: Default::default(),
+            voice: Default::default(),
             images: None,
         };
         settings.search.focus(window, cx);
@@ -276,6 +283,7 @@ impl Shell {
             Section::Permissions => self.read_permissions(cx),
             Section::Storage => self.read_storage(cx),
             Section::Remote => self.read_remote(cx),
+            Section::Voice => self.read_voice(cx),
             _ => {}
         }
         cx.notify();
@@ -356,6 +364,7 @@ fn section(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Con
         Section::Appearance => appearance::render(shell, &settings.faces, window, cx),
         Section::Code => code::render(shell, &settings.faces, cx),
         Section::Notifications => notifications::render(shell, cx),
+        Section::Voice => voice::render(shell, settings, window, cx),
         Section::Shortcuts => shortcuts::render(shell, settings.capture.as_ref(), cx),
         Section::Tools => tools::render(settings, window, cx),
         Section::Browser => browser::render(shell, settings, window, cx),

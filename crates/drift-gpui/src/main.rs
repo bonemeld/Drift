@@ -59,6 +59,7 @@ mod transcript;
 mod ultra;
 mod usage;
 mod viewer;
+mod voice;
 mod walk;
 #[cfg(windows)]
 mod winrt;

@@ -2288,6 +2288,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre",
  "image",
+ "markdown",
  "rust-embed",
  "rustls",
  "serde",

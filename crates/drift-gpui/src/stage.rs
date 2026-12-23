@@ -145,6 +145,13 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
             }
         }
         "dividers" => shell.stage_dividers(cx),
+        "dictate-failed" => shell.stage_dictation_failure(cx),
+        _ if stage.starts_with("dictate=") => {
+            let wav = std::fs::read(&stage["dictate=".len()..]).unwrap_or_default();
+            let (samples, _) = wav.get(44..).unwrap_or_default().as_chunks();
+            let samples: Vec<i16> = samples.iter().map(|pair| i16::from_le_bytes(*pair)).collect();
+            shell.stage_dictation(&samples, window, cx);
+        }
         "aside" => {
             if let Some(open) = open.clone() {
                 shell.stage_aside(open, cx);

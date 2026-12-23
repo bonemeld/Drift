@@ -19,7 +19,7 @@ const MOST: usize = 40;
 type Row = (&'static str, &'static str);
 
 /// Each section's rows by the labels of their title and description; a row with none is found by its title alone.
-const ROWS: [(Section, &[Row]); 17] = [
+const ROWS: [(Section, &[Row]); 18] = [
     (
         Section::General,
         &[
@@ -163,6 +163,35 @@ const ROWS: [(Section, &[Row]); 17] = [
                 "settings.general.sounds.errors.description",
             ),
             ("drift.settings.sound.chooseCustom", ""),
+        ],
+    ),
+    (
+        Section::Voice,
+        &[
+            (
+                "drift.voice.dictation.enabled.title",
+                "drift.voice.dictation.enabled.description",
+            ),
+            ("drift.voice.input.title", "drift.voice.input.description"),
+            ("drift.voice.provider.title", "drift.voice.provider.description"),
+            ("drift.voice.model.title", "drift.voice.model.description"),
+            ("drift.voice.model.storage.title", "drift.voice.model.storage.ready"),
+            ("drift.voice.acceleration.title", ""),
+            (
+                "drift.voice.dictation.language.title",
+                "drift.voice.dictation.language.description",
+            ),
+            (
+                "drift.voice.dictation.keyterms.title",
+                "drift.voice.dictation.keyterms.description",
+            ),
+            ("drift.voice.read.enabled.title", "drift.voice.read.enabled.description"),
+            (
+                "drift.voice.read.provider.title",
+                "drift.voice.read.provider.description",
+            ),
+            ("drift.voice.read.voice.title", "drift.voice.read.voice.description"),
+            ("drift.voice.read.auto.title", "drift.voice.read.auto.description"),
         ],
     ),
     (
