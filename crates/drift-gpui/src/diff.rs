@@ -2,10 +2,10 @@
 
 use gpui_kit::{
     AnyElement, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 
-use crate::design::{color, type_};
+use crate::design::{color, corner_px, px, type_};
 use crate::i18n::t_with;
 use crate::prefs::{Code, Indicator};
 
@@ -160,7 +160,7 @@ pub fn unified(id: impl Into<ElementId>, diff: &str, max_height: f32) -> AnyElem
         .id(id)
         .max_h(px(max_height))
         .overflow_scroll()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .py(px(6.))

@@ -10,12 +10,12 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use super::providers::Tone;
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, px, text_px};
 use crate::i18n::{t, t_with};
 
 /// LM Studio models loaded with less than this are not offered.
@@ -253,17 +253,17 @@ fn panel() -> gpui_kit::Div {
         .flex()
         .flex_col()
         .gap(px(12.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::surface().opacity(0.55))
         .p(px(12.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
 }
 
 fn warning(text: String) -> impl IntoElement {
     div()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::warn().opacity(0.3))
         .bg(color::warn().opacity(0.1))
@@ -286,7 +286,7 @@ fn pill(text: String, ink: Hsla, tinted: bool) -> impl IntoElement {
         })
         .px(px(6.))
         .py(px(2.))
-        .text_size(px(10.))
+        .text_size(text_px(10.))
         .text_color(ink)
         .child(text)
 }
@@ -308,7 +308,7 @@ fn model_row(name: String, detail: Option<String>, beside: Vec<AnyElement>) -> A
         .flex()
         .items_center()
         .gap(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .bg(color::overlay().opacity(0.35))
@@ -324,7 +324,7 @@ fn model_row(name: String, detail: Option<String>, beside: Vec<AnyElement>) -> A
                 .children(detail.map(|detail| {
                     div()
                         .truncate()
-                        .text_size(px(10.4))
+                        .text_size(text_px(10.4))
                         .text_color(color::ink_faint())
                         .child(detail)
                 })),
@@ -358,7 +358,7 @@ pub fn lm_studio(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEl
                     };
                     let beside = vec![
                         div()
-                            .text_size(px(10.4))
+                            .text_size(text_px(10.4))
                             .text_color(color::ink_faint())
                             .child(context_size(context))
                             .into_any_element(),
@@ -414,14 +414,14 @@ pub fn lm_studio(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEl
                 .child(t("drift.lmStudio.description"))
                 .child(
                     div()
-                        .rounded(px(6.))
+                        .rounded(corner_px(6.))
                         .border_1()
                         .border_color(color::edge())
                         .bg(color::overlay().opacity(0.5))
                         .px(px(8.))
                         .py(px(6.))
                         .font_family(crate::design::type_::code_font())
-                        .text_size(px(10.9))
+                        .text_size(text_px(10.9))
                         .text_color(color::ink_faint())
                         .child("http://127.0.0.1:1234"),
                 ),
@@ -437,7 +437,7 @@ pub fn lm_studio(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEl
                     div()
                         .flex_1()
                         .min_w(px(176.))
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .child(Input::new(&local.token)),
                 )
                 .child(save),
@@ -465,7 +465,7 @@ pub fn ollama(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEleme
                     };
                     let beside = vec![
                         div()
-                            .text_size(px(10.4))
+                            .text_size(text_px(10.4))
                             .text_color(color::ink_faint())
                             .child(window)
                             .into_any_element(),
@@ -512,7 +512,7 @@ pub fn ollama(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEleme
                             div()
                                 .flex_1()
                                 .min_w(px(176.))
-                                .text_size(px(14.))
+                                .text_size(text_px(14.))
                                 .child(Input::new(&local.address)),
                         )
                         .child(save),
@@ -572,7 +572,7 @@ fn limit_row(local: &Local, cx: &mut Context<Shell>) -> impl IntoElement {
                 .child(div().text_color(color::ink()).child(t("drift.ollama.limit.title")))
                 .child(
                     div()
-                        .text_size(px(10.9))
+                        .text_size(text_px(10.9))
                         .text_color(color::ink_faint())
                         .child(t("drift.ollama.limit.description")),
                 ),

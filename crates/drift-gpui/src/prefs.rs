@@ -56,6 +56,8 @@ pub struct Prefs {
     pub code_font: Option<String>,
     /// How code and diffs are set: size, tabs, wrapping and how changed lines are marked.
     pub code: Code,
+    /// How large everything is, and how round.
+    pub sizes: crate::design::Sizes,
     /// Which alerts reach the desktop and what each plays.
     pub alerts: Alerts,
     #[serde(skip)]

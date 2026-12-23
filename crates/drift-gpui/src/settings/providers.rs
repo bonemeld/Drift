@@ -6,13 +6,13 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px, svg,
+    prelude::FluentBuilder as _, svg,
 };
 
 use super::connect::{self, Connect};
 use super::{local, options};
 use crate::app::Shell;
-use crate::design::color;
+use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::t;
 use crate::modal::Modal;
 
@@ -238,12 +238,17 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
                 div()
                     .mb(px(12.))
                     .px(px(4.))
-                    .text_size(px(14.))
+                    .text_size(text_px(14.))
                     .text_color(color::ink_muted())
                     .child(t("drift.settings.providers.intro")),
             )
         })
-        .child(div().mb(px(8.)).text_size(px(14.)).child(Input::new(&providers.query)))
+        .child(
+            div()
+                .mb(px(8.))
+                .text_size(text_px(14.))
+                .child(Input::new(&providers.query)),
+        )
         .children(providers.notice.as_ref().map(|(tone, text)| notice(*tone, text)))
         .children(rows)
         .when(nothing, |list| {
@@ -251,7 +256,7 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
                 div()
                     .px(px(12.))
                     .py(px(16.))
-                    .text_size(px(14.))
+                    .text_size(text_px(14.))
                     .text_color(color::ink_faint())
                     .child(t("dialog.provider.empty")),
             )
@@ -264,7 +269,7 @@ fn heading(label: &'static str) -> AnyElement {
         .px(px(12.))
         .pt(px(8.))
         .pb(px(4.))
-        .text_size(px(10.9))
+        .text_size(text_px(10.9))
         .text_color(color::ink_faint())
         .child(t(label).to_uppercase())
         .into_any_element()
@@ -282,13 +287,13 @@ fn notice(tone: Tone, text: &str) -> AnyElement {
     let ink = tone_color(tone);
     div()
         .mb(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(ink.opacity(0.35))
         .bg(ink.opacity(0.1))
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(ink)
         .child(text.to_string())
         .into_any_element()
@@ -302,7 +307,7 @@ pub fn mark_tile(provider: &str, size: f32) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(size))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::surface())
@@ -310,7 +315,7 @@ pub fn mark_tile(provider: &str, size: f32) -> impl IntoElement {
         .child(
             svg()
                 .path(crate::assets::provider_mark(provider))
-                .size(px(size * 0.56))
+                .size(icon_px(size * 0.56))
                 .text_color(color::ink_muted()),
         )
 }
@@ -327,7 +332,7 @@ fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<She
         .flex()
         .items_center()
         .gap(px(12.))
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .px(px(12.))
         .py(px(10.))
         .cursor_pointer()
@@ -339,19 +344,19 @@ fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<She
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(entry.name.to_string()),
         )
         .when(entry.connected(), |head| {
             head.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color::ok()))
         })
-        .child(svg().path(chevron).size(px(14.)).text_color(color::ink_faint()));
+        .child(svg().path(chevron).size(icon_px(14.)).text_color(color::ink_faint()));
     let route = shown(&entry.routes, providers.route.as_deref()).filter(|_| open);
     let panel = route.map(|route| panel(shell, providers, entry, route, cx));
     div()
         .overflow_hidden()
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .border_1()
         .border_color(if open {
             color::edge()

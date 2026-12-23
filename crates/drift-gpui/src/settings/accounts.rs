@@ -7,13 +7,13 @@ use drift_engine::llm::usage::{UsageWindow, WindowKind};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
     svg,
 };
 
 use super::providers::Tone;
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 
@@ -154,14 +154,14 @@ pub fn render(accounts: &Accounts, provider: &ProviderStatus, cx: &mut Context<S
         .gap(px(6.))
         .child(
             div()
-                .text_size(px(10.9))
+                .text_size(text_px(10.9))
                 .text_color(color::ink_faint())
                 .child(t("drift.provider.accounts.title").to_uppercase()),
         )
         .children(rows)
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t("drift.provider.accounts.hint")),
         )
@@ -177,12 +177,12 @@ fn icon_button(id: SharedString, icon: &'static str, hint: SharedString, on: boo
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(if on { color::ok().opacity(0.4) } else { color::edge() })
         .cursor_pointer()
         .hover(|button| button.text_color(color::ink()))
-        .child(svg().path(icon).size(px(14.)).text_color(ink));
+        .child(svg().path(icon).size(icon_px(14.)).text_color(ink));
     control::hinted(button, hint)
 }
 
@@ -195,7 +195,7 @@ fn badge(text: SharedString, ink: gpui_kit::Hsla, tinted: bool) -> impl IntoElem
         .when(tinted, |badge| badge.bg(ink.opacity(0.1)))
         .px(px(8.))
         .py(px(2.))
-        .text_size(px(10.9))
+        .text_size(text_px(10.9))
         .text_color(ink)
         .child(text)
 }
@@ -211,7 +211,7 @@ fn account_row(
         .flex()
         .flex_col()
         .gap(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .bg(color::overlay().opacity(0.35))
@@ -237,14 +237,14 @@ fn account_header(
         true => div()
             .flex_1()
             .min_w_0()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .child(Input::new(&accounts.draft))
             .into_any_element(),
         false => div()
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .child(name(account, index))
             .into_any_element(),
     };
@@ -355,12 +355,17 @@ fn account_header(
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::danger().opacity(0.4))
         .cursor_pointer()
         .hover(|button| button.bg(color::danger().opacity(0.1)))
-        .child(svg().path("icons/trash.svg").size(px(14.)).text_color(color::danger()));
+        .child(
+            svg()
+                .path("icons/trash.svg")
+                .size(icon_px(14.))
+                .text_color(color::danger()),
+        );
     let remove = control::hinted(remove, t("drift.provider.accounts.remove"));
     let remove = act(
         remove,
@@ -427,7 +432,7 @@ fn account_usage(account: &ProviderAccount) -> Option<AnyElement> {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .children(spent)
             .children(rows)
             .into_any_element(),

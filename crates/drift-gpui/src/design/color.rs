@@ -4,9 +4,9 @@
 use std::cell::Cell;
 
 use gpui_kit::component::theme::{Theme, ThemeMode};
-use gpui_kit::{App, Hsla, px, rgb, rgba};
+use gpui_kit::{App, Hsla, rgb, rgba};
 
-use super::type_;
+use super::{px, type_};
 
 #[derive(Clone, Copy)]
 pub struct Tokens {
@@ -221,6 +221,10 @@ pub fn ink_faint() -> Hsla {
 pub fn accent() -> Hsla {
     solid(now().accent)
 }
+/// Behind the words a search found; the one its cursor is on stands out.
+pub fn mark(active: bool) -> Hsla {
+    accent().opacity(if active { 0.6 } else { 0.25 })
+}
 pub fn accent_ink() -> Hsla {
     solid(now().accent_ink)
 }
@@ -286,6 +290,7 @@ pub fn apply(base_id: &str, chosen: Option<&str>, cx: &mut App) {
     Theme::update(cx, |theme| {
         theme.font_family = type_::ui_font();
         theme.mono_font_family = type_::code_font();
+        theme.font_size = px(16.);
         theme.mono_font_size = px(type_::code().size());
         let colors = &mut theme.colors;
         colors.background = bg();

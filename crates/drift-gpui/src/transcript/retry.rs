@@ -3,11 +3,11 @@
 
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-    div, px,
+    div,
 };
 
 use super::{Scene, TranscriptEvent};
-use crate::design::{color, motion};
+use crate::design::{color, corner_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 
 /// How much of what the provider said the line shows.
@@ -55,12 +55,12 @@ pub fn line(scene: &Scene, retry: &Retrying) -> AnyElement {
     let switch = div()
         .id("retry-switch")
         .flex_shrink_0()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::danger().opacity(0.4))
         .px(px(8.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .cursor_pointer()
         .hover(|button| button.bg(color::danger().opacity(0.15)))
         .on_click(move |_, _, cx| entity.update(cx, |_, cx| cx.emit(TranscriptEvent::SwitchRetryModel)))
@@ -70,20 +70,20 @@ pub fn line(scene: &Scene, retry: &Retrying) -> AnyElement {
         .flex()
         .items_start()
         .gap(px(8.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::danger().opacity(0.4))
         .bg(color::danger().opacity(0.1))
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .text_color(color::danger())
         .child(motion::breathe(dot, "retry-pulse"))
         .child(
             div().flex_1().min_w_0().child(said).child(
                 div()
                     .mt(px(2.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::danger().opacity(0.75))
                     .child(info),
             ),

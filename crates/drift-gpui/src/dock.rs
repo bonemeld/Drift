@@ -10,11 +10,11 @@ use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
 use drift_types::session::{Todo, TodoStatus};
 use gpui_kit::{
     AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Task, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, Task, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, motion, type_};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 
@@ -171,7 +171,7 @@ fn chevron(open: bool) -> impl IntoElement {
     };
     svg()
         .path(path)
-        .size(px(12.))
+        .size(icon_px(12.))
         .flex_shrink_0()
         .text_color(color::ink_faint())
 }
@@ -181,11 +181,11 @@ fn card() -> Div {
         .w_full()
         .max_w(px(COLUMN))
         .mb(px(8.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::surface())
-        .text_size(px(14.))
+        .text_size(text_px(14.))
 }
 
 fn header(id: &'static str, open: bool) -> Stateful<Div> {
@@ -219,7 +219,7 @@ fn row_button(id: String, label: &'static str, hint: &'static str, danger: bool)
     let button = div()
         .id(SharedString::from(id))
         .flex_shrink_0()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .px(px(8.))
@@ -250,7 +250,7 @@ fn todo_mark(todo: &Todo) -> AnyElement {
         TodoStatus::Completed => mark.border_color(color::edge_strong()).child(
             svg()
                 .path("icons/check.svg")
-                .size(px(10.))
+                .size(icon_px(10.))
                 .text_color(color::ink_faint()),
         ),
         TodoStatus::Cancelled => mark
@@ -276,10 +276,10 @@ fn todo_row(todo: &Todo) -> AnyElement {
         .flex()
         .items_start()
         .gap(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .px(px(8.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(ink)
         .when(todo.status == TodoStatus::InProgress, |row| {
             row.bg(color::accent().opacity(0.05))
@@ -483,7 +483,7 @@ impl Shell {
         let open = self.docks.history_open;
         let count = rows.len();
         let header = header("work-dock-history", open)
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .on_click(cx.listener(|shell, _, _, cx| {
                 shell.docks.history_open = !shell.docks.history_open;
@@ -590,13 +590,13 @@ impl Shell {
                 .justify_center()
                 .size(px(20.))
                 .flex_shrink_0()
-                .rounded(px(4.))
+                .rounded(corner_px(4.))
                 .cursor_pointer()
                 .hover(|button| button.bg(color::overlay()))
                 .child(
                     svg()
                         .path("icons/arrow-up-right.svg")
-                        .size(px(14.))
+                        .size(icon_px(14.))
                         .text_color(color::ink_faint()),
                 )
                 .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(worker.clone()), window, cx))),
@@ -606,10 +606,10 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(8.))
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .px(px(8.))
             .py(px(4.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_muted())
             .child(task_dot(task))
             .child(text)
@@ -724,8 +724,8 @@ impl Shell {
             .children(front)
             .children(stop);
         div()
-            .rounded(px(6.))
-            .text_size(px(12.))
+            .rounded(corner_px(6.))
+            .text_size(text_px(12.))
             .text_color(color::ink_muted())
             .child(line)
             .children(output.map(|output| self.output_pane(process, output, cx)))
@@ -758,13 +758,13 @@ impl Shell {
                     .id(SharedString::from(format!("process-output-{}", process.id)))
                     .max_h(px(OUTPUT_HEIGHT))
                     .overflow_y_scroll()
-                    .rounded(px(6.))
+                    .rounded(corner_px(6.))
                     .border_1()
                     .border_color(color::edge())
                     .px(px(10.))
                     .py(px(6.))
                     .font_family(type_::code_font())
-                    .line_height(px(18.))
+                    .line_height(text_px(18.))
                     .child(
                         div()
                             .text_color(color::ink_faint())

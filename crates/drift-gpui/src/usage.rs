@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 use drift_engine::llm::usage::{AccountUsage, ProviderUsage, UsageStatus, UsageWindow, WindowKind};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Styled as _, div, px, relative,
+    Styled as _, div, relative,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, px};
 use crate::i18n::{t, t_with};
 
 /// Plan usage moves slowly and the endpoints are private, so it is never asked for more often than this.

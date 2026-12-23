@@ -8,11 +8,11 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement, ListAlignment,
     ListState, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity,
-    Window, div, list, prelude::FluentBuilder as _, px, svg,
+    Window, div, list, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::t;
 
 pub const WIDTH: f32 = 420.;
@@ -114,7 +114,7 @@ impl Shell {
             .pr(px(8.))
             .border_b_1()
             .border_color(color::edge_soft())
-            .child(div().flex_1().text_size(px(13.)).child(t("drift.debug.context")))
+            .child(div().flex_1().text_size(text_px(13.)).child(t("drift.debug.context")))
             .child(
                 control::hinted(
                     div()
@@ -123,10 +123,15 @@ impl Shell {
                         .items_center()
                         .justify_center()
                         .size(px(28.))
-                        .rounded(px(6.))
+                        .rounded(corner_px(6.))
                         .cursor_pointer()
                         .hover(|button| button.bg(color::raised()))
-                        .child(svg().path("icons/x.svg").size(px(14.)).text_color(color::ink_faint())),
+                        .child(
+                            svg()
+                                .path("icons/x.svg")
+                                .size(icon_px(14.))
+                                .text_color(color::ink_faint()),
+                        ),
                     t("common.close"),
                 )
                 .on_click(cx.listener(|shell, _, _, cx| shell.toggle_debug(cx))),
@@ -201,7 +206,7 @@ fn debug_row(index: usize, message: &MessageWithParts, open: bool, shell: WeakEn
         .px(px(16.))
         .py(px(6.))
         .cursor_pointer()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .hover(|line| line.bg(color::raised().opacity(0.6)))
         .child(
             div()
@@ -246,7 +251,7 @@ fn json_view(message: &MessageWithParts) -> AnyElement {
     let shown = match text.len() > COLOURED {
         true => div()
             .font_family(type_::code_font())
-            .text_size(px(11.))
+            .text_size(text_px(11.))
             .text_color(color::ink_muted())
             .child(text)
             .into_any_element(),
@@ -265,7 +270,7 @@ fn json_view(message: &MessageWithParts) -> AnyElement {
         .border_color(color::edge_soft())
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(11.))
+        .text_size(text_px(11.))
         .child(shown)
         .into_any_element()
 }

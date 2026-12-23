@@ -6,12 +6,12 @@ use std::collections::HashSet;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px, svg,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, svg,
 };
 
 use crate::app::Shell;
 use crate::choice::{self, Offered};
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
 
@@ -140,7 +140,7 @@ pub fn render(shell: &Shell, models: &Models, cx: &mut Context<Shell>) -> AnyEle
         div()
             .py(px(32.))
             .text_center()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(color::ink_faint())
             .child(t("dialog.model.empty"))
     });
@@ -150,10 +150,15 @@ pub fn render(shell: &Shell, models: &Models, cx: &mut Context<Shell>) -> AnyEle
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path("icons/x.svg").size(px(16.)).text_color(color::ink_faint()))
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(16.))
+                .text_color(color::ink_faint()),
+        )
         .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)));
 
     div()
@@ -172,7 +177,7 @@ pub fn render(shell: &Shell, models: &Models, cx: &mut Context<Shell>) -> AnyEle
                 .border_color(color::edge())
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t("dialog.model.manage")),
                 )
@@ -247,13 +252,13 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
             }
         }))
         .on_click(cx.listener(move |shell, _, _, cx| shell.fold_provider(folded.clone(), cx)))
-        .child(svg().path(chevron).size(px(14.)).text_color(color::ink_faint()))
+        .child(svg().path(chevron).size(icon_px(14.)).text_color(color::ink_faint()))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(name),
         )
@@ -264,7 +269,7 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
                 .bg(color::raised())
                 .px(px(8.))
                 .py(px(2.))
-                .text_size(px(10.4))
+                .text_size(text_px(10.4))
                 .text_color(color::ink_faint())
                 .child(count),
         )
@@ -284,7 +289,7 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
         .flex()
         .flex_col()
         .overflow_hidden()
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .border_1()
         .border_color(color::edge())
         .bg(color::surface().opacity(0.2))
@@ -303,7 +308,7 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
         .flex()
         .items_center()
         .gap(px(8.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .px(px(8.))
         .py(px(8.))
         .cursor_pointer()
@@ -315,11 +320,16 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .child(div().truncate().text_size(px(14.)).child(offered.item.label.clone()))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(text_px(14.))
+                        .child(offered.item.label.clone()),
+                )
                 .children(offered.item.detail.clone().map(|detail| {
                     div()
                         .truncate()
-                        .text_size(px(10.9))
+                        .text_size(text_px(10.9))
                         .text_color(color::ink_faint())
                         .child(detail)
                 })),
@@ -345,13 +355,13 @@ fn details_button(id: &str, cx: &mut Context<Shell>) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .child(
             svg()
                 .path("icons/sliders-horizontal.svg")
-                .size(px(16.))
+                .size(icon_px(16.))
                 .text_color(color::ink_faint()),
         )
         .on_click(cx.listener(move |shell, _, _, cx| {

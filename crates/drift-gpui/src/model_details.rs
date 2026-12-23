@@ -9,11 +9,11 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::color;
+use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
 
@@ -129,10 +129,15 @@ pub fn render(shell: &Shell, details: &Details, cx: &mut Context<Shell>) -> AnyE
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path("icons/x.svg").size(px(16.)).text_color(color::ink_faint()))
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(16.))
+                .text_color(color::ink_faint()),
+        )
         .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)));
     let head = div()
         .flex()
@@ -148,14 +153,14 @@ pub fn render(shell: &Shell, details: &Details, cx: &mut Context<Shell>) -> AnyE
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(18.))
+                        .text_size(text_px(18.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
                 .child(
                     div()
                         .mt(px(4.))
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(provider.map(|provider| provider.name.clone()).unwrap_or_default()),
                 ),
@@ -179,7 +184,7 @@ pub fn render(shell: &Shell, details: &Details, cx: &mut Context<Shell>) -> AnyE
                 details
                     .error
                     .clone()
-                    .map(|error| div().text_size(px(12.)).text_color(color::danger()).child(error)),
+                    .map(|error| div().text_size(text_px(12.)).text_color(color::danger()).child(error)),
             )
             .child(prices(&model.cost))
     });
@@ -213,14 +218,14 @@ fn capabilities(model: &Model) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .border_1()
                 .border_color(color::edge().opacity(0.7))
                 .px(px(8.))
                 .py(px(4.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(ink)
-                .child(svg().path(icon).size(px(12.)).text_color(ink))
+                .child(svg().path(icon).size(icon_px(12.)).text_color(ink))
                 .child(t(label))
         }))
 }
@@ -232,14 +237,14 @@ fn limits(model: &Model) -> impl IntoElement {
             .min_w_0()
             .child(
                 div()
-                    .text_size(px(24.))
+                    .text_size(text_px(24.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(format_tokens(value)),
             )
             .child(
                 div()
                     .mt(px(4.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(t(label)),
             )
@@ -247,7 +252,7 @@ fn limits(model: &Model) -> impl IntoElement {
     div()
         .flex()
         .gap(px(16.))
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .bg(color::surface().opacity(0.6))
         .p(px(16.))
         .child(limit("drift.model.details.window", model.limit.context))
@@ -301,7 +306,10 @@ fn compact_row(details: &Details, model: &Model, cx: &mut Context<Shell>) -> imp
                 })
                 .into_any_element()
         }
-        false => div().text_size(px(14.)).child(format_tokens(own)).into_any_element(),
+        false => div()
+            .text_size(text_px(14.))
+            .child(format_tokens(own))
+            .into_any_element(),
     };
     div()
         .flex()
@@ -317,14 +325,14 @@ fn compact_row(details: &Details, model: &Model, cx: &mut Context<Shell>) -> imp
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(t("drift.model.details.compactsAt")),
                 )
                 .child(
                     div()
                         .mt(px(4.))
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(t("drift.model.details.compactsAt.description")),
                 ),
@@ -334,13 +342,13 @@ fn compact_row(details: &Details, model: &Model, cx: &mut Context<Shell>) -> imp
 
 fn prices(cost: &Cost) -> impl IntoElement {
     let heading = div()
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .font_weight(FontWeight::MEDIUM)
         .child(t("drift.model.details.price"));
     if cost.input == 0. && cost.output == 0. {
         let free = div()
             .mt(px(8.))
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(color::ink_muted())
             .child(t("drift.model.details.free"));
         return div().child(heading).child(free);
@@ -368,7 +376,7 @@ fn prices(cost: &Cost) -> impl IntoElement {
     }));
     div()
         .child(heading)
-        .child(div().mt(px(12.)).text_size(px(12.)).child(header).children(rows))
+        .child(div().mt(px(12.)).text_size(text_px(12.)).child(header).children(rows))
 }
 
 fn prices_with(label: String, values: [f64; 4]) -> [String; 5] {

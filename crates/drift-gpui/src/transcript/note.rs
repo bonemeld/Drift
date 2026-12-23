@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use drift_types::session::{Clarified, InstructionChange, MessageWithParts, Part, PartRow};
 use gpui_kit::{
     AnyElement, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::{Scene, message};
-use crate::design::{color, type_};
+use crate::design::{color, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
@@ -52,7 +52,7 @@ impl Note {
             };
             svg()
                 .path(icon)
-                .size(px(12.))
+                .size(icon_px(12.))
                 .flex_shrink_0()
                 .text_color(color::ink_faint())
         });
@@ -69,15 +69,15 @@ impl Note {
             .items_center()
             .gap(px(8.))
             .min_w_0()
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .px(px(8.))
             .py(px(6.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_muted())
             .child(
                 svg()
                     .path(self.icon)
-                    .size(px(14.))
+                    .size(icon_px(14.))
                     .flex_shrink_0()
                     .text_color(color::ink_faint()),
             )
@@ -104,7 +104,7 @@ impl Note {
                 .border_color(color::edge())
                 .px(px(12.))
                 .py(px(4.))
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .child(body)
         });
         div()
@@ -120,7 +120,7 @@ impl Note {
 
 fn faint(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(text.into())
 }
@@ -132,7 +132,7 @@ fn verbatim(id: String, text: &str) -> impl IntoElement {
         .max_h(px(240.))
         .overflow_y_scroll()
         .font_family(type_::code_font())
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_muted())
         .child(text.trim_end().to_string())
 }
@@ -202,7 +202,7 @@ fn process_exit(row: &PartRow, part: &Part) -> Option<Note> {
     let log = PathBuf::from(log);
     let open = div()
         .id(SharedString::from(format!("log-{}", row.id)))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::accent().opacity(0.8))
         .cursor_pointer()
         .hover(|link| link.text_color(color::accent()))

@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use drift_engine::session::types::Session;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, WindowControlArea, div, img, prelude::FluentBuilder as _, px, svg,
+    AnyElement, Context, Div, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, WindowControlArea, canvas, div, img,
+    prelude::FluentBuilder as _, svg,
 };
 
 use gpui_kit::component::input::{Escape, Input};
@@ -13,8 +14,9 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 
 use crate::app::{Shell, WorkspaceEntry};
 use crate::attention::Waiting;
-use crate::design::{color, control, motion};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
+use crate::sidebar_keys::{Place, show_row};
 use crate::work::Background;
 
 /// How many more conversations "Load more" lists at a time.
@@ -58,7 +60,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(color::ink_faint())
                         .child(t("drift.sidebar.workspaces")),
@@ -80,6 +82,9 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         .child(
             div()
                 .id("sidebar-list")
+                .track_focus(&shell.sidebar_keys.focus)
+                .track_scroll(&shell.sidebar_keys.list)
+                .on_key_down(cx.listener(Shell::sidebar_key))
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -98,7 +103,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .mx(px(8.))
                 .mb(px(4.))
                 .px(px(8.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .cursor_pointer()
                 .hover(|row| row.bg(color::hover()))
                 .on_click(cx.listener(|shell, _, window, cx| {
@@ -107,17 +112,36 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .child(
                     svg()
                         .path("icons/settings.svg")
-                        .size(px(16.))
+                        .size(icon_px(16.))
                         .text_color(color::ink_muted()),
                 )
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .text_color(color::ink_muted())
                         .child(t("sidebar.settings")),
                 ),
         )
         .child(crate::arrange::resize_handle(cx))
+}
+
+/// Marks the row the keyboard is on.
+fn ringed(row: Stateful<Div>, shell: &Shell, place: &Place) -> Stateful<Div> {
+    let on = shell.sidebar_keys.at.as_ref() == Some(place);
+    row.border_1()
+        .border_color(match on {
+            true => color::accent().opacity(0.7),
+            false => gpui_kit::transparent_black(),
+        })
+        .when(on, |row| {
+            let (reveal, list) = (shell.sidebar_keys.reveal.clone(), shell.sidebar_keys.list.clone());
+            let follow = move |bounds, window: &mut gpui_kit::Window, _: &mut gpui_kit::App| {
+                if reveal.take() && show_row(&list, bounds) {
+                    window.refresh();
+                }
+            };
+            row.child(canvas(follow, |_, _, _, _| {}).absolute().size_full())
+        })
 }
 
 /// A small square button of a row: quiet until the pointer is on it.
@@ -129,10 +153,10 @@ fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stat
         .items_center()
         .justify_center()
         .size(px(26.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()))
+        .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
 }
 
 fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> AnyElement {
@@ -150,16 +174,18 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     let header = div()
         .id(group.clone())
         .group(group.clone())
+        .relative()
         .flex()
         .items_center()
         .gap(px(10.))
         .h(px(40.))
         .pl(px(8.))
         .pr(px(6.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .when(active, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
+        .map(|row| ringed(row, shell, &Place::Workspace(id.clone())))
         .on_click({
             let id = id.clone();
             cx.listener(move |shell, _, _, cx| shell.toggle_collapsed(&id, cx))
@@ -170,7 +196,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .text_color(match active {
                     true => color::ink(),
                     false => color::ink_muted(),
@@ -216,7 +242,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
             .px(px(8.))
             .flex()
             .items_center()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(t("drift.thread.empty"))
     });
@@ -254,9 +280,9 @@ fn paging(workspace: &str, what: &str, label: String, more: Option<usize>, cx: &
         .items_center()
         .h(px(28.))
         .px(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .hover(|row| row.text_color(color::ink_muted()))
         .on_click(cx.listener(move |shell, _, _, cx| shell.show(&id, more, cx)))
@@ -273,7 +299,7 @@ pub fn tile(name: &str, path: &str, icon: Option<&Arc<Image>>, size: f32) -> Any
     if let Some(icon) = icon {
         return img(icon.clone())
             .size(px(size))
-            .rounded(px(size / 4.))
+            .rounded(corner_px(size / 4.))
             .into_any_element();
     }
     div()
@@ -282,7 +308,7 @@ pub fn tile(name: &str, path: &str, icon: Option<&Arc<Image>>, size: f32) -> Any
         .items_center()
         .justify_center()
         .size(px(size))
-        .rounded(px(size / 4.))
+        .rounded(corner_px(size / 4.))
         .bg(tile_color(path))
         .text_size(px(size * 0.465))
         .font_weight(FontWeight::SEMIBOLD)
@@ -348,10 +374,11 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .h(px(32.))
         .pl(px(8.))
         .pr(px(6.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .when(open, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
+        .map(|row| ringed(row, shell, &Place::Session(id.clone())))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
         .children(status_dot(shell, &session.id));
     let menu = {
@@ -365,7 +392,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         let field = div()
             .flex_1()
             .min_w_0()
-            .text_size(px(13.44))
+            .text_size(text_px(13.44))
             .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
                 cx.stop_propagation();
                 shell.finish_rename(false, cx);
@@ -378,7 +405,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(13.44))
+            .text_size(text_px(13.44))
             .text_color(match open {
                 true => color::ink(),
                 false => color::ink_muted(),
@@ -388,7 +415,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
     .child(
         div()
             .flex_shrink_0()
-            .text_size(px(10.4))
+            .text_size(text_px(10.4))
             .text_color(color::ink_faint().opacity(0.75))
             .group_hover(group.clone(), |age| age.invisible())
             .child(age(session.updated_at)),
@@ -444,7 +471,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
                 .child(
                     svg()
                         .path("icons/layers.svg")
-                        .size(px(12.))
+                        .size(icon_px(12.))
                         .text_color(color::accent().opacity(0.8)),
                 ),
             t("drift.task.background"),
@@ -454,7 +481,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
             .w(px(12.))
             .flex_shrink_0()
             .text_center()
-            .text_size(px(11.2))
+            .text_size(text_px(11.2))
             .text_color(color::ink_faint())
             .child("\u{21b3}")
             .into_any_element(),
@@ -467,7 +494,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
         .h(px(28.))
         .pl(px(20. + depth as f32 * 14.))
         .pr(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .when(open, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
@@ -478,7 +505,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
             div()
                 .min_w_0()
                 .truncate()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(match open {
                     true => color::ink(),
                     false => color::ink_faint(),
@@ -518,7 +545,7 @@ fn status_dot(shell: &Shell, session_id: &str) -> Option<AnyElement> {
             .child(
                 svg()
                     .path("icons/hourglass.svg")
-                    .size(px(12.))
+                    .size(icon_px(12.))
                     .text_color(color::accent()),
             );
         return Some(control::hinted(hourglass, waiting_text(background)).into_any_element());

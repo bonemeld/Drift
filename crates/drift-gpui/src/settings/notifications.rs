@@ -5,13 +5,13 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, PathPromptOptions,
-    SharedString, StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    SharedString, StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use super::rows::{self, Dropdown};
 use crate::alerts::Kind;
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px};
 use crate::i18n::{find, t};
 use crate::sound;
 
@@ -155,13 +155,13 @@ fn sound_row(shell: &Shell, kind: Kind, cx: &mut Context<Shell>) -> AnyElement {
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .child(
             svg()
                 .path("icons/plus.svg")
-                .size(px(14.))
+                .size(icon_px(14.))
                 .text_color(color::ink_muted()),
         )
         .on_click(cx.listener(move |shell, _, _, cx| shell.choose_sound(kind, cx)));

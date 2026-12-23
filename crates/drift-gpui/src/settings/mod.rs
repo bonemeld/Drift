@@ -16,11 +16,11 @@ mod usage;
 
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::color;
+use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::t;
 use crate::modal::Modal;
 
@@ -161,7 +161,7 @@ pub fn render(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> An
                         .children(settings.error.clone().map(|error| {
                             div()
                                 .mb(px(12.))
-                                .text_size(px(12.))
+                                .text_size(text_px(12.))
                                 .text_color(color::danger())
                                 .child(error)
                         }))
@@ -182,8 +182,8 @@ fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
                 .gap(px(10.))
                 .px(px(8.))
                 .py(px(6.))
-                .rounded(px(6.))
-                .text_size(px(14.))
+                .rounded(corner_px(6.))
+                .text_size(text_px(14.))
                 .cursor_pointer()
                 .text_color(if on { color::ink() } else { color::ink_muted() })
                 .when(on, |item| item.bg(color::ink().opacity(0.08)))
@@ -191,7 +191,12 @@ fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
                     item.hover(|item| item.bg(color::ink().opacity(0.05)).text_color(color::ink()))
                 })
                 .on_click(cx.listener(move |shell, _, _, cx| shell.show_section(section, cx)))
-                .child(svg().path(section.icon()).size(px(16.)).text_color(color::ink_faint()))
+                .child(
+                    svg()
+                        .path(section.icon())
+                        .size(icon_px(16.))
+                        .text_color(color::ink_faint()),
+                )
                 .child(div().truncate().child(t(section.label())))
         });
         div()
@@ -200,7 +205,7 @@ fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
                 div()
                     .px(px(8.))
                     .pb(px(6.))
-                    .text_size(px(10.9))
+                    .text_size(text_px(10.9))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color::ink_faint())
                     .child(t(label)),
@@ -228,10 +233,15 @@ fn header(section: Section, cx: &mut Context<Shell>) -> impl IntoElement {
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path("icons/x.svg").size(px(16.)).text_color(color::ink_faint()))
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(16.))
+                .text_color(color::ink_faint()),
+        )
         .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)));
     div()
         .flex()
@@ -242,7 +252,7 @@ fn header(section: Section, cx: &mut Context<Shell>) -> impl IntoElement {
         .py(px(14.))
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(t(section.label())),
         )

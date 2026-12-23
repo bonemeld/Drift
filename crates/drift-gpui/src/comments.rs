@@ -11,11 +11,11 @@ use gpui_kit::component::diff::{DiffAnnotation, DiffLinePosition, DiffLineRange,
 use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, div, px, svg,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::review::same_path;
 
@@ -297,10 +297,10 @@ fn icon_button(id: String, icon: &'static str, hint: &'static str) -> gpui_kit::
         .items_center()
         .justify_center()
         .size(px(24.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()));
+        .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }
 
@@ -314,7 +314,7 @@ pub fn note(notes: &CommentNotes, id: &ElementId, shell: &WeakEntity<Shell>) -> 
         Note::Writing(input, label) => {
             let (saving, cancelling) = (shell.clone(), shell.clone());
             let editor = div()
-                .rounded(px(8.))
+                .rounded(corner_px(8.))
                 .border_1()
                 .border_color(color::accent().opacity(0.7))
                 .bg(color::surface())
@@ -325,7 +325,7 @@ pub fn note(notes: &CommentNotes, id: &ElementId, shell: &WeakEntity<Shell>) -> 
                 })
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child(label.clone()),
                 )
@@ -339,7 +339,7 @@ pub fn note(notes: &CommentNotes, id: &ElementId, shell: &WeakEntity<Shell>) -> 
                                 .flex_1()
                                 .min_w_0()
                                 .mt(px(4.))
-                                .text_size(px(13.))
+                                .text_size(text_px(13.))
                                 .child(Textarea::new(input).appearance(false)),
                         )
                         .child(
@@ -357,7 +357,7 @@ pub fn note(notes: &CommentNotes, id: &ElementId, shell: &WeakEntity<Shell>) -> 
                 .flex()
                 .items_start()
                 .gap(px(8.))
-                .rounded(px(8.))
+                .rounded(corner_px(8.))
                 .border_1()
                 .border_color(color::edge())
                 .bg(color::surface())
@@ -369,14 +369,14 @@ pub fn note(notes: &CommentNotes, id: &ElementId, shell: &WeakEntity<Shell>) -> 
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(text_px(11.))
                                 .text_color(color::ink_faint())
                                 .child(line_label(comment.side, comment.line)),
                         )
                         .child(
                             div()
                                 .mt(px(4.))
-                                .text_size(px(13.))
+                                .text_size(text_px(13.))
                                 .text_color(color::ink())
                                 .child(comment.text.clone()),
                         ),
@@ -426,23 +426,23 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
                 .items_center()
                 .gap(px(8.))
                 .max_w(px(256.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .border_1()
                 .border_color(color::edge())
                 .bg(color::raised())
                 .pl(px(6.))
                 .pr(px(4.))
                 .py(px(4.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_muted())
                 .child(
                     div()
                         .flex_shrink_0()
-                        .rounded(px(4.))
+                        .rounded(corner_px(4.))
                         .bg(color::overlay())
                         .px(px(4.))
                         .font_family(type_::code_font())
-                        .text_size(px(9.6))
+                        .text_size(text_px(9.6))
                         .text_color(color::accent())
                         .child(t("drift.review.comment.chip").to_uppercase()),
                 )
@@ -453,7 +453,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(10.4))
+                                .text_size(text_px(10.4))
                                 .text_color(color::ink_faint())
                                 .child(format!("{name}:{}", comment.line)),
                         ),

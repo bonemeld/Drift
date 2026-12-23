@@ -4,12 +4,12 @@
 use drift_types::session::{PartRow, ToolStatus};
 use gpui_kit::{
     AnyElement, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::groups::At;
 use super::{Scene, body, delegate, files, findings, picture, shell};
-use crate::design::{color, control, motion, type_};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{find, t, t_with};
 use crate::prefs::{CommandRows, Look};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -90,7 +90,7 @@ pub(super) fn timing(ms: Option<i64>) -> Option<AnyElement> {
         div()
             .flex_shrink_0()
             .font_family(type_::code_font())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(label)
             .into_any_element(),
@@ -108,10 +108,10 @@ pub(super) fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_ki
         .min_h(px(28.))
         .min_w_0()
         .px(px(4.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .overflow_hidden()
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .when(open, |header| header.bg(color::raised().opacity(0.35)))
         .hover(|header| header.bg(color::raised().opacity(0.35)))
 }
@@ -126,7 +126,9 @@ pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bo
             true => title.min_w_0().truncate(),
             false => title.flex_shrink_0(),
         })
-        .when(mono, |title| title.font_family(type_::code_font()).text_size(px(12.)))
+        .when(mono, |title| {
+            title.font_family(type_::code_font()).text_size(text_px(12.))
+        })
         .child(text);
     match active {
         true => motion::breathe(title, SharedString::from(format!("at-work-{id}"))).into_any_element(),
@@ -140,8 +142,8 @@ fn subtitle(text: String, mono: bool) -> AnyElement {
         .truncate()
         .text_color(color::ink_faint())
         .map(|subtitle| match mono {
-            true => subtitle.font_family(type_::code_font()).text_size(px(12.)),
-            false => subtitle.text_size(px(12.8)),
+            true => subtitle.font_family(type_::code_font()).text_size(text_px(12.)),
+            false => subtitle.text_size(text_px(12.8)),
         })
         .child(text)
         .into_any_element()
@@ -157,7 +159,7 @@ pub(super) fn chevron(open: bool) -> AnyElement {
         .when(!open, |chevron| {
             chevron.invisible().group_hover(HEAD, |chevron| chevron.visible())
         })
-        .child(svg().path(icon).size(px(12.)).text_color(color::ink_faint()))
+        .child(svg().path(icon).size(icon_px(12.)).text_color(color::ink_faint()))
         .into_any_element()
 }
 
@@ -189,7 +191,7 @@ fn stats(diff: &str) -> AnyElement {
         .flex_shrink_0()
         .gap(px(6.))
         .font_family(type_::code_font())
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .child(div().text_color(color::ok()).child(format!("+{added}")))
         .child(div().text_color(color::danger()).child(format!("-{removed}")))
         .into_any_element()
@@ -211,8 +213,25 @@ fn opens_itself(call: &Call, now: i64, look: &Look) -> bool {
     }
 }
 
-/// One call: its title, what it acted on, how it went, and under it what it returned.
+/// A row a search's cursor is in stands out as a whole.
+pub fn tinted(row: AnyElement, found: bool) -> AnyElement {
+    match found {
+        true => div()
+            .min_w_0()
+            .rounded(corner_px(8.))
+            .bg(color::mark(false))
+            .child(row)
+            .into_any_element(),
+        false => row,
+    }
+}
+
 pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
+    Some(tinted(call(scene, at, row)?, scene.transcript.found_in(&row.id)))
+}
+
+/// One call: its title, what it acted on, how it went, and under it what it returned.
+fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     let call = Call::of(&row.part)?;
     if call.hidden() {
         return None;
@@ -240,7 +259,7 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     let error = failed.then(|| {
         svg()
             .path("icons/ban.svg")
-            .size(px(14.))
+            .size(icon_px(14.))
             .flex_shrink_0()
             .text_color(color::danger())
     });
@@ -248,7 +267,7 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     let asking = waiting.then(|| {
         div()
             .flex_shrink_0()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::warn().opacity(0.9))
             .child(t("drift.status.waitingForPermission"))
     });
@@ -365,14 +384,14 @@ impl GroupRow<'_> {
         let asking = self.waiting.then(|| {
             div()
                 .flex_shrink_0()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::warn().opacity(0.9))
                 .child(t("notification.permission.title"))
         });
         let failed = self.failed.then(|| {
             div()
                 .flex_shrink_0()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::danger())
                 .child(t("drift.run.failed"))
         });

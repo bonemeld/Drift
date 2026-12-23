@@ -4,11 +4,11 @@
 use drift_engine::session::types::{FindingOutcome, FindingVerdict, Part, PartRow, ReviewFinding, ToolStatus};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::{Scene, Transcript, TranscriptEvent};
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::tools::Call;
 
@@ -209,7 +209,7 @@ fn finding_row(
         .map(|(_, key, _)| {
             div()
                 .flex_shrink_0()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(match fixed {
                     true => color::ok(),
                     false => color::ink_faint(),
@@ -222,7 +222,7 @@ fn finding_row(
         .items_center()
         .gap(px(8.))
         .min_w_0()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .py(px(4.))
         .pr(px(8.))
         .pl(px(32.))
@@ -237,14 +237,14 @@ fn finding_row(
             div()
                 .flex_shrink_0()
                 .font_family(type_::code_font())
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(format!(":{line}"))
         }))
         .children((finding.verdict == Some(FindingVerdict::Plausible)).then(|| {
             div()
                 .flex_shrink_0()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t("drift.findings.plausible"))
         }))
@@ -266,12 +266,12 @@ fn file_heading(file: &str) -> AnyElement {
         .min_w_0()
         .px(px(8.))
         .pt(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(
             svg()
                 .path("icons/file-text.svg")
-                .size(px(16.))
+                .size(icon_px(16.))
                 .flex_shrink_0()
                 .text_color(color::ink_faint()),
         )
@@ -282,10 +282,10 @@ fn file_heading(file: &str) -> AnyElement {
 fn action(id: String, label: &'static str, bordered: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(SharedString::from(id))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .px(px(8.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .cursor_pointer()
         .map(|button| match bordered {
             true => button
@@ -378,11 +378,11 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge().opacity(0.7))
         .p(px(6.))
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .child(
             div()
                 .flex()
@@ -401,7 +401,7 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
                 .children(tally(&outcomes).map(|said| {
                     div()
                         .flex_shrink_0()
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(said)
                 })),

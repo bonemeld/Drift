@@ -4,11 +4,10 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AppContext as _, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
-    svg,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, svg,
 };
 
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::viewer::ImageViewer;
 
@@ -159,12 +158,12 @@ impl Render for PdfView {
                 .items_center()
                 .justify_center()
                 .size(px(28.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .when(enabled, |button| {
                     button.cursor_pointer().hover(|button| button.bg(color::raised()))
                 })
                 .when(!enabled, |button| button.opacity(0.4))
-                .child(svg().path(icon).size(px(14.)).text_color(color::ink_muted()));
+                .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_muted()));
             control::hinted(button, t(hint))
         };
         let pages = (self.pages > 1).then(|| {
@@ -177,7 +176,7 @@ impl Render for PdfView {
                 .py(px(6.))
                 .border_b_1()
                 .border_color(color::edge_soft())
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_muted())
                 .child(
                     button(
@@ -209,7 +208,7 @@ impl Render for PdfView {
             div()
                 .m_auto()
                 .p(px(24.))
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .text_color(color::ink_muted())
                 .child(t(key))
                 .into_any_element()

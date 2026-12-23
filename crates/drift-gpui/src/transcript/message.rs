@@ -4,14 +4,15 @@ use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Par
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, ClipboardItem, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::groups::{At, Group};
 use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, refusal, retry, tool};
 use crate::clock::time_of_day;
-use crate::design::{color, control, motion};
+use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, text_px};
 use crate::i18n::{t, t_with};
+use crate::search::highlighted;
 use crate::tools::agent_label;
 
 /// A reply's own failure or interruption, as its row says it.
@@ -84,8 +85,9 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
     let column = column.children(note::riders(scene, index, message));
     let thinking = thinking.map(|heading| div().w_full().child(thinking_line(scene, heading)));
     if let Some((note, text)) = note::own(scene, index, message) {
+        let found = scene.transcript.found_in(&message.info.id);
         return column
-            .child(note)
+            .child(tool::tinted(note, found))
             .child(user_actions(scene, message, text))
             .children(compactions)
             .children(thinking)
@@ -107,16 +109,19 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
     let bubble = (!text.trim().is_empty()).then(|| {
         div()
             .max_w(px(COLUMN * 0.85))
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge())
             .bg(color::surface())
             .px(px(12.))
             .py(px(6.))
-            .text_size(px(15.))
-            .line_height(px(24.75))
+            .text_size(text_in(Area::Conversation, 15.))
+            .line_height(text_in(Area::Conversation, 24.75))
             .text_color(color::ink())
-            .child(text.clone())
+            .map(|bubble| match scene.transcript.marks(&message.info.id) {
+                Some((needle, active)) => bubble.child(highlighted(&text, needle, active)),
+                None => bubble.child(text.clone()),
+            })
     });
     column
         .children(files)
@@ -149,11 +154,11 @@ fn sent(scene: &Scene, row: &PartRow) -> Option<AnyElement> {
 fn action(id: String, icon: &'static str, hint: String) -> Stateful<Div> {
     let button = div()
         .id(SharedString::from(id))
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .p(px(2.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()));
+        .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, hint)
 }
 
@@ -163,7 +168,7 @@ fn footer(scene: &Scene) -> Div {
         .flex()
         .items_center()
         .gap(px(8.))
-        .text_size(px(11.2))
+        .text_size(text_px(11.2))
         .text_color(color::ink_faint())
         .when(!scene.transcript.reveals_all(), |footer| {
             footer.invisible().group_hover(MESSAGE, |footer| footer.visible())
@@ -282,7 +287,7 @@ fn divider(label: &str) -> AnyElement {
         .items_center()
         .gap(px(12.))
         .py(px(8.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(rule())
         .child(label.to_string())
@@ -302,13 +307,13 @@ fn trouble(scene: &Scene, index: usize) -> Option<AnyElement> {
         return Some(refusal::notice(scene, index, problem.text));
     }
     let error = div()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::danger().opacity(0.4))
         .bg(color::danger().opacity(0.1))
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .text_color(color::danger())
         .child(problem.text);
     let last_word = index + 1 == scene.transcript.messages.len() && !scene.transcript.running;
@@ -342,12 +347,12 @@ fn compaction_retry(scene: &Scene, index: usize) -> Option<AnyElement> {
     let (entity, boundary) = (scene.entity.clone(), boundary.info.id.clone());
     let button = div()
         .id(SharedString::from(format!("compact-again-{index}")))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .px(px(8.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_muted())
         .cursor_pointer()
         .hover(|button| {
@@ -397,7 +402,7 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
         .items_center()
         .gap(px(12.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .when(foldable, |line| {
             line.cursor_pointer()
@@ -413,7 +418,7 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
                 .items_center()
                 .gap(px(6.))
                 .when(foldable, |label| {
-                    label.child(svg().path(chevron).size(px(12.)).text_color(color::ink_faint()))
+                    label.child(svg().path(chevron).size(icon_px(12.)).text_color(color::ink_faint()))
                 })
                 .child(label),
         )
@@ -442,9 +447,7 @@ pub fn assistant(
     ends_turn: bool,
 ) -> AnyElement {
     let message = &scene.transcript.messages[index];
-    let quiet = groups.is_empty() && thinking.is_none() && !message.info.summary && !ends_turn;
-    // A reply whose calls all joined the group above, with nothing of its own to say, takes no room.
-    if quiet && problem(&message.info).is_none() {
+    if scene.transcript.silent(index) {
         return div().into_any_element();
     }
     let rows = groups.iter().filter_map(|group| match group {
@@ -503,15 +506,18 @@ fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement
             }
         };
     div()
-        .text_size(px(15.))
-        .line_height(px(24.75))
+        .text_size(text_in(Area::Conversation, 15.))
+        .line_height(text_in(Area::Conversation, 24.75))
         .text_color(ink)
         .child(
-            TextView::markdown(SharedString::from(id.to_string()), text.to_string())
-                .style(scene.transcript.style.clone())
-                .selectable(true)
-                .on_link_click(follow)
-                .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.))),
+            match scene.transcript.marked_view(id, text) {
+                Some(state) => TextView::new(state),
+                None => TextView::markdown(SharedString::from(id.to_string()), text.to_string()),
+            }
+            .style(scene.transcript.style.clone())
+            .selectable(true)
+            .on_link_click(follow)
+            .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.))),
         )
         .into_any_element()
 }
@@ -542,7 +548,7 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
         .items_center()
         .gap(px(6.))
         .min_w_0()
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .text_color(color::ink_faint())
         .cursor_pointer()
         .hover(|line| line.text_color(color::ink_muted()))
@@ -552,7 +558,7 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
         .child(
             svg()
                 .path(chevron)
-                .size(px(12.))
+                .size(icon_px(12.))
                 .flex_shrink_0()
                 .text_color(color::ink_faint()),
         )
@@ -576,14 +582,14 @@ fn thinking_line(scene: &Scene, heading: Option<String>) -> AnyElement {
         return retry::line(scene, retry);
     }
     let label = div()
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .text_color(color::ink_faint())
         .child(t("drift.chat.thinking"));
     let heading = heading.map(|heading| {
         div()
             .min_w_0()
             .truncate()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(color::ink_muted())
             .child(heading)
     });

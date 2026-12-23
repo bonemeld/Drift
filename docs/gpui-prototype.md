@@ -190,6 +190,11 @@ composer, and nothing else.
   visited, open one by its place (Ctrl+1 to Ctrl+9), and hide the sidebar. What has no action yet is not listed.
 - The composer's shield switches auto-accept for the open conversation, as Ctrl+Shift+A does, and is lit while on; it is
   fixed while Settings has it on for every conversation.
+- Ctrl+K opens the command palette: every action with its shortcut, then workspaces, then conversations.
+- Ctrl+F finds in the open conversation: the whole of it is read while the bar is open, replies mark each match, a folded row opens while the cursor is in it, and a call counts once. A sidebar search result opens with its words marked.
+- Alt and the arrows walk the messages (with Shift, the prompts alone), ringing the one they are on; Ctrl+C copies it and Escape lets go.
+- Ctrl+Shift+E puts the keyboard in the sidebar: arrows walk it, Left and Right fold and open, Enter opens, F2 renames, Delete archives.
+- Ctrl with plus, minus and 0 zooms the interface. Appearance sets that and the text size of each area, icon size and how round corners are. Views give design sizes to `px`, `text_px`, `icon_px` and `corner_px` in `design/scale.rs`, never to GPUI's own `px`.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

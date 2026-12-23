@@ -62,7 +62,7 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     .detach();
 }
 
-/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
+/// `/draft`, `@draft`, `key=ctrl-.` (a shortcut), `type=words`, `provider=id` (its Settings row open), `preview=PATH#LINE`, `search=words`, `aside`, `shell`, `archive`, `dividers`, `reasoning`, `retry`, `workers`, `docks`, `debug`, `lightbox`, `walk`, `comment`, `queue`, `queue-edit`, `rename`, `edit-workspace`, `remove-workspace`,
 /// `hover=X,Y` and `rclick=X,Y`, `click=X,Y`, `dclick=X,Y`, `drag=X,Y,X2,Y2` (held), `drop=X,Y,X2,Y2` (window points, as the snapshot's pixels).
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
@@ -99,6 +99,18 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
                 gpui_kit::Keystroke::parse_with_os(&stage["key=".len()..], gpui_kit::OperatingSystem::Windows)
             {
                 // Through the window, after the shell's update, as a real press arrives.
+                window.defer(cx, move |window, cx| {
+                    window.dispatch_keystroke(keys, cx);
+                });
+            }
+        }
+        _ if stage.starts_with("type=") => {
+            for letter in stage["type=".len()..].chars() {
+                let keys = gpui_kit::Keystroke {
+                    key: letter.to_string(),
+                    key_char: Some(letter.to_string()),
+                    ..Default::default()
+                };
                 window.defer(cx, move |window, cx| {
                     window.dispatch_keystroke(keys, cx);
                 });

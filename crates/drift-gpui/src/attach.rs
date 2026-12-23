@@ -8,11 +8,11 @@ use base64::Engine as _;
 use drift_engine::session::types::Part;
 use gpui_kit::{
     AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathPromptOptions, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img, px, svg,
+    PathPromptOptions, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::{t, t_with};
 
 const MIB: usize = 1024 * 1024;
@@ -262,29 +262,34 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                     .id(SharedString::from(format!("staged-{id}")))
                     .cursor_pointer()
                     .on_click(cx.listener(move |shell, _, window, cx| shell.open_lightbox(shown.clone(), window, cx)))
-                    .child(img(image.clone()).size(px(28.)).rounded(px(4.)))
+                    .child(img(image.clone()).size(px(28.)).rounded(corner_px(4.)))
                     .into_any_element()
             }
             None => svg()
                 .path("icons/file-text.svg")
-                .size(px(16.))
+                .size(icon_px(16.))
                 .text_color(color::ink_faint())
                 .into_any_element(),
         };
         let remove = div()
             .id(SharedString::from(format!("unstage-{id}")))
-            .rounded(px(4.))
+            .rounded(corner_px(4.))
             .p(px(2.))
             .cursor_pointer()
             .hover(|button| button.bg(color::raised()))
             .on_click(cx.listener(move |shell, _, _, cx| shell.unstage(id, cx)))
-            .child(svg().path("icons/x.svg").size(px(12.)).text_color(color::ink_faint()));
+            .child(
+                svg()
+                    .path("icons/x.svg")
+                    .size(icon_px(12.))
+                    .text_color(color::ink_faint()),
+            );
         div()
             .flex()
             .items_center()
             .gap(px(8.))
             .max_w(px(240.))
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge())
             .bg(color::raised().opacity(0.5))
@@ -300,13 +305,13 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(text_px(12.))
                             .text_color(color::ink())
                             .child(file.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(10.4))
+                            .text_size(text_px(10.4))
                             .text_color(color::ink_faint())
                             .child(size_label(file.size)),
                     ),

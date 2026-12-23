@@ -4,10 +4,12 @@ mod body;
 pub(crate) use body::clean;
 pub(crate) use findings::fix_prompt;
 pub mod context;
+mod cursor;
 mod delegate;
 mod edited;
 mod file;
 mod files;
+mod find;
 mod findings;
 mod groups;
 mod message;
@@ -33,10 +35,10 @@ use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, HighlightStyle,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, ScrollHandle, SharedString,
-    StyleRefinement, Styled as _, Task, Window, div, px,
+    StyleRefinement, Styled as _, Task, Window, div,
 };
 
-use crate::design::color;
+use crate::design::{color, px};
 use crate::engine::Client;
 use crate::work::Activity;
 use drift_engine::session::tasks::TaskRecord;
@@ -113,6 +115,10 @@ pub struct Transcript {
     flash: Option<(String, Task<()>)>,
     /// Pictures tool calls returned, read as rows draw them.
     pictures: RefCell<picture::Pictures>,
+    /// The search open over the conversation.
+    find: Option<find::Find>,
+    /// The message the keyboard is on.
+    cursor: Option<String>,
 }
 
 /// A message to go to: by its place from the conversation's first, or by its id.
@@ -234,6 +240,8 @@ impl Transcript {
             scrolls: RefCell::default(),
             flash: None,
             pictures: RefCell::default(),
+            find: None,
+            cursor: None,
         }
     }
 
@@ -279,6 +287,7 @@ impl Transcript {
             false => scroller.splice(shown..rows, 0, cx),
         });
         self.rows = shown;
+        self.count_found();
     }
 
     /// The newest prompt still shown, which `/undo` goes back to, as its id and its text.
@@ -323,6 +332,10 @@ impl Transcript {
 
     /// Shows `session_id`; a newer open wins over a slower older one.
     pub fn open(&mut self, session_id: Option<String>, cx: &mut Context<Self>) {
+        if self.session_id != session_id {
+            self.find = None;
+            self.cursor = None;
+        }
         self.session_id = session_id.clone();
         self.seek = None;
         self.messages.clear();
@@ -364,6 +377,9 @@ impl Transcript {
                     Some(_) => this.go_on_seeking(cx),
                     None => this.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx)),
                 }
+                this.search_all();
+                this.start_find(cx);
+                this.read_for_find(cx);
                 cx.notify();
             })
             .ok();
@@ -396,6 +412,7 @@ impl Transcript {
                 // A page that cannot be read ends the paging rather than asking again on every frame.
                 let page = page.unwrap_or_default();
                 this.earlier = page.len() == PAGE;
+                let count = page.len();
                 this.messages.splice(0..0, page);
                 this.regroup_all();
                 this.thinking_at = this.thinking().map(|(at, _)| at);
@@ -404,6 +421,7 @@ impl Transcript {
                 this.rows += fresh;
                 this.scroller.update(cx, |scroller, cx| scroller.prepend(fresh, cx));
                 this.go_on_seeking(cx);
+                this.search_earlier(count, cx);
                 cx.notify();
             })
             .ok();
@@ -434,9 +452,22 @@ impl Transcript {
             Some(Seek::Message(id)) => match self.messages.iter().position(|message| &message.info.id == id) {
                 Some(at) => at,
                 None if self.earlier => 0,
-                None => return,
+                None => {
+                    self.seek = None;
+                    return;
+                }
             },
         };
+        let arrived = match &self.seek {
+            Some(Seek::Message(id)) => self.messages.get(target).is_some_and(|message| message.info.id == *id),
+            _ => !self.earlier,
+        };
+        if arrived {
+            let first = matches!(self.seek.take(), Some(Seek::At(0)));
+            if first && self.cursor.is_some() && self.rows > 0 {
+                self.ring(0, cx);
+            }
+        }
         self.scroller.update(cx, |scroller, cx| {
             scroller.scroll_to_item(target, cx);
         });
@@ -499,6 +530,7 @@ impl Transcript {
         }
         self.fold = fold;
         self.regroup_all();
+        self.search_all();
         let rows = self.rows;
         self.scroller
             .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
@@ -797,12 +829,16 @@ impl Transcript {
         if self.reveals_all() {
             return Some(true);
         }
+        if self.find_opens(key) {
+            return Some(true);
+        }
         self.opened.get(key).copied()
     }
 
     /// Opens a row the user clicked, or closes it; `message` is one the row's flow holds.
     fn toggle(&mut self, key: &str, was_open: bool, message: usize, cx: &mut Context<Self>) {
         self.opened.insert(key.to_string(), !was_open);
+        self.find_lets_go(key);
         self.remeasure_flow(message, cx);
         cx.notify();
     }
@@ -857,6 +893,7 @@ impl Transcript {
         for at in changed.into_iter().chain([index]) {
             self.remeasure(at, cx);
         }
+        self.search_again(index);
     }
 
     /// Takes in an event for the open conversation; others are not its business.
@@ -891,6 +928,7 @@ impl Transcript {
                     self.regroup_all();
                     self.thinking_at = None;
                     self.sync_rows(cx);
+                    self.search_all();
                 }
             }
             Event::PartCreated { part } | Event::PartUpdated { part } if part.session_id == open => {
@@ -987,8 +1025,32 @@ impl Transcript {
         // Text that starts to show ends any run of calls before it.
         match first_words {
             true => self.regroup(index, cx),
-            false => self.remeasure(index, cx),
+            false => {
+                self.remeasure(index, cx);
+                self.search_again(index);
+            }
         }
+    }
+
+    /// Whether message `index` is a turn's last reply, once that reply is written and the turn no longer runs.
+    fn ends_turn(&self, index: usize) -> bool {
+        let last_reply = self
+            .messages
+            .get(index + 1)
+            .is_none_or(|next| next.info.role == Role::User);
+        let running_on = self.running && index + 1 == self.messages.len();
+        last_reply && self.messages[index].info.finished_at.is_some() && !running_on
+    }
+
+    /// Whether message `index` draws nothing: a reply whose calls all joined the group above, with nothing of its own.
+    fn silent(&self, index: usize) -> bool {
+        let info = &self.messages[index].info;
+        info.role == Role::Assistant
+            && self.groups.get(index).is_none_or(Vec::is_empty)
+            && !info.summary
+            && !self.ends_turn(index)
+            && self.thinking_at != Some(index)
+            && message::problem(info).is_none()
     }
 
     fn render_message(&self, entity: Entity<Self>, index: usize, now: i64) -> AnyElement {
@@ -1004,16 +1066,11 @@ impl Transcript {
             entity,
             now,
         };
-        // A turn ends at its last reply, once that reply is written and the turn is no longer running.
-        let next = self.messages.get(index + 1);
-        let last_reply = next.is_none_or(|next| next.info.role == Role::User);
-        let running_on = self.running && index + 1 == self.messages.len();
-        let ends_turn = last_reply && message.info.finished_at.is_some() && !running_on;
         let body = match message.info.role {
             Role::User => message::user(&scene, index, thinking),
             Role::Assistant => {
                 let groups = self.groups.get(index).map_or(&[][..], Vec::as_slice);
-                message::assistant(&scene, index, groups, thinking, ends_turn)
+                message::assistant(&scene, index, groups, thinking, self.ends_turn(index))
             }
         };
         div()
@@ -1023,7 +1080,14 @@ impl Transcript {
             .flex()
             .justify_center()
             .px(px(16.))
-            .child(div().w_full().max_w(px(COLUMN)).child(body))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .max_w(px(COLUMN))
+                    .child(body)
+                    .children(self.ring_for(&message.info.id)),
+            )
             .into_any_element()
     }
 }
@@ -1043,9 +1107,14 @@ impl Render for Transcript {
             }
             let transcript = this.read(cx);
             let row = transcript.render_message(this.clone(), index, now);
-            if transcript.pictures.borrow().wants() {
+            let (pictures, views) = (transcript.pictures.borrow().wants(), transcript.wants_views());
+            if pictures {
                 let this = this.clone();
                 cx.defer(move |cx| this.update(cx, Self::read_pictures));
+            }
+            if views {
+                let this = this.clone();
+                cx.defer(move |cx| this.update(cx, Self::make_views));
             }
             row
         })

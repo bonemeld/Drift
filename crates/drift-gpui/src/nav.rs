@@ -96,17 +96,25 @@ impl Shell {
             return;
         };
         let id = next.info.id.clone();
+        self.go_to_workspace(&id, window, cx);
+    }
+
+    /// Opens a workspace where the user left it, or at its newest conversation.
+    pub fn go_to_workspace(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(next) = self.workspaces.iter().find(|entry| entry.info.id == id) else {
+            return;
+        };
         let left = self
             .visits
             .last
-            .get(&id)
+            .get(id)
             .filter(|last| next.sessions.iter().any(|session| &session.id == *last));
         match left
             .or_else(|| next.sessions.first().map(|session| &session.id))
             .cloned()
         {
             Some(session) => self.open(Some(session), window, cx),
-            None => self.new_chat(id, window, cx),
+            None => self.new_chat(id.to_string(), window, cx),
         }
     }
 

@@ -5,12 +5,12 @@ use drift_types::session::PartRow;
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 use serde_json::Value;
 
 use super::{Scene, picture};
-use crate::design::{color, type_};
+use crate::design::{color, corner_px, px, text_px, type_};
 use crate::diff;
 use crate::i18n::t;
 use crate::tools::{Call, capitalized};
@@ -39,7 +39,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         };
         card()
             .bg(color::danger().opacity(0.08))
-            .text_size(px(13.6))
+            .text_size(text_px(13.6))
             .text_color(color::ink_muted())
             .child(said)
     });
@@ -62,7 +62,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
 fn card() -> Div {
     div()
         .min_w_0()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .bg(color::raised().opacity(0.45))
         .px(px(12.))
         .py(px(10.))
@@ -128,7 +128,7 @@ fn path_line(call: &Call) -> Option<AnyElement> {
             .px(px(4.))
             .mb(px(4.))
             .font_family(type_::code_font())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(path.to_string())
             .into_any_element()
@@ -148,7 +148,7 @@ fn patch(row: &PartRow, call: &Call) -> AnyElement {
                     .px(px(4.))
                     .mb(px(4.))
                     .font_family(type_::code_font())
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(name.to_string()),
             )
@@ -244,7 +244,7 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .id(SharedString::from(format!("asked-{}", row.id)))
             .max_h(px(160.))
             .overflow_y_scroll()
-            .text_size(px(13.6))
+            .text_size(text_px(13.6))
             .text_color(color::ink_faint())
             .child(clip(prompt, MAX_INLINE))
     });
@@ -253,7 +253,7 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .id(SharedString::from(format!("answered-{}", row.id)))
             .max_h(px(320.))
             .overflow_y_scroll()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(color::ink_muted())
             .child(
                 TextView::markdown(SharedString::from(format!("result-{}", row.id)), result.to_string())
@@ -359,7 +359,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
     let heading = |key: &'static str| {
         div()
             .mb(px(4.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::ink_faint())
             .child(t(key))
@@ -388,7 +388,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                             .overflow_y_scroll()
                             .text_color(color::ink_muted())
                             .when(structured, |value| {
-                                value.font_family(type_::code_font()).text_size(px(12.))
+                                value.font_family(type_::code_font()).text_size(text_px(12.))
                             })
                             .child(clip(&text, MAX_INLINE)),
                     )
@@ -449,7 +449,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .text_size(px(13.6))
+            .text_size(text_px(13.6))
             .children(given)
             .children(result)
             .into_any_element(),

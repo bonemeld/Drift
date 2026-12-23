@@ -5,13 +5,13 @@ use drift_engine::background::ProcessState;
 use drift_types::session::PartRow;
 use gpui_kit::{
     AnyElement, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, StyledText, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::body::clean;
 use super::{Scene, TranscriptEvent};
 use crate::attach::size_label;
-use crate::design::{color, control, motion, type_};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::tools::Call;
@@ -43,12 +43,12 @@ pub(super) fn body(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
         div()
             .min_w_0()
             .overflow_hidden()
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .border_1()
             .border_color(color::edge())
             .font_family(type_::code_font())
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(text_px(12.))
+            .line_height(text_px(18.))
             .children((!command.is_empty()).then(|| command_pane(scene, row, command, printed.is_some())))
             .children(printed.map(|printed| output_pane(scene, row, printed, file)))
     });
@@ -202,13 +202,13 @@ fn copy_button(scene: &Scene, key: String, text: String, hint: &'static str, gro
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .when(!copied, |button| {
             button.invisible().group_hover(group, |button| button.visible())
         })
-        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()))
+        .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
         .on_click(move |_, _, cx| {
             entity.update(cx, |transcript, cx| transcript.copy(key.clone(), text.clone(), cx));
         });
@@ -222,7 +222,7 @@ fn note(text: &str) -> AnyElement {
         .items_start()
         .gap(px(6.))
         .px(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(
             svg()
@@ -244,7 +244,7 @@ fn process_status(scene: &Scene, id: &str) -> AnyElement {
         .gap(px(8.))
         .min_w_0()
         .px(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint());
     let Some(process) = scene.transcript.process(id) else {
         return line.child(t("drift.process.gone")).into_any_element();
@@ -288,7 +288,7 @@ fn process_status(scene: &Scene, id: &str) -> AnyElement {
         let button = div()
             .id(SharedString::from(format!("process-stop-{id}")))
             .flex_shrink_0()
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .border_1()
             .border_color(color::edge())
             .px(px(8.))
@@ -348,7 +348,7 @@ pub(super) fn limit_status(call: &Call) -> Option<AnyElement> {
         div()
             .flex_shrink_0()
             .font_family(type_::code_font())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(tone)
             .child(t_with(key, &[("duration", &duration)]))
             .into_any_element(),

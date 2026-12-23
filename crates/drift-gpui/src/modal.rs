@@ -7,12 +7,12 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, FontWeight, Image, InteractiveElement as _, IntoElement,
     KeyDownEvent, MouseButton, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    black, div, img, prelude::FluentBuilder as _, px, relative,
+    black, div, img, prelude::FluentBuilder as _, relative,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, motion};
+use crate::design::{Area, color, corner_px, motion, px, text_px, within};
 use crate::i18n::t;
 
 pub enum Modal {
@@ -30,6 +30,7 @@ pub enum Modal {
     Archive(crate::archive::Archive),
     Models(crate::models::Models),
     Settings(Box<crate::settings::Settings>),
+    Palette(crate::palette::Palette),
 }
 
 pub struct ModalState {
@@ -37,6 +38,8 @@ pub struct ModalState {
     /// The one text box a dialog has: a workspace's name.
     name: Entity<InputState>,
     focus: FocusHandle,
+    /// A dialog was just closed, so the next draw puts the keyboard back in the composer.
+    pub closed: bool,
 }
 
 impl ModalState {
@@ -56,6 +59,7 @@ impl ModalState {
             open: None,
             name,
             focus: cx.focus_handle(),
+            closed: false,
         };
         (state, typing)
     }
@@ -99,6 +103,7 @@ impl Shell {
             return cx.notify();
         }
         self.modal.open = None;
+        self.modal.closed = true;
         cx.notify();
     }
 
@@ -114,7 +119,7 @@ impl Shell {
     pub fn confirm_modal(&mut self, cx: &mut Context<Self>) {
         match self.modal.open.take() {
             Some(Modal::RemoveWorkspace { id, .. }) => self.remove_workspace(id, cx),
-            Some(Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_)) | None => {}
+            Some(Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_) | Modal::Palette(_)) | None => {}
             Some(Modal::EditWorkspace { id, icon, .. }) => {
                 let name = self.modal.name.read(cx).value().trim().to_string();
                 let patch = WorkspacePatch {
@@ -125,6 +130,7 @@ impl Shell {
                 self.patch_workspace(id, patch, cx);
             }
         }
+        self.modal.closed = true;
         cx.notify();
     }
 }
@@ -153,15 +159,18 @@ fn edit_body(
 ) -> AnyElement {
     let typed = shell.modal.name.read(cx).value().to_string();
     let tile = match preview {
-        Some(image) => img(image.clone()).size(px(48.)).rounded(px(8.)).into_any_element(),
+        Some(image) => img(image.clone())
+            .size(px(48.))
+            .rounded(corner_px(8.))
+            .into_any_element(),
         None => div()
             .flex()
             .items_center()
             .justify_center()
             .size(px(48.))
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .bg(color::raised())
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(color::ink_muted())
             .child(crate::sidebar::initials(&typed))
@@ -179,7 +188,7 @@ fn edit_body(
         .gap(px(16.))
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(t("dialog.project.edit.title")),
         )
@@ -198,7 +207,7 @@ fn edit_body(
                 .gap(px(4.))
                 .child(
                     div()
-                        .text_size(px(10.9))
+                        .text_size(text_px(10.9))
                         .text_color(color::ink_faint())
                         .child(t("dialog.project.edit.name").to_uppercase()),
                 )
@@ -206,7 +215,7 @@ fn edit_body(
         )
         .child(
             div()
-                .text_size(px(10.9))
+                .text_size(text_px(10.9))
                 .text_color(color::ink_faint())
                 .child(path.to_string()),
         )
@@ -221,13 +230,13 @@ fn remove_body(name: &str, cx: &mut Context<Shell>) -> AnyElement {
         .gap(px(12.))
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(format!("{} {name}", t("drift.workspace.remove"))),
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_muted())
                 .child(t("drift.workspace.removeHint")),
         )
@@ -244,11 +253,14 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         } => edit_body(shell, path, icon, preview.as_ref(), cx),
         Modal::Archive(archive) => crate::archive::render(shell, archive, cx),
         Modal::Models(models) => crate::models::render(shell, models, cx),
-        Modal::Settings(settings) => crate::settings::render(shell, settings, cx),
+        Modal::Settings(settings) => within(Area::Settings, || crate::settings::render(shell, settings, cx)),
+        Modal::Palette(palette) => crate::palette::render(shell, palette, cx),
     };
-    let listing = matches!(modal, Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_));
+    let palette = matches!(modal, Modal::Palette(_));
+    let listing = palette || matches!(modal, Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_));
     let width = match modal {
         Modal::Models(_) => 560.,
+        Modal::Palette(_) => 544.,
         Modal::Archive(_) => 512.,
         _ => 384.,
     };
@@ -260,12 +272,13 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .w(px(width))
         .max_h(relative(if listing { 0.8 } else { 0.7 }))
         .overflow_hidden()
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .border_1()
         .border_color(color::edge())
         .bg(color::overlay())
         .shadow_lg()
         .when(!listing, |card| card.p(px(16.)))
+        .when(palette, |card| card.top(relative(0.18)).max_h(relative(0.5)))
         .when(matches!(modal, Modal::Settings(_)), |card| {
             card.w(relative(0.96))
                 .max_w(px(1216.))
@@ -281,6 +294,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .inset_0()
         .flex()
         .items_center()
+        .when(palette, |overlay| overlay.items_start())
         .justify_center()
         .bg(black().opacity(0.5))
         .occlude()

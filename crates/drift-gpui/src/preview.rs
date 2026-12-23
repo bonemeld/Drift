@@ -9,11 +9,11 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Image, ImageFormat,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px, relative, svg,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, relative, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::links::Link;
 use crate::viewer::ImageViewer;
@@ -416,7 +416,7 @@ impl Shell {
             .h(relative(0.9))
             .max_h(px(1000.))
             .overflow_hidden()
-            .rounded(px(12.))
+            .rounded(corner_px(12.))
             .border_1()
             .border_color(color::edge())
             .bg(color::bg())
@@ -458,11 +458,11 @@ impl Shell {
         let text_button = |id: &'static str, label: &'static str| {
             div()
                 .id(id)
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .px(px(8.))
                 .py(px(4.))
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_muted())
                 .hover(|button| button.bg(color::raised()).text_color(color::ink()))
                 .child(t(label))
@@ -480,11 +480,16 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().truncate().text_size(px(14.)).child(file_name_as_written(&path)))
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(10.4))
+                            .text_size(text_px(14.))
+                            .child(file_name_as_written(&path)),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(text_px(10.4))
                             .text_color(color::ink_faint())
                             .child(path.clone()),
                     ),
@@ -507,10 +512,15 @@ impl Shell {
                         .items_center()
                         .justify_center()
                         .size(px(32.))
-                        .rounded(px(6.))
+                        .rounded(corner_px(6.))
                         .cursor_pointer()
                         .hover(|button| button.bg(color::raised()))
-                        .child(svg().path("icons/x.svg").size(px(16.)).text_color(color::ink_muted())),
+                        .child(
+                            svg()
+                                .path("icons/x.svg")
+                                .size(icon_px(16.))
+                                .text_color(color::ink_muted()),
+                        ),
                     t("common.close"),
                 )
                 .on_click(cx.listener(|shell, _, _, cx| shell.close_preview(cx))),
@@ -523,7 +533,7 @@ impl Shell {
             div()
                 .m_auto()
                 .p(px(24.))
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .text_color(color::ink_muted())
                 .child(text)
         };
@@ -539,13 +549,13 @@ impl Shell {
                 .child(
                     div()
                         .id("preview-retry")
-                        .rounded(px(6.))
+                        .rounded(corner_px(6.))
                         .border_1()
                         .border_color(color::edge())
                         .px(px(12.))
                         .py(px(6.))
                         .cursor_pointer()
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .hover(|button| button.bg(color::raised()))
                         .child(t("drift.preview.retry"))
                         .on_click(cx.listener(|shell, _, window, cx| shell.load_preview(window, cx))),
@@ -557,7 +567,7 @@ impl Shell {
                 .min_h_0()
                 .p(px(12.))
                 .font_family(type_::code_font())
-                .text_size(px(13.))
+                .text_size(text_px(13.))
                 .child(Editor::new(state).readonly(true).bordered(false).h_full())
                 .into_any_element(),
             Body::Table { rows, truncated } => table_view(rows, *truncated),
@@ -586,7 +596,7 @@ impl Shell {
             .px(px(32.))
             .py(px(20.))
             .child(
-                div().mx_auto().max_w(px(896.)).text_size(px(15.)).child(
+                div().mx_auto().max_w(px(896.)).text_size(text_px(15.)).child(
                     TextView::markdown("preview-markdown-text", text)
                         .style(self.transcript.read(cx).style.clone())
                         .selectable(true)
@@ -649,7 +659,7 @@ fn table_view(rows: &[Vec<String>], truncated: bool) -> AnyElement {
         .min_h_0()
         .overflow_scroll()
         .p(px(16.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .when(truncated, |view| {
             view.child(
                 div()

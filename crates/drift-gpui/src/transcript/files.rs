@@ -1,10 +1,10 @@
 //! A changing call's right-click menu: open each file it changed, or open it at its first change.
 
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::{Entity, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{Entity, ParentElement as _, Styled as _, div};
 
 use super::{Transcript, TranscriptEvent};
-use crate::design::color;
+use crate::design::{color, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::tools::Call;
 
@@ -112,7 +112,7 @@ pub fn menu(menu: PopupMenu, targets: &[Target], entity: &Entity<Transcript>) ->
                     .child(div().flex_1().min_w_0().truncate().child(at_change.clone()))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(text_px(12.))
                             .text_color(color::ink_faint())
                             .child(line.clone()),
                     )

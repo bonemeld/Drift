@@ -7,12 +7,12 @@ use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use crate::app::Shell;
 use crate::choice;
-use crate::design::color;
+use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::t;
 use crate::transcript::Transcript;
 use crate::transcript::context::{Fill, Share};
@@ -164,7 +164,7 @@ fn usage_section(shell: &Shell, session: &str, provider: &str, cx: &App) -> Opti
                 .child(
                     svg()
                         .path(crate::assets::provider_mark(provider))
-                        .size(px(14.))
+                        .size(icon_px(14.))
                         .flex_shrink_0()
                         .text_color(color::ink_faint()),
                 )
@@ -207,7 +207,7 @@ pub fn details(shell: &Shell, session: &str, cx: &App) -> AnyElement {
             .into_any_element(),
     };
     div()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .child(body)
         .children(provider.and_then(|provider| usage_section(shell, session, &provider, cx)))
         .into_any_element()
@@ -233,10 +233,10 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .h(px(24.))
         .ml(px(8.))
         .px(px(4.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|meter| meter.bg(color::raised()))
-        .text_size(px(10.9))
+        .text_size(text_px(10.9))
         .font_weight(FontWeight::MEDIUM)
         .text_color(match percent.unwrap_or(0) {
             70.. => tone(percent.unwrap_or(0)),
@@ -258,7 +258,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             div()
                 .mt(px(6.))
                 .w(px(WIDTH))
-                .rounded(px(8.))
+                .rounded(corner_px(8.))
                 .border_1()
                 .border_color(color::edge())
                 .bg(color::overlay())

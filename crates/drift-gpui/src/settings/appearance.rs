@@ -1,16 +1,18 @@
 //! Appearance: the base the window is drawn in, its accent, and the face the interface is set in.
 
+use std::rc::Rc;
+
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px, rgb,
+    prelude::FluentBuilder as _, rgb,
 };
 
 use super::rows;
 use crate::app::Shell;
 use crate::design::color::{self, ACCENTS, BASES};
-use crate::design::{control, type_};
+use crate::design::{Corners, ICONS, Sizes, TEXT, ZOOM, control, corner_px, px, settled, text_px, type_};
 use crate::i18n::{find, t};
 use crate::prefs::Prefs;
 
@@ -82,9 +84,9 @@ pub fn face_row(
         .child(
             rows::field(div())
                 .w(px(208.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .px(px(8.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .child(Input::new(input).appearance(false)),
         )
         .into_any_element()
@@ -123,6 +125,67 @@ pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyEleme
         .child(rows::group(t("settings.general.row.theme.title"), [gallery(shell, cx)]))
         .child(rows::group(t("drift.accent.title"), [accents(shell, cx)]))
         .child(rows::group(t("drift.settings.typography"), [face]))
+        .child(rows::group(t("drift.textSize.title"), sizes(shell, cx)))
+        .child(rows::group(t("drift.personalize.title"), [corners(shell, cx)]))
+        .into_any_element()
+}
+
+type Scale = fn(&mut Sizes) -> &mut f32;
+
+/// How large each area is, the whole interface first.
+fn sizes(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
+    let scales: [(&str, (f32, f32), Scale); 7] = [
+        ("interface", ZOOM, |sizes| &mut sizes.zoom),
+        ("ui", TEXT, |sizes| &mut sizes.interface),
+        ("conversation", TEXT, |sizes| &mut sizes.conversation),
+        ("sidebar", TEXT, |sizes| &mut sizes.sidebar),
+        ("composer", TEXT, |sizes| &mut sizes.composer),
+        ("settings", TEXT, |sizes| &mut sizes.settings),
+        ("icons", ICONS, |sizes| &mut sizes.icons),
+    ];
+    scales
+        .into_iter()
+        .map(|(name, range, scale)| {
+            let now = *scale(&mut shell.prefs.sizes.clone());
+            let step = Rc::new(move |shell: &mut Shell, by: Option<f32>, cx: &mut Context<Shell>| {
+                shell.resize(
+                    |sizes| {
+                        let size = scale(sizes);
+                        *size = by.map_or(1., |by| settled(*size + by, range));
+                    },
+                    cx,
+                );
+            });
+            let title = format!("drift.textSize.{name}");
+            let description = said(&format!("{title}.description"));
+            rows::row(format!("size-{name}"), said(&title), description)
+                .child(rows::stepper(name, now, range, step, cx))
+                .into_any_element()
+        })
+        .collect()
+}
+
+fn corners(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
+    let kinds = [
+        ("sharp", Corners::Sharp),
+        ("default", Corners::Default),
+        ("round", Corners::Round),
+    ];
+    let options = kinds.map(|(key, _)| (key.into(), said(&format!("drift.corners.{key}"))));
+    let now = kinds.iter().find(|(_, kind)| *kind == shell.prefs.sizes.corners);
+    let pick: rows::Pick = Rc::new(move |shell, key, cx| {
+        if let Some((_, kind)) = kinds.iter().find(|(known, _)| *known == key) {
+            shell.resize(|sizes| sizes.corners = *kind, cx);
+        }
+    });
+    rows::row("corners", t("drift.corners.title"), t("drift.corners.description"))
+        .child(rows::segmented(
+            "corners",
+            options.to_vec(),
+            now.map_or("default", |(key, _)| key),
+            pick,
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -145,14 +208,26 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                     .flex_1()
                     .gap(px(6.))
                     .p(px(8.))
-                    .child(div().h(px(6.)).w(px(56.)).rounded(px(3.)).bg(rgb(tokens.ink_muted)))
-                    .child(div().h(px(6.)).w(px(40.)).rounded(px(3.)).bg(rgb(tokens.ink_faint)))
+                    .child(
+                        div()
+                            .h(px(6.))
+                            .w(px(56.))
+                            .rounded(corner_px(3.))
+                            .bg(rgb(tokens.ink_muted)),
+                    )
+                    .child(
+                        div()
+                            .h(px(6.))
+                            .w(px(40.))
+                            .rounded(corner_px(3.))
+                            .bg(rgb(tokens.ink_faint)),
+                    )
                     .child(
                         div()
                             .mt_auto()
                             .h(px(10.))
                             .w(px(28.))
-                            .rounded(px(3.))
+                            .rounded(corner_px(3.))
                             .bg(rgb(color::accent_for(&tokens, accent))),
                     ),
             );
@@ -161,7 +236,7 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
             .id(SharedString::from(format!("theme-{id}")))
             .w(px(148.))
             .overflow_hidden()
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .border_2()
             .border_color(if on { color::accent() } else { color::edge() })
             .cursor_pointer()
@@ -171,7 +246,7 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                 div()
                     .px(px(8.))
                     .py(px(6.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .when(on, |label| label.font_weight(FontWeight::MEDIUM))
                     .child(name),
             )
@@ -223,7 +298,7 @@ fn accents(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         .py(px(12.))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_muted())
                 .child(t("drift.accent.description")),
         )

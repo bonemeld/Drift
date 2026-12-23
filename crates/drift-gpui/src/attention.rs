@@ -14,12 +14,12 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div, prelude::FluentBuilder as _, px, svg,
+    div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, motion, type_};
+use crate::design::{color, corner_px, icon_px, motion, px, text_px, type_};
 use crate::diff;
 use crate::i18n::{t, t_with};
 
@@ -365,7 +365,7 @@ fn thread_link(shell: &Shell, session_id: &str, open: Option<&str>, cx: &mut Con
         .min_w_0()
         .max_w(px(192.))
         .truncate()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .cursor_pointer()
         .hover(|link| link.text_color(color::ink()))
@@ -437,7 +437,7 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
                 .flex_wrap()
                 .min_w_0()
                 .gap(px(6.))
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .child(
                     div()
                         .text_color(color::warn())
@@ -452,19 +452,19 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
             .mb(px(8.))
             .max_h(px(128.))
             .overflow_y_scroll()
-            .rounded(px(4.))
+            .rounded(corner_px(4.))
             .bg(color::raised())
             .px(px(8.))
             .py(px(4.))
             .font_family(type_::code_font())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_muted())
             .child(ask.pattern.clone())
     });
     let why = ask.reason.map(|why| {
         div()
             .mb(px(8.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(reason(why))
     });
@@ -478,7 +478,7 @@ fn permission_card(request: &PermissionRequest, thread: Option<AnyElement>, cx: 
         .w_full()
         .max_w(px(crate::transcript::COLUMN))
         .mb(px(8.))
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .border_1()
         .border_color(color::warn().opacity(0.4))
         .bg(color::surface())
@@ -542,7 +542,7 @@ fn question_card(
         .w_full()
         .max_w(px(crate::transcript::COLUMN))
         .mb(px(8.))
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .border_1()
         .border_color(color::edge_strong())
         .bg(color::surface())
@@ -576,8 +576,8 @@ fn stack_strip(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .items_center()
             .justify_center()
             .size(px(24.))
-            .rounded(px(4.))
-            .child(svg().path(icon).size(px(14.)).text_color(color::ink_muted()));
+            .rounded(corner_px(4.))
+            .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_muted()));
         let Some(target) = target else {
             return button.opacity(0.3);
         };
@@ -621,7 +621,7 @@ fn stack_strip(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .child(
                 div()
                     .px(px(4.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_muted())
                     .child(place),
             )
@@ -682,7 +682,7 @@ fn stack_picker(shell: &Shell, shown: &str, cx: &mut Context<Shell>) -> AnyEleme
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(12.))
+                                .text_size(text_px(12.))
                                 .text_color(color::ink_faint())
                                 .child(detail.clone()),
                         )
@@ -733,7 +733,7 @@ fn question_header(
         .text_color(color::accent())
         .on_click(cx.listener(|shell, _, _, cx| shell.fold_question(cx)))
         .child(div().min_w_0().truncate().child(question.header.clone()))
-        .child(svg().path(chevron).size(px(12.)).text_color(color::accent()));
+        .child(svg().path(chevron).size(icon_px(12.)).text_color(color::accent()));
     let hint = match folded {
         true => "drift.question.expand",
         false => "drift.question.collapse",
@@ -750,7 +750,7 @@ fn question_header(
             .justify_between()
             .gap(px(12.))
             .mt(px(8.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .child(
                 div()
                     .text_color(color::ink_faint())
@@ -760,7 +760,7 @@ fn question_header(
                 div()
                     .id("ask-later")
                     .flex_shrink_0()
-                    .rounded(px(4.))
+                    .rounded(corner_px(4.))
                     .px(px(4.))
                     .py(px(2.))
                     .cursor_pointer()
@@ -774,7 +774,7 @@ fn question_header(
         div()
             .mt(px(6.))
             .truncate()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(color::ink_muted())
             .child(question.question.clone())
     });
@@ -791,7 +791,7 @@ fn question_header(
                 .items_center()
                 .justify_between()
                 .gap(px(12.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(
                     div()
@@ -854,8 +854,8 @@ fn question_body(
         let described = (!option.description.is_empty()).then(|| {
             div()
                 .mt(px(2.))
-                .text_size(px(12.))
-                .line_height(px(19.5))
+                .text_size(text_px(12.))
+                .line_height(text_px(19.5))
                 .text_color(color::ink_muted())
                 .child(option.description.clone())
         });
@@ -871,7 +871,7 @@ fn question_body(
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(text_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(color::ink())
                             .child(option.label.clone()),
@@ -884,12 +884,12 @@ fn question_body(
         let typing = match draft.custom_selected {
             true => div()
                 .mt(px(8.))
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .child(Input::new(&input).disabled(locked))
                 .into_any_element(),
             false => div()
                 .mt(px(2.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_muted())
                 .child(t("drift.question.customHint"))
                 .into_any_element(),
@@ -913,7 +913,7 @@ fn question_body(
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(text_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(color::ink())
                             .child(t("drift.question.custom")),
@@ -932,7 +932,7 @@ fn question_body(
         .pb(px(16.))
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color::ink())
                 .child(question.question.clone()),
@@ -940,7 +940,7 @@ fn question_body(
         .child(
             div()
                 .mt(px(4.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t(hint)),
         )
@@ -978,7 +978,7 @@ fn choice_row(id: impl Into<SharedString>, checked: bool, multiple: bool) -> Sta
         (true, true) => Some(
             svg()
                 .path("icons/check.svg")
-                .size(px(12.))
+                .size(icon_px(12.))
                 .text_color(color::accent_ink())
                 .into_any_element(),
         ),
@@ -999,7 +999,7 @@ fn choice_row(id: impl Into<SharedString>, checked: bool, multiple: bool) -> Sta
         .mt(px(2.))
         .border_1()
         .map(|mark| match multiple {
-            true => mark.rounded(px(4.)),
+            true => mark.rounded(corner_px(4.)),
             false => mark.rounded_full(),
         })
         .map(|mark| match checked {
@@ -1014,7 +1014,7 @@ fn choice_row(id: impl Into<SharedString>, checked: bool, multiple: bool) -> Sta
         .items_start()
         .gap(px(12.))
         .w_full()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .px(px(14.))
         .py(px(12.))
@@ -1042,7 +1042,7 @@ fn delivery_note(progress: &Progress) -> Option<AnyElement> {
         div()
             .px(px(16.))
             .pb(px(12.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(ink)
             .child(t(key))
             .into_any_element(),

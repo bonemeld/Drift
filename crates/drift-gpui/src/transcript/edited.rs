@@ -6,11 +6,11 @@ use drift_engine::session::types::{MessageWithParts, Part, Role, ToolStatus};
 use drift_types::task::WorkerEdit;
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::{Scene, Transcript, TranscriptEvent, Undo, message};
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::t_with;
 use crate::tools::{Call, file_name};
 
@@ -180,7 +180,7 @@ fn counts(additions: usize, deletions: usize) -> AnyElement {
         .flex_shrink_0()
         .gap(px(4.))
         .font_family(type_::code_font())
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .child(div().text_color(color::ok()).child(format!("+{additions}")))
         .child(div().text_color(color::danger()).child(format!("-{deletions}")))
         .into_any_element()
@@ -194,7 +194,7 @@ fn file_row(scene: &Scene, prompt: Option<&str>, file: &Edited) -> AnyElement {
         div()
             .min_w_0()
             .truncate()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(t_with("drift.editedFiles.by", &[("name", name)]))
     });
@@ -208,13 +208,13 @@ fn file_row(scene: &Scene, prompt: Option<&str>, file: &Edited) -> AnyElement {
         .items_center()
         .gap(px(8.))
         .min_w_0()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .px(px(8.))
         .py(px(4.))
         .child(
             svg()
                 .path("icons/file-text.svg")
-                .size(px(16.))
+                .size(icon_px(16.))
                 .flex_shrink_0()
                 .text_color(color::ink_faint()),
         )
@@ -283,10 +283,10 @@ pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
     let see_all = prompt_id.filter(|_| files.len() > SHOWN_FILES).map(|prompt| {
         let button = div()
             .id(SharedString::from(format!("edited-all-{prompt}")))
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .px(px(8.))
             .py(px(4.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(t_with(
                 "drift.editedFiles.seeAll",
@@ -299,11 +299,11 @@ pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
         div()
             .flex()
             .flex_col()
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge().opacity(0.7))
             .p(px(6.))
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .child(
                 div()
                     .flex()
@@ -335,10 +335,10 @@ fn undo_button(scene: &Scene, prompt: &MessageWithParts) -> AnyElement {
     let button = div()
         .id(SharedString::from(key.clone()))
         .flex_shrink_0()
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .px(px(6.))
         .py(px(2.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .cursor_pointer()
         .map(|button| match confirming {
             true => button

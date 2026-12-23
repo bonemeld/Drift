@@ -4,4 +4,7 @@
 pub mod color;
 pub mod control;
 pub mod motion;
+mod scale;
 pub mod type_;
+
+pub use scale::*;

@@ -6,11 +6,11 @@ use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
 use drift_types::session::{Part, PartRow, ToolStatus};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 
 use super::{Scene, TranscriptEvent};
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, px, text_px};
 use crate::i18n::t;
 use crate::tools::Call;
 
@@ -85,11 +85,11 @@ pub(super) fn button(
     let button = div()
         .id(SharedString::from(format!("move-{}", row.id)))
         .flex_shrink_0()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .px(px(6.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .cursor_pointer()
         .hover(|button| {

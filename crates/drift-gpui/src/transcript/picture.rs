@@ -11,11 +11,10 @@ use drift_types::session::ToolStatus;
 use gpui_kit::{
     AnyElement, Div, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
     RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, SvgRenderer, div, img,
-    px,
 };
 
 use super::{Scene, TranscriptEvent};
-use crate::design::{color, type_};
+use crate::design::{color, corner_px, px, text_px, type_};
 use crate::lightbox::{Shown, Source};
 use crate::tools::Call;
 
@@ -189,7 +188,7 @@ pub fn view(scene: &Scene, hash: &str) -> Option<AnyElement> {
         .h(px(height * scale + 2.))
         .max_w_full()
         .overflow_hidden()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .child(img(image.clone()).size_full().object_fit(ObjectFit::Contain));
@@ -213,7 +212,7 @@ pub fn thumbnails(scene: &Scene, hashes: &[&str]) -> Option<AnyElement> {
                 .size(px(24.))
                 .flex_shrink_0()
                 .overflow_hidden()
-                .rounded(px(4.))
+                .rounded(corner_px(4.))
                 .border_1()
                 .border_color(color::edge())
                 .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover));
@@ -232,7 +231,7 @@ pub fn thumbnails(scene: &Scene, hashes: &[&str]) -> Option<AnyElement> {
             .children((more > 0).then(|| {
                 div()
                     .font_family(type_::code_font())
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(format!("+{more}"))
             }))

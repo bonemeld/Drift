@@ -4,11 +4,11 @@ use drift_engine::api::settings::EngineSettings;
 use drift_engine::session::turn::provider_options::{HOUR_CACHE_PROVIDERS, ProviderOptions};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, div, px,
+    Styled as _, div,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, px, text_px};
 use crate::i18n::t;
 
 /// The options shown, once the engine said, and what went wrong saving them.
@@ -103,13 +103,13 @@ pub fn render(options: &Options, provider: &str, cx: &mut Context<Shell>) -> Opt
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .text_color(color::ink())
                         .child(t("drift.providers.options.hourCache.title")),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(description),
                 ),
@@ -125,7 +125,7 @@ pub fn render(options: &Options, provider: &str, cx: &mut Context<Shell>) -> Opt
             .child(
                 div()
                     .pt(px(8.))
-                    .text_size(px(10.9))
+                    .text_size(text_px(10.9))
                     .text_color(color::ink_faint())
                     .child(t("drift.providers.options.title").to_uppercase()),
             )
@@ -134,7 +134,7 @@ pub fn render(options: &Options, provider: &str, cx: &mut Context<Shell>) -> Opt
                 options
                     .error
                     .clone()
-                    .map(|error| div().text_size(px(12.)).text_color(color::danger()).child(error)),
+                    .map(|error| div().text_size(text_px(12.)).text_color(color::danger()).child(error)),
             )
             .into_any_element(),
     )

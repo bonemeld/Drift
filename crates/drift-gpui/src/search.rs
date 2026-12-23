@@ -9,11 +9,11 @@ use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, HighlightStyle, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task,
-    Window, div, prelude::FluentBuilder as _, px, svg,
+    Window, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::color;
+use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::t;
 
 /// Keystrokes settle before the engine is asked.
@@ -138,50 +138,74 @@ impl Shell {
         let Some(hit) = self.search.hits.get(at.unwrap_or(self.search.active)).cloned() else {
             return;
         };
+        let query = self.search.query.clone();
         self.selected_workspace = Some(hit.workspace_id);
         self.open(Some(hit.session_id), window, cx);
         if let Some(message) = hit.message_id {
             self.transcript
-                .update(cx, |transcript, cx| transcript.seek_message(message, cx));
+                .update(cx, |transcript, cx| transcript.seek_message(message.clone(), cx));
+            self.find_from(&query, message, window, cx);
         }
     }
 }
 
-/// Where `query` is in `text`, ignoring case, as byte ranges of `text`.
-fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
-    let needle = query.to_lowercase();
-    if needle.is_empty() {
-        return Vec::new();
+/// Whether `text` at `from` starts with `needle`, already in lower case; where that match ends.
+fn match_at(text: &str, from: usize, needle: &str) -> Option<usize> {
+    let mut rest = needle;
+    for (at, character) in text[from..].char_indices() {
+        if rest.is_empty() {
+            return Some(from + at);
+        }
+        for lower in character.to_lowercase() {
+            rest = rest.strip_prefix(lower)?;
+        }
     }
-    let mut found = Vec::new();
-    let mut from = 0;
-    while from < text.len() {
-        let rest = &text[from..];
-        let lowered: String = rest.chars().flat_map(char::to_lowercase).collect();
-        let Some(at) = lowered.find(&needle) else {
-            break;
-        };
-        // Lowercasing can change widths, so the match is found again by characters.
-        let start_chars = lowered[..at].chars().count();
-        let length_chars = needle.chars().count();
-        let start = from + rest.char_indices().nth(start_chars).map_or(rest.len(), |(at, _)| at);
-        let end = rest[start - from..]
-            .char_indices()
-            .nth(length_chars)
-            .map_or(text.len(), |(at, _)| start + at);
-        found.push(start..end);
-        from = end.max(start + 1);
-    }
-    found
+    rest.is_empty().then_some(text.len())
 }
 
-fn highlighted(text: &str, query: &str) -> StyledText {
-    let mark = HighlightStyle {
-        background_color: Some(color::accent().opacity(0.25)),
+/// Each place `query` is in `text`, ignoring case, as byte ranges of `text`.
+fn each_match(text: &str, query: &str) -> impl Iterator<Item = Range<usize>> {
+    let needle = query.to_lowercase();
+    // The bytes a match can start with: an ASCII letter in either case, or the lead byte of anything else.
+    let first = needle.bytes().next();
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let first = first?;
+        while from < text.len() {
+            let start = from;
+            let byte = text.as_bytes()[start];
+            from += 1;
+            if (byte.to_ascii_lowercase() == first || !byte.is_ascii())
+                && text.is_char_boundary(start)
+                && let Some(end) = match_at(text, start, &needle)
+            {
+                from = end;
+                return Some(start..end);
+            }
+        }
+        None
+    })
+}
+
+pub fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
+    each_match(text, query).collect()
+}
+
+pub fn holds(text: &str, query: &str) -> bool {
+    each_match(text, query).next().is_some()
+}
+
+/// `text` with every match marked, the one at `active` apart from the others.
+pub fn highlighted(text: &str, query: &str, active: Option<usize>) -> StyledText {
+    let mark = |nth| HighlightStyle {
+        background_color: Some(color::mark(active == Some(nth))),
         color: Some(color::ink()),
         ..Default::default()
     };
-    let ranges: Vec<_> = matches(text, query).into_iter().map(|range| (range, mark)).collect();
+    let ranges: Vec<_> = each_match(text, query)
+        .enumerate()
+        .map(|(nth, range)| (range, mark(nth)))
+        .collect();
     StyledText::new(text.to_string()).with_highlights(ranges)
 }
 
@@ -198,7 +222,7 @@ pub fn field(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .items_center()
                 .justify_center()
                 .size(px(20.))
-                .rounded(px(4.))
+                .rounded(corner_px(4.))
                 .cursor_pointer()
                 .hover(|button| button.bg(color::raised()))
                 .on_click(cx.listener(|shell, _, window, cx| {
@@ -208,7 +232,12 @@ pub fn field(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                     });
                     shell.search_for(String::new(), cx);
                 }))
-                .child(svg().path("icons/x.svg").size(px(12.)).text_color(color::ink_faint())),
+                .child(
+                    svg()
+                        .path("icons/x.svg")
+                        .size(icon_px(12.))
+                        .text_color(color::ink_faint()),
+                ),
             t("drift.search.clear"),
         )
     });
@@ -220,11 +249,11 @@ pub fn field(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .mb(px(6.))
         .pl(px(8.))
         .pr(px(4.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .bg(color::raised().opacity(0.45))
-        .text_size(px(13.))
+        .text_size(text_px(13.))
         .capture_action(cx.listener(|shell, _: &MoveUp, _, cx| {
             cx.stop_propagation();
             shell.step_search(-1, cx);
@@ -240,7 +269,7 @@ pub fn field(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .child(
             svg()
                 .path("icons/search.svg")
-                .size(px(14.))
+                .size(icon_px(14.))
                 .text_color(color::ink_faint()),
         )
         .child(
@@ -260,7 +289,7 @@ pub fn results(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
         div()
             .px(px(8.))
             .py(px(12.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(text.to_string())
             .into_any_element()
@@ -299,23 +328,23 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
             .border_1()
             .border_color(color::edge())
             .px(px(6.))
-            .text_size(px(9.6))
+            .text_size(text_px(9.6))
             .text_color(color::ink_faint())
             .child(t("drift.search.archived"))
     });
     let excerpt = hit.excerpt.as_ref().map(|excerpt| {
         div()
             .mt(px(2.))
-            .text_size(px(10.9))
-            .line_height(px(15.))
+            .text_size(text_px(10.9))
+            .line_height(text_px(15.))
             .text_color(color::ink_muted())
             .line_clamp(2)
-            .child(highlighted(excerpt, query))
+            .child(highlighted(excerpt, query, None))
     });
     div()
         .id(SharedString::from(format!("hit-{at}")))
         .w_full()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .px(px(8.))
         .py(px(6.))
         .cursor_pointer()
@@ -332,9 +361,9 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(text_px(13.))
                         .text_color(color::ink())
-                        .child(highlighted(&title, query)),
+                        .child(highlighted(&title, query, None)),
                 )
                 .children(archived),
         )
@@ -342,7 +371,7 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
             div()
                 .flex()
                 .gap(px(6.))
-                .text_size(px(10.4))
+                .text_size(text_px(10.4))
                 .text_color(color::ink_faint())
                 .child(div().min_w_0().truncate().child(workspace))
                 .child(div().flex_shrink_0().child(crate::sidebar::age(hit.updated_at))),
@@ -359,6 +388,9 @@ mod tests {
     fn matches_ignore_case_and_land_on_the_original_characters() {
         assert_eq!(matches("Vulkan vulkan", "VULKAN"), [0..6, 7..13]);
         assert_eq!(matches("\u{212a} needle", "needle"), vec![4..10]);
+        assert_eq!(matches("aaaa", "aa"), [0..2, 2..4]);
+        assert_eq!(matches("caf\u{e9} CAF\u{c9}", "f\u{e9}"), [2..5, 8..11]);
         assert!(matches("nothing", "x").is_empty());
+        assert!(matches("nothing", "").is_empty());
     }
 }

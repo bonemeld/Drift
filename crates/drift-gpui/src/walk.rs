@@ -9,11 +9,11 @@ use drift_engine::session::types::{FindingOutcome, FindingVerdict, ReviewFinding
 use gpui_kit::component::diff::{DiffAnnotation, DiffLinePosition, DiffSide};
 use gpui_kit::{
     AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, WeakEntity, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::review::{ReviewPanel, Source, same_path};
 
@@ -234,12 +234,12 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .size(px(24.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .when(!enabled, |button| button.opacity(0.4))
                 .when(enabled, |button| {
                     button.cursor_pointer().hover(|button| button.bg(color::raised()))
                 })
-                .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()))
+                .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     if to.is_some() {
                         shell.select_finding(to.clone(), cx);
@@ -269,10 +269,15 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .size(px(24.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .cursor_pointer()
                 .hover(|button| button.bg(color::raised()))
-                .child(svg().path("icons/x.svg").size(px(14.)).text_color(color::ink_faint()))
+                .child(
+                    svg()
+                        .path("icons/x.svg")
+                        .size(icon_px(14.))
+                        .text_color(color::ink_faint()),
+                )
                 .on_click(cx.listener(|shell, _, _, cx| shell.stop_walk(cx))),
             t("drift.findings.close"),
         );
@@ -343,7 +348,7 @@ impl Shell {
             .py(px(8.))
             .border_b_1()
             .border_color(color::edge_soft())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .child(controls)
             .children(shown)
             .into_any_element()
@@ -354,7 +359,7 @@ fn text_button(id: &'static str, label: &'static str) -> gpui_kit::Stateful<gpui
     div()
         .id(id)
         .flex_shrink_0()
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .px(px(6.))
         .py(px(2.))
         .cursor_pointer()
@@ -419,7 +424,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
             };
             div()
                 .mt(px(4.))
-                .text_size(px(11.))
+                .text_size(text_px(11.))
                 .text_color(color::warn())
                 .child(t(key))
         });
@@ -427,7 +432,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
     let card = div()
         .id(SharedString::from(format!("note-{}", item.id)))
         .w_full()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(match current {
             true => color::accent().opacity(0.7),
@@ -445,7 +450,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
         .when(!tags.is_empty(), |card| {
             card.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(text_px(11.))
                     .text_color(color::ink_faint())
                     .child(tags.join(" · ")),
             )
@@ -453,7 +458,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
         .child(
             div()
                 .mt(px(2.))
-                .text_size(px(13.))
+                .text_size(text_px(13.))
                 .text_color(color::ink())
                 .child(finding.summary.clone()),
         )
@@ -461,7 +466,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
             card.child(
                 div()
                     .mt(px(4.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_muted())
                     .child(finding.failure_scenario.clone()),
             )

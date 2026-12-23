@@ -7,6 +7,7 @@ use gpui_kit::{Context, Entity, Keystroke, Window};
 use crate::app::Shell;
 use crate::picker::Picker;
 use crate::settings::Section;
+use crate::transcript::Transcript;
 
 /// Where an action sits in the shortcut list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +83,9 @@ impl Keybind {
 }
 
 pub const KEYBINDS: [Keybind; 42] = [
-    bind(Group::General, "palette", "command.palette", Some("ctrl+k")).global(),
+    bind(Group::General, "palette", "command.palette", Some("ctrl+k"))
+        .global()
+        .runs(Shell::flip_palette),
     bind(Group::General, "settings", "drift.shortcuts.settings", Some("ctrl+,"))
         .runs(|shell, window, cx| shell.open_settings(Section::General, window, cx)),
     bind(
@@ -105,7 +108,8 @@ pub const KEYBINDS: [Keybind; 42] = [
         "findInSession",
         "drift.shortcuts.findInSession",
         Some("ctrl+f"),
-    ),
+    )
+    .runs(Shell::open_find),
     bind(
         Group::General,
         "focusComposer",
@@ -118,7 +122,8 @@ pub const KEYBINDS: [Keybind; 42] = [
         "focusSidebar",
         "drift.shortcuts.focusSidebar",
         Some("ctrl+shift+e"),
-    ),
+    )
+    .runs(Shell::focus_sidebar),
     bind(
         Group::General,
         "toggleSidebar",
@@ -180,37 +185,59 @@ pub const KEYBINDS: [Keybind; 42] = [
         "previousMessage",
         "drift.shortcuts.previousMessage",
         Some("alt+arrowup"),
-    ),
+    )
+    .runs(|shell, _, cx| {
+        shell
+            .transcript
+            .update(cx, |transcript, cx| transcript.walk(false, false, cx))
+    }),
     bind(
         Group::Messages,
         "nextMessage",
         "drift.shortcuts.nextMessage",
         Some("alt+arrowdown"),
-    ),
+    )
+    .runs(|shell, _, cx| {
+        shell
+            .transcript
+            .update(cx, |transcript, cx| transcript.walk(true, false, cx))
+    }),
     bind(
         Group::Messages,
         "previousPrompt",
         "drift.shortcuts.previousPrompt",
         Some("alt+shift+arrowup"),
-    ),
+    )
+    .runs(|shell, _, cx| {
+        shell
+            .transcript
+            .update(cx, |transcript, cx| transcript.walk(false, true, cx))
+    }),
     bind(
         Group::Messages,
         "nextPrompt",
         "drift.shortcuts.nextPrompt",
         Some("alt+shift+arrowdown"),
-    ),
+    )
+    .runs(|shell, _, cx| {
+        shell
+            .transcript
+            .update(cx, |transcript, cx| transcript.walk(true, true, cx))
+    }),
     bind(
         Group::Messages,
         "firstMessage",
         "drift.shortcuts.firstMessage",
         Some("alt+home"),
-    ),
+    )
+    .runs(|shell, _, cx| shell.transcript.update(cx, Transcript::walk_to_first)),
     bind(
         Group::Messages,
         "lastMessage",
         "drift.shortcuts.lastMessage",
         Some("alt+end"),
-    ),
+    )
+    .runs(|shell, _, cx| shell.transcript.update(cx, Transcript::walk_to_last)),
     bind(Group::Composer, "agentPicker", "drift.shortcuts.agentPicker", None)
         .runs(|shell, window, cx| flip(shell.agent_picker.clone(), window, cx)),
     bind(
@@ -271,9 +298,15 @@ pub const KEYBINDS: [Keybind; 42] = [
     bind(Group::Panels, "mcpServers", "dialog.mcp.title", None),
     bind(Group::Panels, "archivedSessions", "drift.sidebar.archived", None).runs(Shell::open_archive),
     bind(Group::Panels, "cycleTheme", "command.theme.cycle", None).runs(|shell, _, cx| shell.cycle_theme(cx)),
-    bind(Group::View, "zoomIn", "drift.shortcuts.zoomIn", Some("ctrl+=")).global(),
-    bind(Group::View, "zoomOut", "drift.shortcuts.zoomOut", Some("ctrl+-")).global(),
-    bind(Group::View, "zoomReset", "drift.shortcuts.zoomReset", Some("ctrl+0")).global(),
+    bind(Group::View, "zoomIn", "drift.shortcuts.zoomIn", Some("ctrl+="))
+        .global()
+        .runs(|shell, _, cx| shell.zoom(Some(0.1), cx)),
+    bind(Group::View, "zoomOut", "drift.shortcuts.zoomOut", Some("ctrl+-"))
+        .global()
+        .runs(|shell, _, cx| shell.zoom(Some(-0.1), cx)),
+    bind(Group::View, "zoomReset", "drift.shortcuts.zoomReset", Some("ctrl+0"))
+        .global()
+        .runs(|shell, _, cx| shell.zoom(None, cx)),
     bind(
         Group::View,
         "nextComputer",

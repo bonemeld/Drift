@@ -2,11 +2,11 @@
 
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px};
 use crate::i18n::t;
 
 impl Shell {
@@ -52,7 +52,7 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .when(on, |button| button.bg(color::accent().opacity(0.12)))
         .when(!all, |button| {
             button
@@ -60,10 +60,11 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .hover(|button| button.bg(color::raised()))
                 .on_click(cx.listener(|shell, _, _, cx| shell.toggle_auto_accept(cx)))
         })
-        .child(svg().path("icons/shield-check.svg").size(px(14.)).text_color(if on {
-            color::accent()
-        } else {
-            color::ink_faint()
-        }));
+        .child(
+            svg()
+                .path("icons/shield-check.svg")
+                .size(icon_px(14.))
+                .text_color(if on { color::accent() } else { color::ink_faint() }),
+        );
     Some(control::hinted(button, t(hint)).into_any_element())
 }

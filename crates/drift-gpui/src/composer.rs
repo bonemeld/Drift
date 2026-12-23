@@ -5,12 +5,12 @@ use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MoveUp, Paste, 
 use gpui_kit::{
     Anchor, AnyElement, ClickEvent, Context, Div, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
     KeyDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, svg,
+    prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, motion};
+use crate::design::{Area, color, corner_px, icon_px, motion, px, text_in, text_px};
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 use crate::{mention, slash};
@@ -66,13 +66,16 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .map(|button| match running && !typed {
-            true => button
-                .on_click(cx.listener(|shell, _, _, cx| shell.stop(cx)))
-                .child(svg().path("icons/square.svg").size(px(12.)).text_color(color::ink())),
+            true => button.on_click(cx.listener(|shell, _, _, cx| shell.stop(cx))).child(
+                svg()
+                    .path("icons/square.svg")
+                    .size(icon_px(12.))
+                    .text_color(color::ink()),
+            ),
             false => button
                 .on_click(
                     cx.listener(|shell, event: &ClickEvent, window, cx| match event.modifiers().alt {
@@ -80,10 +83,15 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                         false => shell.send(window, cx),
                     }),
                 )
-                .child(svg().path("icons/arrow-up.svg").size(px(16.)).text_color(match typed {
-                    true => color::accent(),
-                    false => color::ink_faint(),
-                })),
+                .child(
+                    svg()
+                        .path("icons/arrow-up.svg")
+                        .size(icon_px(16.))
+                        .text_color(match typed {
+                            true => color::accent(),
+                            false => color::ink_faint(),
+                        }),
+                ),
         });
 
     let toolbar = div()
@@ -112,7 +120,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             .max_w(px(COLUMN))
             .px(px(16.))
             .pb(px(8.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(match notice.error {
                 true => color::danger(),
                 false => color::ink_muted(),
@@ -135,12 +143,12 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(16.))
+            .rounded(corner_px(16.))
             .border_2()
             .border_dashed()
             .border_color(color::accent())
             .bg(color::surface().opacity(0.85))
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::accent())
             .child(t("drift.composer.dropFiles"))
@@ -149,7 +157,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .relative()
         .w_full()
         .max_w(px(COLUMN))
-        .rounded(px(16.))
+        .rounded(corner_px(16.))
         .border_1()
         .border_color(match focused {
             true => color::edge_strong(),
@@ -175,8 +183,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .px(px(16.))
                 .pt(px(12.))
                 .pb(px(4.))
-                .text_size(px(14.8))
-                .line_height(px(22.2))
+                .text_size(text_in(Area::Composer, 14.8))
+                .line_height(text_in(Area::Composer, 22.2))
                 .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready))
                 .children(first_step),
         )
@@ -284,7 +292,7 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             shell.undone_open = !shell.undone_open;
             cx.notify();
         }))
-        .child(svg().path(chevron).size(px(12.)).text_color(color::ink_faint()))
+        .child(svg().path(chevron).size(icon_px(12.)).text_color(color::ink_faint()))
         .child(div().flex_shrink_0().child(t_with(key, &[("count", &count)])))
         .children(preview);
     let rows = undone.into_iter().map(|(id, text)| {
@@ -300,7 +308,7 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .gap(px(8.))
             .px(px(8.))
             .py(px(4.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_muted())
             .child(
                 div()
@@ -317,11 +325,11 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .w_full()
             .max_w(px(COLUMN))
             .mb(px(8.))
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge())
             .bg(color::surface())
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .child(header)
             .when(open, |card| {
                 card.child(div().border_t_1().border_color(color::edge()).p(px(8.)).children(rows))
@@ -340,12 +348,17 @@ fn connect_model() -> gpui_kit::Stateful<Div> {
         .gap(px(6.))
         .h(px(24.))
         .px(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .hover(|chip| chip.bg(color::raised()))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::accent())
-        .child(svg().path("icons/plug.svg").size(px(14.)).text_color(color::accent()))
+        .child(
+            svg()
+                .path("icons/plug.svg")
+                .size(icon_px(14.))
+                .text_color(color::accent()),
+        )
         .child(t("drift.chat.empty.connectModel"))
 }
 
@@ -355,7 +368,7 @@ fn icon_button(path: &'static str) -> Div {
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
+        .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))
 }

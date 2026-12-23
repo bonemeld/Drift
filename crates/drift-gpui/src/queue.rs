@@ -8,12 +8,12 @@ use drift_engine::store::QueuedPrompt;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px, svg,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, svg,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, motion};
+use crate::design::{color, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 
@@ -194,10 +194,10 @@ fn action(id: String, icon: &'static str, hint: &'static str) -> gpui_kit::State
         .items_center()
         .justify_center()
         .size(px(24.))
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()));
+        .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }
 
@@ -255,13 +255,13 @@ fn row(shell: &Shell, item: &QueuedPrompt, cx: &mut Context<Shell>) -> AnyElemen
             .child(t_with("drift.queue.failed", &[("reason", reason)]))
     });
     div()
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::surface())
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .child(body)
         .children(failed)
         .into_any_element()
@@ -284,13 +284,13 @@ fn editor(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     div()
         .child(
             div()
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .border_1()
                 .border_color(color::edge())
                 .bg(color::bg())
                 .px(px(8.))
                 .py(px(6.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .child(Textarea::new(&shell.queue.input).appearance(false)),
         )
         .child(buttons)

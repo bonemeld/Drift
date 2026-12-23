@@ -5,8 +5,10 @@ use std::time::Duration;
 
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, Div, ElementId, Hsla, IntoElement, ParentElement as _, Styled, div,
-    pulsating_between, px,
+    pulsating_between,
 };
+
+use super::px;
 
 /// Content arriving in place: a row, a card, a notice.
 pub const ENTER: Duration = Duration::from_millis(220);

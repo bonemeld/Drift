@@ -9,10 +9,10 @@ use gpui_kit::{
     AnyElement, App, Bounds, ClickEvent, Context, Corners, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, svg,
 };
 
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::t;
 
 /// The furthest in a picture can be zoomed: each of its pixels 1024 points wide.
@@ -265,12 +265,12 @@ impl ImageViewer {
                 .h(px(28.))
                 .min_w(px(28.))
                 .px(px(6.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .cursor_pointer()
                 .hover(|button| button.bg(color::raised()));
             control::hinted(button, t(hint))
         };
-        let icon = |path: &'static str| svg().path(path).size(px(14.)).text_color(color::ink_muted());
+        let icon = |path: &'static str| svg().path(path).size(icon_px(14.)).text_color(color::ink_muted());
         div()
             .flex()
             .flex_shrink_0()
@@ -281,7 +281,7 @@ impl ImageViewer {
             .border_b_1()
             .border_color(color::edge_soft())
             .bg(color::surface())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_muted())
             .child(control::hinted(
                 div()
@@ -345,8 +345,11 @@ impl Render for ImageViewer {
                 let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
                 let shown = view.get().unwrap_or_else(|| fit(natural, size));
                 let at = Bounds {
-                    origin: bounds.origin + point(px(shown.x), px(shown.y)),
-                    size: gpui_kit::size(px(natural.0 * shown.scale), px(natural.1 * shown.scale)),
+                    origin: bounds.origin + point(gpui_kit::px(shown.x), gpui_kit::px(shown.y)),
+                    size: gpui_kit::size(
+                        gpui_kit::px(natural.0 * shown.scale),
+                        gpui_kit::px(natural.1 * shown.scale),
+                    ),
                 };
                 window.paint_image(bounds, at, Corners::default(), image, 0, false).ok();
             },
@@ -391,7 +394,7 @@ impl Render for ImageViewer {
                     .px(px(12.))
                     .py(px(6.))
                     .text_center()
-                    .text_size(px(10.4))
+                    .text_size(text_px(10.4))
                     .text_color(color::ink_muted())
                     .child(t("drift.lightbox.controls")),
             )

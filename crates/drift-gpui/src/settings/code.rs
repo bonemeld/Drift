@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
+
+use crate::design::px;
 
 use super::appearance::Faces;
 use super::rows::{self, Change};

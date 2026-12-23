@@ -6,11 +6,11 @@ use drift_engine::session::compaction::ModelChoice;
 use drift_engine::session::types::Visibility;
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::app::Shell;
-use crate::design::{color, motion, type_};
+use crate::design::{color, corner_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::transcript::Undo;
 
@@ -551,7 +551,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
                         .ml_auto()
                         .flex_shrink_0()
                         .font_family(type_::code_font())
-                        .text_size(px(10.4))
+                        .text_size(text_px(10.4))
                         .text_color(color::ink_faint())
                         .child(usage)
                 });
@@ -586,7 +586,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
                 .px(px(12.))
                 .py(px(8.))
                 .truncate()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(fixed.usage.clone().unwrap_or_else(|| format!("/{}", fixed.name)))
                 .into_any_element(),
@@ -595,7 +595,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
 
     let panel = div()
         .w(px(320.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::overlay())
@@ -635,7 +635,7 @@ fn name(text: String) -> Div {
     div()
         .flex_shrink_0()
         .font_family(type_::code_font())
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::accent())
         .child(text)
 }
@@ -644,7 +644,7 @@ fn about(text: String) -> Div {
     div()
         .min_w_0()
         .truncate()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(text)
 }

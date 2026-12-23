@@ -8,11 +8,11 @@ use drift_engine::session::review::{FileStatus, GitSource, Preview, Review, Revi
 use gpui_kit::component::diff::{Diff, DiffAnnotation, DiffFile, DiffHunkSeparator, DiffState};
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div, px, svg,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::picker::Item;
 
@@ -498,7 +498,7 @@ impl Shell {
             .px(px(16.))
             .border_b_1()
             .border_color(color::edge_soft())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .child(
                 div()
                     .text_color(color::ink_muted())
@@ -509,7 +509,7 @@ impl Shell {
             .child(
                 div()
                     .id("review-fold")
-                    .rounded(px(4.))
+                    .rounded(corner_px(4.))
                     .px(px(6.))
                     .py(px(2.))
                     .cursor_pointer()
@@ -560,7 +560,7 @@ impl Shell {
                 div()
                     .px(px(16.))
                     .py(px(8.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(said)
                     .into_any_element()
@@ -578,7 +578,7 @@ impl Shell {
                 .flex_shrink_0()
                 .px(px(16.))
                 .py(px(8.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t_with(
                     "drift.review.omitted",
@@ -628,10 +628,10 @@ fn panel_button(
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(icon).size(px(14.)).text_color(color::ink_faint()));
+        .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }
 
@@ -639,7 +639,7 @@ fn note(text: impl Into<SharedString>) -> AnyElement {
     div()
         .px(px(16.))
         .py(px(12.))
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .text_color(color::ink_faint())
         .child(text.into())
         .into_any_element()

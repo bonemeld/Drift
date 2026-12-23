@@ -2,12 +2,12 @@
 
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, div, prelude::FluentBuilder as _, px, svg,
+    StatefulInteractiveElement as _, Styled as _, Subscription, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::t;
 use crate::keybinds::{self, Group, KEYBINDS, Keybind};
 
@@ -92,7 +92,7 @@ pub fn render(shell: &Shell, capture: Option<&Capture>, cx: &mut Context<Shell>)
                 .child(
                     div()
                         .font_family(type_::code_font())
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(*keys),
                 )
@@ -116,7 +116,7 @@ fn line(label: &'static str) -> gpui_kit::Div {
         .gap(px(8.))
         .min_h(px(36.))
         .px(px(4.))
-        .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).child(label))
+        .child(div().flex_1().min_w_0().truncate().text_size(text_px(13.)).child(label))
 }
 
 fn row(shell: &Shell, keybind: &'static Keybind, capturing: bool, cx: &mut Context<Shell>) -> AnyElement {
@@ -130,11 +130,11 @@ fn row(shell: &Shell, keybind: &'static Keybind, capturing: bool, cx: &mut Conte
         .id(SharedString::from(format!("keys-{action}")))
         .px(px(10.))
         .py(px(4.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .when(capturing, |keys| keys.border_color(color::accent()))
         .text_color(if capturing { color::accent() } else { color::ink_muted() })
         .font_family(type_::code_font())
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .cursor_pointer()
         .when(!capturing, |keys| keys.hover(|keys| keys.text_color(color::ink())))
         .child(shown)
@@ -148,10 +148,15 @@ fn row(shell: &Shell, keybind: &'static Keybind, capturing: bool, cx: &mut Conte
         .items_center()
         .justify_center()
         .size(px(24.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path("icons/x.svg").size(px(14.)).text_color(color::ink_faint()))
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(14.))
+                .text_color(color::ink_faint()),
+        )
         .on_click(cx.listener(move |shell, _, _, cx| {
             shell
                 .prefs

@@ -5,11 +5,11 @@ use std::sync::Arc;
 use base64::Engine as _;
 use gpui_kit::{
     AnyElement, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, div, img, px,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, div, img,
 };
 
 use super::{Scene, Transcript, TranscriptEvent};
-use crate::design::{color, type_};
+use crate::design::{color, corner_px, px, text_px, type_};
 use crate::i18n::t;
 use crate::lightbox::{Shown, Source};
 
@@ -65,19 +65,19 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
                 img(image)
                     .size(px(80.))
                     .object_fit(ObjectFit::Cover)
-                    .rounded(px(6.))
+                    .rounded(corner_px(6.))
                     .border_1()
                     .border_color(color::edge()),
             )
             .into_any_element();
     }
     let label = div()
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .bg(color::overlay())
         .px(px(4.))
         .py(px(1.))
         .font_family(type_::code_font())
-        .text_size(px(9.6))
+        .text_size(text_px(9.6))
         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .text_color(color::accent())
         .child(kind(file.mime).to_uppercase());
@@ -86,14 +86,14 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
         .items_center()
         .gap(px(8.))
         .min_w_0()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
         .border_color(color::edge())
         .bg(color::raised())
         .pl(px(6.))
         .pr(px(8.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_muted())
         .child(label)
         .child(div().truncate().child(file.path.unwrap_or(file.name).to_string()))

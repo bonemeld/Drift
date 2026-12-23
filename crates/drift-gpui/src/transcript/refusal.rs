@@ -4,11 +4,11 @@
 use drift_types::session::{MessageStatus, ModelRef, Part, Role};
 use gpui_kit::{
     AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 
 use super::{Scene, TranscriptEvent, message};
-use crate::design::{color, type_};
+use crate::design::{color, corner_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::tools::Call;
 
@@ -73,7 +73,7 @@ fn category(name: &str) -> String {
 }
 
 fn small(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.)).child(text.into())
+    div().text_size(text_px(12.)).child(text.into())
 }
 
 fn trigger_list(found: Trigger) -> AnyElement {
@@ -152,12 +152,12 @@ pub fn notice(scene: &Scene, index: usize, text: String) -> AnyElement {
             let entity = scene.entity.clone();
             div()
                 .id(SharedString::from(format!("refusal-retry-{}", info.id)))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .border_1()
                 .border_color(color::danger().opacity(0.4))
                 .px(px(8.))
                 .py(px(4.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .cursor_pointer()
                 .hover(|button| button.bg(color::danger().opacity(0.15)))
                 .on_click(move |_, _, cx| {
@@ -171,13 +171,13 @@ pub fn notice(scene: &Scene, index: usize, text: String) -> AnyElement {
         .flex_col()
         .items_start()
         .gap(px(8.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::danger().opacity(0.4))
         .bg(color::danger().opacity(0.1))
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(14.))
+        .text_size(text_px(14.))
         .text_color(color::danger())
         .child(text)
         .children(area)

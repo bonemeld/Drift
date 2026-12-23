@@ -3,10 +3,10 @@
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
     Div, ElementId, FontWeight, InteractiveElement as _, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 
-use super::color;
+use super::{color, corner_px, px, text_px};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
@@ -27,9 +27,9 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
         .flex()
         .flex_shrink_0()
         .items_center()
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .border_1()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .cursor_pointer()
         .child(label.into());
     match tone {

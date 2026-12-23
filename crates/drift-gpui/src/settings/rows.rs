@@ -8,11 +8,12 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::i18n::t;
 
 /// The one width every dropdown takes, so a column of them lines up.
 const PICKER_WIDTH: f32 = 208.;
@@ -36,7 +37,7 @@ pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyE
         .child(
             div()
                 .mb(px(6.))
-                .text_size(px(10.9))
+                .text_size(text_px(10.9))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color::ink_faint())
                 .child(title.into().to_uppercase()),
@@ -78,7 +79,7 @@ pub fn row(
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(text_px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(color::ink())
                         .child(title.into()),
@@ -87,7 +88,7 @@ pub fn row(
                     copy.child(
                         div()
                             .mt(px(2.))
-                            .text_size(px(11.5))
+                            .text_size(text_px(11.5))
                             .text_color(color::ink_faint())
                             .child(description),
                     )
@@ -175,8 +176,8 @@ pub fn segmented(
             .id(SharedString::from(format!("{id}-{key}")))
             .px(px(10.))
             .py(px(4.))
-            .rounded(px(5.))
-            .text_size(px(12.))
+            .rounded(corner_px(5.))
+            .text_size(text_px(12.))
             .cursor_pointer()
             .text_color(if on { color::ink() } else { color::ink_muted() })
             .when(on, |button| button.bg(color::raised()))
@@ -188,7 +189,48 @@ pub fn segmented(
         .flex()
         .gap(px(2.))
         .p(px(2.))
-        .rounded(px(7.))
+        .rounded(corner_px(7.))
         .children(buttons)
+        .into_any_element()
+}
+
+/// What a stepper does: changes the size by this much, or puts it back.
+pub type Step = Rc<dyn Fn(&mut Shell, Option<f32>, &mut Context<Shell>)>;
+
+/// A size as a percentage between a minus and a plus; clicking the percentage puts it back to 100%.
+pub fn stepper(id: &str, now: f32, (least, most): (f32, f32), step: Step, cx: &mut Context<Shell>) -> AnyElement {
+    let button = |what: &str, by: Option<f32>, usable: bool, cx: &mut Context<Shell>| {
+        let step = step.clone();
+        div()
+            .id(SharedString::from(format!("{id}-{what}")))
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(24.))
+            .min_w(px(26.))
+            .rounded(corner_px(5.))
+            .text_size(text_px(12.))
+            .text_color(color::ink_muted())
+            .when(!usable, |button| button.opacity(0.4))
+            .when(usable, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(|button| button.bg(color::raised()).text_color(color::ink()))
+                    .on_click(cx.listener(move |shell, _, _, cx| step(shell, by, cx)))
+            })
+    };
+    let sign = |icon: &'static str| svg().path(icon).size(icon_px(12.)).text_color(color::ink_muted());
+    let shown = button("reset", None, now != 1., cx)
+        .w(px(48.))
+        .opacity(1.)
+        .child(format!("{:.0}%", now * 100.));
+    field(div())
+        .flex()
+        .items_center()
+        .p(px(2.))
+        .rounded(corner_px(7.))
+        .child(button("less", Some(-0.1), now > least + 0.01, cx).child(sign("icons/minus.svg")))
+        .child(control::hinted(shown, t("drift.textSize.reset")))
+        .child(button("more", Some(0.1), now < most - 0.01, cx).child(sign("icons/plus.svg")))
         .into_any_element()
 }

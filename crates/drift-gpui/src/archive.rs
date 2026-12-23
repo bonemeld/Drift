@@ -7,11 +7,11 @@ use drift_engine::session::types::Session;
 use drift_engine::store::{RemovedWorkspace, Workspace};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, svg,
+    StatefulInteractiveElement as _, Styled as _, Window, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
@@ -160,7 +160,7 @@ fn section(title: &str, rows: Vec<AnyElement>) -> AnyElement {
         .child(
             div()
                 .mb(px(2.))
-                .text_size(px(10.9))
+                .text_size(text_px(10.9))
                 .text_color(color::ink_faint())
                 .child(title.to_uppercase()),
         )
@@ -181,14 +181,14 @@ fn restore(
         .items_center()
         .justify_center()
         .size(px(32.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::overlay()))
         .on_click(cx.listener(move |shell, _, window, cx| on(shell, window, cx)))
         .child(
             svg()
                 .path("icons/rotate-ccw.svg")
-                .size(px(16.))
+                .size(icon_px(16.))
                 .text_color(color::ink_faint()),
         );
     control::hinted(button, t("drift.titlebar.restore")).into_any_element()
@@ -198,7 +198,7 @@ fn restore(
 fn row(title: String, place: String, since: i64, tile: Option<AnyElement>, restore: AnyElement) -> AnyElement {
     let detail = div()
         .flex()
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(div().min_w_0().truncate().child(place))
         .child(div().flex_shrink_0().child(format!(" \u{b7} {}", expiry(since))));
@@ -208,7 +208,7 @@ fn row(title: String, place: String, since: i64, tile: Option<AnyElement>, resto
         .child(
             div()
                 .truncate()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .text_color(color::ink())
                 .child(title),
         )
@@ -217,7 +217,7 @@ fn row(title: String, place: String, since: i64, tile: Option<AnyElement>, resto
         .flex()
         .items_center()
         .gap(px(12.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(gpui_kit::transparent_black())
         .px(px(12.))
@@ -287,11 +287,16 @@ pub fn render(shell: &Shell, archive: &Archive, cx: &mut Context<Shell>) -> AnyE
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)))
-        .child(svg().path("icons/x.svg").size(px(16.)).text_color(color::ink_faint()));
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(16.))
+                .text_color(color::ink_faint()),
+        );
     let header = div()
         .flex()
         .flex_shrink_0()
@@ -305,14 +310,14 @@ pub fn render(shell: &Shell, archive: &Archive, cx: &mut Context<Shell>) -> AnyE
             div()
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t("drift.sidebar.archived")),
                 )
                 .child(
                     div()
                         .mt(px(2.))
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(t("drift.archive.retention")),
                 ),
@@ -336,7 +341,7 @@ pub fn render(shell: &Shell, archive: &Archive, cx: &mut Context<Shell>) -> AnyE
                 .py(px(40.))
                 .flex()
                 .justify_center()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .text_color(color::ink_faint())
                 .child(said)
                 .into_any_element(),

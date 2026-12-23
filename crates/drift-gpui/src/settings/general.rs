@@ -5,7 +5,9 @@ use std::rc::Rc;
 
 use drift_engine::api::settings::EngineSettings;
 use drift_engine::session::compaction::CompactAt;
-use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
+
+use crate::design::px;
 
 use super::rows::{self, Dropdown};
 use crate::app::Shell;

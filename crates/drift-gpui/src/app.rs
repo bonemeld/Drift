@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::Args;
 use crate::attention::Attention;
 use crate::choice::{self, Choice, Pick};
-use crate::design::{color, control, type_};
+use crate::design::{Area, Sizes, ZOOM, color, control, corner_px, icon_px, px, settled, text_px, type_, within};
 use crate::engine::{Client, Control, Error, Frame};
 use crate::i18n::{t, t_with};
 use crate::mention::MentionState;
@@ -24,12 +24,12 @@ use drift_engine::session::revert::Undone;
 use drift_engine::session::turn::Prompt;
 use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
 use drift_engine::store::Workspace;
-use gpui_kit::component::input::{Escape, Input, InputEvent, Position, TextareaState};
+use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Bounds, ClickEvent, Context, DragMoveEvent, Entity, ExternalPaths, Image, ImageFormat,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathPromptOptions, Render,
-    StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
-    WindowControlArea, WindowOptions, div, img, point, px, size, svg,
+    AnyElement, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
+    Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    PathPromptOptions, Render, StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window,
+    WindowBounds, WindowControlArea, WindowOptions, div, img, size, svg,
 };
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
@@ -147,6 +147,8 @@ pub struct Shell {
     pub menus: crate::menus::Menus,
     pub modal: crate::modal::ModalState,
     pub search: crate::search::Search,
+    pub find_bar: crate::find::FindBar,
+    pub sidebar_keys: crate::sidebar_keys::SidebarKeys,
     /// The newest `/btw` question and its answer.
     pub aside: Option<crate::aside::Aside>,
     #[cfg(feature = "snapshot")]
@@ -161,6 +163,12 @@ pub struct Notice {
     pub text: String,
     pub error: bool,
 }
+
+/// The window's first size, whatever the zoom.
+const WINDOW: gpui_kit::Size<gpui_kit::Pixels> = gpui_kit::Size {
+    width: gpui_kit::px(1280.),
+    height: gpui_kit::px(820.),
+};
 
 /// Who notifications come from; not the 2.6 line's `dev.drift.app`, which may be running too.
 const IDENTITY: &str = "dev.drift.next";
@@ -178,6 +186,7 @@ pub fn run(client: Client, args: Args) {
             }
             crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
             crate::design::type_::set_code(prefs.code);
+            crate::design::set_sizes(prefs.sizes);
             color::apply(&args.theme, prefs.accent.as_deref(), cx);
             let options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
@@ -187,10 +196,10 @@ pub fn run(client: Client, args: Args) {
                 }),
                 // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
                 window_bounds: Some(WindowBounds::Windowed(match args.snapshot {
-                    Some(_) => Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(820.))),
-                    None => Bounds::centered(None, size(px(1280.), px(820.)), cx),
+                    Some(_) => Bounds::new(Default::default(), WINDOW),
+                    None => Bounds::centered(None, WINDOW, cx),
                 })),
-                window_min_size: Some(size(px(900.), px(560.))),
+                window_min_size: Some(size(gpui_kit::px(900.), gpui_kit::px(560.))),
                 // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
                 show: args.snapshot.is_none(),
                 focus: args.snapshot.is_none(),
@@ -236,6 +245,7 @@ impl Shell {
         let (menus, renaming) = crate::menus::Menus::new(window, cx);
         let (modal, naming) = crate::modal::ModalState::new(window, cx);
         let (search, searching) = crate::search::Search::new(window, cx);
+        let (find_bar, finding) = crate::find::FindBar::new(window, cx);
         let asked = cx.subscribe_in(
             &transcript,
             window,
@@ -291,7 +301,7 @@ impl Shell {
                 TranscriptEvent::RetryCompaction { boundary } => this.retry_compaction(boundary.clone(), cx),
             },
         );
-        let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming, searching];
+        let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming, searching, finding];
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let manage = (name == "pick-model").then_some("dialog.model.manage");
             let picker = cx.new(|cx| {
@@ -371,6 +381,8 @@ impl Shell {
             menus,
             modal,
             search,
+            find_bar,
+            sidebar_keys: crate::sidebar_keys::SidebarKeys::new(window, cx),
             aside: None,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
@@ -560,10 +572,23 @@ impl Shell {
         self.restyle(cx);
     }
 
+    /// Changes the sizes everything is drawn at.
+    pub fn resize(&mut self, change: impl FnOnce(&mut Sizes), cx: &mut Context<Self>) {
+        self.prefs.update(|prefs| change(&mut prefs.sizes));
+        self.restyle(cx);
+    }
+
+    /// Makes the whole interface `by` larger, or the size it started at.
+    pub fn zoom(&mut self, by: Option<f32>, cx: &mut Context<Self>) {
+        let zoom = by.map_or(1., |by| settled(self.prefs.sizes.zoom + by, ZOOM));
+        self.resize(|sizes| sizes.zoom = zoom, cx);
+    }
+
     /// Draws the window in the theme, accent and faces the preferences hold.
     pub fn restyle(&mut self, cx: &mut Context<Self>) {
         crate::design::type_::set_faces(self.prefs.ui_font.as_deref(), self.prefs.code_font.as_deref());
         crate::design::type_::set_code(self.prefs.code);
+        crate::design::set_sizes(self.prefs.sizes);
         color::apply(&self.theme, self.prefs.accent.as_deref(), cx);
         let style = crate::transcript::Transcript::style_now(cx);
         self.transcript
@@ -1279,6 +1304,18 @@ impl Shell {
         self.fail(error, cx);
     }
 
+    /// Ctrl+C in the composer with nothing selected copies the message the keyboard is on.
+    fn copy_ringed(&mut self, _: &Copy, window: &mut Window, cx: &mut Context<Self>) {
+        let composer = self.composer.read(cx);
+        if !composer.focus_handle(cx).is_focused(window) || !composer.selected_value().is_empty() {
+            return;
+        }
+        if let Some(text) = self.transcript.read(cx).ringed_text() {
+            cx.stop_propagation();
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.open_session(cx) else {
             return;
@@ -1299,10 +1336,10 @@ impl Shell {
         if self.menus.in_header && self.menus.renaming.as_deref() == Some(open.as_str()) {
             let field = div()
                 .w(px(400.))
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .bg(color::raised())
                 .px(px(8.))
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
                     cx.stop_propagation();
                     shell.finish_rename(false, cx);
@@ -1319,7 +1356,7 @@ impl Shell {
             .min_w_0()
             .max_w(px(560.))
             .truncate()
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(color::ink())
             .on_click(cx.listener(|shell, event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {
@@ -1356,7 +1393,7 @@ impl Shell {
                     .h_full()
                     .window_control_area(WindowControlArea::Drag),
             )
-            .child(header_icon("header-search", "icons/search.svg"))
+            .children(self.render_find(cx))
             .child(
                 control::hinted(
                     header_icon("header-review", "icons/file-diff.svg"),
@@ -1394,11 +1431,16 @@ impl Shell {
             .child(
                 div()
                     .mt(px(16.))
-                    .text_size(px(14.))
+                    .text_size(text_px(14.))
                     .text_color(color::ink())
                     .child(line),
             )
-            .child(div().text_size(px(12.)).text_color(color::ink_faint()).child(tagline))
+            .child(
+                div()
+                    .text_size(text_px(12.))
+                    .text_color(color::ink_faint())
+                    .child(tagline),
+            )
     }
 }
 
@@ -1407,6 +1449,12 @@ impl Render for Shell {
         let open = self.open_session(cx).is_some();
         self.dropping &= cx.has_active_drag();
         self.sync_browser(window, cx);
+        if std::mem::take(&mut self.modal.closed) && self.modal.open.is_none() {
+            let composer = self.composer.clone();
+            window.defer(cx, move |window, cx| {
+                composer.update(cx, |composer, cx| composer.focus(window, cx))
+            });
+        }
         let chat = div()
             .flex()
             .flex_col()
@@ -1458,13 +1506,22 @@ impl Render for Shell {
                 shell.dropping = false;
                 shell.attach_paths(paths.paths().to_vec(), cx)
             }))
+            .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
+                if shell.transcript.update(cx, |transcript, cx| transcript.let_go(cx)) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(Self::copy_ringed))
             .on_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
                 if shell.run_keybind(&event.keystroke, window, cx) {
                     cx.stop_propagation();
                 }
             }));
         crate::arrange::follow_resize(root, cx)
-            .children((!self.prefs.sidebar_hidden).then(|| crate::sidebar::render(self, cx)))
+            .children(
+                (!self.prefs.sidebar_hidden)
+                    .then(|| within(Area::Sidebar, || crate::sidebar::render(self, cx).into_any_element())),
+            )
             .child(chat)
             .children(crate::modal::render(self, cx))
             .children(self.render_preview(cx))
@@ -1472,7 +1529,7 @@ impl Render for Shell {
     }
 }
 
-fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
+pub fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .cursor_pointer()
@@ -1482,9 +1539,9 @@ fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<gpui_
         .justify_center()
         .size(px(28.))
         .ml(px(8.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(path).size(px(14.)).text_color(color::ink_faint()))
+        .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))
 }
 
 fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, danger: bool) -> impl IntoElement {
@@ -1501,7 +1558,7 @@ fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, 
             true => button.bg(color::danger()),
             false => button.bg(color::raised()),
         })
-        .child(svg().path(path).size(px(13.)).text_color(color::ink_faint()))
+        .child(svg().path(path).size(icon_px(13.)).text_color(color::ink_faint()))
 }
 
 /// The first few file names of a list, and how many more there are.

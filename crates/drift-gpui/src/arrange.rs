@@ -7,12 +7,12 @@ use std::sync::Arc;
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, DragMoveEvent, FontWeight, Image, InteractiveElement as _,
     IntoElement, ParentElement as _, Pixels, Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    div, px,
+    div,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 
 use crate::app::{Shell, WorkspaceEntry};
-use crate::design::color;
+use crate::design::{color, corner_px, px, text_px, unscaled};
 use crate::i18n::t;
 
 pub const WIDTH: f32 = 256.;
@@ -47,7 +47,7 @@ impl Render for DraggedWorkspace {
             .w(px(224.))
             .pl(px(8.))
             .pr(px(12.))
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .border_1()
             .border_color(color::edge())
             .bg(color::overlay())
@@ -59,7 +59,7 @@ impl Render for DraggedWorkspace {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(14.))
+                    .text_size(text_px(14.))
                     .text_color(color::ink())
                     .child(self.name.clone()),
             )
@@ -72,7 +72,7 @@ pub fn saved_width(saved: Option<f32>) -> f32 {
 
 impl Shell {
     fn resize_sidebar(&mut self, x: Pixels, cx: &mut Context<Self>) {
-        let width = f32::from(x).clamp(NARROWEST, WIDEST).round();
+        let width = unscaled(x).clamp(NARROWEST, WIDEST).round();
         if width != self.sidebar_width {
             self.sidebar_width = width;
             cx.notify();
@@ -122,7 +122,7 @@ pub fn follow_resize(root: Div, cx: &mut Context<Shell>) -> Div {
     }))
     .on_drag_move(
         cx.listener(|shell, event: &DragMoveEvent<crate::review::ResizePanel>, _, cx| {
-            let width = f32::from(event.bounds.right() - event.event.position.x);
+            let width = unscaled(event.bounds.right() - event.event.position.x);
             shell.resize_review(width, cx)
         }),
     )
@@ -133,7 +133,7 @@ pub fn follow_resize(root: Div, cx: &mut Context<Shell>) -> Div {
     .on_drag_move(
         cx.listener(|shell, event: &DragMoveEvent<crate::browser::ResizeBrowser>, _, cx| {
             let review = shell.review.as_ref().map_or(0., |_| shell.review_width);
-            let width = f32::from(event.bounds.right() - event.event.position.x) - review;
+            let width = unscaled(event.bounds.right() - event.event.position.x) - review;
             shell.resize_browser(width, cx)
         }),
     )
@@ -145,7 +145,7 @@ pub fn follow_resize(root: Div, cx: &mut Context<Shell>) -> Div {
         cx.listener(|shell, event: &DragMoveEvent<crate::debug::ResizeDebug>, _, cx| {
             let review = shell.review.as_ref().map_or(0., |_| shell.review_width);
             let browser = if shell.browser_open() { shell.browser_width } else { 0. };
-            let width = f32::from(event.bounds.right() - event.event.position.x) - review - browser;
+            let width = unscaled(event.bounds.right() - event.event.position.x) - review - browser;
             shell.resize_debug(width, cx)
         }),
     )
@@ -273,7 +273,7 @@ impl Days {
             .px(px(8.))
             .pt(px(8.))
             .pb(px(2.))
-            .text_size(px(10.4))
+            .text_size(text_px(10.4))
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::ink_faint())
             .child(div().flex_shrink_0().child(day_label(day, self.today)))

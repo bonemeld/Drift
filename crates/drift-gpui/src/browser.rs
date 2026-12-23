@@ -14,13 +14,13 @@ use gpui_kit::{
     Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, RenderImage, ScrollDelta,
     ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, canvas, div,
-    img, prelude::FluentBuilder as _, px, svg,
+    img, prelude::FluentBuilder as _, svg,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::app::Shell;
 use crate::browser_keys::{dom_key, modifier_bits, typed};
-use crate::design::{color, control, type_};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
 use crate::engine::ViewOut;
 use crate::i18n::t;
 
@@ -124,7 +124,7 @@ fn button_name(button: MouseButton) -> &'static str {
 /// Where the page's picture sits in its area: as large as fits, centred.
 fn picture_bounds(area: Bounds<Pixels>, width: f32, height: f32) -> Bounds<Pixels> {
     let scale = (f32::from(area.size.width) / width.max(1.)).min(f32::from(area.size.height) / height.max(1.));
-    let size = gpui_kit::size(px(width * scale), px(height * scale));
+    let size = gpui_kit::size(gpui_kit::px(width * scale), gpui_kit::px(height * scale));
     let origin = area.origin
         + gpui_kit::point(
             (area.size.width - size.width) / 2.,
@@ -509,10 +509,10 @@ impl Shell {
                 .w(px(176.))
                 .min_w(px(80.))
                 .flex_shrink(1.)
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .pl(px(8.))
                 .pr(px(2.))
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .map(|tab| match page.active {
                     true => tab.bg(color::raised()).text_color(color::ink()),
                     false => tab
@@ -540,12 +540,12 @@ impl Shell {
                     .items_center()
                     .gap(px(4.))
                     .pr(px(4.))
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(
                         svg()
                             .path("icons/globe.svg")
-                            .size(px(14.))
+                            .size(icon_px(14.))
                             .text_color(color::ink_faint()),
                     )
                     .child(engine_label(record)),
@@ -614,13 +614,13 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .rounded(px(6.))
+                    .rounded(corner_px(6.))
                     .border_1()
                     .border_color(color::edge())
                     .bg(color::surface())
                     .px(px(10.))
                     .font_family(type_::code_font())
-                    .text_size(px(12.))
+                    .text_size(text_px(12.))
                     .child(Input::new(&pane.address).appearance(false)),
             )
             .into_any_element()
@@ -645,7 +645,7 @@ impl Shell {
         let cancel = (dialog.kind != "alert").then(|| {
             div()
                 .id("dialog-cancel")
-                .rounded(px(6.))
+                .rounded(corner_px(6.))
                 .px(px(10.))
                 .py(px(4.))
                 .cursor_pointer()
@@ -665,7 +665,7 @@ impl Shell {
             .border_b_1()
             .border_color(color::edge_soft())
             .bg(color::raised().opacity(0.6))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .child(
                 div()
                     .flex_1()
@@ -677,7 +677,7 @@ impl Shell {
                 bar.child(
                     div()
                         .w(px(192.))
-                        .rounded(px(6.))
+                        .rounded(corner_px(6.))
                         .border_1()
                         .border_color(color::edge())
                         .bg(color::surface())
@@ -689,7 +689,7 @@ impl Shell {
             .child(
                 div()
                     .id("dialog-ok")
-                    .rounded(px(6.))
+                    .rounded(corner_px(6.))
                     .px(px(10.))
                     .py(px(4.))
                     .cursor_pointer()
@@ -722,7 +722,7 @@ impl Shell {
                 .right_0()
                 .top_1_3()
                 .text_center()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .text_color(color::ink_faint())
                 .child(t("drift.browser.waiting"))
         });
@@ -911,10 +911,10 @@ fn icon_button(id: String, icon: &'static str, hint: &'static str, size: f32) ->
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .child(svg().path(icon).size(px(size)).text_color(color::ink_faint()));
+        .child(svg().path(icon).size(icon_px(size)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }
 

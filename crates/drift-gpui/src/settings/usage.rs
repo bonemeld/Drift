@@ -3,11 +3,11 @@
 use drift_engine::api::providers::ProviderStatus;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::usage::{self, Account, Entry};
 
@@ -47,7 +47,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     };
     let empty = (reporting.is_empty() && !loading).then(|| {
         div()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(t("drift.usage.none"))
     });
@@ -63,7 +63,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                 .gap(px(16.))
                 .child(
                     div()
-                        .text_size(px(11.5))
+                        .text_size(text_px(11.5))
                         .text_color(color::ink_faint())
                         .child(t("drift.usage.settingsDescription")),
                 )
@@ -88,14 +88,14 @@ fn provider_limits(provider: &ProviderStatus, entry: &Entry) -> AnyElement {
                 .items_center()
                 .justify_center()
                 .size(px(28.))
-                .rounded(px(8.))
+                .rounded(corner_px(8.))
                 .border_1()
                 .border_color(color::edge())
                 .bg(color::surface())
                 .child(
                     svg()
                         .path(crate::assets::provider_mark(&provider.id))
-                        .size(px(16.))
+                        .size(icon_px(16.))
                         .text_color(color::ink_muted()),
                 ),
         )
@@ -104,7 +104,7 @@ fn provider_limits(provider: &ProviderStatus, entry: &Entry) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(14.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(provider.name.clone()),
         )
@@ -122,13 +122,13 @@ fn provider_limits(provider: &ProviderStatus, entry: &Entry) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(10.))
-        .rounded(px(12.))
+        .rounded(corner_px(12.))
         .border_1()
         .border_color(color::edge())
         .bg(color::raised().opacity(0.25))
         .px(px(12.))
         .py(px(12.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .child(head)
         .children(body)
         .into_any_element()
@@ -179,7 +179,7 @@ fn plan_badge(account: Option<&Account>) -> Option<impl IntoElement> {
             .border_color(color::edge())
             .px(px(8.))
             .py(px(2.))
-            .text_size(px(10.9))
+            .text_size(text_px(10.9))
             .text_color(color::ink_muted())
             .child(usage::plan_label(plan)),
     )

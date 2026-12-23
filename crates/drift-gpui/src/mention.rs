@@ -6,11 +6,11 @@ use std::time::Duration;
 use drift_engine::session::types::Part;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Task, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::app::Shell;
-use crate::design::{color, motion, type_};
+use crate::design::{color, corner_px, motion, px, text_px, type_};
 
 /// The most paths the list offers at once.
 const MAX_HITS: usize = 8;
@@ -192,7 +192,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
             .truncate()
             .cursor_pointer()
             .font_family(type_::code_font())
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(match at_cursor {
                 true => color::ink(),
                 false => color::ink_muted(),
@@ -209,7 +209,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     });
     let panel = div()
         .w(px(384.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::overlay())

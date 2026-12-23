@@ -4,11 +4,11 @@
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, motion};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::t;
 use crate::transcript::COLUMN;
 
@@ -82,18 +82,23 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
         .items_center()
         .justify_center()
         .size(px(20.))
-        .rounded(px(4.))
+        .rounded(corner_px(4.))
         .cursor_pointer()
         .hover(|button| button.bg(color::overlay()))
         .on_click(cx.listener(|shell, _, _, cx| shell.close_aside(cx)))
-        .child(svg().path("icons/x.svg").size(px(14.)).text_color(color::ink_faint()));
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(14.))
+                .text_color(color::ink_faint()),
+        );
     let head = div()
         .flex()
         .items_start()
         .gap(px(8.))
         .px(px(12.))
         .pt(px(8.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .child(
             div()
                 .flex_shrink_0()
@@ -112,20 +117,20 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
     let said = match &aside.answer {
         None => motion::breathe(
             div()
-                .text_size(px(12.))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t("drift.aside.thinking")),
             "aside-thinking",
         )
         .into_any_element(),
         Some(Err(why)) => div()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::danger())
             .child(why.clone())
             .into_any_element(),
         Some(Ok(answer)) => div()
-            .text_size(px(14.))
-            .line_height(px(22.))
+            .text_size(text_px(14.))
+            .line_height(text_px(22.))
             .text_color(color::ink())
             .child(
                 TextView::markdown(SharedString::from(format!("aside-{}", aside.asked)), answer.clone())
@@ -139,7 +144,7 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
         .w_full()
         .max_w(px(COLUMN))
         .mb(px(8.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::accent().opacity(0.4))
         .bg(color::surface())

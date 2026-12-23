@@ -6,10 +6,10 @@ use gpui_kit::{
     Anchor, AnyElement, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
-    px, svg,
+    svg,
 };
 
-use crate::design::{color, control, motion};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::t;
 
 /// The panel's width, the web app's `w-72`.
@@ -231,7 +231,7 @@ impl Picker {
                 div()
                     .px(px(12.))
                     .py(px(8.))
-                    .text_size(px(14.))
+                    .text_size(text_px(14.))
                     .text_color(color::ink_faint())
                     .child(t("prompt.popover.emptyResults"))
                     .into_any_element(),
@@ -240,7 +240,7 @@ impl Picker {
 
         let panel = div()
             .w(px(WIDTH))
-            .rounded(px(8.))
+            .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge())
             .bg(color::overlay())
@@ -269,7 +269,7 @@ impl Picker {
                     .px(px(4.))
                     .border_b_1()
                     .border_color(color::edge())
-                    .text_size(px(14.))
+                    .text_size(text_px(14.))
                     .child(
                         div()
                             .flex_1()
@@ -285,13 +285,13 @@ impl Picker {
                             .justify_center()
                             .size(px(28.))
                             .mr(px(4.))
-                            .rounded(px(6.))
+                            .rounded(corner_px(6.))
                             .cursor_pointer()
                             .hover(|button| button.bg(color::raised()))
                             .child(
                                 svg()
                                     .path("icons/sliders-horizontal.svg")
-                                    .size(px(16.))
+                                    .size(icon_px(16.))
                                     .text_color(color::ink_faint()),
                             )
                             .on_click(cx.listener(|picker, _, window, cx| {
@@ -327,15 +327,15 @@ impl Picker {
             .gap(px(8.))
             .px(px(12.))
             .py(px(6.))
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .text_color(ink)
             .cursor_pointer()
             .hover(|row| row.bg(color::raised()))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Footer)))
-            .child(svg().path(footer.icon).size(px(14.)).text_color(ink))
+            .child(svg().path(footer.icon).size(icon_px(14.)).text_color(ink))
             .child(div().flex_1().min_w_0().truncate().child(footer.label.clone()))
             .when(footer.on, |row| {
-                row.child(svg().path("icons/check.svg").size(px(14.)).text_color(ink))
+                row.child(svg().path("icons/check.svg").size(icon_px(14.)).text_color(ink))
             });
         div()
             .border_t_1()
@@ -351,7 +351,7 @@ impl Picker {
         let detail = item.detail.clone().map(|detail| {
             div()
                 .truncate()
-                .text_size(px(10.9))
+                .text_size(text_px(10.9))
                 .text_color(color::ink_faint())
                 .child(detail)
         });
@@ -359,7 +359,7 @@ impl Picker {
             .id((self.name, index + 16))
             .px(px(12.))
             .py(px(6.))
-            .text_size(px(14.))
+            .text_size(text_px(14.))
             .cursor_pointer()
             .text_color(match (chosen, at_cursor) {
                 (true, _) => color::accent(),
@@ -396,7 +396,7 @@ fn heading(group: &str, first: bool) -> AnyElement {
         .px(px(12.))
         .pt(px(if first { 6. } else { 12. }))
         .pb(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::ink_faint())
         .child(group.to_string())
@@ -418,9 +418,9 @@ impl Render for Picker {
             .gap(px(6.))
             .h(px(24.))
             .px(px(8.))
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .cursor_pointer()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::ink_muted())
             .hover(|chip| chip.bg(color::raised()).text_color(color::ink()))
@@ -429,13 +429,13 @@ impl Render for Picker {
             .children(
                 self.mark
                     .clone()
-                    .map(|(icon, ink)| svg().path(icon).size(px(14.)).flex_shrink_0().text_color(ink)),
+                    .map(|(icon, ink)| svg().path(icon).size(icon_px(14.)).flex_shrink_0().text_color(ink)),
             )
             .child(div().max_w(px(160.)).truncate().child(said))
             .child(
                 svg()
                     .path("icons/chevron-down.svg")
-                    .size(px(12.))
+                    .size(icon_px(12.))
                     .text_color(color::ink_faint()),
             );
         let chip = match self.open {

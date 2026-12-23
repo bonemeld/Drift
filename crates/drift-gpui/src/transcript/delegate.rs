@@ -5,13 +5,13 @@ use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
 use drift_types::session::{Part, PartRow, ToolStatus};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px, svg,
+    StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use super::groups::At;
 use super::tool::{chevron, elapsed, header, timing, title, waiting_dot};
 use super::{Scene, TranscriptEvent, body};
-use crate::design::{color, control, motion};
+use crate::design::{color, control, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::tools::{Call, agent_label};
 
@@ -140,7 +140,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
             .child(
                 svg()
                     .path("icons/layers.svg")
-                    .size(px(14.))
+                    .size(icon_px(14.))
                     .text_color(color::accent().opacity(0.8)),
             );
         control::hinted(layers, t("drift.task.background"))
@@ -149,7 +149,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         div()
             .min_w_0()
             .truncate()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(said)
     });

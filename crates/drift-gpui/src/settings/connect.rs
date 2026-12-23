@@ -5,12 +5,12 @@ use drift_engine::api::providers::{OAuthMode, OAuthStarted, ProviderStatus};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, ClipboardItem, Context, Div, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use super::providers::Tone;
 use crate::app::Shell;
-use crate::design::{color, control};
+use crate::design::{color, control, corner_px, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 
@@ -334,7 +334,7 @@ pub fn tab(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
         .border_1()
         .px(px(12.))
         .py(px(4.))
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .cursor_pointer();
     match active {
         true => tab
@@ -367,13 +367,13 @@ pub fn render(
     };
     let error = connect.error.clone().map(|error| {
         div()
-            .rounded(px(6.))
+            .rounded(corner_px(6.))
             .border_1()
             .border_color(color::danger().opacity(0.3))
             .bg(color::danger().opacity(0.05))
             .px(px(10.))
             .py(px(8.))
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::danger())
             .child(error)
     });
@@ -387,7 +387,7 @@ pub fn render(
         .flex()
         .flex_col()
         .gap(px(12.))
-        .rounded(px(8.))
+        .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
         .bg(color::surface().opacity(0.55))
@@ -448,7 +448,11 @@ fn top_row(
 }
 
 fn field(input: &Entity<InputState>) -> impl IntoElement {
-    div().flex_1().min_w_0().text_size(px(14.)).child(Input::new(input))
+    div()
+        .flex_1()
+        .min_w_0()
+        .text_size(text_px(14.))
+        .child(Input::new(input))
 }
 
 fn key_row(connect: &Connect, provider: &ProviderStatus, signed_in: bool, cx: &mut Context<Shell>) -> AnyElement {
@@ -515,7 +519,7 @@ fn sign_in(
     });
     let waiting = (started.method == "auto" && connect.pending.is_some()).then(|| {
         div()
-            .text_size(px(12.))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(t("provider.connect.status.waiting"))
     });
@@ -540,21 +544,21 @@ fn authorization_hint(connect: &Connect, started: &OAuthStarted, cx: &mut Contex
                 .gap(px(12.))
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_muted())
                         .child(t("drift.provider.enterCode")),
                 )
                 .child(control::hinted(
                     div()
                         .id("provider-device-code")
-                        .rounded(px(6.))
+                        .rounded(corner_px(6.))
                         .border_1()
                         .border_color(color::edge())
                         .bg(color::overlay().opacity(0.6))
                         .px(px(10.))
                         .py(px(4.))
                         .font_family(crate::design::type_::code_font())
-                        .text_size(px(14.))
+                        .text_size(text_px(14.))
                         .cursor_pointer()
                         .child(code.clone())
                         .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))),
@@ -597,13 +601,13 @@ fn authorization_hint(connect: &Connect, started: &OAuthStarted, cx: &mut Contex
 }
 
 fn line(text: &'static str) -> impl IntoElement {
-    div().text_size(px(12.)).text_color(color::ink_muted()).child(text)
+    div().text_size(text_px(12.)).text_color(color::ink_muted()).child(text)
 }
 
 fn link(id: &'static str, text: &'static str) -> Stateful<Div> {
     div()
         .id(id)
-        .text_size(px(12.))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .cursor_pointer()
         .hover(|link| link.text_color(color::ink()).underline())
