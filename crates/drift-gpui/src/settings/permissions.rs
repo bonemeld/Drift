@@ -3,14 +3,15 @@
 
 use std::rc::Rc;
 
-use drift_engine::permission::{Decision, Grant, Rule};
+use drift_engine::permission::{Grant, Rule};
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _, Window, div,
 };
 
 use super::fields::{self, Look};
 use super::rows::{self, Dropdown};
+use super::rules::{self, RuleList};
 use super::{Settings, panel};
 use crate::app::Shell;
 use crate::attention::grant_parts;
@@ -18,31 +19,14 @@ use crate::design::control::{self, Tone};
 use crate::design::{color, px, text_px, type_};
 use crate::i18n::t;
 
-/// The kinds of call tools ask about; `*` matches every one.
-const KINDS: [&str; 13] = [
-    "*",
-    "bash",
-    "edit",
-    "read",
-    "glob",
-    "grep",
-    "webfetch",
-    "websearch",
-    "generate_image",
-    "mcp",
-    "skill",
-    "task",
-    "project-commands",
-];
 /// A workspace with this many grants gets a box to filter them.
 const FILTER_FROM: usize = 8;
 
 #[derive(Default)]
 pub struct Permissions {
-    /// The rules as edited, each with a number its text box is kept by.
-    rules: Vec<(u64, Rule)>,
+    /// The rules as edited.
+    rules: RuleList,
     saved: Vec<Rule>,
-    numbered: u64,
     /// The workspace whose grants are shown, when not the open one.
     chosen: Option<String>,
     grants: Vec<Grant>,
@@ -50,27 +34,8 @@ pub struct Permissions {
 
 impl Permissions {
     fn take(&mut self, rules: Vec<Rule>) {
-        self.saved = rules.clone();
-        self.rules.clear();
-        for rule in rules {
-            self.add(rule);
-        }
-    }
-
-    fn add(&mut self, rule: Rule) {
-        self.numbered += 1;
-        self.rules.push((self.numbered, rule));
-    }
-
-    fn edited(&self) -> Vec<Rule> {
-        self.rules.iter().map(|(_, rule)| rule.clone()).collect()
-    }
-
-    fn move_rule(&mut self, at: usize, down: bool) {
-        let to = if down { at + 1 } else { at.wrapping_sub(1) };
-        if to < self.rules.len() {
-            self.rules.swap(at, to);
-        }
+        self.rules.take(rules.clone());
+        self.saved = rules;
     }
 }
 
@@ -95,7 +60,7 @@ impl Shell {
 
     fn save_rules(&mut self, cx: &mut Context<Self>) {
         let Some(settings) = self.settings() else { return };
-        let rules = settings.permissions.edited();
+        let rules = settings.permissions.rules.edited();
         let client = self.client.clone();
         self.ask(
             async move { client.save_permission_rules(&rules).await },
@@ -157,7 +122,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
 }
 
 fn rules_group(permissions: &Permissions, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
-    let changed = permissions.edited() != permissions.saved;
+    let changed = permissions.rules.edited() != permissions.saved;
     let reset = changed.then(|| {
         rows::button("rules-reset", t("common.reset")).on_click(cx.listener(|shell, _, _, cx| {
             shell.edit_rules(
@@ -177,152 +142,11 @@ fn rules_group(permissions: &Permissions, window: &mut Window, cx: &mut Context<
         false => control::disabled(save),
     };
     let actions = div().flex().gap(px(8.)).children(reset).child(save).into_any_element();
-    let last = permissions.rules.len().saturating_sub(1);
-    let mut lines: Vec<AnyElement> = permissions
-        .rules
-        .iter()
-        .enumerate()
-        .map(|(at, (number, rule))| rule_row((at, last), *number, rule, window, cx))
-        .collect();
-    if lines.is_empty() {
-        lines.push(panel::plain(t("drift.permissions.empty")));
-    }
-    let add = rows::button("rules-add", t("drift.permissions.add")).on_click(cx.listener(|shell, _, _, cx| {
-        let rule = Rule {
-            kind: "bash".into(),
-            pattern: String::new(),
-            decision: Decision::Ask,
-        };
-        shell.edit_rules(|permissions| permissions.add(rule), cx);
-    }));
-    lines.push(div().flex().px(px(4.)).py(px(10.)).child(add).into_any_element());
+    let edit: rules::Edit =
+        Rc::new(|shell, change, cx| shell.edit_rules(|permissions| change(&mut permissions.rules), cx));
+    let mut lines = rules::lines("rule", &permissions.rules, &edit, window, cx);
     lines.push(panel::plain(t("drift.permissions.rulesDescription")));
     rows::group_with(t("drift.permissions.rules"), Some(actions), lines)
-}
-
-fn decision_key(decision: Decision) -> &'static str {
-    match decision {
-        Decision::Allow => "allow",
-        Decision::Ask => "ask",
-        Decision::Deny => "deny",
-    }
-}
-
-/// One rule: its kind, pattern and decision, and buttons that move and remove it.
-fn rule_row(
-    (at, last): (usize, usize),
-    number: u64,
-    rule: &Rule,
-    window: &mut Window,
-    cx: &mut Context<Shell>,
-) -> AnyElement {
-    let mut kinds: Vec<(SharedString, SharedString)> = KINDS
-        .iter()
-        .map(|kind| match *kind {
-            "*" => ("*".into(), t("drift.permissions.kind.all").into()),
-            kind => (kind.into(), kind.into()),
-        })
-        .collect();
-    if !KINDS.contains(&rule.kind.as_str()) {
-        kinds.push((rule.kind.clone().into(), rule.kind.clone().into()));
-    }
-    let kind = rows::dropdown(
-        &format!("rule-kind-{number}"),
-        Dropdown {
-            width: 152.,
-            ..Dropdown::one(kinds, rule.kind.clone())
-        },
-        Rc::new(move |shell, key, cx| {
-            let kind = key.to_string();
-            shell.edit_rules(|permissions| permissions.rules[at].1.kind = kind, cx);
-        }),
-        cx,
-    );
-    let decisions = vec![
-        ("allow".into(), t("drift.permissions.decision.allow").into()),
-        ("ask".into(), t("drift.permissions.decision.ask").into()),
-        ("deny".into(), t("drift.permissions.decision.deny").into()),
-    ];
-    let decision = rows::dropdown(
-        &format!("rule-decision-{number}"),
-        Dropdown {
-            width: 104.,
-            ..Dropdown::one(decisions, decision_key(rule.decision))
-        },
-        Rc::new(move |shell, key, cx| {
-            let decision = match key {
-                "allow" => Decision::Allow,
-                "deny" => Decision::Deny,
-                _ => Decision::Ask,
-            };
-            shell.edit_rules(|permissions| permissions.rules[at].1.decision = decision, cx);
-        }),
-        cx,
-    );
-    let look = Look {
-        placeholder: "git push*".into(),
-        code: true,
-        live: true,
-        ..Look::default()
-    };
-    let pattern = fields::saved(
-        format!("rule-pattern-{number}"),
-        (&rule.pattern, look),
-        Rc::new(move |shell, text, cx| {
-            shell.edit_rules(
-                |permissions| {
-                    if let Some((_, rule)) = permissions.rules.iter_mut().find(|(id, _)| *id == number) {
-                        rule.pattern = text;
-                    }
-                },
-                cx,
-            );
-        }),
-        window,
-        cx,
-    );
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .px(px(4.))
-        .py(px(8.))
-        .border_b_1()
-        .border_color(color::edge().opacity(0.7))
-        .child(kind)
-        .child(pattern)
-        .child(decision)
-        .children(rule_buttons((at, last), number, cx))
-        .into_any_element()
-}
-
-fn rule_buttons((at, last): (usize, usize), number: u64, cx: &mut Context<Shell>) -> [AnyElement; 3] {
-    let mover = |what: &str, icon: &'static str, says: &'static str, usable: bool, cx: &mut Context<Shell>| {
-        let down = what == "down";
-        let button = panel::icon_button(format!("rule-{what}-{number}"), icon, t(says));
-        match usable {
-            true => button.on_click(cx.listener(move |shell, _, _, cx| {
-                shell.edit_rules(|permissions| permissions.move_rule(at, down), cx);
-            })),
-            false => control::disabled(button),
-        }
-        .into_any_element()
-    };
-    let up = mover("up", "icons/arrow-up.svg", "drift.permissions.moveUp", at > 0, cx);
-    let down = mover(
-        "down",
-        "icons/arrow-down.svg",
-        "drift.permissions.moveDown",
-        at < last,
-        cx,
-    );
-    let says = t("drift.permissions.remove");
-    let remove = panel::icon_button(format!("rule-remove-{number}"), "icons/trash.svg", says)
-        .on_click(cx.listener(move |shell, _, _, cx| {
-            shell.edit_rules(|permissions| permissions.rules.retain(|(id, _)| *id != number), cx);
-        }))
-        .into_any_element();
-    [up, down, remove]
 }
 
 /// The access a grant gives, whichever tool asked for it.
@@ -483,6 +307,8 @@ fn grant_line(grant: &Grant, id: String, named: bool, cx: &mut Context<Shell>) -
 
 #[cfg(test)]
 mod tests {
+    use drift_engine::permission::Decision;
+
     use super::*;
 
     fn rule(kind: &str) -> Rule {
@@ -491,22 +317,6 @@ mod tests {
             pattern: "*".into(),
             decision: Decision::Ask,
         }
-    }
-
-    #[test]
-    fn rules_move_within_the_list_and_count_as_changed_until_saved() {
-        let mut permissions = Permissions::default();
-        permissions.take(vec![rule("bash"), rule("edit")]);
-        permissions.move_rule(0, false);
-        permissions.move_rule(1, true);
-        assert_eq!(
-            permissions.edited(),
-            permissions.saved,
-            "neither end moves past the list"
-        );
-        permissions.move_rule(0, true);
-        assert_eq!(permissions.edited(), [rule("edit"), rule("bash")]);
-        assert_ne!(permissions.edited(), permissions.saved);
     }
 
     #[test]

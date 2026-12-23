@@ -11,7 +11,7 @@ mod engine;
 mod file;
 pub(crate) mod frontmatter;
 pub mod jsonc;
-mod overrides;
+pub mod overrides;
 pub mod plugins;
 mod project_commands;
 pub mod references;

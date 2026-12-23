@@ -22,7 +22,7 @@ pub mod lsp;
 pub mod mcp;
 mod permissions;
 pub mod processes;
-mod prompts;
+pub mod prompts;
 pub mod provider_accounts;
 pub mod providers;
 pub mod questions;
@@ -84,6 +84,8 @@ fn workspace_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(agents::create))
         .routes(routes!(agents::delete))
         .routes(routes!(agents::disable))
+        .routes(routes!(agents::overrides))
+        .routes(routes!(agents::save_override, agents::reset_override))
 }
 
 fn session_routes() -> OpenApiRouter<Arc<Engine>> {

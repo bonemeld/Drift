@@ -209,6 +209,7 @@ impl Engine {
             reference_fetches: Default::default(),
             registry_documents: Default::default(),
         });
+        *engine.agent_overrides.write().unwrap() = config::overrides::parsed(&engine.saved_agent_overrides());
         *engine.turns.cut_off.lock().unwrap() = cut_off;
         *engine.turns.cut_off_processes.lock().unwrap() = cut_off_processes;
         *engine.turns.restarting.lock().unwrap() = restarting;

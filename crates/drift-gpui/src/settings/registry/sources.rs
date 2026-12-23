@@ -504,7 +504,13 @@ fn trust(draft: &Draft, label: &'static str, window: &mut Window, cx: &mut Conte
     };
     let pem = draft.source.ca_pem.as_deref().unwrap_or_default();
     let save: fields::Save = Rc::new(|shell, text, cx| shell.edit_source(|draft| draft.source.ca_pem = Some(text), cx));
-    let pem = fields::area("source-pem", (pem, "-----BEGIN CERTIFICATE-----"), save, window, cx);
+    let pem = fields::area(
+        "source-pem",
+        (pem, "-----BEGIN CERTIFICATE-----", (4, 10)),
+        save,
+        window,
+        cx,
+    );
     let mut parts = vec![fields::labelled(label, false, hinted(token, says, false))];
     if draft.source.source == SourceKind::Url {
         parts.push(rows::switch(

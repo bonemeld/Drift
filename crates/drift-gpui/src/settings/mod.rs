@@ -17,9 +17,11 @@ mod options;
 mod panel;
 mod permissions;
 mod plugins;
+mod prompts;
 mod providers;
 mod registry;
 mod rows;
+mod rules;
 mod shortcuts;
 mod skills;
 mod tools;
@@ -57,6 +59,7 @@ pub enum Section {
     Mcp,
     Plugins,
     Languages,
+    Prompts,
     Permissions,
 }
 
@@ -76,6 +79,7 @@ impl Section {
             Self::Mcp => "dialog.mcp.title",
             Self::Plugins => "drift.settings.plugins",
             Self::Languages => "drift.lsp.title",
+            Self::Prompts => "drift.settings.prompts",
             Self::Permissions => "drift.settings.permissions",
         }
     }
@@ -95,6 +99,7 @@ impl Section {
             Self::Mcp => "icons/plug.svg",
             Self::Plugins => "icons/puzzle.svg",
             Self::Languages => "icons/server.svg",
+            Self::Prompts => "icons/message-square-text.svg",
             Self::Permissions => "icons/shield-check.svg",
         }
     }
@@ -123,6 +128,7 @@ const GROUPS: [(&str, &[Section]); 2] = [
             Section::Mcp,
             Section::Plugins,
             Section::Languages,
+            Section::Prompts,
             Section::Permissions,
         ],
     ),
@@ -151,6 +157,7 @@ pub struct Settings {
     mcp: mcp::Mcp,
     plugins: plugins::Plugins,
     languages: languages::Languages,
+    prompts: prompts::Prompts,
     permissions: permissions::Permissions,
     images: Option<drift_engine::api::images::ImageGenerationState>,
 }
@@ -158,7 +165,10 @@ pub struct Settings {
 impl Settings {
     /// Names the page shown, so each starts scrolled to its top.
     fn page(&self) -> SharedString {
-        let within = self.registry.page().or_else(|| self.plugins.page());
+        let within = match self.section {
+            Section::Prompts => Some(self.prompts.page()),
+            _ => self.registry.page().or_else(|| self.plugins.page()),
+        };
         let form = self.mcp.form.is_some();
         format!(
             "settings-{}-{}-{form}",
@@ -188,6 +198,7 @@ impl Shell {
             mcp: Default::default(),
             plugins: Default::default(),
             languages: Default::default(),
+            prompts: Default::default(),
             permissions: Default::default(),
             images: None,
         };
@@ -236,6 +247,7 @@ impl Shell {
                 self.read_registry(false, cx);
             }
             Section::Languages => self.read_language_servers(cx),
+            Section::Prompts => self.read_prompts(cx),
             Section::Permissions => self.read_permissions(cx),
             _ => {}
         }
@@ -293,6 +305,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Mcp => mcp::render(shell, settings, window, cx),
         Section::Plugins => plugins::render(shell, settings, window, cx),
         Section::Languages => languages::render(&settings.languages, cx),
+        Section::Prompts => prompts::render(shell, settings, window, cx),
         Section::Permissions => permissions::render(shell, settings, window, cx),
     };
     div()

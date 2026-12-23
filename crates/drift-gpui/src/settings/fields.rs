@@ -119,10 +119,10 @@ struct Area {
     save: Save,
 }
 
-/// A box of several lines in the code font, starting as `given` and handing on every change.
+/// A box in the code font, starting as `given` and handing on every change; `lines` is its least and greatest height.
 pub fn area(
     id: impl Into<SharedString>,
-    (given, placeholder): (&str, &'static str),
+    (given, placeholder, lines): (&str, &'static str, (usize, usize)),
     save: Save,
     window: &mut Window,
     cx: &mut Context<Shell>,
@@ -130,7 +130,9 @@ pub fn area(
     let shell = cx.weak_entity();
     let state = window.use_keyed_state(id.into(), cx, |window, cx| {
         let input = cx.new(|cx| {
-            let mut input = TextareaState::new(window, cx).auto_grow(4, 10).placeholder(placeholder);
+            let mut input = TextareaState::new(window, cx)
+                .auto_grow(lines.0, lines.1)
+                .placeholder(placeholder);
             input.set_value(given.to_string(), window, cx);
             input
         });

@@ -1,12 +1,16 @@
 //! The user's own agent files: Settings adds agents, removes them, and turns Drift's off and on again.
 //! The next turn, and the next `GET /workspaces/{id}/config`, read the files again.
 
+use std::sync::Arc;
+
 use axum::Json;
-use axum::extract::Path;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 
 use super::error::ApiError;
+use crate::Engine;
 use crate::config::agent_files::{self, AgentFileError, NewAgent};
+use crate::config::overrides::{OverrideError, SavedOverrides};
 
 impl From<AgentFileError> for ApiError {
     fn from(error: AgentFileError) -> Self {
@@ -42,4 +46,39 @@ pub(super) async fn disable(Path(name): Path<String>) -> Result<StatusCode, ApiE
 pub(super) async fn delete(Path(name): Path<String>) -> Result<StatusCode, ApiError> {
     agent_files::delete(&name)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+impl From<OverrideError> for ApiError {
+    fn from(error: OverrideError) -> Self {
+        let status = match &error {
+            OverrideError::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            _ => StatusCode::BAD_REQUEST,
+        };
+        Self::new(status, "override", error.to_string())
+    }
+}
+
+/// What Settings changed on each agent, by name: `prompt`, `model`, `tools`, `permissions` and `variant`.
+#[utoipa::path(get, path = "/agents/overrides", operation_id = "listAgentOverrides", responses((status = 200, body = std::collections::HashMap<String, serde_json::Value>)))]
+pub(super) async fn overrides(State(engine): State<Arc<Engine>>) -> Json<SavedOverrides> {
+    Json(engine.saved_agent_overrides())
+}
+
+/// Replaces what is changed on agent `name`, over whatever defines it, from its next turn on.
+#[utoipa::path(put, path = "/agents/{name}/override", operation_id = "saveAgentOverride", request_body = serde_json::Value, responses((status = 200, body = std::collections::HashMap<String, serde_json::Value>), (status = 400, body = super::error::ErrorBody)))]
+pub(super) async fn save_override(
+    State(engine): State<Arc<Engine>>,
+    Path(name): Path<String>,
+    Json(value): Json<serde_json::Value>,
+) -> Result<Json<SavedOverrides>, ApiError> {
+    Ok(Json(engine.save_agent_override(&name, Some(value))?))
+}
+
+/// Puts agent `name` back to its definition.
+#[utoipa::path(delete, path = "/agents/{name}/override", operation_id = "resetAgentOverride", responses((status = 200, body = std::collections::HashMap<String, serde_json::Value>)))]
+pub(super) async fn reset_override(
+    State(engine): State<Arc<Engine>>,
+    Path(name): Path<String>,
+) -> Result<Json<SavedOverrides>, ApiError> {
+    Ok(Json(engine.save_agent_override(&name, None)?))
 }

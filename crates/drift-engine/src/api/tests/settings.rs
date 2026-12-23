@@ -274,3 +274,40 @@ async fn the_shell_timeout_is_saved_and_an_impossible_one_changes_nothing() {
     assert_eq!(json_response(none).await["shellTimeoutMs"], 0);
     assert_eq!(harness.engine.shell_timeout(), None);
 }
+
+#[tokio::test]
+async fn an_agents_changes_are_applied_kept_over_a_restart_and_reset() {
+    let harness = harness().await;
+    let workspace = crate::platform::temp::test_run().join("drift-no-such-workspace");
+    let prompt = |engine: &std::sync::Arc<crate::Engine>| {
+        let config = engine.workspace_config(&workspace);
+        config.agent("plan").expect("a plan agent").prompt.clone()
+    };
+    let before = prompt(&harness.engine);
+    let change = harness
+        .put("/agents/plan/override")
+        .json(&json!({ "prompt": "Plan briefly." }));
+    assert_eq!(json_response(change).await["plan"]["prompt"], "Plan briefly.");
+    assert_eq!(prompt(&harness.engine), "Plan briefly.");
+
+    let refused = harness.put("/agents/plan/override").json(&json!({ "tools": [] }));
+    assert_eq!(response_status(refused).await, 400);
+    assert_eq!(
+        json_response(harness.get("/agents/overrides")).await,
+        json!({ "plan": { "prompt": "Plan briefly." } }),
+        "a refused change saves nothing"
+    );
+
+    let options = crate::Options {
+        file_credentials: true,
+        ..Default::default()
+    };
+    let reopened = crate::Engine::open_with(&harness.engine.data_dir, options).unwrap();
+    assert_eq!(prompt(&reopened), "Plan briefly.");
+
+    assert_eq!(
+        json_response(harness.delete("/agents/plan/override")).await,
+        json!({})
+    );
+    assert_eq!(prompt(&harness.engine), before);
+}

@@ -371,7 +371,13 @@ fn choice(form: &Form, field: &Field, choices: &[Choice], cx: &mut Context<Shell
 fn area(form: &Form, row: &Row, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let id = row.id;
     let save: fields::Save = Rc::new(move |shell, text, cx| shell.edit_plugin_row(id, |row| row.value = text, cx));
-    fields::area(format!("plugin-{}-{id}", form.name), (&row.value, ""), save, window, cx)
+    fields::area(
+        format!("plugin-{}-{id}", form.name),
+        (&row.value, "", (4, 10)),
+        save,
+        window,
+        cx,
+    )
 }
 
 /// A box for one side of `row`, masked while its secret is hidden.

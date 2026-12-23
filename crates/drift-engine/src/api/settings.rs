@@ -313,11 +313,11 @@ pub(super) struct ToolsQuery {
 }
 
 /// A tool an agent's `tools` list can name, as Settings offers it.
-#[derive(Serialize, ToSchema)]
-pub(super) struct ToolName {
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct ToolName {
     pub name: String,
     /// The MCP server it comes from; none for a built-in.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
 }
 

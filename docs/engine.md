@@ -18,8 +18,9 @@ uses it.
   (`drift-engined [--data-dir DIR] [--port N]`, data in `~/.local/share/drift` by default).
   With `--acp` it speaks the Agent Client Protocol on stdio instead, so an editor such as Zed
   drives Drift sessions ([acp.md](acp.md)).
-- Settings the shell keeps (agent overrides from Settings > Prompts, the shell time limit) are
-  handed to the engine at startup and on every change; everything else the engine owns.
+- The engine keeps the shell time limit and what Settings > Prompts changed on agents
+  (`config/overrides.rs`); the 2.x shell keeps its own copies and hands them over at startup and
+  on every change.
 
 ## Data
 

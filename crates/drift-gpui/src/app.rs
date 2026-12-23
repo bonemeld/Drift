@@ -747,7 +747,7 @@ impl Shell {
     }
 
     /// Reads the chosen workspace's agents again: its files may have changed since it was last chosen.
-    fn read_agents(&mut self, cx: &mut Context<Self>) {
+    pub fn read_agents(&mut self, cx: &mut Context<Self>) {
         let Some(workspace) = self.selected_workspace.clone() else {
             return;
         };

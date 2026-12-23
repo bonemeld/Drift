@@ -17,27 +17,27 @@ use crate::session::prompt;
 /// A replacement longer than this is refused; the prompt is sent with every request.
 const MAX_PROMPT_BYTES: usize = 64 * 1024;
 
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct BasePrompt {
+pub struct BasePrompt {
     /// `all` (every model, unless its family has its own) or a family: `codex`, `claude`, `gemini`, `default`.
     pub id: String,
     /// Drift's text; empty for `all`, which has none of its own.
     pub default: String,
     /// The user's replacement, when there is one.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom: Option<String>,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct BasePrompts {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct BasePrompts {
     pub prompts: Vec<BasePrompt>,
     /// Follows every base prompt, Drift's or the user's, and cannot be replaced: tools, `<system-reminder>`, the worktree, the answer's shape.
     pub shared: String,
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct PromptBody {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct PromptBody {
     pub text: String,
 }
 

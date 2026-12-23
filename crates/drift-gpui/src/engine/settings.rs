@@ -5,12 +5,15 @@ use drift_engine::api::bundles::{BundleEnabled, PartSwitch};
 use drift_engine::api::images::{BlobImage, ImageGenerationState, ImageKey};
 use drift_engine::api::lsp::{LspEnabled, LspServer};
 use drift_engine::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
-use drift_engine::api::settings::{EngineSettings, PluginConfig, PluginEnabled, SkillEnabled};
+use drift_engine::api::prompts::{BasePrompts, PromptBody};
+use drift_engine::api::settings::{EngineSettings, PluginConfig, PluginEnabled, SkillEnabled, ToolName};
 use drift_engine::api::websearch::{FullKey, SearchKey, WebSearchState};
 use drift_engine::browser::Kind;
 use drift_engine::browser::engines::EngineStatus;
 use drift_engine::browser::project::Credential;
+use drift_engine::config::agent_files::NewAgent;
 use drift_engine::config::bundles::{Bundle, InstallBundle};
+use drift_engine::config::overrides::SavedOverrides;
 use drift_engine::config::plugins::Install;
 use drift_engine::config::registry::PluginRegistry;
 use drift_engine::config::skills::{InstallPack, Pack, UserSkill};
@@ -42,6 +45,10 @@ fn engine_path(kind: Kind, what: &str) -> String {
 fn mcp_path(name: &str, what: &str, workspace: Option<&str>) -> String {
     let here = workspace.map_or_else(String::new, |id| format!("?workspace={}", encoded(id)));
     format!("/mcp/{}/{what}{here}", encoded(name))
+}
+
+fn agent_path(name: &str, what: &str) -> String {
+    format!("/agents/{}{what}", encoded(name))
 }
 
 fn grants_path(workspace: &str) -> String {
@@ -221,6 +228,56 @@ impl Client {
 
     pub async fn remove_browser_credential(&self, workspace: &str, name: &str) -> Result<Vec<Credential>, Error> {
         self.send(Method::DELETE, credential_path(workspace, name), None).await
+    }
+
+    pub async fn base_prompts(&self) -> Result<BasePrompts, Error> {
+        self.get("/prompts".into()).await
+    }
+
+    pub async fn save_base_prompt(&self, id: &str, text: String) -> Result<BasePrompts, Error> {
+        self.put(format!("/prompts/{}", encoded(id)), &PromptBody { text })
+            .await
+    }
+
+    /// Goes back to Drift's own text.
+    pub async fn reset_base_prompt(&self, id: &str) -> Result<BasePrompts, Error> {
+        self.send(Method::DELETE, format!("/prompts/{}", encoded(id)), None)
+            .await
+    }
+
+    /// What Settings changed on each agent, by name.
+    pub async fn agent_overrides(&self) -> Result<SavedOverrides, Error> {
+        self.get("/agents/overrides".into()).await
+    }
+
+    /// Replaces everything changed on an agent.
+    pub async fn save_agent_override(&self, name: &str, changes: &serde_json::Value) -> Result<SavedOverrides, Error> {
+        self.put(agent_path(name, "/override"), changes).await
+    }
+
+    pub async fn reset_agent_override(&self, name: &str) -> Result<SavedOverrides, Error> {
+        self.send(Method::DELETE, agent_path(name, "/override"), None).await
+    }
+
+    /// Writes a new agent's file.
+    pub async fn create_agent(&self, agent: &NewAgent) -> Result<(), Error> {
+        self.post("/agents".into(), agent).await
+    }
+
+    /// Turns an agent off in every workspace, with a file that says so.
+    pub async fn disable_agent(&self, name: &str) -> Result<(), Error> {
+        self.post(agent_path(name, "/disable"), &()).await
+    }
+
+    /// Deletes the user's file for an agent, whether it defines it or turns it off.
+    pub async fn delete_agent_file(&self, name: &str) -> Result<(), Error> {
+        self.send(Method::DELETE, agent_path(name, ""), None).await
+    }
+
+    /// Every tool an agent could be given, with the workspace's servers' own.
+    pub async fn tool_names(&self, workspace: Option<&str>) -> Result<Vec<ToolName>, Error> {
+        let query = workspace.map_or_else(String::new, |id| format!("?workspace={}", encoded(id)));
+        self.get(format!("/tools{query}")).await
     }
 
     /// The rules every workspace follows, in the order they are checked.

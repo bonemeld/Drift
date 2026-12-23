@@ -1,13 +1,104 @@
 //! The user's per-agent choices from Settings, applied over whatever defines the agent.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use serde_json::Value;
 
 use super::{Config, parse_model};
+use crate::Engine;
 use crate::session::types::ModelRef;
 
-/// Exactly what Settings may change on an agent; the shell refuses to store any other field.
+const OVERRIDES_KEY: &str = "agentOverrides";
+const MAX_OVERRIDES: usize = 128;
+const MAX_OVERRIDE_BYTES: usize = 256 * 1024;
+
+/// Each agent's changed fields as Settings saved them, by agent name.
+pub type SavedOverrides = BTreeMap<String, Value>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum OverrideError {
+    #[error("an agent's changes are an object of prompt, model, tools, permissions and variant")]
+    NotObject,
+    #[error("{0} must be text")]
+    NotText(&'static str),
+    #[error("tools must list one or more tool names")]
+    InvalidTools,
+    #[error("{0}")]
+    Invalid(String),
+    #[error("an agent's changes hold at most {} KB", MAX_OVERRIDE_BYTES / 1024)]
+    TooLarge,
+    #[error("Drift keeps changes to at most {MAX_OVERRIDES} agents")]
+    TooMany,
+    #[error(transparent)]
+    Store(#[from] rusqlite::Error),
+}
+
+/// Refuses what would be ignored when applied, so nothing is saved that does nothing.
+fn check(value: &Value) -> Result<(), OverrideError> {
+    let fields = value.as_object().ok_or(OverrideError::NotObject)?;
+    if value.to_string().len() > MAX_OVERRIDE_BYTES {
+        return Err(OverrideError::TooLarge);
+    }
+    let texts = ["prompt", "model", "variant"];
+    if let Some(field) = texts
+        .into_iter()
+        .find(|field| fields.get(*field).is_some_and(|value| !value.is_string()))
+    {
+        return Err(OverrideError::NotText(field));
+    }
+    let names = |tools: &Value| {
+        tools
+            .as_array()
+            .is_some_and(|names| !names.is_empty() && names.iter().all(Value::is_string))
+    };
+    if fields.get("tools").is_some_and(|tools| !names(tools)) {
+        return Err(OverrideError::InvalidTools);
+    }
+    match AgentOverride::from_json(value).problem {
+        Some(problem) => Err(OverrideError::Invalid(problem)),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn parsed(saved: &SavedOverrides) -> HashMap<String, AgentOverride> {
+    saved
+        .iter()
+        .map(|(name, value)| (name.clone(), AgentOverride::from_json(value)))
+        .collect()
+}
+
+impl Engine {
+    pub fn saved_agent_overrides(&self) -> SavedOverrides {
+        self.store.setting(OVERRIDES_KEY).ok().flatten().unwrap_or_default()
+    }
+
+    /// Saves what the user changed on agent `name`, or with none puts it back; its next turn follows.
+    pub fn save_agent_override(
+        self: &Arc<Self>,
+        name: &str,
+        value: Option<Value>,
+    ) -> Result<SavedOverrides, OverrideError> {
+        let mut saved = self.saved_agent_overrides();
+        match value {
+            Some(value) => {
+                check(&value)?;
+                saved.insert(name.to_string(), value);
+            }
+            None => {
+                saved.remove(name);
+            }
+        }
+        if saved.len() > MAX_OVERRIDES {
+            return Err(OverrideError::TooMany);
+        }
+        self.store.set_setting(OVERRIDES_KEY, &saved)?;
+        self.set_agent_overrides(parsed(&saved));
+        Ok(saved)
+    }
+}
+
+/// Exactly what Settings may change on an agent; the engine refuses to store any other field.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentOverride {
     pub model: Option<ModelPin>,
@@ -120,6 +211,15 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn changes_that_would_do_nothing_are_refused() {
+        let refused = |value: Value| check(&value).is_err();
+        assert!(refused(json!("build")) && refused(json!({ "temperature": 1 })));
+        assert!(refused(json!({ "prompt": 1 })) && refused(json!({ "tools": [] })));
+        assert!(refused(json!({ "permissions": [{ "kind": "bash" }] })));
+        assert!(!refused(json!({ "model": "", "tools": ["*"], "permissions": [] })));
+    }
 
     #[test]
     fn settings_pin_clear_and_replace_agent_fields() {
