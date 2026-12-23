@@ -23,6 +23,8 @@ pub struct Look {
     pub placeholder: SharedString,
     pub code: bool,
     pub masked: bool,
+    /// What a draft starts with.
+    pub start: SharedString,
 }
 
 /// `input` drawn as a field let into the panel.
@@ -41,9 +43,13 @@ pub fn boxed(input: &Entity<InputState>, look: &Look) -> AnyElement {
 }
 
 fn typed(look: &Look, window: &mut Window, cx: &mut Context<InputState>) -> InputState {
-    InputState::new(window, cx)
+    let mut input = InputState::new(window, cx)
         .masked(look.masked)
-        .placeholder(look.placeholder.clone())
+        .placeholder(look.placeholder.clone());
+    if !look.start.is_empty() {
+        input.set_value(look.start.clone(), window, cx);
+    }
+    input
 }
 
 struct Saved {
@@ -119,7 +125,11 @@ pub fn text(input: &Entity<InputState>, cx: &App) -> String {
 }
 
 pub fn clear(input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
-    input.update(cx, |input, cx| input.set_value("", window, cx));
+    fill(input, "", window, cx);
+}
+
+pub fn fill(input: &Entity<InputState>, text: &str, window: &mut Window, cx: &mut App) {
+    input.update(cx, |input, cx| input.set_value(text.to_string(), window, cx));
 }
 
 /// What a form's button does, and Enter in any of its boxes.

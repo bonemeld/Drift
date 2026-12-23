@@ -25,15 +25,15 @@ use crate::browser::{BrowserProject, BrowserRecord, Frame, Kind, Notice, ViewInp
 /// A workspace's browser setup as Settings shows it: its drift.json section and its stored sign-ins.
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct WorkspaceBrowser {
+pub struct WorkspaceBrowser {
     pub project: BrowserProject,
     pub credentials: Vec<Credential>,
 }
 
 /// A sign-in to store; a password left out keeps the stored one.
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct CredentialInput {
+pub struct CredentialInput {
     pub user: String,
     #[serde(default)]
     pub domain: String,
@@ -42,8 +42,8 @@ pub(super) struct CredentialInput {
 }
 
 /// Where an engine's program is, set by hand; empty goes back to finding it.
-#[derive(Deserialize, ToSchema)]
-pub(super) struct EnginePath {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct EnginePath {
     pub path: Option<String>,
 }
 

@@ -5,8 +5,8 @@ use std::rc::Rc;
 use drift_engine::api::images::{ImageGenerationState, ImageKey};
 use drift_engine::imagegen::{ImageGeneration, ImageProvider, Payment};
 use gpui_kit::{
-    AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div,
+    AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    div,
 };
 
 use super::fields::{self, Look};
@@ -38,14 +38,6 @@ impl Shell {
         let client = self.client.clone();
         let key = ImageKey { provider, key };
         self.ask(async move { client.set_image_key(&key).await }, take, cx);
-    }
-}
-
-fn one_of(options: Vec<(SharedString, SharedString)>, selected: &str) -> Dropdown {
-    Dropdown {
-        options,
-        selected: vec![selected.to_string().into()],
-        label: None,
     }
 }
 
@@ -133,7 +125,7 @@ fn provider_row(state: &ImageGenerationState, chosen: Option<&ImageProvider>, cx
         ("drift.settings.imageGeneration.provider.title", provider_note(chosen)),
         Dropdown {
             label: chosen.map(|provider| provider.name.clone().into()),
-            ..one_of(options, &state.settings.provider)
+            ..Dropdown::one(options, state.settings.provider.clone())
         },
         Rc::new(move |key| ImageGeneration {
             provider: key.into(),
@@ -191,7 +183,7 @@ fn provider_rows(
             "drift.settings.imageGeneration.size.title",
             t("drift.settings.imageGeneration.size.description").into(),
         ),
-        one_of(sizes.collect(), &settings.size),
+        Dropdown::one(sizes.collect(), settings.size.clone()),
         Rc::new(move |key| ImageGeneration {
             size: key.into(),
             ..kept.clone()
@@ -214,7 +206,7 @@ fn payment_row(settings: &ImageGeneration, cx: &mut Context<Shell>) -> AnyElemen
             "drift.settings.imageGeneration.payFirst.title",
             t("drift.settings.imageGeneration.payFirst.description").into(),
         ),
-        one_of(
+        Dropdown::one(
             vec![
                 ("plan".into(), t("drift.settings.imageGeneration.payFirst.plan").into()),
                 (
@@ -330,7 +322,7 @@ fn model_row(
     picked(
         "image-model",
         (title, t("drift.settings.imageGeneration.model.description").into()),
-        one_of(provider.models.iter().map(named).collect(), selected),
+        Dropdown::one(provider.models.iter().map(named).collect(), selected.clone()),
         Rc::new(move |key| set(key.to_string())),
         cx,
     )

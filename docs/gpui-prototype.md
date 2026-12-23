@@ -196,6 +196,7 @@ composer, and nothing else.
 - Ctrl+Shift+E puts the keyboard in the sidebar: arrows walk it, Left and Right fold and open, Enter opens, F2 renames, Delete archives.
 - Ctrl with plus, minus and 0 zooms the interface. Appearance sets that and the text size of each area, icon size and how round corners are. Views give design sizes to `px`, `text_px`, `icon_px` and `corner_px` in `design/scale.rs`, never to GPUI's own `px`.
 - Settings > Execution (`settings/tools.rs`, `websearch.rs`, `images.rs`): background commands and their time limit, which the engine now keeps itself (`shellTimeoutMs`), subagent limits, resumed turns, prompt cache warming, tool loading, web search keys and image generation. Text boxes there come from `settings/fields.rs`: a saved one saves on Enter or when it is left, a draft waits for its button. Rows that open come from `settings/panel.rs`.
+- Settings > Browser (`settings/browser.rs`): the browser tool and how it starts, each browser with its download and path, and the open workspace's drift.json setup and stored sign-ins.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

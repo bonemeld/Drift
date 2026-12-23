@@ -140,11 +140,7 @@ fn provider_row(state: &WebSearchState, cx: &mut Context<Shell>) -> AnyElement {
         .chain(state.providers.iter().map(named))
         .chain([("off".into(), t("drift.settings.webSearch.off").into())])
         .collect();
-    let dropdown = Dropdown {
-        options,
-        selected: vec![state.settings.provider.clone().into()],
-        label: None,
-    };
+    let dropdown = Dropdown::one(options, state.settings.provider.clone());
     let order = state.settings.order.clone();
     rows::row(
         "web-search",

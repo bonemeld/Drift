@@ -3,6 +3,7 @@
 
 mod accounts;
 mod appearance;
+mod browser;
 mod code;
 mod connect;
 mod fields;
@@ -43,6 +44,7 @@ pub enum Section {
     Notifications,
     Shortcuts,
     Tools,
+    Browser,
     Providers,
     Usage,
 }
@@ -56,6 +58,7 @@ impl Section {
             Self::Notifications => "drift.settings.notifications",
             Self::Shortcuts => "settings.tab.shortcuts",
             Self::Tools => "drift.settings.execution",
+            Self::Browser => "drift.settings.browser.title",
             Self::Providers => "settings.providers.title",
             Self::Usage => "drift.usage.title",
         }
@@ -69,6 +72,7 @@ impl Section {
             Self::Notifications => "icons/bell.svg",
             Self::Shortcuts => "icons/keyboard.svg",
             Self::Tools => "icons/wrench.svg",
+            Self::Browser => "icons/globe.svg",
             Self::Providers => "icons/cpu.svg",
             Self::Usage => "icons/gauge.svg",
         }
@@ -89,7 +93,7 @@ const GROUPS: [(&str, &[Section]); 2] = [
     ),
     (
         "settings.section.server",
-        &[Section::Tools, Section::Providers, Section::Usage],
+        &[Section::Tools, Section::Browser, Section::Providers, Section::Usage],
     ),
 ];
 
@@ -108,6 +112,7 @@ pub struct Settings {
     /// The shell timeout is being typed rather than picked.
     custom_timeout: bool,
     web: websearch::Web,
+    browser: browser::Browser,
     images: Option<drift_engine::api::images::ImageGenerationState>,
 }
 
@@ -123,6 +128,7 @@ impl Shell {
             unfolded: HashSet::new(),
             custom_timeout: false,
             web: websearch::Web::default(),
+            browser: browser::Browser::default(),
             images: None,
         };
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
@@ -150,6 +156,10 @@ impl Shell {
             Section::Tools => {
                 self.read_web_search(cx);
                 self.read_image_generation(cx);
+            }
+            Section::Browser => {
+                self.read_browser_engines(cx);
+                self.read_workspace_browser(cx);
             }
             _ => {}
         }
@@ -199,6 +209,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         Section::Notifications => notifications::render(shell, cx),
         Section::Shortcuts => shortcuts::render(shell, settings.capture.as_ref(), cx),
         Section::Tools => tools::render(settings, window, cx),
+        Section::Browser => browser::render(shell, settings, window, cx),
         Section::Providers => providers::render(shell, &settings.providers, cx),
         Section::Usage => usage::render(shell, cx),
     };

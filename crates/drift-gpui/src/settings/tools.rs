@@ -37,12 +37,7 @@ const TAGS: &str = "tag-limits";
 type Set<T> = fn(T) -> EngineSettings;
 
 fn picker(id: &str, options: Vec<(SharedString, SharedString)>, selected: String) -> (SharedString, Dropdown) {
-    let dropdown = Dropdown {
-        options,
-        selected: vec![selected.into()],
-        label: None,
-    };
-    (format!("{id}-picker").into(), dropdown)
+    (format!("{id}-picker").into(), Dropdown::one(options, selected))
 }
 
 fn numbers<T: ToString>(numbers: impl IntoIterator<Item = T>) -> Vec<(SharedString, SharedString)> {

@@ -7,7 +7,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use drift_engine::browser::{BrowserRecord, BrowserState, Frame, KeyInput, MouseInput, Notice, PageRecord, ViewInput};
+use drift_engine::browser::{
+    BrowserRecord, BrowserState, Frame, KeyInput, Kind, MouseInput, Notice, PageRecord, ViewInput,
+};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, CursorStyle, Entity, FocusHandle,
@@ -548,7 +550,7 @@ impl Shell {
                             .size(icon_px(14.))
                             .text_color(color::ink_faint()),
                     )
-                    .child(engine_label(record)),
+                    .child(engine_label(record.engine)),
             )
             .child(
                 div()
@@ -887,19 +889,13 @@ fn decode(frame: Arc<Frame>, renderer: gpui_kit::SvgRenderer) -> Option<Shown> {
     })
 }
 
-fn engine_label(record: &BrowserRecord) -> String {
-    match serde_json::to_value(record.engine)
-        .ok()
-        .and_then(|kind| kind.as_str().map(str::to_string))
-    {
-        Some(kind) if kind == "ie" => t("drift.settings.browser.engine.ie").into(),
-        Some(kind) => {
-            let mut letters = kind.chars();
-            letters
-                .next()
-                .map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
-        }
-        None => String::new(),
+pub fn engine_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Chrome => "Chrome",
+        Kind::Edge => "Edge",
+        Kind::Firefox => "Firefox",
+        Kind::Camoufox => "Camoufox",
+        Kind::Ie => t("drift.settings.browser.engine.ie"),
     }
 }
 

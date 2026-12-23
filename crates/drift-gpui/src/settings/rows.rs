@@ -32,20 +32,35 @@ pub fn field<E: gpui_kit::Styled>(control: E) -> E {
 }
 
 /// A plain button with an edge that shows on the panel.
-pub fn button(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
-    control::button(id, label, control::Tone::Plain).border_color(color::edge_strong())
+pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Stateful<Div> {
+    control::button(id.into(), label, control::Tone::Plain).border_color(color::edge_strong())
 }
 
 /// A titled block of rows.
 pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyElement>) -> AnyElement {
+    group_with(title, None, rows)
+}
+
+/// A titled block of rows with a control beside its title.
+pub fn group_with(
+    title: impl Into<SharedString>,
+    action: Option<AnyElement>,
+    rows: impl IntoIterator<Item = AnyElement>,
+) -> AnyElement {
+    let heading = div()
+        .text_size(text_px(10.9))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color::ink_faint())
+        .child(title.into().to_uppercase());
     div()
         .child(
             div()
+                .flex()
+                .items_center()
+                .justify_between()
                 .mb(px(6.))
-                .text_size(text_px(10.9))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color::ink_faint())
-                .child(title.into().to_uppercase()),
+                .child(heading)
+                .children(action),
         )
         .child(
             div()
@@ -128,6 +143,17 @@ pub struct Dropdown {
     pub options: Vec<(SharedString, SharedString)>,
     pub selected: Vec<SharedString>,
     pub label: Option<SharedString>,
+}
+
+impl Dropdown {
+    /// One choice of several, showing the chosen one's label.
+    pub fn one(options: Vec<(SharedString, SharedString)>, selected: impl Into<SharedString>) -> Self {
+        Self {
+            options,
+            selected: vec![selected.into()],
+            label: None,
+        }
+    }
 }
 
 pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell>) -> AnyElement {

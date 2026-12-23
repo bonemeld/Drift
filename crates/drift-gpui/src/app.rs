@@ -993,6 +993,11 @@ impl Shell {
         self.workspaces.iter().find(|entry| entry.info.id == id)
     }
 
+    pub fn selected_workspace_name(&self) -> Option<String> {
+        self.workspace(self.selected_workspace.as_deref()?)
+            .map(|entry| entry.info.name.clone())
+    }
+
     pub fn open_session(&self, cx: &Context<Self>) -> Option<String> {
         self.transcript.read(cx).session_id().map(str::to_string)
     }
