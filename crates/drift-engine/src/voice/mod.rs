@@ -1,5 +1,5 @@
-//! Cloud speech for Settings > Voice: a dictated phrase or a reply's prose sent to the provider the user picked,
-//! with the key saved here. A failure is reported as it is; no other provider is tried in its place.
+//! Speech for Settings > Voice: a dictated phrase transcribed on this computer, or a phrase or a reply's prose sent
+//! to the provider the user picked, with the key saved here. A failure is reported as it is; no other provider is tried in its place.
 
 use std::time::Duration;
 
@@ -9,10 +9,13 @@ use utoipa::ToSchema;
 
 use crate::Engine;
 
+mod local;
 mod speech;
 mod transcribe;
 mod voices;
 
+pub(crate) use local::Downloads;
+pub use local::{LOCAL, LocalModel, LocalVoice, ModelDownload};
 pub use voices::{SpeechVoice, VoiceGroup};
 
 /// Whisper's rate, which the webview records at; cloud providers are sent the same samples as a WAV.
@@ -64,7 +67,7 @@ pub const PROVIDERS: &[Provider] = &[
 ];
 
 /// A provider as Settings > Voice lists it.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceProvider {
     pub id: String,
@@ -75,11 +78,14 @@ pub struct VoiceProvider {
     pub key: Option<String>,
 }
 
-/// One dictated phrase for a cloud provider.
-#[derive(Clone, Debug, Deserialize, ToSchema)]
+/// One dictated phrase for a provider, `local` being this computer.
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcription {
     pub provider: String,
+    /// The speech model this computer uses.
+    #[serde(default)]
+    pub model: Option<String>,
     /// 16 kHz mono 16-bit little-endian samples, base64.
     pub audio: String,
     /// An ISO 639-1 code; left out or `auto`, the provider detects the language.
@@ -91,7 +97,7 @@ pub struct Transcription {
 }
 
 /// One piece of a reply to speak.
-#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Speech {
     pub provider: String,
@@ -101,7 +107,7 @@ pub struct Speech {
     pub voice: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpokenAudio {
     /// The audio file, base64.
@@ -169,6 +175,11 @@ pub(crate) struct Phrase {
 }
 
 impl Phrase {
+    /// Whisper leans toward words it is told of beforehand.
+    pub(super) fn prompt(&self) -> Option<String> {
+        (!self.keyterms.is_empty()).then(|| format!("Vocabulary: {}.", self.keyterms.join(", ")))
+    }
+
     fn from_request(request: &Transcription) -> Result<Self, VoiceError> {
         let samples = base64::engine::general_purpose::STANDARD
             .decode(&request.audio)
@@ -276,6 +287,10 @@ impl Engine {
 
     /// Transcribes one phrase with the provider asked for; its failure is the answer, never another provider's text.
     pub async fn voice_transcribe(&self, request: &Transcription) -> Result<String, VoiceError> {
+        if request.provider == LOCAL {
+            let model = request.model.as_deref().unwrap_or_default();
+            return self.transcribe_locally(model, &Phrase::from_request(request)?).await;
+        }
         let (provider, key) = self.voice_route(&request.provider, false)?;
         let phrase = Phrase::from_request(request)?;
 

@@ -114,6 +114,8 @@ pub struct Engine {
     pub browsers: browser::Browsers,
     /// Engines Drift is downloading for the browser tool.
     pub(crate) browser_downloads: browser::engines::Downloads,
+    /// The speech model being fetched.
+    voice_downloads: voice::Downloads,
     /// Language servers per project root, started when a file one handles is read or written.
     pub lsp: lsp::Servers,
     /// The user's plugins, loaded at start and on request.
@@ -205,6 +207,7 @@ impl Engine {
             processes: Default::default(),
             browsers: Default::default(),
             browser_downloads: Default::default(),
+            voice_downloads: Default::default(),
             lsp: Default::default(),
             hooks: Default::default(),
             search_routing: Default::default(),

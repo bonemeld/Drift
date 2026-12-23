@@ -32,7 +32,7 @@ mod search;
 pub mod sessions;
 pub mod settings;
 mod storage;
-mod voice;
+pub mod voice;
 pub mod websearch;
 pub mod workspaces;
 
@@ -63,6 +63,7 @@ fn documented() -> OpenApiRouter<Arc<Engine>> {
         .merge(registry_routes())
         .merge(storage_routes())
         .merge(media_routes())
+        .merge(voice_routes())
         .merge(plugin_routes())
         .merge(skill_routes())
         .merge(bundle_routes())
@@ -150,7 +151,7 @@ fn storage_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(storage::compact))
 }
 
-/// Image generation and voice: settings, keys, and the requests they make.
+/// Image generation: settings, keys, and the images made.
 fn media_routes() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::new()
         .routes(routes!(images::get, images::put))
@@ -158,11 +159,18 @@ fn media_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(images::blob))
         .routes(routes!(images::favicon))
         .routes(routes!(images::picture))
+}
+
+/// Dictation and speech: keys, the requests they make, and transcription on this computer.
+fn voice_routes() -> OpenApiRouter<Arc<Engine>> {
+    OpenApiRouter::new()
         .routes(routes!(voice::get))
         .routes(routes!(voice::set_key, voice::remove_key))
         .routes(routes!(voice::transcribe))
         .routes(routes!(voice::speak))
         .routes(routes!(voice::voices))
+        .routes(routes!(voice::local))
+        .routes(routes!(voice::download_model, voice::remove_model))
 }
 
 fn plugin_routes() -> OpenApiRouter<Arc<Engine>> {

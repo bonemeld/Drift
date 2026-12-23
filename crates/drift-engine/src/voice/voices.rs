@@ -1,6 +1,6 @@
 //! The voices a speech provider offers the account behind a key, for Settings > Voice to list.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
@@ -10,7 +10,7 @@ use super::{Provider, VoiceError, answer_json};
 const MAX_PAGES: usize = 10;
 
 /// Where a voice comes from, as ElevenLabs sorts its voices.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum VoiceGroup {
     /// The provider's own premade voices.
@@ -23,7 +23,7 @@ pub enum VoiceGroup {
     Workspace,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct SpeechVoice {
     pub id: String,
     pub name: String,

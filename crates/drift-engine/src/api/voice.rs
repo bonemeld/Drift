@@ -1,24 +1,24 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::Engine;
-use crate::voice::{Speech, SpeechVoice, SpokenAudio, Transcription, VoiceError, VoiceProvider};
+use crate::voice::{LocalVoice, Speech, SpeechVoice, SpokenAudio, Transcription, VoiceError, VoiceProvider};
 
 /// Settings > Voice: the cloud providers and which have a key, shown by its last characters.
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct VoiceState {
+pub struct VoiceState {
     pub providers: Vec<VoiceProvider>,
 }
 
-#[derive(Serialize, ToSchema)]
-pub(super) struct Transcript {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Transcript {
     pub text: String,
 }
 
@@ -44,8 +44,8 @@ pub(super) async fn get(State(engine): State<Arc<Engine>>) -> Json<VoiceState> {
     state(&engine)
 }
 
-#[derive(Deserialize, ToSchema)]
-pub(super) struct VoiceKey {
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct VoiceKey {
     pub provider: String,
     pub key: String,
 }
@@ -62,7 +62,7 @@ pub(super) async fn set_key(
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
-pub(super) struct ProviderParam {
+pub struct ProviderParam {
     pub provider: String,
 }
 
@@ -76,7 +76,7 @@ pub(super) async fn remove_key(
     Ok(state(&engine))
 }
 
-/// Transcribes one dictated phrase with the cloud provider named; a failure names why and tries no other.
+/// Transcribes one dictated phrase with the provider named, `local` being this computer; a failure names why and tries no other.
 #[utoipa::path(post, path = "/voice/transcribe", operation_id = "transcribeSpeech", request_body = Transcription, responses((status = 200, body = Transcript)))]
 pub(super) async fn transcribe(
     State(engine): State<Arc<Engine>>,
@@ -103,4 +103,32 @@ pub(super) async fn voices(
     Query(query): Query<ProviderParam>,
 ) -> Result<Json<Vec<SpeechVoice>>, ApiError> {
     Ok(Json(engine.speech_voices(&query.provider).await?))
+}
+
+/// Transcription on this computer: whether it can, its models, and the one being downloaded.
+#[utoipa::path(get, path = "/voice/local", operation_id = "localVoice", responses((status = 200, body = LocalVoice)))]
+pub(super) async fn local(State(engine): State<Arc<Engine>>) -> Json<LocalVoice> {
+    Json(engine.local_voice())
+}
+
+/// Starts downloading a speech model.
+#[utoipa::path(post, path = "/voice/local/{model}", operation_id = "downloadVoiceModel", params(("model" = String, Path)), responses((status = 200, body = LocalVoice)))]
+pub(super) async fn download_model(
+    State(engine): State<Arc<Engine>>,
+    Path(model): Path<String>,
+) -> Result<Json<LocalVoice>, ApiError> {
+    engine.download_voice_model(&model)?;
+
+    Ok(Json(engine.local_voice()))
+}
+
+/// Stops a speech model's download, or deletes the model.
+#[utoipa::path(delete, path = "/voice/local/{model}", operation_id = "removeVoiceModel", params(("model" = String, Path)), responses((status = 200, body = LocalVoice)))]
+pub(super) async fn remove_model(
+    State(engine): State<Arc<Engine>>,
+    Path(model): Path<String>,
+) -> Result<Json<LocalVoice>, ApiError> {
+    engine.remove_voice_model(&model)?;
+
+    Ok(Json(engine.local_voice()))
 }

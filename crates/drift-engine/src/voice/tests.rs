@@ -386,6 +386,7 @@ async fn keys_are_saved_shown_by_their_last_four_and_required() {
     let engine = engine();
     let request = Transcription {
         provider: "groq".into(),
+        model: None,
         audio: base64::engine::general_purpose::STANDARD.encode([1, 0]),
         language: Some("auto".into()),
         keyterms: Vec::new(),
@@ -434,6 +435,7 @@ async fn requests_the_provider_cannot_take_are_refused_before_sending() {
 
     let silent = Transcription {
         provider: "groq".into(),
+        model: None,
         audio: String::new(),
         language: None,
         keyterms: Vec::new(),
@@ -448,6 +450,7 @@ async fn requests_the_provider_cannot_take_are_refused_before_sending() {
 fn a_phrase_becomes_a_16_khz_wav_and_auto_means_detect() {
     let request = Transcription {
         provider: "openai".into(),
+        model: None,
         audio: base64::engine::general_purpose::STANDARD.encode([1, 0, 2, 0]),
         language: Some("auto".into()),
         keyterms: vec![" Drift ".into(), " ".into()],

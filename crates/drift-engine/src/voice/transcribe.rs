@@ -59,12 +59,11 @@ async fn openai(key: &str, phrase: &Phrase, base: Option<&str>) -> Result<String
 
 /// Groq serves whisper, which biases toward a prompt rather than a word list.
 async fn groq(key: &str, phrase: &Phrase, base: Option<&str>) -> Result<String, VoiceError> {
-    let prompt = (!phrase.keyterms.is_empty()).then(|| format!("Vocabulary: {}.", phrase.keyterms.join(", ")));
     let form = Form::new()
         .text("model", "whisper-large-v3-turbo")
         .text("response_format", "json")
         .texts("language", &phrase.language)
-        .texts("prompt", &prompt)
+        .texts("prompt", &phrase.prompt())
         .file("file", "phrase.wav", "audio/wav", &phrase.wav);
     let request = crate::llm::http::client()
         .post(url(base, "https://api.groq.com", "/openai/v1/audio/transcriptions"))
