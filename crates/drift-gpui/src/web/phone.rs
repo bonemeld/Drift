@@ -2,6 +2,7 @@
 //! things while it is out of sight, or a browser, whose own notifications it uses.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use drift_types::alert::{Kind, WORDS};
 use drift_types::remote::{Device, Handed, Look, Watch};
@@ -40,6 +41,8 @@ thread_local! {
     static LOOK: RefCell<Option<Look>> = const { RefCell::new(None) };
     /// Where a notification that was clicked says which conversation it was of.
     static OPENS: RefCell<Option<UnboundedSender<Handed>>> = const { RefCell::new(None) };
+    /// The browser's notifications by the conversation each is of.
+    static SHOWN: RefCell<BTreeMap<String, Notification>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 fn post(path: &'static str, body: &impl Serialize) {
@@ -152,6 +155,14 @@ pub fn notify(_: &super::Host, notification: SystemNotification, _: &Context<She
         OPENS.with_borrow(|opens| opens.as_ref().map(|opens| opens.send(handed).ok()));
     });
     shown.set_onclick(Some(clicked.unchecked_ref()));
+    SHOWN.with_borrow_mut(|all| all.insert(notification.tag.to_string(), shown));
+}
+
+/// Takes back what the browser still shows of a conversation; the phone app takes back its own.
+pub fn unnotify(_: &super::Host, session: &str, _: &Context<Shell>) {
+    if let Some(shown) = SHOWN.with_borrow_mut(|all| all.remove(session)) {
+        shown.close();
+    }
 }
 
 /// What the browser or the phone needs before it tells the user anything, over the switches of what it tells.

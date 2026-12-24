@@ -30,7 +30,7 @@ use crate::engine::Client;
 use crate::i18n::t;
 use crate::prefs::Prefs;
 
-pub use phone::{lock_row, notice_rows, notify};
+pub use phone::{lock_row, notice_rows, notify, unnotify};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

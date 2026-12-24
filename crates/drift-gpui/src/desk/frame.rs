@@ -313,6 +313,12 @@ pub fn notify(host: &Host, mut notification: gpui_kit::SystemNotification, cx: &
     cx.show_system_notification(notification);
 }
 
+/// Takes back what the system still lists of a conversation.
+pub fn unnotify(host: &Host, session: &str, cx: &Context<Shell>) {
+    cx.dismiss_system_notification(&tag(host.switching.far.as_ref(), session))
+        .detach();
+}
+
 impl Host {
     /// The engine is another computer's, so its files are not here.
     pub fn elsewhere(&self) -> bool {

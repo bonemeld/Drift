@@ -17,7 +17,7 @@ pub mod sound;
 mod taskbar;
 mod update;
 
-pub use frame::{framed, heading, notify, tabs};
+pub use frame::{framed, heading, notify, tabs, unnotify};
 pub use linking::Linking;
 pub use remote::Remote;
 pub use update::{Offer, VERSION};

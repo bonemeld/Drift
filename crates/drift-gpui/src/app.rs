@@ -1014,6 +1014,11 @@ impl Shell {
             return cx.notify();
         }
         if self.attention.apply(&event) {
+            if let Event::PermissionReplied { session_id, .. } | Event::QuestionReplied { session_id, .. } = &event
+                && self.attention.waiting(session_id).is_none()
+            {
+                crate::host::unnotify(&self.host, session_id, cx);
+            }
             self.show_waiting(cx);
             return cx.notify();
         }
@@ -1172,6 +1177,7 @@ impl Shell {
         }
         let running = id.as_deref().is_some_and(|id| self.running.contains(id));
         if let Some(id) = &id {
+            crate::host::unnotify(&self.host, id, cx);
             self.visits.visit(id, self.selected_workspace.as_deref());
             self.read_queue(id.clone(), cx);
             self.read_work(id.clone(), cx);

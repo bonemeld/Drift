@@ -287,6 +287,8 @@ composer, and nothing else.
   box drawing; the device's draw emoji, Chinese, Japanese and Korean; and eighteen more scripts (`fonts/scripts`, 16
   to 400 KB each) are fetched from whoever served the page the first time one is shown (`web/fonts.rs`). Licenses are
   in `fonts/OFL.txt`; Cascadia Code goes by Drift Code there, as its license asks of a cut copy.
+- Notifications are taken back: once the last request of a conversation is answered, or the conversation is opened,
+  what Windows or the browser still lists of it goes.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
