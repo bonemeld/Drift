@@ -42,10 +42,14 @@ pub(super) fn replace(source: &str, old: &str, new: &str, replace_all: bool) -> 
         (places, false) => return Err(Refusal::Ambiguous(places)),
     };
     let count = found.len();
-    let mut text = source.to_string();
-    for (range, with) in found.into_iter().rev() {
-        text.replace_range(range, &with);
+    let mut text = String::with_capacity(source.len());
+    let mut copied = 0;
+    for (range, with) in found {
+        text.push_str(&source[copied..range.start]);
+        text.push_str(&with);
+        copied = range.end;
     }
+    text.push_str(&source[copied..]);
     if text == source {
         return Err(Refusal::Unchanged { endings_only });
     }
