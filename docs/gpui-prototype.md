@@ -274,6 +274,8 @@ composer, and nothing else.
   others. `--stage splash|splash-out` draws the splash.
 - The Solid phone pages are gone: the phone app and the browser both run the app itself, so `app.html` and `src/app`'s
   pages went, and `docs/voice.md` describes 3.0's dictation and reading aloud.
+- Every language has every string 3.0 added, and each has its own order for a day, month and year
+  (`common.date.short`, `common.date.long`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

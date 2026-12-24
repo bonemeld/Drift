@@ -85,6 +85,8 @@ export const dict = {
     "common.month.short.oct": "Oct",
     "common.month.short.nov": "Nov",
     "common.month.short.dec": "Dec",
+    "common.date.short": "{{day}} {{month}}",
+    "common.date.long": "{{day}} {{month}} {{year}}",
     "common.time.hoursAgo.short": "{{count}}h ago",
     "common.time.justNow": "Just now",
     "common.time.minutesAgo.short": "{{count}}m ago",
