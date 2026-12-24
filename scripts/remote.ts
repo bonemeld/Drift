@@ -117,6 +117,8 @@ function fetchSccache() {
 
 /** What every build on the remote starts with: its own cache and target, and a priority the machine's own work beats. */
 const environment = [
+    // GPUI compiles its shaders with the Windows SDK's compiler.
+    "$env:GPUI_FXC_PATH = (Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/fxc.exe' | Select-Object -Last 1).FullName",
     "(Get-Process -Id $PID).PriorityClass = 'BelowNormal'",
     `Set-Location ${remote}/src`,
     // Inside the checkout, where the conformance tests look for drift-engined; git leaves it alone.
@@ -162,12 +164,11 @@ if (job !== "run") {
     sendNode();
 }
 const native = "crates/drift-gpui";
-/** The native app has a target of its own, and GPUI compiles its shaders with the Windows SDK's compiler. */
+/** The native app has a target of its own. */
 const releaseSteps = [
     "& $env:USERPROFILE/.bun/bin/bun.exe install --frozen-lockfile --silent",
     `Set-Location ${native}`,
     `$env:CARGO_TARGET_DIR = '${remote}/src/${native}/target'`,
-    "$env:GPUI_FXC_PATH = (Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/fxc.exe' | Select-Object -Last 1).FullName",
     "cmd /c 'cargo build --release --locked 2>&1'",
     "if ($LASTEXITCODE -eq 0) { cmd /c '%USERPROFILE%\\.bun\\bin\\bun.exe x tauri bundle 2>&1' }",
 ];

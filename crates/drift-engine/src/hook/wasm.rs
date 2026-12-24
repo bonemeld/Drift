@@ -761,15 +761,28 @@ impl Hook for WasmPlugin {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::sync::Weak;
+    use std::collections::BTreeMap;
+    use std::sync::{PoisonError, Weak};
 
     /// The example plugin, built into the workspace's `target/plugins`; `None` without the wasm32-wasip2 target.
     pub(super) fn guard() -> Option<PathBuf> {
         built("guard")
     }
 
-    /// A plugin under `plugins/`, built into the workspace's `target/plugins`; `None` without the wasm32-wasip2 target.
+    /// Where every test keeps compiled plugins, so each is compiled once a run.
+    pub(crate) fn compiled() -> PathBuf {
+        crate::platform::temp::test_run().join("drift-plugin-cache")
+    }
+
+    /// A plugin under `plugins/`, built once a run into the workspace's `target/plugins`; `None` without the
+    /// wasm32-wasip2 target.
     pub(crate) fn built(name: &str) -> Option<PathBuf> {
+        static BUILT: std::sync::Mutex<BTreeMap<String, Option<PathBuf>>> = std::sync::Mutex::new(BTreeMap::new());
+        let mut built = BUILT.lock().unwrap_or_else(PoisonError::into_inner);
+        built.entry(name.into()).or_insert_with(|| build(name)).clone()
+    }
+
+    fn build(name: &str) -> Option<PathBuf> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let target = root.join("target/plugins");
         let built = std::process::Command::new("cargo")
@@ -813,7 +826,7 @@ pub(crate) mod tests {
         let (Some(secrets), Some(guard)) = (built("secrets"), guard()) else {
             return;
         };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let runtime = Runtime::new(&cache).unwrap();
         let configured = Site {
             entry: "plugins/secrets.wasm".into(),
@@ -848,7 +861,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_roc_plugin_adds_its_grammar_and_its_server_and_has_no_settings() {
         let Some(roc) = built("roc") else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let runtime = Runtime::new(&cache).unwrap();
         let site = |config| Site {
             entry: "plugins/roc.wasm".into(),
@@ -881,13 +894,12 @@ pub(crate) mod tests {
             plugin.settings.is_empty(),
             "Settings > Language servers turns its server off, not a setting"
         );
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn a_declared_setting_left_unset_reaches_the_plugin_as_its_default() {
         let Some(secrets) = built("secrets") else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let unset = Site {
             entry: "plugins/secrets.wasm".into(),
             config: serde_json::json!({}),
@@ -902,13 +914,12 @@ pub(crate) mod tests {
             serde_json::json!({ "replacements": {} })
         );
         drop(live);
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn the_guard_plugin_refuses_history_rewrites_and_notes_failures() {
         let Some(path) = guard() else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let runtime = Runtime::new(&cache).unwrap();
         let plugin = runtime.load(&path, site()).await.unwrap();
 
@@ -969,13 +980,12 @@ pub(crate) mod tests {
         // A second load of the same file comes from the cache the first one wrote.
         assert!(std::fs::read_dir(&cache).is_ok_and(|entries| entries.count() > 0));
         runtime.load(&path, site()).await.unwrap();
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn the_guard_plugin_runs_the_workspaces_tests_on_request_and_keeps_the_turn_going_when_they_fail() {
         let Some(path) = guard() else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         // Outside the cache: wasmtime's cache worker deletes files it does not recognise there.
         let workspace = crate::platform::temp::test_run().join(format!("drift-guard-ws-{}", crate::random_hex(4)));
         std::fs::create_dir_all(&workspace).unwrap();
@@ -1017,14 +1027,13 @@ pub(crate) mod tests {
         };
         assert_eq!(plugin.prompt_submit(&prompt).await, PromptSubmit::Keep);
 
-        let _ = std::fs::remove_dir_all(&cache);
         let _ = std::fs::remove_dir_all(&workspace);
     }
 
     /// The locks plugin loaded on the sandbox's engine, which keeps its store, and its plugin cache.
-    async fn locks(sandbox: &crate::tool::tests::Sandbox) -> Option<(std::sync::Arc<WasmPlugin>, PathBuf)> {
+    async fn locks(sandbox: &crate::tool::tests::Sandbox) -> Option<std::sync::Arc<WasmPlugin>> {
         let path = built("locks")?;
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let site = Site {
             entry: "plugins/locks.wasm".into(),
             config: serde_json::json!({}),
@@ -1032,13 +1041,13 @@ pub(crate) mod tests {
         };
         let plugin = Runtime::new(&cache).unwrap().load(&path, site).await.unwrap();
 
-        Some((std::sync::Arc::new(plugin), cache))
+        Some(std::sync::Arc::new(plugin))
     }
 
     #[tokio::test]
     async fn the_locks_plugin_makes_a_second_session_wait_until_the_first_releases() {
         let sandbox = crate::tool::tests::Sandbox::new("locks-plugin");
-        let Some((plugin, cache)) = locks(&sandbox).await else {
+        let Some(plugin) = locks(&sandbox).await else {
             return;
         };
         assert_eq!(plugin.capabilities, ["store", "tools"]);
@@ -1085,13 +1094,12 @@ pub(crate) mod tests {
             "{}",
             listed.output
         );
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn a_finished_subagents_locks_free_and_a_conversations_stay_until_it_is_deleted() {
         let sandbox = crate::tool::tests::Sandbox::new("locks-plugin-ends");
-        let Some((plugin, cache)) = locks(&sandbox).await else {
+        let Some(plugin) = locks(&sandbox).await else {
             return;
         };
         let ask = |session: &str, worker: bool, input: serde_json::Value| crate::hook::ToolRequest {
@@ -1140,13 +1148,12 @@ pub(crate) mod tests {
 
         plugin.session(&ended("ses_chat", SessionKind::Deleted)).await;
         assert_eq!(list().await, "No locks are held.");
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn a_huge_ttl_or_wait_neither_frees_the_lock_nor_gives_up_at_once() {
         let sandbox = crate::tool::tests::Sandbox::new("locks-plugin-huge");
-        let Some((plugin, cache)) = locks(&sandbox).await else {
+        let Some(plugin) = locks(&sandbox).await else {
             return;
         };
         let ask = |session: &str, input: serde_json::Value| crate::hook::ToolRequest {
@@ -1169,13 +1176,12 @@ pub(crate) mod tests {
         let patient = serde_json::json!({ "action": "acquire", "name": "merge", "wait_seconds": 1u64 << 61 });
         let waiting = plugin.call_tool(&ask("ses_b", patient)).await;
         assert!(matches!(waiting, crate::hook::ToolAnswer::Wait { .. }), "{waiting:?}");
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn locks_plugin_grants_contested_locks_in_fifo_order_and_drops_finished_waiters() {
         let sandbox = crate::tool::tests::Sandbox::new("locks-plugin-fifo");
-        let Some((plugin, cache)) = locks(&sandbox).await else {
+        let Some(plugin) = locks(&sandbox).await else {
             return;
         };
         let ask = |session: &str, worker: bool, input: serde_json::Value| crate::hook::ToolRequest {
@@ -1247,13 +1253,12 @@ pub(crate) mod tests {
             plugin.call_tool(&ask("ses_third", true, acquire)).await,
             crate::hook::ToolAnswer::Done(text) if text.starts_with("Acquired gpu")
         ));
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn a_plugin_that_trapped_is_started_afresh_and_guards_the_next_call() {
         let Some(path) = guard() else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let plugin = Runtime::new(&cache).unwrap().load(&path, site()).await.unwrap();
         let force = call("bash", "git push --force origin main");
         let refused = BeforeTool::Deny("`git push --force` rewrites history; ask the user to run it".into());
@@ -1283,13 +1288,12 @@ pub(crate) mod tests {
             refused,
             "and the next is guarded again"
         );
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn a_trap_while_reading_an_export_at_load_starts_afresh_with_every_export() {
         let sandbox = crate::tool::tests::Sandbox::new("locks-plugin-load-trap");
-        let Some((plugin, cache)) = locks(&sandbox).await else {
+        let Some(plugin) = locks(&sandbox).await else {
             return;
         };
         let mut live = plugin.live.lock().await;
@@ -1306,13 +1310,12 @@ pub(crate) mod tests {
         let declared: Vec<wit::ToolSpec> = read(&mut live, &plugin.pre, "tools").await.unwrap();
         assert_eq!(declared.len(), plugin.tools().len(), "and answers the next read");
         drop(live);
-        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[tokio::test]
     async fn a_call_waiting_past_its_ceiling_falls_back_and_the_next_gets_a_fresh_store() {
         let Some(path) = guard() else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let workspace = crate::platform::temp::test_run().join(format!("drift-guard-wait-{}", crate::random_hex(4)));
         std::fs::create_dir_all(&workspace).unwrap();
         let mut site = site();
@@ -1334,13 +1337,12 @@ pub(crate) mod tests {
             BeforeTool::Deny("`git push --force` rewrites history; ask the user to run it".into()),
             "and the next call is guarded again"
         );
-        let _ = std::fs::remove_dir_all(&cache);
         let _ = std::fs::remove_dir_all(&workspace);
     }
 
     #[tokio::test]
     async fn a_file_that_is_not_a_component_reports_why() {
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = compiled();
         let bad = cache.join("bad.wasm");
         std::fs::create_dir_all(&cache).unwrap();
         std::fs::write(&bad, b"not wasm").unwrap();
@@ -1352,7 +1354,6 @@ pub(crate) mod tests {
             .expect("refused");
         assert!(matches!(error, Error::Compile(_)), "{error}");
         assert!(error.to_string().starts_with("could not compile:"));
-        let _ = std::fs::remove_dir_all(&cache);
     }
 }
 
@@ -1363,7 +1364,7 @@ mod load_tests {
     #[tokio::test]
     async fn a_plugin_switched_off_is_listed_and_runs_nothing_and_a_bad_entry_keeps_its_error() {
         let Some(path) = super::tests::guard() else { return };
-        let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+        let cache = super::tests::compiled();
         let hooks = Hooks::default();
         let entries = || {
             vec![
@@ -1402,7 +1403,5 @@ mod load_tests {
         let listed = hooks.load(&cache, entries(), &[], std::sync::Weak::new()).await;
         assert!(listed[0].enabled && !hooks.is_empty());
         assert_eq!(listed[0].capabilities, vec!["notify".to_owned(), "process".to_owned()]);
-
-        let _ = std::fs::remove_dir_all(&cache);
     }
 }

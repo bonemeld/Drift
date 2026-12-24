@@ -66,9 +66,8 @@ fn behind(conn: &Connection) -> rusqlite::Result<Option<(String, String)>> {
 /// The finished messages of `session` after `upto`, oldest first, up to one still being written.
 fn whole(conn: &Connection, session: &str, upto: &str) -> rusqlite::Result<Vec<String>> {
     let mut messages = Vec::new();
-    let mut statement = conn.prepare_cached(
-        "SELECT id, status FROM message WHERE session_id = ?1 AND id > ?2 ORDER BY id LIMIT ?3",
-    )?;
+    let mut statement =
+        conn.prepare_cached("SELECT id, status FROM message WHERE session_id = ?1 AND id > ?2 ORDER BY id LIMIT ?3")?;
     let mut rows = statement.query((session, upto, BATCH))?;
     while let Some(row) = rows.next()? {
         if row.get_ref(1)?.as_str()? == "streaming" {

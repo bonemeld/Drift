@@ -3,7 +3,7 @@
 src/engine/native/types.ts
 src-tauri/gen/
 src-android/gen/
-crates/drift-engine/data/models.json
+crates/drift-llm/data/models.json
 # Vendored grammars, kept as their upstream publishes them.
 crates/drift-engine/data/grammars/
 bun.lock

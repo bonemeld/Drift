@@ -70,7 +70,7 @@ impl Linked {
                     app: app.clone(),
                     home: self.home.clone(),
                 });
-                let computers = Computers::load(self.data.join("computers.json"));
+                let computers = Computers::load(self.data.join("computers.json"), None);
                 let shared = proxy::Shared::new(
                     computers,
                     desktop,

@@ -18,7 +18,8 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{any, get};
-use drift_types::remote::{Handed, Nearby, Waiting};
+use drift_types::remote::Handed;
+pub use drift_types::remote::{Nearby, Waiting};
 
 use crate::Host;
 use crate::computers::{Computer, Computers};

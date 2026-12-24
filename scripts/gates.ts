@@ -1,22 +1,44 @@
 // Conformance tests need the engine binary before the Rust and frontend checks run in parallel.
 import { resolve } from "node:path";
 
-type Step = { name: string; cmd: string[] };
+type Step = { name: string; cmd: string[]; cwd?: string; env?: Record<string, string> };
 type Proc = ReturnType<typeof Bun.spawn>;
 
 const root = resolve(import.meta.dir, "..");
 const shownLines = 150;
 // Conformance tests drive target/debug/drift-engined, so it is built before anything runs against it.
 const build: Step = { name: "build drift-engined", cmd: ["cargo", "build", "-q", "-p", "drift-engined"] };
-const chains: Step[][] = [
+// The app is a workspace of its own, with its own toolchain and target.
+const app = resolve(root, "crates/drift-gpui");
+const target = { CARGO_TARGET_DIR: resolve(app, "target") };
+const inApp = (name: string, args: string[], env = {}): Step => ({
+    name: `app ${name}`,
+    cmd: ["cargo", ...args],
+    cwd: app,
+    env: { ...target, ...env },
+});
+const lints = ["--", "-D", "warnings"];
+/** Each chain's stages run in order, and a stage's steps side by side. */
+const chains: (Step | Step[])[][] = [
     [
         { name: "engine client", cmd: ["bun", "scripts/gen-engine-client.ts", "--check"] },
-        { name: "clippy", cmd: ["cargo", "clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"] },
-        // Past 8 threads the engine's tests fight over the OS (process launches, files) and finish later: 105 s on 32, 54 s on 8.
-        {
-            name: "cargo test",
-            cmd: ["cargo", "test", "-q", "--workspace", "--", "--test-threads=8", ...skipped()],
-        },
+        { name: "clippy", cmd: ["cargo", "clippy", "-q", "--workspace", "--all-targets", ...lints] },
+        { name: "build tests", cmd: ["cargo", "test", "-q", "--workspace", "--no-run"] },
+        // Threads of one test process hold each other up past 8, so three processes share the tests: 35 s, not 100 s.
+        [
+            tests("turns", "session::turn::"),
+            tests("sessions", "session::", "--skip", "session::turn::"),
+            tests("the rest", "--skip", "session::"),
+        ],
+    ],
+    [
+        inApp("format", ["fmt", "--check"]),
+        inApp("clippy", ["clippy", "-q", "--all-targets", "--features", "snapshot", ...lints]),
+        // GPUI's browser half uses compiler features still being tried out, which only this lets a stable compiler do.
+        inApp("clippy for browsers", ["clippy", "-q", "--target", "wasm32-unknown-unknown", ...lints], {
+            RUSTC_BOOTSTRAP: "1",
+        }),
+        inApp("tests", ["test", "-q"]),
     ],
     [
         { name: "format", cmd: ["bun", "run", "format:check"] },
@@ -26,6 +48,11 @@ const chains: Step[][] = [
         { name: "bun test", cmd: ["bun", "run", "test"] },
     ],
 ];
+
+function tests(name: string, ...filter: string[]): Step {
+    const cmd = ["cargo", "test", "-q", "--workspace", "--", "--test-threads=8", ...filter, ...skipped()];
+    return { name: `test ${name}`, cmd };
+}
 
 /** Tests a machine cannot run (a remote one's keychain, say), named in DRIFT_TEST_SKIP, comma separated. */
 function skipped() {
@@ -40,7 +67,8 @@ const running = new Set<Proc>();
 let failed = false;
 
 async function attempt(step: Step) {
-    const proc = Bun.spawn(step.cmd, { cwd: root, stdout: "pipe", stderr: "pipe" });
+    const env = { ...process.env, ...step.env };
+    const proc = Bun.spawn(step.cmd, { cwd: step.cwd ?? root, env, stdout: "pipe", stderr: "pipe" });
     running.add(proc);
 
     const [out, err, code] = await Promise.all([
@@ -78,8 +106,11 @@ async function run(step: Step) {
     return false;
 }
 
-async function chain(steps: Step[]) {
-    for (const step of steps) if (!(await run(step))) return false;
+async function chain(stages: (Step | Step[])[]) {
+    for (const stage of stages) {
+        const passed = await Promise.all([stage].flat().map(run));
+        if (!passed.every(Boolean)) return false;
+    }
     return true;
 }
 

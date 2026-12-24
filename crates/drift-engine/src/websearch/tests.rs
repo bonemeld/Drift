@@ -453,7 +453,7 @@ async fn a_plugin_provider_answers() {
     };
     let behaviour = Arc::new(Behaviour::default());
     let (engine, url) = engine(&behaviour).await;
-    let cache = crate::platform::temp::test_run().join(format!("drift-plugin-cache-{}", crate::random_hex(4)));
+    let cache = crate::hook::wasm::tests::compiled();
     let listed = crate::hook::Listed {
         entry: "plugins/searxng.wasm".into(),
         path: Ok(path),

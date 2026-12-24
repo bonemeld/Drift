@@ -17,7 +17,10 @@ pub(crate) enum Said {
     /// Something the app was opened with.
     Handed(Handed),
     /// A permission was answered on its notification.
-    Answered { tag: String, allow: bool },
+    Answered {
+        tag: String,
+        allow: bool,
+    },
 }
 
 /// The Kotlin plugin on Android; elsewhere (the tests' host) the phone can do nothing.
@@ -76,7 +79,8 @@ impl Native {
     }
 
     pub(crate) fn stay(&self, label: Option<&str>) -> bool {
-        self.switched("stay", serde_json::json!({ "label": label })).unwrap_or_default()
+        self.switched("stay", serde_json::json!({ "label": label }))
+            .unwrap_or_default()
     }
 
     pub(crate) fn locks(&self) -> Option<bool> {
@@ -180,10 +184,16 @@ mod tests {
     fn what_the_phone_says_is_understood() {
         let said = |json: &str| serde_json::from_str::<Said>(json).unwrap();
         assert!(matches!(said(r#"{"kind":"hidden"}"#), Said::Hidden));
-        assert!(matches!(said(r#"{"tag":"p","allow":true,"kind":"answered"}"#), Said::Answered { tag, allow: true } if tag == "p"));
-        let Said::Handed(handed) = said(r#"{"text":"look","files":[{"name":"a.txt","data":"aGk="}],"kind":"handed"}"#) else {
+        assert!(
+            matches!(said(r#"{"tag":"p","allow":true,"kind":"answered"}"#), Said::Answered { tag, allow: true } if tag == "p")
+        );
+        let Said::Handed(handed) = said(r#"{"text":"look","files":[{"name":"a.txt","data":"aGk="}],"kind":"handed"}"#)
+        else {
             panic!("something was handed over");
         };
-        assert_eq!((handed.text.as_deref(), handed.files[0].name.as_str()), (Some("look"), "a.txt"));
+        assert_eq!(
+            (handed.text.as_deref(), handed.files[0].name.as_str()),
+            (Some("look"), "a.txt")
+        );
     }
 }

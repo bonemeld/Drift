@@ -5304,6 +5304,8 @@ export interface operations {
     events: {
         parameters: {
             query?: {
+                /** @description Only the events an alert can come of, for a client that waits out of sight. */
+                alerts?: boolean;
                 /** @description Last `seq` the client has applied; omit on first connect. */
                 cursor?: number | null;
             };

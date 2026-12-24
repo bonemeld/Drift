@@ -100,9 +100,7 @@ mod tests {
             model: None,
         };
         let parent = store.create_session(new(Visibility::Sibling, None)).unwrap();
-        store
-            .create_session(new(Visibility::Hidden, Some(&parent.id)))
-            .unwrap();
+        store.create_session(new(Visibility::Hidden, Some(&parent.id))).unwrap();
         let archived = store.create_session(new(Visibility::Sibling, None)).unwrap();
         store.set_session_archived(&archived.id, true).unwrap();
         let message = store.create_message(&parent.id, Role::User, None).unwrap();

@@ -158,5 +158,11 @@ jobs:
             - name: Lint
               run: cargo clippy --all-targets --features snapshot -- -D warnings
 
+            # GPUI's browser half uses compiler features still being tried out.
+            - name: Lint for browsers
+              run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+              env:
+                  RUSTC_BOOTSTRAP: "1"
+
             - name: Test
               run: cargo test

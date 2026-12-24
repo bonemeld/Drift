@@ -2210,12 +2210,12 @@ code until he picks.
 ## Working on it
 
 - `bun run gates` runs every gate: it builds `drift-engined`, then checks the generated client,
-  clippy and `cargo test --workspace` beside typecheck and `bun run test` (files in parallel),
-  stops at the first failure and prints only that. A link that fails because Windows antivirus
-  held the fresh binary is retried once. About 40 s after an engine edit on a warm build.
-  Rust tests run 8 at a time: past that they fight over process launches and files, and the
-  whole run took twice as long on 32 threads. `DRIFT_TEST_SKIP` (comma separated) skips tests a
-  machine cannot run.
+  clippy and the Rust tests beside typecheck and `bun run test` (files in parallel), and the
+  app's own format, clippy (for Windows and for browsers) and tests, stops at the first failure
+  and prints only that. A link that fails because Windows antivirus held the fresh binary is
+  retried once. The Rust tests run in three processes of 8 threads, split by name so each test
+  is in exactly one: threads of one process hold each other up past 8, and 100 s became 35 s on
+  16 cores. `DRIFT_TEST_SKIP` (comma separated) skips tests a machine cannot run.
 - `DRIFT_REMOTE=<ssh host> bun scripts/remote.ts gates | release | run "<command>"` builds on
   another Windows machine (git, rustup and bun on it), for a PC whose own builds must stay small,
   such as one holding a game's memory. `run` sends the working tree, uncommitted changes and all,
