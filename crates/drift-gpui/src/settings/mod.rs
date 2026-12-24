@@ -263,6 +263,17 @@ impl Shell {
         cx.notify();
     }
 
+    /// Makes the open settings anew where they are, for boxes worded in a language no longer spoken.
+    pub fn reopen_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((section, listing)) = self.settings().map(|settings| (settings.section, settings.listing)) else {
+            return;
+        };
+        self.open_settings(section, window, cx);
+        if let Some(settings) = self.settings() {
+            settings.listing = listing;
+        }
+    }
+
     pub fn settings(&mut self) -> Option<&mut Settings> {
         match &mut self.modal.open {
             Some(Modal::Settings(settings)) => Some(settings),

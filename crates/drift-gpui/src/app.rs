@@ -916,9 +916,7 @@ impl Shell {
             picker.update(cx, |picker, cx| picker.reword(window, cx));
         }
         self.refresh_pickers(cx);
-        if let Some(section) = self.settings().map(|settings| settings.section) {
-            self.open_settings(section, window, cx);
-        }
+        self.reopen_settings(window, cx);
         cx.refresh_windows();
     }
 
