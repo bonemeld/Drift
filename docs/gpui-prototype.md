@@ -264,6 +264,8 @@ composer, and nothing else.
 - Shows the Drift of a linked computer in the same window, from the menu in the sidebar's heading, its tabs or
   Ctrl+Alt and an arrow or digit, or in a window of its own. Each computer's goes on while another shows, and they
   share one look (`docs/remote.md`).
+- In a browser, files dropped on the page and images pasted into it go with the prompt too, taken from the page's own
+  events as GPUI is given neither (`web/files.rs`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -96,6 +96,7 @@ impl Started {
 
     pub fn follow(self, _: &crate::Args, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         hear_back(window, cx);
+        hear_files(window, cx);
         quiet(window);
         phone::follow(shell, window, cx);
     }
@@ -209,6 +210,19 @@ fn hear_back(window: &Window, cx: &Context<Shell>) {
                 cx.notify();
             })
             .ok();
+        }
+    })
+    .detach();
+}
+
+/// Puts files dropped on the page, or pasted into it, with the prompt.
+fn hear_files(window: &Window, cx: &Context<Shell>) {
+    let (given, mut heard) = unbounded_channel();
+    files::hear_given(given);
+    cx.spawn_in(window, async move |this, cx| {
+        while let Some(files) = heard.recv().await {
+            this.update(cx, |shell, cx| shell.attach(gpui_kit::Task::ready(files), cx))
+                .ok();
         }
     })
     .detach();

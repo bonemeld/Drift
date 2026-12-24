@@ -8,11 +8,12 @@ use std::rc::Rc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use gpui_kit::{App, Task};
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Blob, HtmlAnchorElement, HtmlInputElement, Storage, Url};
+use web_sys::{Blob, ClipboardEvent, DragEvent, Event, HtmlAnchorElement, HtmlInputElement, Storage, Url};
 
 use crate::i18n::t_with;
 
@@ -57,17 +58,9 @@ fn answer(input: &HtmlInputElement, done: oneshot::Sender<Vec<File>>) {
     let given = input.clone();
     let heard = Closure::<dyn FnMut()>::new(move || {
         let Some(done) = done.borrow_mut().take() else { return };
-        let list = given.files();
-        let files: Vec<web_sys::File> = list
-            .iter()
-            .flat_map(|list| (0..list.length()).filter_map(|index| list.get(index)))
-            .collect();
+        let files = listed(given.files());
         spawn_local(async move {
-            let mut read = Vec::new();
-            for file in files {
-                read.push(File::read(file).await);
-            }
-            done.send(read).ok();
+            done.send(read_all(files).await).ok();
         });
     });
     for event in ["change", "cancel"] {
@@ -76,6 +69,47 @@ fn answer(input: &HtmlInputElement, done: oneshot::Sender<Vec<File>>) {
             .ok();
     }
     // The browser owns it now, and lets it go with the input.
+    heard.into_js_value();
+}
+
+fn listed(list: Option<web_sys::FileList>) -> Vec<web_sys::File> {
+    list.iter()
+        .flat_map(|list| (0..list.length()).filter_map(|index| list.get(index)))
+        .collect()
+}
+
+async fn read_all(files: Vec<web_sys::File>) -> Vec<File> {
+    let mut read = Vec::new();
+    for file in files {
+        read.push(File::read(file).await);
+    }
+    read
+}
+
+/// Sends the files dropped on the page, and those pasted into it, to `given`; pasted text is left to the text box.
+pub fn hear_given(given: UnboundedSender<Vec<File>>) {
+    let heard = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+        let data = match event.dyn_ref::<ClipboardEvent>() {
+            Some(pasted) => pasted.clipboard_data(),
+            None => event.dyn_ref::<DragEvent>().and_then(DragEvent::data_transfer),
+        };
+        let Some(data) = data else { return };
+        let files = listed(data.files());
+        if files.is_empty() || data.get_data("text/plain").is_ok_and(|text| !text.is_empty()) {
+            return;
+        }
+        event.prevent_default();
+        let given = given.clone();
+        spawn_local(async move {
+            given.send(read_all(files).await).ok();
+        });
+    });
+    let Some(page) = web_sys::window() else { return };
+    for event in ["paste", "drop"] {
+        page.add_event_listener_with_callback_and_bool(event, heard.as_ref().unchecked_ref(), true)
+            .ok();
+    }
+    // The page keeps it for as long as it is open.
     heard.into_js_value();
 }
 
