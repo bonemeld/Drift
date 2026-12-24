@@ -71,19 +71,15 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .items_center()
         .justify_center()
         .size(reach(28., 40.))
-        .ml(px(4.))
-        .rounded_full()
+        .rounded(corner_px(6.))
         .cursor_pointer()
-        .map(|button| match running || typed {
-            true => button.bg(color::accent()).hover(|button| button.opacity(0.9)),
-            false => button,
-        })
+        .hover(|button| button.bg(color::hover()))
         .map(|button| match running && !typed {
             true => button.on_click(cx.listener(|shell, _, _, cx| shell.stop(cx))).child(
                 svg()
                     .path("icons/square.svg")
-                    .size(icon_px(11.))
-                    .text_color(color::accent_ink()),
+                    .size(icon_px(12.))
+                    .text_color(color::ink()),
             ),
             false => button
                 .on_click(
@@ -97,7 +93,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                         .path("icons/arrow-up.svg")
                         .size(icon_px(16.))
                         .text_color(match typed {
-                            true => color::accent_ink(),
+                            true => color::accent(),
                             false => color::ink_faint(),
                         }),
                 ),
