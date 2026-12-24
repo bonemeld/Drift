@@ -22,7 +22,6 @@ mod choice;
 mod clock;
 mod comments;
 mod composer;
-#[cfg(target_family = "wasm")]
 mod computers;
 mod debug;
 mod design;
@@ -86,6 +85,8 @@ use std::path::PathBuf;
 
 pub struct Args {
     pub data_dir: PathBuf,
+    /// The linked computer whose Drift this is, by its id; none is this one's.
+    pub computer: Option<String>,
     /// Use the sign-ins the app stores in the keychain, which a running Drift refreshes too, not its own.
     pub app_accounts: bool,
     pub session: Option<String>,
@@ -107,20 +108,31 @@ pub struct Args {
     pub wait: u64,
 }
 
+impl Args {
+    /// A plain start on `data_dir`.
+    pub fn new(data_dir: PathBuf) -> Self {
+        Self {
+            data_dir,
+            computer: None,
+            app_accounts: false,
+            session: None,
+            prompt: None,
+            theme: String::new(),
+            at: None,
+            snapshot: None,
+            #[cfg(feature = "snapshot")]
+            stage: None,
+            size: None,
+            wait: 4,
+        }
+    }
+}
+
 #[cfg(not(target_family = "wasm"))]
 fn parse(data_dir: PathBuf, app_accounts: bool) -> Result<Args, String> {
     let mut args = Args {
         app_accounts,
-        data_dir,
-        session: None,
-        prompt: None,
-        theme: String::new(),
-        at: None,
-        snapshot: None,
-        #[cfg(feature = "snapshot")]
-        stage: None,
-        size: None,
-        wait: 4,
+        ..Args::new(data_dir)
     };
     let mut given = std::env::args().skip(1);
     while let Some(flag) = given.next() {

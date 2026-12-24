@@ -980,3 +980,33 @@ async fn the_page_waits_for_what_the_phone_hands_the_app() {
     let handed: Handed = answer.unwrap().json().await.unwrap();
     assert_eq!(handed.session.as_deref(), Some("s"));
 }
+
+#[tokio::test]
+async fn a_line_reaches_its_own_computer_whichever_one_the_proxy_is_on() {
+    use crate::line::{Line, Said};
+
+    let (posted, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let hello = json!({ "type": "hello", "version": "3", "instance": "i", "seq": 1 });
+    let authority = Authority::new();
+    let options = || async { axum::Json(json!({ "api": drift_pairing::API_VERSION, "computer": "PC" })) };
+    let pc = eventful(vec![hello], posted)
+        .route("/auth/options", get(options))
+        .route("/auth/me", get(|| async { "{}" }));
+    let address = authority.serve(pc).await;
+    let (proxy, ..) = proxy().await;
+    let id = link(&proxy, &authority, &["127.0.0.1"], address.port());
+    proxy.computers.lock().unwrap().set_active(None).unwrap();
+
+    let line = Line::new(proxy.clone(), id);
+    let body = Some(br#"{"reply":"once"}"#.to_vec());
+    let answered = line
+        .request(axum::http::Method::POST, "/engine/permissions/p1/reply", body)
+        .await;
+    assert_eq!(answered.unwrap().0, 204);
+    assert_eq!(replies.recv().await.unwrap(), r#"{"reply":"once"}"#);
+    let mut wire = line.socket("/engine/events").await.expect("the socket opens");
+    assert!(matches!(wire.next().await, Some(Said::Text(text)) if text.contains("hello")));
+
+    let unlinked = Line::new(proxy, "none".into());
+    assert!(unlinked.socket("/engine/events").await.is_none());
+}

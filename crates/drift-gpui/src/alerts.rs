@@ -5,7 +5,7 @@ pub use drift_types::alert::Kind;
 use drift_types::alert::{self, Raised};
 use drift_types::event::Event;
 use drift_types::permission::Reply;
-use gpui_kit::{Context, SystemNotification, SystemNotificationAction, Task, Window};
+use gpui_kit::{Context, SystemNotification, SystemNotificationAction, Task};
 
 use crate::app::Shell;
 use crate::i18n::{find, t};
@@ -20,33 +20,8 @@ pub struct Alerts {
 }
 
 impl Shell {
-    /// Opens a notification's conversation when it is clicked, in front of whatever covered the window.
-    pub fn answer_notifications(window: &Window, cx: &mut Context<Self>) {
-        let (window, shell) = (window.window_handle(), cx.weak_entity());
-        cx.on_system_notification_response(move |response, cx| {
-            if let Some((answer, request)) = response.action_id.as_deref().and_then(|id| id.split_once(' ')) {
-                let allow = answer == "allow";
-                shell
-                    .update(cx, |shell, cx| shell.answer_from_notification(request, allow, cx))
-                    .ok();
-                return;
-            }
-            window
-                .update(cx, |_, window, cx| {
-                    window.activate_window();
-                    shell
-                        .update(cx, |shell, cx| {
-                            shell.uncover(cx);
-                            shell.open(Some(response.tag.to_string()), window, cx);
-                        })
-                        .ok();
-                })
-                .ok();
-        });
-    }
-
     /// Allows or denies a permission from its notification's own buttons.
-    fn answer_from_notification(&mut self, request: &str, allow: bool, cx: &mut Context<Self>) {
+    pub fn answer_from_notification(&mut self, request: &str, allow: bool, cx: &mut Context<Self>) {
         let reply = if allow { Reply::Once } else { Reply::Deny };
         self.reply_permission(request.to_string(), reply, cx);
     }
@@ -103,7 +78,7 @@ impl Shell {
                 body: body.into(),
                 actions: actions.collect(),
             };
-            crate::host::notify(notification, cx);
+            crate::host::notify(&self.host, notification, cx);
         }
     }
 

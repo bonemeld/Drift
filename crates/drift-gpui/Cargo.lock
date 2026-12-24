@@ -2253,6 +2253,7 @@ dependencies = [
  "drift-engine",
  "drift-pairing",
  "drift-remote",
+ "drift-remote-client",
  "drift-types",
  "futures-util",
  "gpui-kit",
@@ -2358,6 +2359,31 @@ dependencies = [
  "tower",
  "url",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "drift-remote-client"
+version = "3.0.0"
+dependencies = [
+ "axum",
+ "drift-pairing",
+ "drift-types",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hyper",
+ "hyper-util",
+ "mime_guess",
+ "reqwest",
+ "rustls",
+ "rustls-webpki",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "url",
+ "webpki-root-certs",
 ]
 
 [[package]]

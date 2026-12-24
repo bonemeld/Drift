@@ -58,14 +58,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .pl(px(16.))
                 .pr(px(10.))
                 .window_control_area(WindowControlArea::Drag)
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(text_px(12.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(color::ink_faint())
-                        .child(t("drift.sidebar.workspaces")),
-                )
+                .child(crate::host::heading(shell, cx))
                 .child(control::hinted(search, t("drift.search.sessions.placeholder")))
                 .child(control::hinted(
                     row_button("archive-open", "icons/archive.svg")
@@ -79,6 +72,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
                 ),
         )
+        .children(crate::host::tabs(shell, cx))
         .children(shell.render_shared(cx))
         .children(crate::search::field(shell, cx))
         .child(

@@ -10,7 +10,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
-use super::{Scene, message};
+use super::{Scene, TranscriptEvent, message};
 use crate::design::{color, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
@@ -186,7 +186,7 @@ fn instructions(row: &PartRow, changes: &[InstructionChange]) -> Note {
     .body(body)
 }
 
-fn process_exit(row: &PartRow, part: &Part) -> Option<Note> {
+fn process_exit(scene: &Scene, row: &PartRow, part: &Part) -> Option<Note> {
     let Part::ProcessExit {
         command,
         description,
@@ -204,14 +204,16 @@ fn process_exit(row: &PartRow, part: &Part) -> Option<Note> {
         (false, None) => t("drift.process.endedStopped").to_string(),
         (false, Some(code)) => t_with("drift.process.ended", &[("code", &code.to_string())]),
     };
-    let log = PathBuf::from(log);
+    let (log, entity) = (PathBuf::from(log), scene.entity.clone());
     let open = div()
         .id(SharedString::from(format!("log-{}", row.id)))
         .text_size(text_px(12.))
         .text_color(color::accent().opacity(0.8))
         .cursor_pointer()
         .hover(|link| link.text_color(color::accent()))
-        .on_click(move |_, _, cx| cx.open_with_system(&log))
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |_, cx| cx.emit(TranscriptEvent::OpenLog(log.clone())));
+        })
         .child(t("drift.shell.openFull"));
     let body = div()
         .flex()
@@ -241,7 +243,7 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
             let body = message::markdown(scene, &row.id, text);
             Some(Note::new(&row.id, "icons/layers.svg", label, description.clone()).body(body))
         }
-        Part::ProcessExit { .. } => process_exit(row, &row.part),
+        Part::ProcessExit { .. } => process_exit(scene, row, &row.part),
         Part::InstructionUpdate { changes, .. } => Some(instructions(row, changes)),
         Part::Continuation { text } => {
             let body = div().text_color(color::ink_muted()).child(text.clone());

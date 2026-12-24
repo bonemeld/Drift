@@ -13,13 +13,18 @@ use std::borrow::Cow;
 use std::cell::Cell;
 
 use drift_types::remote::Device;
-use gpui_kit::{AnyElement, App, Context, Hsla, Rgba, Window, WindowOptions};
+use gpui_kit::{
+    AnyElement, App, Context, Entity, FontWeight, Hsla, IntoElement as _, ParentElement as _, Rgba, Styled as _,
+    Window, WindowOptions, div,
+};
 use tokio::sync::mpsc::unbounded_channel;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 
 use crate::app::Shell;
+use crate::design::{color, text_px};
 use crate::engine::Client;
+use crate::i18n::t;
 use crate::prefs::Prefs;
 
 pub use phone::{lock_row, notice_rows, notify};
@@ -56,20 +61,7 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
         computers::open(problem);
         return None;
     }
-    let args = crate::Args {
-        data_dir: "/".into(),
-        app_accounts: false,
-        session: None,
-        prompt: None,
-        theme: String::new(),
-        at: None,
-        snapshot: None,
-        #[cfg(feature = "snapshot")]
-        stage: None,
-        size: None,
-        wait: 0,
-    };
-    Some((Client::new(transport::Origin), args, Started))
+    Some((Client::new(transport::Origin), crate::Args::new("/".into()), Started))
 }
 
 pub fn application() -> gpui_kit::Application {
@@ -106,6 +98,42 @@ impl Started {
         hear_back(window, cx);
         quiet(window);
         phone::follow(shell, window, cx);
+    }
+}
+
+/// One Drift to a page.
+pub fn framed(shell: Entity<Shell>, _: &crate::Args, _: &mut Window, _: &mut App) -> Entity<Shell> {
+    shell
+}
+
+/// The sidebar's heading.
+pub fn heading(_: &Shell, _: &mut Context<Shell>) -> AnyElement {
+    div()
+        .flex_1()
+        .text_size(text_px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(color::ink_faint())
+        .child(t("drift.sidebar.workspaces"))
+        .into_any_element()
+}
+
+pub fn tabs(_: &Shell, _: &mut Context<Shell>) -> Option<AnyElement> {
+    None
+}
+
+impl Host {
+    /// The engine is never on the page's own device, as far as the page can tell.
+    pub fn elsewhere(&self) -> bool {
+        true
+    }
+}
+
+#[expect(clippy::unused_self, reason = "a desktop has other computers to show")]
+impl Shell {
+    pub fn step_computer(&mut self, _: isize, _: &mut Context<Self>) {}
+
+    pub fn nth_computer(&mut self, _: usize, _: &mut Context<Self>) -> bool {
+        false
     }
 }
 

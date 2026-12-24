@@ -56,6 +56,7 @@ pub struct Shared {
 }
 
 pub type Proxy = Arc<Shared>;
+pub(crate) use forward::UNREACHABLE;
 pub use watch::{ALLOW, DENY};
 
 /// Why a request could not be passed on.

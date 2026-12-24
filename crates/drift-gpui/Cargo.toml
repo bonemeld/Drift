@@ -53,6 +53,7 @@ web-time = "1"
 drift-engine = { path = "../drift-engine" }
 drift-pairing = { path = "../drift-pairing" }
 drift-remote = { path = "../drift-remote" }
+drift-remote-client = { path = "../drift-remote-client" }
 # Checks a downloaded update against the key releases are signed with.
 minisign-verify = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }

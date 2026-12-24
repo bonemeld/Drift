@@ -313,13 +313,17 @@ pub const KEYBINDS: [Keybind; 42] = [
         "nextComputer",
         "drift.shortcuts.nextComputer",
         Some("ctrl+alt+arrowright"),
-    ),
+    )
+    .global()
+    .runs(|shell, _, cx| shell.step_computer(1, cx)),
     bind(
         Group::View,
         "previousComputer",
         "drift.shortcuts.previousComputer",
         Some("ctrl+alt+arrowleft"),
-    ),
+    )
+    .global()
+    .runs(|shell, _, cx| shell.step_computer(-1, cx)),
 ];
 
 fn flip(picker: Entity<Picker>, window: &mut Window, cx: &mut Context<Shell>) {
@@ -371,9 +375,10 @@ fn bound(keys: &Keystroke, overrides: &Overrides) -> Option<&'static Keybind> {
         .find(|keybind| combo_for(keybind.action, overrides) == Some(pressed.as_str()))
 }
 
-/// The digit of a Ctrl and digit press, which opens the conversation at that place and cannot be rebound.
-fn digit(keys: &Keystroke) -> Option<usize> {
-    let digit = combo(keys)?.strip_prefix("ctrl+")?.parse().ok()?;
+/// The digit pressed with `held`, which cannot be rebound: with Ctrl it opens the conversation at that place, with Ctrl
+/// and Alt it shows the computer there.
+fn digit(keys: &Keystroke, held: &str) -> Option<usize> {
+    let digit = combo(keys)?.strip_prefix(held)?.parse().ok()?;
     (1..=9).contains(&digit).then_some(digit)
 }
 
@@ -416,7 +421,10 @@ impl Shell {
             }
             return run.is_some();
         }
-        let Some(digit) = digit(keys).filter(|_| !over_dialog) else {
+        if let Some(place) = digit(keys, "ctrl+alt+") {
+            return self.nth_computer(place, cx);
+        }
+        let Some(digit) = digit(keys, "ctrl+").filter(|_| !over_dialog) else {
             return false;
         };
         self.open_nth(digit, window, cx);
@@ -444,8 +452,10 @@ mod tests {
         assert_eq!(action("alt-up", &none), Some("previousMessage"));
         assert_eq!(action("ctrl-=", &none), Some("zoomIn"));
         assert_eq!(action("ctrl-q", &none), None);
-        assert_eq!(digit(&pressed("ctrl-9")), Some(9));
-        assert_eq!(digit(&pressed("ctrl-0")), None);
+        assert_eq!(digit(&pressed("ctrl-9"), "ctrl+"), Some(9));
+        assert_eq!(digit(&pressed("ctrl-0"), "ctrl+"), None);
+        assert_eq!(digit(&pressed("ctrl-alt-2"), "ctrl+"), None);
+        assert_eq!(digit(&pressed("ctrl-alt-2"), "ctrl+alt+"), Some(2));
     }
 
     #[test]

@@ -37,7 +37,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(picked) = files::pick_folder(cx) else {
+        let picked = (!self.host.elsewhere()).then(|| files::pick_folder(cx)).flatten();
+        let Some(picked) = picked else {
             return self.browse_folders(Box::new(then), window, cx);
         };
         cx.spawn_in(window, async move |this, cx| {

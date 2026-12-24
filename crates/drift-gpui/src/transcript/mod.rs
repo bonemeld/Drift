@@ -176,6 +176,8 @@ pub enum TranscriptEvent {
     ViewImage(crate::lightbox::Shown),
     /// Follow a link a reply wrote: a web page in the browser, a file in a preview.
     FollowLink(String),
+    /// Opens the whole output a command left in a file.
+    OpenLog(PathBuf),
     /// Open the review panel on the turn started by prompt `message_id`, at the file `focus`.
     Review {
         message_id: String,

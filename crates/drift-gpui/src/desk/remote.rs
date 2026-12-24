@@ -52,6 +52,15 @@ impl Remote {
         self.engine.browsers.stop_all();
     }
 
+    /// What other devices know this computer by, once it has let any look.
+    pub(super) fn id(&self) -> Option<String> {
+        self.access.get().map(|access| access.id())
+    }
+
+    pub(super) fn runtime(&self) -> tokio::runtime::Handle {
+        self.runtime.handle().clone()
+    }
+
     /// Does `work` on the engine's runtime, which anything on the network needs.
     pub fn spawn<T: Send + 'static>(
         &self,

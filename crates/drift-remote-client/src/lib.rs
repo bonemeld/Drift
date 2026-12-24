@@ -4,6 +4,7 @@
 //! `docs/remote.md`).
 
 pub mod computers;
+pub mod line;
 pub mod nearby;
 pub mod pc;
 pub mod proxy;

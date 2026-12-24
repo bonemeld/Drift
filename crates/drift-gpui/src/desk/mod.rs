@@ -1,8 +1,11 @@
 //! The window's host on a desktop: a process of its own with the engine linked in, which opens once per data folder,
 //! lets other devices in, keeps itself up to date and has its icon on the taskbar.
 
+pub mod computers;
 pub mod editor;
+mod far;
 pub mod files;
+mod frame;
 mod install;
 mod instance;
 mod legacy;
@@ -14,13 +17,14 @@ pub mod sound;
 mod taskbar;
 mod update;
 
+pub use frame::{framed, heading, notify, tabs};
 pub use linking::Linking;
 pub use remote::Remote;
 pub use update::{Offer, VERSION};
 
 use drift_remote::Signal;
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Bounds, Context, SystemNotification, TitlebarOptions, Window, WindowBounds,
+    AnyElement, AnyWindowHandle, App, Bounds, Context, SharedString, TitlebarOptions, Window, WindowBounds,
     WindowOptions, size,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -49,6 +53,7 @@ pub struct Host {
     pub installed: bool,
     /// A newer version, once one is found.
     pub update: Option<Offer>,
+    pub switching: frame::Switching,
 }
 
 /// What a started process hands its window.
@@ -90,6 +95,7 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
     });
     startup::mark("engine open");
     let (remote, signals) = local.remote();
+    computers::start(&args.data_dir, &remote);
     let started = Started {
         remote,
         signals,
@@ -120,6 +126,23 @@ pub fn application() -> gpui_kit::Application {
     gpui_kit::application()
 }
 
+/// A window of Drift's, which draws its own title bar.
+fn window_options(title: impl Into<SharedString>, bounds: Option<WindowBounds>) -> WindowOptions {
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.into()),
+            appears_transparent: true,
+            traffic_light_position: None,
+        }),
+        window_bounds: bounds,
+        window_min_size: Some(size(
+            gpui_kit::px(crate::placement::LEAST.0),
+            gpui_kit::px(crate::placement::LEAST.1),
+        )),
+        ..Default::default()
+    }
+}
+
 impl Started {
     /// Names the app to its system, and closes what it keeps open when it quits.
     pub fn prepare(&self, cx: &mut App) {
@@ -140,30 +163,21 @@ impl Started {
             .filter(|_| args.snapshot.is_none())
             .and_then(|saved| crate::placement::restored(saved, cx));
         let (placed, screen) = placed.unzip();
+        // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
+        let placed = placed.unwrap_or_else(|| {
+            WindowBounds::Windowed(match args.snapshot {
+                Some(_) => Bounds::new(Default::default(), WINDOW),
+                None => Bounds::centered(None, WINDOW, cx),
+            })
+        });
+        let options = window_options("Drift", Some(placed));
         WindowOptions {
             display_id: screen,
-            titlebar: Some(TitlebarOptions {
-                title: Some("Drift".into()),
-                appears_transparent: true,
-                traffic_light_position: None,
-            }),
-            // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
-            window_bounds: placed.or_else(|| {
-                Some(WindowBounds::Windowed(match args.snapshot {
-                    Some(_) => Bounds::new(Default::default(), WINDOW),
-                    None => Bounds::centered(None, WINDOW, cx),
-                }))
-            }),
-            window_min_size: args.size.is_none().then(|| {
-                size(
-                    gpui_kit::px(crate::placement::LEAST.0),
-                    gpui_kit::px(crate::placement::LEAST.1),
-                )
-            }),
+            window_min_size: options.window_min_size.filter(|_| args.size.is_none()),
             // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
             show: args.snapshot.is_none(),
             focus: args.snapshot.is_none(),
-            ..Default::default()
+            ..options
         }
     }
 
@@ -173,6 +187,7 @@ impl Started {
             linking: Linking::new(cx),
             installed: self.installed,
             update: None,
+            switching: frame::Switching::default(),
         }
     }
 
@@ -188,6 +203,7 @@ impl Started {
         shell.follow_remote(self.signals, shown, window, cx);
         if shown {
             shell.follow_window(window, cx);
+            shell.follow_tabs(cx);
         }
         if shown && self.installed {
             shell.follow_updates(cx);
@@ -208,11 +224,6 @@ fn come_forward(mut again: UnboundedReceiver<()>, window: AnyWindowHandle, cx: &
 
 /// Follows the device's own way back, which a desktop has none of.
 pub fn follow_back(_: bool, _: &Window, _: &App) {}
-
-/// Tells the user through the system.
-pub fn notify(notification: SystemNotification, cx: &Context<Shell>) {
-    cx.show_system_notification(notification);
-}
 
 /// The system tells the user of anything without being asked first.
 pub fn notice_rows(_: &Shell, _: &mut Context<Shell>) -> Vec<AnyElement> {

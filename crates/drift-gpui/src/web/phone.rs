@@ -130,7 +130,7 @@ pub fn follow(shell: &mut Shell, window: &Window, cx: &mut Context<Shell>) {
 }
 
 /// Tells the user through the browser; the phone app does it itself.
-pub fn notify(notification: SystemNotification, _: &Context<Shell>) {
+pub fn notify(_: &super::Host, notification: SystemNotification, _: &Context<Shell>) {
     if in_app() || Notification::permission() != NotificationPermission::Granted {
         return;
     }

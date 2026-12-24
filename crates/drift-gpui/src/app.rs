@@ -214,15 +214,16 @@ pub fn run(client: Client, args: Args, started: Started) {
             gpui_kit::init(cx);
             started.prepare(cx);
             let mut args = args;
-            let prefs = Prefs::load(&args.data_dir);
+            let prefs = Prefs::load(&args.data_dir, None);
             args.theme = dress(&prefs, &args.theme, cx);
             let options = started.window(&args, &prefs, cx);
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| {
+                let shell = cx.new(|cx| {
                     let mut shell = Shell::new((client, started.host(cx)), &args, window, cx);
                     started.follow(&args, &mut shell, window, cx);
                     shell
-                })
+                });
+                crate::host::framed(shell, &args, window, cx)
             })
             .expect("the window opens");
             crate::startup::mark("window open");
@@ -231,8 +232,8 @@ pub fn run(client: Client, args: Args, started: Started) {
 }
 
 impl Shell {
-    fn new((client, host): (Client, Host), args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let prefs = Prefs::load(&args.data_dir);
+    pub fn new((client, host): (Client, Host), args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let prefs = Prefs::load(&args.data_dir, args.computer.as_deref());
         let transcript = cx.new(|cx| {
             let mut transcript = Transcript::new(client.clone(), cx);
             transcript.set_reasoning(prefs.show_reasoning, cx);
@@ -309,6 +310,7 @@ impl Shell {
                 }
                 TranscriptEvent::Send(text) => this.send_text(text.clone(), cx),
                 TranscriptEvent::ViewImage(shown) => this.open_lightbox(shown.clone(), window, cx),
+                TranscriptEvent::OpenLog(path) => this.open_outside(path, cx),
                 TranscriptEvent::FollowLink(url) => this.follow_link(url, None, window, cx),
                 TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
@@ -424,7 +426,6 @@ impl Shell {
         shell.listen(cx);
         shell.read_backdrop(cx);
         window.on_next_frame(|_, _| crate::startup::mark("first frame"));
-        Self::answer_notifications(window, cx);
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {
                 shell.submit(id.clone(), text, false, cx);
@@ -691,6 +692,27 @@ impl Shell {
         self.transcript
             .update(cx, |transcript, cx| transcript.restyle(style, cx));
         cx.refresh_windows();
+    }
+
+    /// Takes on the preferences of the Drift of another computer, `theme` being the base it is drawn in.
+    pub fn take_prefs(&mut self, other: &Prefs, theme: String, cx: &mut Context<Self>) {
+        let backdrop = self.prefs.backdrop != other.backdrop;
+        self.prefs.share(other);
+        self.theme = theme;
+        self.sidebar_width = crate::arrange::saved_width(self.prefs.sidebar_width);
+        self.review_width = crate::review::saved_width(self.prefs.review_width);
+        self.browser_width = crate::browser::saved_width(self.prefs.browser_width);
+        self.debug_width = crate::debug::saved_width(self.prefs.debug_width);
+        let (reasoning, look) = (self.prefs.show_reasoning, self.prefs.look.clone());
+        self.transcript.update(cx, |transcript, cx| {
+            transcript.set_reasoning(reasoning, cx);
+            transcript.set_look(look, cx);
+        });
+        self.share_voice(cx);
+        if backdrop {
+            self.read_backdrop(cx);
+        }
+        self.restyle(cx);
     }
 
     /// Gives the transcript the catalog's model names, for its footers.
@@ -1373,7 +1395,11 @@ impl Shell {
             (false, Some(root)) => root.join(path).to_string_lossy().into_owned(),
             _ => path.to_string(),
         };
-        if let Err(error) = crate::host::editor::open_file(&resolved, line, cx) {
+        let opened = match self.host.elsewhere() {
+            true => Err(t("drift.files.elsewhere").into()),
+            false => crate::host::editor::open_file(&resolved, line, cx),
+        };
+        if let Err(error) = opened {
             self.fail_with(error, cx);
         }
     }

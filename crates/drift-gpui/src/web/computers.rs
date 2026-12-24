@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::transport::{call, go};
-use crate::computers::{Chosen, Computers};
+use crate::computers::{Computers, Said};
 use crate::design::{color, px, text_px, type_};
 use crate::engine::{Method, Pending};
 use crate::i18n::t;
@@ -115,12 +115,16 @@ pub fn open(problem: Option<String>) {
     super::application().with_assets(crate::assets::Assets).run(move |cx| {
         gpui_kit::init(cx);
         super::prepare(cx);
-        crate::app::dress(&crate::prefs::Prefs::load("/".as_ref()), "", cx);
+        crate::app::dress(&crate::prefs::Prefs::load("/".as_ref(), None), "", cx);
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             super::quiet(window);
             cx.new(|cx| {
                 let computers = cx.new(|cx| Computers::new(problem, window, cx));
-                let chosen = cx.subscribe(&computers, |_, _, _: &Chosen, _| go("/app"));
+                let chosen = cx.subscribe(&computers, |_, _, said: &Said, _| {
+                    if matches!(said, Said::Chosen(_)) {
+                        go("/app");
+                    }
+                });
                 Page {
                     computers,
                     _chosen: chosen,

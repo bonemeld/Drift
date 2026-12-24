@@ -10,25 +10,17 @@ use drift_types::event::{Event, SessionStatus};
 use drift_types::permission::Request;
 use drift_types::remote::Watch;
 use drift_types::session::Session;
-use futures_util::{SinkExt as _, StreamExt as _};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use tokio::task::AbortHandle;
-use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::handshake::client::generate_key;
-use tokio_tungstenite::tungstenite::{Message, protocol::Role};
 
 use super::{Proxy, Route, Shared, forward};
 use crate::Notice;
+use crate::line::{Said, Wire};
 
 /// Between two tries to reach the computer, at first and at most.
 const FIRST: Duration = Duration::from_secs(3);
 const LONGEST: Duration = Duration::from_secs(300);
-/// A connection this quiet is asked whether it is still there, as a phone that changes networks is told nothing.
-const QUIET: Duration = Duration::from_secs(240);
-
-type Socket = WebSocketStream<reqwest::Upgraded>;
-
 /// What to watch for, kept between launches, and the watch while the app is out of sight.
 pub(super) struct Watcher {
     settings: Watch,
@@ -146,35 +138,15 @@ async fn watch(proxy: Proxy) {
     }
 }
 
-async fn connect(route: &Route, cursor: Option<u64>) -> Option<Socket> {
+async fn connect(route: &Route, cursor: Option<u64>) -> Option<Wire> {
     let cursor = cursor.map(|cursor| format!("&cursor={cursor}")).unwrap_or_default();
-    let asked = route
-        .pc
-        .client
-        .get(route.pc.url(&format!("/engine/events?alerts=true{cursor}")))
-        .bearer_auth(&route.token)
-        .header("connection", "upgrade")
-        .header("upgrade", "websocket")
-        .header("sec-websocket-version", "13")
-        .header("sec-websocket-key", generate_key());
-    let upgraded = asked.send().await.ok()?.upgrade().await.ok()?;
-    Some(WebSocketStream::from_raw_socket(upgraded, Role::Client, None).await)
+    Wire::open(route, &format!("/engine/events?alerts=true{cursor}")).await
 }
 
 /// Tells of what comes until the connection ends.
-async fn follow(proxy: &Shared, route: &Route, mut socket: Socket, followed: &mut Followed) {
-    let mut asked = false;
-    loop {
-        let message = match tokio::time::timeout(QUIET, socket.next()).await {
-            Ok(Some(Ok(message))) => message,
-            Err(_) if !asked && socket.send(Message::Ping(Vec::new().into())).await.is_ok() => {
-                asked = true;
-                continue;
-            }
-            _ => return,
-        };
-        asked = false;
-        let Message::Text(text) = message else { continue };
+async fn follow(proxy: &Shared, route: &Route, mut socket: Wire, followed: &mut Followed) {
+    while let Some(said) = socket.next().await {
+        let Said::Text(text) = said else { continue };
         match serde_json::from_str::<Frame>(&text) {
             Ok(Frame::Event(envelope)) => {
                 followed.cursor = Some(envelope.seq);

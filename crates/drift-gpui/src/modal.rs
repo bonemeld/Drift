@@ -32,6 +32,11 @@ pub enum Modal {
     Settings(Box<crate::settings::Settings>),
     Palette(crate::palette::Palette),
     Folders(crate::folders::Picker),
+    /// The computers this one drives, and what the dialog hears of them.
+    Computers {
+        computers: Entity<crate::computers::Computers>,
+        _heard: Subscription,
+    },
 }
 
 pub struct ModalState {
@@ -245,6 +250,24 @@ fn remove_body(name: &str, cx: &mut Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
+fn computers_body(computers: &Entity<crate::computers::Computers>) -> AnyElement {
+    div()
+        .id("computers-dialog")
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .p(px(20.))
+        .overflow_y_scroll()
+        .child(
+            div()
+                .text_size(text_px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t("drift.computers.title")),
+        )
+        .child(computers.clone())
+        .into_any_element()
+}
+
 /// A dialog that lists things comes with its own margins.
 fn listing(modal: &Modal) -> bool {
     !matches!(modal, Modal::RemoveWorkspace { .. } | Modal::EditWorkspace { .. })
@@ -269,6 +292,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
         Modal::Settings(settings) => within(Area::Settings, || crate::settings::render(shell, settings, window, cx)),
         Modal::Palette(palette) => crate::palette::render(shell, palette, cx),
         Modal::Folders(picker) => crate::folders::render(picker, cx),
+        Modal::Computers { computers, .. } => computers_body(computers),
     };
     if slim() && !Shell::fills_window(modal) {
         let sheet = crate::phone::sheet("modal-sheet", padded(modal, body), window);
@@ -281,7 +305,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
     let width = match modal {
         Modal::Models(_) => 560.,
         Modal::Palette(_) => 544.,
-        Modal::Archive(_) | Modal::Folders(_) => 512.,
+        Modal::Archive(_) | Modal::Folders(_) | Modal::Computers { .. } => 512.,
         _ => 384.,
     };
     let card = div()

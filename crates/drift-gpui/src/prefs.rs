@@ -361,9 +361,13 @@ impl Default for Look {
 }
 
 impl Prefs {
-    /// What `data_dir` holds; a file that is missing or cannot be read starts afresh.
-    pub fn load(data_dir: &Path) -> Self {
-        let path = data_dir.join(FILE);
+    /// What `data_dir` holds, for the Drift of a linked `computer` or this one's; a file that is missing or cannot be
+    /// read starts afresh.
+    pub fn load(data_dir: &Path, computer: Option<&str>) -> Self {
+        let path = data_dir.join(match computer {
+            Some(id) => format!("ui-{}.json", id.chars().take(16).collect::<String>()),
+            None => FILE.to_string(),
+        });
         let saved = files::kept(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok());
@@ -382,6 +386,30 @@ impl Prefs {
     pub fn replace(&mut self, other: Self) {
         let path = std::mem::take(&mut self.path);
         *self = Self { path, ..other };
+    }
+
+    /// Takes everything of `other`'s but what is about one computer's own conversations, workspaces and models.
+    pub fn share(&mut self, other: &Self) {
+        self.update(|prefs| {
+            let own = std::mem::take(prefs);
+            *prefs = Self {
+                model: own.model,
+                agent: own.agent,
+                variant: own.variant,
+                session: own.session,
+                workspace: own.workspace,
+                collapsed: own.collapsed,
+                order: own.order,
+                window: own.window,
+                shown_models: own.shown_models,
+                hidden_models: own.hidden_models,
+                provider_order: own.provider_order,
+                mcp_logos: own.mcp_logos,
+                sent: own.sent,
+                path: own.path,
+                ..other.clone()
+            };
+        });
     }
 
     /// The folder the preferences are in, where what they name is kept too.

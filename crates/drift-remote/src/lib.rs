@@ -355,11 +355,16 @@ impl RemoteAccess {
         drift_pairing::parse_fingerprint(self.tls.fingerprint()).expect("the authority's fingerprint is hex")
     }
 
+    /// What other devices know this computer by.
+    pub fn id(&self) -> String {
+        drift_pairing::hex(&self.authority())
+    }
+
     /// How this PC answers a device looking for computers nearby.
     fn announcement(&self) -> drift_pairing::Announcement {
         drift_pairing::Announcement {
             name: computer_name(),
-            id: drift_pairing::hex(&self.authority()),
+            id: self.id(),
             port: self.port,
             api: drift_pairing::API_VERSION,
         }
@@ -429,7 +434,7 @@ fn status_for(config: &RemoteConfig, listening: bool, port: u16) -> RemoteStatus
 }
 
 /// This computer's name, so the Drift app can label it among several.
-fn computer_name() -> String {
+pub fn computer_name() -> String {
     let named = ["COMPUTERNAME", "HOSTNAME"]
         .iter()
         .find_map(|key| std::env::var(key).ok().filter(|name| !name.trim().is_empty()));

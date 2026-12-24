@@ -31,7 +31,7 @@ A phone or another computer links in three steps: it finds this PC, asks to conn
   (`drift_pairing::matching_code`), and the device refuses a secret that does not match the commitment.
 - **Accepting.** The request shows on this PC from the moment both secrets are in: a prompt that names the device, its
   address and the code, with **Accept** and **Decline**, over this PC's own Drift, and the window is brought up.
-  While the window shows another computer the prompt waits for **This PC**, within the request's two minutes.
+  A window showing another computer goes back to **This PC** first.
   The device shows the same code while it waits on `/auth/request/wait`, a request held open up to 25 seconds at a
   time. Accepted, it gets a session token it sends as `Authorization: Bearer`, and is listed as **Drift app**.
   Declined, the device is told so, and the decline counts toward the same lockout as a wrong password. A request runs
@@ -52,9 +52,9 @@ without having been away, and a new DHCP lease or a tunnel turned on later needs
 
 ## Driving another computer from this one
 
-The desktop drives another computer's Drift the way the phone does, in its own main window. On the computer to drive,
-turn Remote Access on. On this PC, open the computer menu at the top of the sidebar (the Drift brand, which names the
-computer shown), choose **Link or manage computers...**, and pick it under **Nearby**, or type its address. Once the
+The desktop shows another computer's Drift in its own window. On the computer to drive, turn Remote Access on. On this
+PC, open the computer menu at the top of the sidebar, which names the computer shown, choose **Link or manage
+computers...**, and pick it under **Nearby**, or type its address. Once the
 other computer's user accepts, it opens. The other computer lists this PC by its name, as a **Drift app** device, and
 neither ever lists itself.
 
@@ -63,32 +63,23 @@ the sidebar** in the menu puts them in a row of tabs under it, one click each, w
 dimmed (checked every minute). The choice is kept in `computers.json`, so it holds whichever computer the window shows.
 **Ctrl+Alt+1** to **9** open the computer at that place in the menu, This PC being 1, and **Ctrl+Alt+Right** and
 **Ctrl+Alt+Left** step to the next or previous one, rebindable under **Shortcuts**. The arrows are the default because
-AltGr is Ctrl+Alt on Windows, and many layouts type brackets with it. The other computer's Drift is served by
-`src-tauri/src/computers.rs` through the same proxy as the phone's (`crates/drift-remote-client`): a server on
-127.0.0.1, started on first use, that serves this build's UI and passes `/engine`, `/api` and `/auth` to the computer
-over TLS that trusts only its authority or tunnel key, adding this PC's session. The window keeps the page it left and
-returns to it, so this PC's Drift picks up where it was, and its engine keeps running meanwhile. Linked computers are
-kept in `computers.json` in the app data folder. Opening a computer that cannot be reached leaves the window where it
-was and says why. One that stops answering while it is open shows the connection error with **Retry** and **Switch
-computer**, which opens the computers page: **This PC**, the linked computers, and the computers nearby.
+AltGr is Ctrl+Alt on Windows, and many layouts type brackets with it.
 
-A linked computer can have a window of its own instead, so this PC's Drift and another computer's sit side by side: the
-window button beside the computer in the menu opens it there (`computers_open_window`, or the proxy's `/app/api/window`
-from a computer shown in the main window, which then goes back to this PC). The main window stays on this PC, and
-choosing that computer from anywhere, its tab or shortcut included, shows its window. Choosing **This PC** in the
-computer's window brings the main window forward and leaves the computer's page open (`Host::show_this_computer`
-answers false, so the proxy keeps it chosen). The proxy reaches one computer at a time, so there is one such window,
-labelled `computer`; choosing another linked computer in it shows that one there. It opens the main window's size, a
-little offset, titled with the computer's name. Closing the main window closes it too, so Drift still quits, and
-forgetting the computer it shows closes it.
+Each computer has a `Shell` of its own over its own engine client (`crates/drift-gpui/src/desk/frame.rs`), which goes on
+while another shows, so coming back finds everything where it was, and its notifications keep coming: clicking one shows
+that computer. The client asks the computer directly over TLS that trusts only its authority or tunnel key
+(`drift_remote_client::line`), adding this PC's session. Linked computers are kept in `computers.json` in the app data
+folder. Opening a computer that cannot be reached leaves the window where it was and says why.
 
-A page from the proxy runs as a remote one (`/app`), so `src/shell.ts` hands it the window controls, zoom and the
-link opener only, never this PC's commands, engine or events. The `remote-computer` capability grants
-`http://127.0.0.1:*` in the main and computer windows exactly those: minimize, maximize, close, drag, zoom, the event
-listening the window's resize
-state needs, and opening `http` and `https` links in this PC's browser. A link that would still take the window to a
-web page (any `http` or `https` host but this PC's own) opens in the browser instead; the shell's navigation guard
-(`computers::navigation_guard`) refuses the navigation.
+What is about one computer (its open conversation, folded workspaces, models chosen and hidden) is kept for each, in
+`ui-<id>.json`; everything else in the preferences, such as the theme and the shortcuts, follows the Drift used last.
+Files are on the other computer, so opening one in this PC's editor is refused with a reason; previews work, and adding
+a workspace browses the other computer's folders.
+
+A linked computer can have a window of its own instead, so this PC's Drift and other computers' sit side by side:
+**Open in new window** in the menu. The main window goes back to this PC if it was showing that computer, and choosing
+the computer from anywhere, its tab or shortcut included, brings its window forward. Closing the main window closes the
+others, so Drift still quits, and forgetting a computer closes its window.
 
 ## Reach from anywhere
 
@@ -176,33 +167,28 @@ Drift app / browser
    |                         OpenTunnel relay, passes TLS through unread
    |                            |  bridge WebSocket, opened by Drift
    v                            v
-Tauri-owned Remote Access gateway   <- tunnel client: TLS ends here, then PROXY v2 + HTTP on 127.0.0.1
+Remote Access gateway (drift-remote) <- tunnel client: TLS ends here, then PROXY v2 + HTTP on 127.0.0.1
    |-- /auth/*                 options, connect requests, password sign-in, session, certificate
-   |-- /companion + /assets/*  embedded Vite dist (sign-in page when signed out), browser access only
+   |-- /companion + /assets/*  the browser version (sign-in page when signed out), browser access only
    |-- /engine/*               the engine's own router, in process, with its token added
-   |-- /api/invoke             explicit host-command allowlist
    v
-the Drift engine (also on loopback for the desktop window)
+the Drift engine, which the desktop window calls in process
 ```
 
-- `src-tauri/src/remote.rs` owns the switches, listener lifecycle, status and the remote RPC allowlist;
-  `remote/transport.rs` the TLS accept loop and HTTP redirect; `remote/gateway.rs` the routes, browser gating, host
-  checks, security headers, static assets and the engine mount; `remote/discovery.rs` the answers to nearby devices;
-  `remote/tunnel.rs` OpenTunnel, the PROXY header and the key pin.
-- `src-tauri/src/remote_auth.rs` owns devices, password sign-in, throttling, and the `/auth/*` handlers;
-  `remote_auth/requests.rs` the devices asking to connect. The signed-out page is the self-contained `remote_sign_in.html`, English only because it loads before the
-  app bundle.
-- `src-tauri/src/remote_tls.rs` owns the certificate authority and per-address leaf configurations.
+- `crates/drift-remote` is this PC's side: `manage.rs` the switches, answering requests and sign-out; `transport.rs` the
+  TLS accept loop and HTTP redirect; `gateway.rs` the routes, browser gating, host checks, security headers, static
+  assets and the engine mount; `discovery.rs` the answers to nearby devices; `tunnel.rs` OpenTunnel, the PROXY header
+  and the key pin; `tls.rs` the certificate authority and per-address leaf configurations; `auth/` the devices, password
+  sign-in, throttling and the `/auth/*` handlers, with the signed-out page in `sign_in.html`, English only because it
+  loads before the app.
+- `crates/drift-remote-client` is the other side, shared by the desktop and the phone app: linking, the addresses of a
+  computer, and either a direct line to it (the desktop) or a proxy on 127.0.0.1 (the phone's WebView).
 - `crates/drift-pairing` holds what both sides agree on: the discovery messages, the commitment and the matching code.
-- `src/state/remote-access.ts` and `src/ui/settings-remote-access.tsx` hold the desktop management UI and the remote
-  device's sign-out; `src/ui/connect-requests.tsx` the accept prompt; `src/ui/connect-computer.tsx` the asking side,
-  shared by the desktop's computers dialog and the app's computers page.
+- In the app (`crates/drift-gpui/src`), `settings/remote.rs` is the settings page, `desk/linking.rs` the accept prompt,
+  and `computers.rs` the asking side, shared by the desktop's dialog and the phone app's page.
 
-`src/runtime.ts` detects `/companion`, and the native client then targets the gateway's `/engine` with no token of its
-own (`src/engine/native/target.ts`); `src/backend.ts` selects Tauri invoke on desktop or same-origin RPC remotely,
-and returns to the sign-in page when RPC answers 401. The Vite production output is embedded in the Rust binary with
-`rust-embed`. In debug builds the gateway checks the local `dist/` first, so run `bun run build` after frontend
-changes before testing Remote Access through a native development build.
+The browser version is the same app built for WebAssembly (`scripts/web-app.ts`, into `crates/drift-gpui/web/dist`),
+which the desktop app's build embeds with `rust-embed`. A build made without it has no browser version.
 
 ## Security model
 
@@ -214,8 +200,8 @@ changes before testing Remote Access through a native development build.
   session.
   `/auth/options` reports whether password sign-in is set, the remote API version, the app version and the
   computer's name. Signed-out navigations to `/` or `/companion` get the sign-in page; other requests get 401.
-- Management commands (the switches, answering connect requests, sign-out, password) are desktop-only Tauri commands
-  and are not in the remote RPC allowlist.
+- Management commands (the switches, answering connect requests, sign-out, password) are the desktop
+  app's alone: the gateway has no route to them.
 - A request to the engine carries at most 64 MB (`drift_engine::api::MAX_REQUEST_BYTES`, the desktop window's limit);
   other routes at most 10 MB.
 - Host and Origin checks run before authentication: the Origin, when sent, must be `https` on the same host. The host

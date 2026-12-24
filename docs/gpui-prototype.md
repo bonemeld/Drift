@@ -261,6 +261,9 @@ composer, and nothing else.
   browser's own notifications work once allowed under Notifications.
 - Remote Access serves the same window to browsers: `desk/remote.rs` carries `web/dist` in the exe when it was built
   before it, as the release workflow does; an exe built without it has no browser version.
+- Shows the Drift of a linked computer in the same window, from the menu in the sidebar's heading, its tabs or
+  Ctrl+Alt and an arrow or digit, or in a window of its own. Each computer's goes on while another shows, and they
+  share one look (`docs/remote.md`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

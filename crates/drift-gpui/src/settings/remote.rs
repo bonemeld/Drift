@@ -132,7 +132,25 @@ impl Shell {
     }
 }
 
-pub fn render(_: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+/// What the page has for another computer's Drift: that one is let in to, and does not let others in, from here.
+fn away(cx: &mut Context<Shell>) -> AnyElement {
+    let switch = rows::button("remote-switch", t("drift.remote.device.switch"))
+        .on_click(cx.listener(|shell, _, window, cx| shell.manage_computers(window, cx)));
+    let leave = rows::button("remote-sign-out", t("drift.remote.device.signOut"))
+        .on_click(cx.listener(|shell, _, _, cx| shell.leave_computer(cx)));
+    let line = rows::row(
+        "remote-device",
+        t("drift.remote.connected"),
+        t("drift.remote.manageOnDesktop"),
+    )
+    .child(div().flex().gap(px(8.)).child(switch).child(leave));
+    rows::group(t("drift.remote.title"), [line.into_any_element()])
+}
+
+pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    if shell.host.elsewhere() {
+        return away(cx);
+    }
     let page = div().flex().flex_col().gap(px(24.));
     let Some(now) = &settings.remote.now else {
         return page.child(panel::plain(t("common.loading"))).into_any_element();

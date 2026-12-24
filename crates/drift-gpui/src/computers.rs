@@ -14,8 +14,11 @@ use crate::design::{color, corner_px, px, reach, text_px, type_};
 use crate::host::computers;
 use crate::i18n::{t, t_with};
 
-/// A computer was chosen, and answers.
-pub struct Chosen;
+pub enum Said {
+    /// This computer was chosen, and answers.
+    Chosen(String),
+    Forgotten(String),
+}
 
 pub struct Computers {
     listed: Option<Listed>,
@@ -32,7 +35,7 @@ pub struct Computers {
     _typing: Subscription,
 }
 
-impl EventEmitter<Chosen> for Computers {}
+impl EventEmitter<Said> for Computers {}
 
 impl Computers {
     pub fn new(problem: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -96,13 +99,13 @@ impl Computers {
         }
         self.problem = None;
         let reached = computers::choose(id.clone());
-        self.busy = Some(id);
+        self.busy = Some(id.clone());
         cx.spawn(async move |this, cx| {
             let reached = reached.await;
             this.update(cx, |this, cx| {
                 this.busy = None;
                 match reached {
-                    Ok(()) => cx.emit(Chosen),
+                    Ok(()) => cx.emit(Said::Chosen(id)),
                     Err(error) => this.problem = Some(error),
                 }
                 cx.notify();
@@ -119,11 +122,14 @@ impl Computers {
             return cx.notify();
         }
         self.forgetting = None;
-        let forgotten = computers::forget(id);
+        let forgotten = computers::forget(id.clone());
         cx.spawn(async move |this, cx| {
             let forgotten = forgotten.await;
             this.update(cx, |this, cx| {
-                this.problem = forgotten.err();
+                match forgotten {
+                    Ok(()) => cx.emit(Said::Forgotten(id)),
+                    Err(error) => this.problem = Some(error),
+                }
                 this.read(cx);
                 this.look(cx);
             })

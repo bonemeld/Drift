@@ -347,7 +347,7 @@ pub fn carry_over(data_dir: &Path, web: &Path) -> Left {
     let sounds = data_dir.join("sounds");
     carried.alerts.custom = own_sound(&kept, &sounds);
     carried.backdrop.on = own_backdrop(&kept, data_dir);
-    Prefs::load(data_dir).update(|prefs| prefs.replace(carried));
+    Prefs::load(data_dir, None).update(|prefs| prefs.replace(carried));
     left(&database).unwrap_or_default()
 }
 
@@ -449,7 +449,7 @@ mod tests {
         let left = carry_over(&folder, &folder);
         assert_eq!(left.shell_timeout, Some(0));
         assert_eq!(left.agents, [("build".to_string(), json!({ "prompt": "Be brief" }))]);
-        let prefs = Prefs::load(&folder);
+        let prefs = Prefs::load(&folder, None);
         assert_eq!(prefs.theme.as_deref(), Some("drift-plum"));
         assert_eq!(prefs.ui_font.as_deref(), Some("Überschrift"));
         assert_eq!(std::fs::read(prefs.own_sound().unwrap()).unwrap(), [1, 2, 3]);

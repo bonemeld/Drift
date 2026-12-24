@@ -65,6 +65,8 @@ impl Shell {
                     Signal::Changed => shell.read_remote(cx),
                     Signal::Requests { asking } => {
                         if asking {
+                            // The one to answer is asked here, whichever computer the window shows.
+                            shell.show_computer(None, false, cx);
                             window.activate_window();
                         }
                         shell.read_requests(window, cx);

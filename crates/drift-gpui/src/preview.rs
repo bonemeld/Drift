@@ -256,7 +256,8 @@ impl Shell {
                     true => Some(named),
                     false => {
                         let direct = base.or_else(|| self.workspace_root(cx)).map(|root| root.join(&path));
-                        let touched = direct.as_ref().is_none_or(|direct| !direct.exists());
+                        let here = !self.host.elsewhere();
+                        let touched = direct.as_ref().is_none_or(|direct| !here || !direct.exists());
                         let touched = touched.then(|| self.transcript.read(cx).touched(&path)).flatten();
                         touched.or(direct)
                     }
@@ -266,6 +267,14 @@ impl Shell {
                 }
             }
             Link::Ignored => {}
+        }
+    }
+
+    /// Opens a file with whatever the system has for it, where the file is on this computer.
+    pub fn open_outside(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        match self.host.elsewhere() {
+            true => self.fail_with(t("drift.files.elsewhere").into(), cx),
+            false => cx.open_with_system(path),
         }
     }
 
@@ -281,7 +290,7 @@ impl Shell {
             return self.open_file(&path.to_string_lossy(), line, cx);
         };
         if matches!(kind, Kind::Audio | Kind::Video) {
-            return cx.open_with_system(&path);
+            return self.open_outside(&path, cx);
         }
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
