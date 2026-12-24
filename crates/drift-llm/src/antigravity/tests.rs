@@ -1307,6 +1307,11 @@ fn a_task_keeps_its_name_through_a_compaction_counted_from_the_conversation_s_st
     }];
     let (_, after) = super::wire::envelope_and_tasks(&request, "p", 0);
 
+    assert_eq!(
+        super::process_named(&task).as_deref(),
+        Some(process),
+        "another model calling it by that name means the process"
+    );
     assert_eq!(before, vec![(task.clone(), process.to_string())]);
     assert_eq!(
         after, before,
@@ -1596,5 +1601,34 @@ fn a_task_s_log_path_keeps_its_process_id_so_it_can_still_be_read() {
         json!(format!(
             "Tool is running as a background task with task id: conv/task-2\nTask logs are available at: file:///C:/out/{process}.log"
         ))
+    );
+}
+
+#[test]
+fn a_call_gemini_made_goes_to_another_model_as_drift_s_own_with_all_it_asked_for() {
+    let as_drift = |name: &str, args: Value| {
+        let mut input = super::translated(name, &args);
+        super::as_drift(&mut input);
+        input
+    };
+
+    let edits = json!({ "Path": "a.txt", "Edits": [
+        { "Target": "one", "Replacement": "1" },
+        { "Target": "two", "Replacement": "2" },
+    ] });
+    assert_eq!(
+        as_drift("edit_file", edits),
+        json!({ "path": "a.txt", "edits": [
+            { "old_string": "one", "new_string": "1" },
+            { "old_string": "two", "new_string": "2" },
+        ] })
+    );
+    assert_eq!(
+        as_drift("read_file", json!({ "Path": "a.txt", "StartLine": 5, "EndLine": 9 })),
+        json!({ "path": "a.txt", "offset": 5, "limit": 5 })
+    );
+    assert_eq!(
+        as_drift("send_message", json!({ "Recipient": "x", "Message": "go on" })),
+        json!({ "task_id": "x", "message": "go on" })
     );
 }

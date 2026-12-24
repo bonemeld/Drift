@@ -118,6 +118,9 @@ pub(crate) fn append<'a>(
                     .as_ref()
                     .is_some_and(|model| target.wrote(model, account));
                 let mut calls = assistant_blocks(message, same_model);
+                if !target.antigravity() {
+                    calls.iter_mut().for_each(as_drift);
+                }
                 let mut results = result_blocks(message);
                 unique_ids(&mut used, &mut calls, &mut results);
                 // An update saved between steps follows the results it came after.
@@ -429,6 +432,13 @@ fn assistant_blocks(message: &MessageWithParts, same_model: bool) -> Vec<Block> 
             })
         })
         .collect()
+}
+
+/// A call Antigravity's model made, as this other model would have made it.
+fn as_drift(block: &mut Block) {
+    if let Block::ToolUse { input, .. } = unsigned_mut(block) {
+        crate::llm::antigravity::as_drift(input);
+    }
 }
 
 /// A call with malformed arguments is replayed as {} after its parse error has been saved as a result.

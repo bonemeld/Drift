@@ -95,10 +95,12 @@ impl Tool for Process {
 
 /// A process this conversation started; another conversation's are not its to touch.
 fn owned(context: &Context, id: &str) -> Result<Arc<Handle>, ToolError> {
+    // A conversation that ran on Antigravity's Gemini may still call it by the name Gemini knew.
+    let named = crate::llm::antigravity::process_named(id);
     context
         .engine
         .processes
-        .get(id)
+        .get(named.as_deref().unwrap_or(id))
         .filter(|handle| handle.session_id == context.session_id)
         .ok_or_else(|| {
             // Models mistype long ids, so the error names the right ones and the next call needs no `list` first.

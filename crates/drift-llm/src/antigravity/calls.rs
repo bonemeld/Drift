@@ -159,6 +159,35 @@ pub fn translated(name: &str, args: &Value) -> Value {
     input
 }
 
+/// A call Antigravity's model made as Drift's own for another model that takes the conversation on: without the call
+/// as it was made, and with all it asked for that Drift's arguments for permissions and the UI leave out.
+pub fn as_drift(input: &mut Value) {
+    let Some(fields) = input.as_object_mut() else { return };
+    let Some(made) = fields.remove(ORIGINAL) else { return };
+    let args = &made["args"];
+    match made["name"].as_str() {
+        Some("edit_file") => {
+            let edits = args["Edits"].as_array().map(Vec::as_slice).unwrap_or_default();
+            if edits.len() < 2 {
+                return;
+            }
+            let each = |edit: &Value| json!({ "old_string": edit["Target"], "new_string": edit["Replacement"] });
+            fields.retain(|key, _| key == "path");
+            fields.insert("edits".into(), edits.iter().map(each).collect());
+        }
+        Some("read_file") => {
+            let first = args["StartLine"].as_u64();
+            if let Some(first) = first {
+                fields.insert("offset".into(), json!(first));
+            }
+            if let Some(last) = args["EndLine"].as_u64() {
+                fields.insert("limit".into(), json!((last + 1).saturating_sub(first.unwrap_or(1))));
+            }
+        }
+        _ => {}
+    }
+}
+
 fn drift_args(name: &str, args: &Value) -> Value {
     let text = |key: &str| args[key].clone();
     match name {
@@ -259,16 +288,30 @@ fn process_ids(text: &str) -> Vec<String> {
 /// Antigravity's task ids and the Drift processes they name.
 type Named = Vec<(String, String)>;
 
+/// The names given so far, by conversation.
+fn names() -> std::sync::MutexGuard<'static, HashMap<String, Named>> {
+    static NAMED: OnceLock<Mutex<HashMap<String, Named>>> = OnceLock::new();
+    NAMED
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The Drift process an Antigravity task id was given to, for another model that goes on with the conversation.
+pub fn process_named(task: &str) -> Option<String> {
+    let (conversation, _) = task.split_once("/task-")?;
+    let names = names();
+    let (_, process) = names.get(conversation)?.iter().find(|(known, _)| known == task)?;
+
+    Some(process.clone())
+}
+
 /// Each background command a call started, named as Antigravity names its tasks: `{conversation}/task-{step}`, the
 /// step of the call that started it. Drift's process ids in the request are replaced by those names; the pairs are
 /// returned so the model's own references find their way back. Steps count from `first_step`, the steps before
 /// the latest compaction, and names given before it are kept, as the model's summary still uses them.
 pub(super) fn task_ids(contents: &mut Value, conversation: &str, first_step: usize) -> Vec<(String, String)> {
-    static NAMED: OnceLock<Mutex<HashMap<String, Named>>> = OnceLock::new();
-    let mut known = NAMED
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut known = names();
     let named = known.entry(conversation.to_string()).or_default();
     let mut steps: HashMap<String, usize> = HashMap::new();
     let mut step = first_step;
@@ -408,6 +451,11 @@ fn as_antigravity(name: &str, input: &Value) -> Option<(String, Value)> {
         "websearch" => ("search_web", json!({ "query": text("query") })),
         "todowrite" => ("update_steps", json!({ "steps": steps(&input["todos"]) })),
         "question" => ("ask_question", json!({ "questions": asked(&input["questions"]) })),
+        // One continued is messaged, as Antigravity continues a subagent.
+        "task" if input["task_id"].is_string() => (
+            "send_message",
+            json!({ "Recipient": text("task_id"), "Message": text("prompt") }),
+        ),
         "task" => {
             let kind = input["subagent_type"].as_str().unwrap_or("self");
             (
@@ -418,6 +466,13 @@ fn as_antigravity(name: &str, input: &Value) -> Option<(String, Value)> {
         "task_message" => (
             "send_message",
             json!({ "Recipient": text("task_id"), "Message": text("message") }),
+        ),
+        "task_stop" => (
+            "manage_subagents",
+            match input["task_id"].as_str() {
+                Some(id) => json!({ "Action": "kill", "ConversationIds": [id] }),
+                None => json!({ "Action": "kill_all" }),
+            },
         ),
         "process" => ("manage_task", managed(input)),
         "grep" => {

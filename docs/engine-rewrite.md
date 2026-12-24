@@ -260,7 +260,12 @@ Product rationale: `docs/research/m3-conversations-and-subagents.md`.
   subagent keeps everything it saw and the prompt only needs the follow-up; its agent stays as it
   was. Every result ends with `(task_id: ...)` so the model can do so; the UI's card hides that
   line. `task_for_session` answers with the newest task of a session. The session takes the new
-  call's description as its title, so the sidebar names the job it is doing now. A call to continue
+  call's description as its title, so the sidebar names the job it is doing now. A conversation may
+  change model while its workers go on, and each model knows a worker by its own id: Drift's task id,
+  or the conversation id Antigravity gives a subagent. `tool/task/named.rs` takes either, or the
+  worker's session id, wherever a call names a worker (`task`, `task_output`, `task_message`,
+  `task_stop`, `send_message`, `manage_subagents`, a `TimerCondition`), and an id from an earlier run
+  means the latest one. `process` takes Antigravity's task names the same way. A call to continue
   one still running is refused before anything starts; the UI shows it as an ordinary failed call,
   not as that worker, which carries on under its own row.
 - Delegation is three levels deep by default, as Claude Code's spawn depth is. Settings >
@@ -2390,7 +2395,9 @@ code until he picks.
       steps count from the conversation's start through compactions, and a name given before one is
       kept, since the model's summary still uses it;
       `invoke_subagent` answers with the worker's conversation id, which `send_message` and
-      `manage_subagents` take. `search_web` asks Google as Antigravity does, on the conversation's
+      `manage_subagents` take; its `Model` is the newest Gemini of that size the sign-in offers. A
+      message to a worker that has ended continues it, as Antigravity's own declaration tells its
+      model to do, and one to the conversation that launched a subagent reaches it. `search_web` asks Google as Antigravity does, on the conversation's
       sign-in and needing no search key: a non-streamed `generateContent` with the `googleSearch`
       tool on `gemini-3.5-flash-lite`, `requestType: web_search` (byte for byte as captured), its
       answer marked `[n]` at each grounded segment's end with every source listed after, which
@@ -2431,7 +2438,9 @@ code until he picks.
       after a switch. Calls another model made with Drift's tools go out as the Antigravity call that
       does the same (`bash` as `run_command`, `read` as `read_file`, `grep` and `glob` as the `rg`
       searches its agent would run, and so on), and a call without a signature carries Google's
-      placeholder base64 encoded, as Antigravity sends that bytes field.
+      placeholder base64 encoded, as Antigravity sends that bytes field. The other way, a model that
+      takes the conversation on from Gemini gets each call as Drift's own (`as_drift`), without the
+      copy under `_antigravity`.
     - Compaction, as Antigravity's own `/compact` showed it: on an Antigravity model the summary is
       asked with the conversation's own next request plus Antigravity's instructions as a user turn
       of their own (`checkpoint.txt`, and `checkpoint_asked.txt` when the user asked), sent as a

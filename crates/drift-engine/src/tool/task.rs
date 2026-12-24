@@ -24,7 +24,10 @@ pub const DELEGATION: [&str; 4] = ["task", "task_output", "task_stop", "read_thr
 /// How many workers a list of them names.
 const LISTED: usize = 50;
 
+pub(crate) mod named;
 mod start;
+
+use named::{owned, owned_background, owned_id, reachable};
 
 const SUMMARY_CHARS: usize = 4_000;
 const TAGS: &str = "What it uses that may be limited, such as gpu: Settings can cap how many subagents with a tag run at once, and past that cap this one waits for a slot by itself, so never sleep or poll for one. Default: none.";
@@ -75,21 +78,13 @@ impl Tool for Task {
     }
 
     fn ask(&self, ctx: &Context, input: &Value) -> Option<Ask> {
-        let resumed = input["task_id"]
-            .as_str()
-            .and_then(|id| ctx.engine.store.task(id).ok().flatten())
-            .map(|task| task.agent);
-        let agent = resumed.unwrap_or_else(|| input["subagent_type"].as_str().unwrap_or("general").to_string());
+        let agent = named::agent(ctx, input);
         Some(Ask::new("task", &agent, format!("Delegate to {agent}")).allow_by_default())
     }
 
     /// From a read-only agent, only a read-only subagent may take the job (a resumed one as it was).
     fn stays_read_only(&self, ctx: &Context, input: &Value) -> bool {
-        let resumed = input["task_id"]
-            .as_str()
-            .and_then(|id| ctx.engine.store.task(id).ok().flatten())
-            .map(|task| task.agent);
-        let agent = resumed.unwrap_or_else(|| input["subagent_type"].as_str().unwrap_or("general").to_string());
+        let agent = named::agent(ctx, input);
         ctx.config.agent(&agent).is_some_and(|agent| agent.read_only)
     }
 
@@ -203,7 +198,19 @@ fn task_mode(ctx: &Context, input: &Value, agent: &str) -> Result<(Mode, &'stati
                 "{agent} is an engine action, not an agent that can take a task"
             )));
         }
-        None => return Err(ToolError(format!("no agent named {agent}"))),
+        None => {
+            let offered: Vec<&str> = ctx
+                .config
+                .agents
+                .iter()
+                .filter(|agent| matches!(agent.kind, AgentKind::Subagent | AgentKind::All) && !agent.hidden)
+                .map(|agent| agent.name.as_str())
+                .collect();
+            return Err(ToolError(format!(
+                "no agent named {agent}; `subagent_type` is one of {}",
+                offered.join(", ")
+            )));
+        }
     };
 
     resolve_mode(
@@ -294,34 +301,12 @@ fn worker_model(
 ) -> Result<Option<crate::session::types::ModelRef>, ToolError> {
     let chosen = match ctx.command_model.clone() {
         Some(chosen) => Some(chosen),
-        None => asked_model(ctx, input)?,
+        None => named::model(ctx, input)?,
     };
 
     Ok(chosen
         .or_else(|| ctx.config.agent_model(agent))
         .or(parent.model.clone()))
-}
-
-/// The model this call names, which must be one the catalog has.
-fn asked_model(ctx: &Context, input: &Value) -> Result<Option<crate::session::types::ModelRef>, ToolError> {
-    let Some(text) = input["model"].as_str().filter(|text| !text.trim().is_empty()) else {
-        return Ok(None);
-    };
-    let model = crate::config::parse_model(text).ok_or_else(|| {
-        ToolError(format!(
-            "`model` is `provider/model`, such as anthropic/claude-haiku-4-5, not `{text}`"
-        ))
-    })?;
-    let known = ctx
-        .engine
-        .catalog_view()
-        .providers
-        .get(&model.provider)
-        .is_some_and(|provider| provider.models.contains_key(&model.model));
-    if !known {
-        return Err(ToolError(format!("no model `{text}` among the connected providers")));
-    }
-    Ok(Some(model))
 }
 
 /// This call's level, else the agent's own (the session's planning applies it), else the parent's.
@@ -347,7 +332,7 @@ fn resumable(ctx: &Context, input: &Value) -> Result<Option<TaskRecord>, ToolErr
     let earlier = owned(ctx, input)?;
     if !earlier.state.is_terminal() {
         return Err(ToolError(format!(
-            "{} is still running; wait for its result, or stop it, before continuing it",
+            "{} is still running: tell it more with task_message, or wait for its result or stop it before continuing it",
             earlier.id
         )));
     }
@@ -454,35 +439,6 @@ fn moved_receipt(ctx: &Context, task_id: &str) -> Result<Output, ToolError> {
     );
 
     Ok(output)
-}
-
-/// A task this conversation launched, or a refusal naming why not.
-fn owned(ctx: &Context, input: &Value) -> Result<TaskRecord, ToolError> {
-    owned_id(ctx, required_str(input, "task_id")?)
-}
-
-fn owned_id(ctx: &Context, id: &str) -> Result<TaskRecord, ToolError> {
-    let task = ctx
-        .engine
-        .store
-        .task(id)?
-        .ok_or_else(|| ToolError(format!("no task {id}")))?;
-    if task.parent_session_id != ctx.session_id {
-        return Err(ToolError(format!("{id} was not launched from this conversation")));
-    }
-    Ok(task)
-}
-
-/// A background task of this conversation; a foreground result belongs to the call that launched it.
-fn owned_background(ctx: &Context, id: &str) -> Result<TaskRecord, ToolError> {
-    let task = owned_id(ctx, id)?;
-    if task.mode == Mode::Foreground {
-        return Err(ToolError(format!(
-            "{} ran in the foreground; its result is the result of the task call that launched it",
-            task.id
-        )));
-    }
-    Ok(task)
 }
 
 /// The tasks a `task_output` call asks about: `task_ids`, else `task_id`; none asks for a list of them all.
@@ -680,7 +636,7 @@ impl Tool for TaskMessage {
             let own = ctx.engine.store.task_for_session(&ctx.session_id)?;
             let task = match (&own, input["task_id"].as_str()) {
                 (Some(own), None) => return tell_launcher(ctx, own, message).await,
-                (own, _) => reachable(ctx, &input, own.as_ref())?,
+                (own, _) => reachable(ctx, required_str(&input, "task_id")?, own.as_ref())?,
             };
             let ended = || {
                 ToolError(format!(
@@ -738,16 +694,6 @@ async fn tell_launcher(ctx: &Context, own: &TaskRecord, message: &str) -> Result
         own.description.clone(),
         format!("Sent to whoever launched you: {when}. An answer, if there is one, comes to you by itself; carry on."),
     ))
-}
-
-/// A worker the caller may write to: one it launched, or one launched beside it.
-fn reachable(ctx: &Context, input: &Value, own: Option<&TaskRecord>) -> Result<TaskRecord, ToolError> {
-    let id = required_str(input, "task_id")?;
-    let beside = |task: &TaskRecord| own.is_some_and(|own| own.parent_session_id == task.parent_session_id);
-    match ctx.engine.store.task(id)?.filter(beside) {
-        Some(task) => Ok(task),
-        None => owned_id(ctx, id),
-    }
 }
 
 pub struct TaskStop;

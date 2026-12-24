@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use super::{listed, utc};
 use crate::llm::ToolSpec;
 use crate::llm::antigravity::conversation_id;
-use crate::session::tasks::TaskState;
+use crate::session::tasks::{TaskRecord, TaskState};
+use crate::tool::task::named::worker;
 use crate::tool::{Ask, Context, Output, RunFuture, Tool, ToolError};
 
 /// One of Antigravity's own tools and what it answers.
@@ -106,20 +107,16 @@ pub(crate) fn defined_prompt(session_id: &str, name: &str) -> Option<String> {
         .cloned()
 }
 
-/// `list` the conversation's running subagents, or `kill` those named.
+/// `list` the conversation's running subagents, `kill` those named or `kill_all`.
 fn subagents(ctx: &Context, input: &Value) -> Result<String, ToolError> {
-    let tasks = ctx.engine.store.tasks_of(&ctx.session_id).unwrap_or_default();
-    if input["Action"] == "kill" {
-        let asked: Vec<&str> = input["ConversationIds"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
+    let mut tasks = ctx.engine.store.tasks_of(&ctx.session_id)?;
+    if let Some(action @ ("kill" | "kill_all")) = input["Action"].as_str() {
+        if action == "kill" {
+            tasks = named(ctx, &input["ConversationIds"])?;
+        }
         let killed = tasks
             .iter()
-            .filter(|task| asked.contains(&conversation_id(&task.session_id).as_str()))
-            .filter(|task| ctx.engine.stop_task(&task.id).is_ok())
+            .filter(|task| !task.state.is_terminal() && ctx.engine.stop_task(&task.id).is_ok())
             .count();
         return Ok(format!("Killed {killed} subagent(s)."));
     }
@@ -150,12 +147,25 @@ fn subagents(ctx: &Context, input: &Value) -> Result<String, ToolError> {
     ))
 }
 
+/// The subagents of this conversation that `ids` name; one it does not know is refused before any is stopped.
+fn named(ctx: &Context, ids: &Value) -> Result<Vec<TaskRecord>, ToolError> {
+    ids.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|id| {
+            worker(ctx, &ctx.session_id, id)?
+                .ok_or_else(|| ToolError(format!("no subagent with conversation id \"{id}\"")))
+        })
+        .collect()
+}
+
 /// A one-shot timer: a background wait whose end wakes the conversation with the prompt; with a `TimerCondition` it
 /// ends unsaid once the conversation hears from that sender first.
 async fn schedule(ctx: &Context, input: &Value) -> Result<Output, ToolError> {
     let Some(seconds) = input["DurationSeconds"].as_u64() else {
         return Err(ToolError(
-            "only one-shot timers (DurationSeconds) can be scheduled here".into(),
+            "recurring schedules (CronExpression) do not run here: set a one-shot timer with DurationSeconds, and set the next when it notifies you".into(),
         ));
     };
     let until = condition(ctx, input["TimerCondition"].as_str().unwrap_or("never"))?;
@@ -188,11 +198,8 @@ fn condition(ctx: &Context, asked: &str) -> Result<Option<String>, ToolError> {
         .filter(|handle| handle.session_id == ctx.session_id && handle.exit().is_none())
         .map(|handle| handle.id.clone());
     let subagent = || {
-        let tasks = ctx.engine.store.tasks_of(&ctx.session_id).unwrap_or_default();
-        tasks
-            .into_iter()
-            .find(|task| !task.state.is_terminal() && conversation_id(&task.session_id) == asked)
-            .map(|task| task.session_id)
+        let task = worker(ctx, &ctx.session_id, asked).ok().flatten()?;
+        (!task.state.is_terminal()).then_some(task.session_id)
     };
 
     task.or_else(subagent).map(Some).ok_or_else(|| {

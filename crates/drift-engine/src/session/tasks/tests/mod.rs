@@ -18,6 +18,7 @@ mod recovery;
 mod restarts;
 mod scheduling;
 mod starts;
+mod switched;
 mod waiting;
 
 /// The hidden session a worker of `parent` gets.
