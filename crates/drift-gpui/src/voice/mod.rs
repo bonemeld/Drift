@@ -78,7 +78,8 @@ impl Shell {
     pub fn toggle_dictation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.voice.listening.is_some() {
             true => self.stop_dictation(window, cx),
-            false => self.start_dictation(window, cx),
+            false if self.writable(cx) => self.start_dictation(window, cx),
+            false => {}
         }
     }
 
@@ -292,6 +293,9 @@ pub fn button(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         return None;
     }
     let on = shell.voice.listening.is_some();
+    if !on && !shell.writable(cx) {
+        return None;
+    }
     let button = div()
         .id("dictate")
         .flex()

@@ -128,12 +128,16 @@ fn prepare(id: u64, name: String, bytes: Vec<u8>) -> Result<Staged, String> {
 impl Shell {
     /// The paperclip: asks for files and stages them.
     pub fn pick_files(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.attach(files::pick(true, cx), cx);
+        if self.writable(cx) {
+            self.attach(files::pick(true, cx), cx);
+        }
     }
 
     /// Stages files dropped on the window.
     pub fn attach_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        self.attach(files::read(paths, cx), cx);
+        if self.writable(cx) {
+            self.attach(files::read(paths, cx), cx);
+        }
     }
 
     /// Stages each file that can go with the prompt; one that cannot is said.
@@ -162,6 +166,9 @@ impl Shell {
 
     /// An image on the clipboard goes with the prompt; `false` leaves the paste to the text box.
     pub fn paste_image(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.writable(cx) {
+            return false;
+        }
         let Some(clipboard) = cx.read_from_clipboard() else {
             return false;
         };

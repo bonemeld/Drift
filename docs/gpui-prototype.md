@@ -296,6 +296,8 @@ composer, and nothing else.
 - A turn of the wheel glides to its end everywhere, a box inside a page scrolls to its own end first, and a press of
   the middle button scrolls toward the pointer until the next press; with animations off in Windows the wheel steps as
   before.
+- Until a model is connected the message box is locked: no typing, pasting, dropped files, dictation or last prompt; a
+  click on it opens Providers, or adds the first workspace.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -152,6 +152,9 @@ impl Shell {
 
     /// Up in an empty composer brings back the last prompt sent, and again the one before; Down goes forward.
     pub fn recall_sent(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.writable(cx) {
+            return false;
+        }
         let composer = self.composer.read(cx);
         let (text, caret) = (composer.value().to_string(), composer.cursor());
         let sent = &self.prefs.sent;

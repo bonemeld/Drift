@@ -909,6 +909,12 @@ impl Shell {
         !self.providers.is_empty() && self.choice(open).model.is_none()
     }
 
+    /// Whether a prompt can be written now: there is a workspace for it and a model to answer.
+    pub fn writable(&self, cx: &Context<Self>) -> bool {
+        let open = self.open_session(cx);
+        (open.is_some() || self.selected_workspace.is_some()) && !(self.loaded && self.needs_model(open.as_deref()))
+    }
+
     /// Words what outlives a draw in the language now spoken.
     fn reword(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.reword(window, cx);

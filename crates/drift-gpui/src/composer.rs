@@ -23,6 +23,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let ready = open.is_some() || shell.selected_workspace.is_some();
     let first_workspace = shell.loaded && shell.workspaces.is_empty();
     let no_model = shell.loaded && ready && shell.needs_model(open.as_deref());
+    let writable = shell.writable(cx);
     let placeholder: String = match (first_workspace, ready, no_model, running) {
         _ if !shell.loaded => String::new(),
         (true, _, _, _) => t("drift.composer.addWorkspace").into(),
@@ -43,6 +44,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             .id("composer-first-step")
             .absolute()
             .inset_0()
+            // A disabled text box swallows every press it can feel.
+            .occlude()
             .cursor_pointer()
             .on_click(cx.listener(move |shell, _, window, cx| match first_workspace {
                 true => shell.add_workspace(window, cx),
@@ -50,7 +53,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             }))
     });
     let typed = !shell.composer.read(cx).value().trim().is_empty() || !shell.attachments.is_empty();
-    let focused = shell.composer.read(cx).focus_handle(cx).is_focused(window);
+    let focused = writable && shell.composer.read(cx).focus_handle(cx).is_focused(window);
 
     let model =
         match shell.needs_model(open.as_deref()) {
@@ -117,13 +120,15 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .child(div().flex_shrink_0().child(shell.level_picker.clone()))
         .child(div().flex_1())
         .children(crate::accept::shield(shell, cx))
-        .child(control::hinted(
-            icon_button("icons/paperclip.svg")
-                .id("attach")
-                .cursor_pointer()
-                .on_click(cx.listener(|shell, _, window, cx| shell.pick_files(window, cx))),
-            t("prompt.action.attachFile"),
-        ))
+        .children(writable.then(|| {
+            control::hinted(
+                icon_button("icons/paperclip.svg")
+                    .id("attach")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|shell, _, window, cx| shell.pick_files(window, cx))),
+                t("prompt.action.attachFile"),
+            )
+        }))
         .children(below);
 
     let said = match (shell.reached, &shell.notice) {
@@ -150,7 +155,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         true => Some(mention::render(shell, cx)),
         false => menu.as_ref().map(|menu| slash::render(shell, menu, cx)),
     };
-    let drop = (shell.dropping && ready).then(|| {
+    let drop = (shell.dropping && writable).then(|| {
         div()
             .absolute()
             .inset_0()
@@ -209,7 +214,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready)),
+                        .child(Textarea::new(&shell.composer).appearance(false).disabled(!writable)),
                 )
                 .children(beside)
                 .children(first_step),
