@@ -5,7 +5,7 @@
     "identifier": "dev.drift.remote",
     "build": {
         "frontendDist": "./web",
-        "beforeBuildCommand": "bun run build"
+        "beforeBuildCommand": "bun ../scripts/web-app.ts"
     },
     "app": {
         "withGlobalTauri": false,

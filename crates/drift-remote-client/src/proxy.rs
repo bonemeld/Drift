@@ -11,14 +11,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
-
 use axum::Router;
 use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{any, get};
+use drift_types::remote::{Nearby, Waiting};
 
 use crate::Host;
 use crate::computers::{Computer, Computers};
@@ -34,23 +33,6 @@ pub struct Route {
     pub id: String,
     pub pc: Pc,
     pub token: String,
-}
-
-/// A computer that answered nearby, as the computers page lists it.
-#[derive(Clone, Debug, Serialize)]
-pub struct Nearby {
-    pub id: String,
-    pub name: String,
-    pub address: String,
-    pub linked: bool,
-}
-
-/// A computer asked to accept this device, as the page shows it while its user decides.
-#[derive(Clone, Debug, Serialize)]
-pub struct Waiting {
-    pub id: String,
-    pub name: String,
-    pub code: String,
 }
 
 pub struct Shared {
@@ -380,6 +362,15 @@ async fn main_page(State(proxy): State<Proxy>) -> Response {
         return Redirect::to(&format!("/app/computers?{query}")).into_response();
     }
 
+    page(&proxy)
+}
+
+/// Where the computers are chosen, which the same page shows by its address.
+async fn computers_page(State(proxy): State<Proxy>) -> Response {
+    page(&proxy)
+}
+
+fn page(proxy: &Proxy) -> Response {
     let Some(page) = proxy.host.asset("index.html") else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -394,31 +385,27 @@ async fn main_page(State(proxy): State<Proxy>) -> Response {
         .into_response()
 }
 
-async fn computers_page(State(proxy): State<Proxy>) -> Response {
-    file(&proxy, "app.html")
-}
-
 async fn asset(State(proxy): State<Proxy>, request: Request) -> Response {
     file(&proxy, request.uri().path().trim_start_matches('/'))
 }
 
+/// A file of the page; one kept packed goes as it is, for the WebView to unpack.
 fn file(proxy: &Proxy, path: &str) -> Response {
-    let Some(found) = proxy.host.asset(path) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
     let kind = mime_guess::from_path(path).first_or_octet_stream();
-    // Hashed bundle files never change; the pages must, so a new build is picked up.
+    // Bundled files are named by what is in them, so one never changes.
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
         "no-store"
     };
-
-    (
-        [(header::CONTENT_TYPE, kind.as_ref()), (header::CACHE_CONTROL, cache)],
-        found.into_owned(),
-    )
-        .into_response()
+    let headers = [(header::CONTENT_TYPE, kind.as_ref()), (header::CACHE_CONTROL, cache)];
+    if let Some(found) = proxy.host.asset(path) {
+        return (headers, found.into_owned()).into_response();
+    }
+    match proxy.host.asset(&format!("{path}.br")) {
+        Some(packed) => (headers, [(header::CONTENT_ENCODING, "br")], packed.into_owned()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 #[cfg(test)]

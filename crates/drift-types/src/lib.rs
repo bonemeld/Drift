@@ -14,6 +14,7 @@ pub mod permission;
 pub mod plugin;
 pub mod process;
 pub mod question;
+pub mod remote;
 pub mod session;
 pub mod storage;
 pub mod task;

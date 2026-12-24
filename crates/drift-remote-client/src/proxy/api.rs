@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use drift_types::remote::{Computer, Listed};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -44,25 +45,23 @@ struct Id {
 async fn computers(State(proxy): State<Proxy>) -> Response {
     let computers = proxy.computers.lock().unwrap();
     let active = computers.active().map(|computer| computer.id.clone());
-    let list: Vec<_> = computers
+    let list = computers
         .list()
         .iter()
-        .map(|computer| {
-            json!({
-                "id": computer.id,
-                "name": computer.name,
-                "address": computer.addresses.first(),
-                "anywhere": computer.tunnel.is_some(),
-                "active": active.as_deref() == Some(computer.id.as_str()),
-            })
+        .map(|computer| Computer {
+            id: computer.id.clone(),
+            name: computer.name.clone(),
+            address: computer.addresses.first().map(ToString::to_string),
+            anywhere: computer.tunnel.is_some(),
+            active: active.as_deref() == Some(computer.id.as_str()),
         })
         .collect();
 
-    Json(json!({
-        "computers": list,
-        "local": proxy.host.this_computer(),
-        "tabs": computers.tabs(),
-    }))
+    Json(Listed {
+        computers: list,
+        local: proxy.host.this_computer(),
+        tabs: computers.tabs(),
+    })
     .into_response()
 }
 

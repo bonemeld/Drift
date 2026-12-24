@@ -14,7 +14,7 @@ use rust_embed::RustEmbed;
 use tauri::Manager;
 
 #[derive(RustEmbed)]
-#[folder = "../dist"]
+#[folder = "../crates/drift-gpui/web/dist"]
 struct Dist;
 
 /// The phone: the UI it carries, and its name from the Kotlin plugin.

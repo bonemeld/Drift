@@ -13,14 +13,14 @@ use crate::tls::tests::Authority;
 
 const SECRET: &str = "launch-secret";
 
-/// A host whose bundled UI is two pages, and which names itself as the phone did.
+/// A host whose bundled UI is a page and one packed file, and which names itself as the phone did.
 struct Bundle;
 
 impl crate::Host for Bundle {
     fn asset(&self, path: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
         match path {
             "index.html" => Some(b"<html><head></head><body>drift</body></html>".as_slice().into()),
-            "app.html" => Some(b"<html><head></head><body>computers</body></html>".as_slice().into()),
+            "assets/drift.wasm.br" => Some(b"packed".as_slice().into()),
             _ => None,
         }
     }
@@ -105,6 +105,29 @@ async fn only_the_webview_holding_the_cookie_of_this_launch_gets_through() {
         .await
         .unwrap();
     assert_eq!(home.headers()["location"], "/app/computers", "no PC linked yet");
+}
+
+#[tokio::test]
+async fn a_file_kept_packed_is_sent_as_it_is() {
+    let (_, address, client) = proxy().await;
+    let get = |path: &str| {
+        client
+            .get(format!("http://{address}{path}"))
+            .header("cookie", signed_in())
+            .send()
+    };
+
+    let packed = get("/assets/drift.wasm").await.unwrap();
+    assert_eq!(packed.headers()["content-encoding"], "br");
+    assert_eq!(packed.headers()["content-type"], "application/wasm");
+    assert_eq!(packed.bytes().await.unwrap().as_ref(), b"packed");
+
+    let page = get("/app/computers").await.unwrap();
+    assert!(page.headers().get("content-encoding").is_none());
+    assert!(
+        page.text().await.unwrap().contains("drift"),
+        "the one page shows the computers too"
+    );
 }
 
 /// A stand-in gateway answering `/engine/echo` with what it was sent, and `/engine/events` as an upgrade.

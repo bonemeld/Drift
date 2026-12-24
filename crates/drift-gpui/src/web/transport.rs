@@ -185,7 +185,7 @@ fn origin() -> String {
         .unwrap_or_default()
 }
 
-fn said(error: &JsValue) -> String {
+pub fn said(error: &JsValue) -> String {
     match error.dyn_ref::<js_sys::Error>() {
         Some(error) => error.message().into(),
         None => format!("{error:?}"),
@@ -197,6 +197,18 @@ pub fn in_app() -> bool {
     web_sys::window()
         .and_then(|window| window.location().pathname().ok())
         .is_some_and(|path| path.starts_with("/app"))
+}
+
+/// At the phone app's page of computers, why the last one could not be reached, if that is what led here.
+pub fn at_computers() -> Option<Option<String>> {
+    let page = web_sys::window()?.location();
+    if page.pathname().ok()? != "/app/computers" {
+        return None;
+    }
+    let search = page.search().unwrap_or_default();
+    let query = url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes());
+    let mut problems = query.filter(|(name, _)| name == "problem");
+    Some(problems.next().map(|(_, problem)| problem.into_owned()))
 }
 
 pub async fn fetch(method: &Method, path: &str, body: Option<&[u8]>) -> Result<Answer, JsValue> {

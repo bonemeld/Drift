@@ -28,9 +28,10 @@ use drift_types::turn::Prompt;
 use drift_types::workspace::Workspace;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AnyElement, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
-    Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, WindowControlArea, div, img, svg,
+    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
+    ExternalPaths, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
+    WindowControlArea, div, img, svg,
 };
 
 /// How long after losing the engine it is looked for again, doubling up to the longest.
@@ -180,6 +181,20 @@ pub struct Notice {
     pub error: bool,
 }
 
+/// Puts on the user's look, or `theme` where one is named, saying which it is.
+pub fn dress(prefs: &Prefs, theme: &str, cx: &mut App) -> String {
+    let theme = match theme {
+        "" => prefs.theme.clone().unwrap_or_default(),
+        named => named.to_string(),
+    };
+    crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
+    crate::design::type_::set_code(prefs.code);
+    crate::design::set_sizes(prefs.sizes);
+    color::set_custom(&prefs.custom_theme);
+    color::apply(&theme, prefs.accent.as_deref(), cx);
+    theme
+}
+
 /// Opens the window on `client`'s engine and runs until it closes.
 pub fn run(client: Client, args: Args, started: Started) {
     crate::host::application()
@@ -189,14 +204,7 @@ pub fn run(client: Client, args: Args, started: Started) {
             started.prepare(cx);
             let mut args = args;
             let prefs = Prefs::load(&args.data_dir);
-            if args.theme.is_empty() {
-                args.theme = prefs.theme.clone().unwrap_or_default();
-            }
-            crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
-            crate::design::type_::set_code(prefs.code);
-            crate::design::set_sizes(prefs.sizes);
-            color::set_custom(&prefs.custom_theme);
-            color::apply(&args.theme, prefs.accent.as_deref(), cx);
+            args.theme = dress(&prefs, &args.theme, cx);
             let options = started.window(&args, &prefs, cx);
             gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {

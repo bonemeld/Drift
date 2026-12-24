@@ -1,6 +1,7 @@
 //! The window's host in a browser or the phone app: the engine is on another computer, reached through whoever served
 //! the page, which is also where preferences and files go through.
 
+pub mod computers;
 pub mod editor;
 pub mod files;
 pub mod transport;
@@ -41,9 +42,13 @@ pub struct Host {
 
 pub struct Started;
 
-#[expect(clippy::unnecessary_wraps, reason = "a desktop finds another Drift running")]
+/// None at the phone app's page of computers, which is all of its page.
 pub fn start() -> Option<(Client, crate::Args, Started)> {
     gpui_kit::platform::web_init();
+    if let Some(problem) = transport::at_computers() {
+        computers::open(problem);
+        return None;
+    }
     let args = crate::Args {
         data_dir: "/".into(),
         app_accounts: false,
@@ -64,14 +69,19 @@ pub fn application() -> gpui_kit::Application {
     gpui_kit::platform::single_threaded_web()
 }
 
+/// Gives the window its fonts, and says whether fingers use it.
+fn prepare(cx: &mut App) {
+    let fonts = FONTS.map(Cow::Borrowed).to_vec();
+    let coarse = web_sys::window().and_then(|window| window.match_media("(pointer: coarse)").ok()?);
+    crate::design::set_touch(coarse.is_some_and(|coarse| coarse.matches()));
+    if let Err(error) = cx.text_system().add_fonts(fonts) {
+        eprintln!("drift: fonts not loaded: {error}");
+    }
+}
+
 impl Started {
     pub fn prepare(&self, cx: &mut App) {
-        let fonts = FONTS.map(Cow::Borrowed).to_vec();
-        let coarse = web_sys::window().and_then(|window| window.match_media("(pointer: coarse)").ok()?);
-        crate::design::set_touch(coarse.is_some_and(|coarse| coarse.matches()));
-        if let Err(error) = cx.text_system().add_fonts(fonts) {
-            eprintln!("drift: fonts not loaded: {error}");
-        }
+        prepare(cx);
     }
 
     pub fn window(&self, _: &crate::Args, _: &Prefs, _: &App) -> WindowOptions {

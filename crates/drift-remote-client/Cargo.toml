@@ -8,6 +8,7 @@ edition = "2024"
 workspace = true
 
 [dependencies]
+drift-types = { path = "../drift-types" }
 drift-pairing = { path = "../drift-pairing" }
 # The local proxy a WebView talks to, and the HTTP upgrade it passes the event socket through; all already in the tree.
 axum = { workspace = true }

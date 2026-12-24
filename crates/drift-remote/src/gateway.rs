@@ -158,15 +158,19 @@ async fn static_asset(State(access): State<Arc<RemoteAccess>>, uri: Uri) -> Resp
             None
         }
     });
-    let Some(content) = content else {
+    // One kept packed goes as it is: every browser unpacks it, as it asks over HTTPS.
+    let packed = || (access.assets)(&format!("{path}.br")).map(|content| (content, true));
+    let Some((content, packed)) = content.map(|content| (content, false)).or_else(packed) else {
         return StatusCode::NOT_FOUND.into_response();
     };
 
     let mime = mime_guess::from_path(path).first_or_octet_stream();
     let mut response = Body::from(content).into_response();
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_str(mime.as_ref()).unwrap());
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(mime.as_ref()).unwrap());
+    if packed {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("br"));
+    }
 
     response
 }

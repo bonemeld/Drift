@@ -246,6 +246,14 @@ composer, and nothing else.
   page's own origin at `/engine`, and events are read again from where they stopped after the way there is cut. Icons
   and fonts are in `icons/` and `fonts/`, as a page has neither. A folder is picked from the engine's own
   (`/folders`), and a file is previewed through it (`/file`), which shows a paired device only what is in a workspace.
+- Lays itself out for a phone under 640 pixels wide (`phone.rs`): the sidebar or one conversation at a time, pickers
+  and dialogs as sheets from the bottom edge, settings as a list and then a section, rows and buttons a finger can
+  hit, and a long press where a mouse right-clicks. The back button closes what is open before it leaves a
+  conversation.
+- Lists the computers a phone can drive at `/app/computers` (`computers.rs`, calls in `web/computers.rs`): opens or
+  forgets a linked one, finds those nearby, and asks one by its address with the code both screens show. The page is
+  one `index.html` whose script and module are named by their contents, the module kept only brotli-packed; the
+  phone's proxy and the gateway send it packed.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -1,8 +1,9 @@
 // Builds the window for a browser and the phone app, into crates/drift-gpui/web/dist (docs/gpui-prototype.md).
 // `--quick` builds in a fraction of the time, for trying a change: the page is several times larger and slower.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { brotliCompressSync, constants } from "node:zlib";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dir, "..");
@@ -43,12 +44,15 @@ run("cargo", ["build", "--profile", "web", "--target", "wasm32-unknown-unknown"]
     ...(quick ? cheap : {}),
 });
 rmSync(dist, { recursive: true, force: true });
-mkdirSync(dist, { recursive: true });
+const assets = path.join(dist, "assets");
+mkdirSync(assets, { recursive: true });
 const built = path.join(target, "wasm32-unknown-unknown/web/drift.wasm");
 const said = spawnSync(tool("wasm-bindgen"), ["--version"], { encoding: "utf8" }).stdout?.trim();
 if (!said?.endsWith(bindgen)) throw new Error(`wasm-bindgen ${bindgen} is needed, not ${said || "none"}`);
-run(tool("wasm-bindgen"), ["--target", "web", "--no-typescript", "--out-dir", dist, "--out-name", "drift", built]);
-const wasm = path.join(dist, "drift_bg.wasm");
+/** Named by what is in them, so a browser keeps the files for good and still picks up a new build. */
+const name = `drift-${createHash("sha256").update(readFileSync(built)).digest("hex").slice(0, 12)}`;
+run(tool("wasm-bindgen"), ["--target", "web", "--no-typescript", "--out-dir", assets, "--out-name", name, built]);
+const wasm = path.join(assets, `${name}_bg.wasm`);
 // Named one by one: with all of them on, it writes some no browser reads.
 const features = [
     "bulk-memory",
@@ -60,10 +64,13 @@ const features = [
     "simd",
 ].map((feature) => `--enable-${feature}`);
 if (!quick) run(tool("wasm-opt"), ["-Os", ...features, "-o", wasm, wasm]);
-copyFileSync(path.join(app, "web/index.html"), path.join(dist, "index.html"));
+const page = readFileSync(path.join(app, "web/index.html"), "utf8").replace("drift.js", `${name}.js`);
+writeFileSync(path.join(dist, "index.html"), page);
 const packed = brotliCompressSync(readFileSync(wasm), { params: { [constants.BROTLI_PARAM_QUALITY]: quick ? 1 : 9 } });
-await Bun.write(`${wasm}.br`, packed);
+writeFileSync(`${wasm}.br`, packed);
 console.log(`drift.wasm ${mb(statSync(wasm).size)}, ${mb(packed.length)} sent`);
+// Every browser takes it packed, and what carries the page is that much smaller.
+rmSync(wasm);
 
 function mb(bytes: number) {
     return `${(bytes / 1e6).toFixed(1)} MB`;

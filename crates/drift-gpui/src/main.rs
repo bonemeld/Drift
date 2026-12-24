@@ -22,6 +22,8 @@ mod choice;
 mod clock;
 mod comments;
 mod composer;
+#[cfg(target_family = "wasm")]
+mod computers;
 mod debug;
 mod design;
 mod diff;
