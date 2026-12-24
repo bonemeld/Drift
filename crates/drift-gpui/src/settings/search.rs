@@ -548,7 +548,7 @@ fn found(query: &str) -> Vec<Found> {
         .iter()
         .flat_map(|(section, rows)| rows.iter().map(|row| (*section, *row)))
         .chain(shortcuts)
-        .filter(|(_, (title, _))| crate::host::UPDATES || *title != "drift.about.row.updates.title")
+        .filter(|(_, (title, _))| crate::host::UPDATES || !UPDATES.contains(title))
         .map(|(section, (title, description))| Found {
             section,
             title: find(title).unwrap_or_default(),
@@ -571,6 +571,9 @@ fn found(query: &str) -> Vec<Found> {
     found.truncate(MOST);
     found
 }
+
+/// The rows about this copy updating itself, which not every host has.
+const UPDATES: [&str; 2] = ["drift.about.row.updates.title", "settings.updates.row.startup.title"];
 
 pub fn results(query: &str, cx: &mut Context<Shell>) -> AnyElement {
     let found = found(query);

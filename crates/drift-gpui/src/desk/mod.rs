@@ -40,7 +40,7 @@ use local::Local;
 /// The system draws no title bar, so the header has the window's buttons.
 pub const FRAMELESS: bool = true;
 
-/// Settings says whether this copy updates itself.
+/// Settings has what this copy does about updates.
 pub const UPDATES: bool = true;
 /// The window's first size, whatever the zoom.
 const WINDOW: gpui_kit::Size<gpui_kit::Pixels> = gpui_kit::Size {

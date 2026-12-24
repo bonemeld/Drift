@@ -37,7 +37,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The browser, or the phone, has the window's buttons.
 pub const FRAMELESS: bool = false;
 
-/// Whoever serves the page keeps it up to date, so Settings says nothing of updates.
+/// Whoever serves the page keeps it up to date, so Settings has nothing about updates.
 pub const UPDATES: bool = false;
 const FONTS: [&[u8]; 8] = [
     include_bytes!("../../fonts/inter-400-normal.ttf"),
