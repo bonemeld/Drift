@@ -308,14 +308,18 @@ fn script(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         let key = format!("script-{}", row.id);
         let scroll = scene.transcript.scroll(&key);
         inner(
-            div().id(SharedString::from(key)).max_h(px(320.)).overflow_y_scroll().child(
-                TextView::markdown(
-                    SharedString::from(format!("source-{}", row.id)),
-                    format!("````js\n{source}\n````"),
-                )
-                .style(scene.transcript.style.clone())
-                .selectable(true),
-            ),
+            div()
+                .id(SharedString::from(key))
+                .max_h(px(320.))
+                .overflow_y_scroll()
+                .child(
+                    TextView::markdown(
+                        SharedString::from(format!("source-{}", row.id)),
+                        format!("````js\n{source}\n````"),
+                    )
+                    .style(scene.transcript.style.clone())
+                    .selectable(true),
+                ),
             &scroll,
         )
     });

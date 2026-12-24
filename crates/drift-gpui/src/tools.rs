@@ -523,3 +523,22 @@ fn args_preview(input: &Value) -> String {
     let cut: String = joined.chars().take(MAX_ARGS_PREVIEW).collect();
     format!("{cut}...")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_s_row_shows_its_first_line_that_does_something() {
+        let source = "// @exec: {\"yield_time_ms\": 1000}\n// Read both\n\nconst a = await tools.read('a');\ntext(a);";
+        let part: Part = serde_json::from_value(serde_json::json!({
+            "type": "tool_call", "callId": "c", "name": "exec", "input": { "input": source }, "status": "done",
+        }))
+        .unwrap();
+        let call = Call::of(&part).unwrap();
+
+        assert!(call.script().starts_with("// Read both"), "{}", call.script());
+        assert_eq!(call.label().subtitle, "const a = await tools.read('a');");
+        assert_eq!(call.kind(), Some(Kind::Commands));
+    }
+}
