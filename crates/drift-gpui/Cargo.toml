@@ -17,7 +17,7 @@ path = "src/main.rs"
 # without capturing the screen.
 snapshot = ["gpui-kit/test-support"]
 # Debug builds run under `dx serve --hot-patch` take each saved change to a view without restarting.
-hot = ["gpui/hot-reload"]
+hot = ["gpui-kit/hot-reload"]
 
 [dependencies]
 base64 = "0.22"
@@ -26,14 +26,12 @@ drift-types = { path = "../drift-types" }
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "async-await-macro"] }
 # Already built for the engine's API; names a request's method.
 http = "1"
-gpui-kit = { version = "0.12", default-features = false, features = ["gpui-pre", "component", "assets", "syntect"] }
+gpui-kit = { version = "1.1", default-features = false, features = ["gpui-pre", "component", "assets", "syntect"] }
 # Already built for the kit, which colours only its own code blocks.
 syntect = { version = "5.3", default-features = false, features = ["parsing"] }
 two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
 # Already built for the kit's Markdown; only to read a reply aloud without its marks.
 markdown = "1"
-# Only to switch on GPUI's own hot-patching; the kit re-exports everything the app uses.
-gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
 # Already built for GPUI; scales and blurs the picture behind the conversation.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 # Embeds the alert sounds. `debug-embed` for the kit's icons too: without it a debug build reads them from the
@@ -156,10 +154,10 @@ winresource = "0.1"
 debug = "line-tables-only"
 
 [profile.dev.package]
-gpui-pre = { opt-level = 3 }
+gpui = { opt-level = 3 }
 gpui-component = { opt-level = 3 }
 gpui-kit = { opt-level = 3 }
-gpui-pre-platform = { opt-level = 3 }
+gpui_platform_windows = { opt-level = 3 }
 taffy = { opt-level = 3 }
 ttf-parser = { opt-level = 3 }
 

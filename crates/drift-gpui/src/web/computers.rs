@@ -116,7 +116,7 @@ pub fn open(problem: Option<String>) {
         gpui_kit::init(cx);
         super::prepare(cx);
         crate::app::dress(&crate::prefs::Prefs::load("/".as_ref(), None), "", cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let opened = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             super::quiet(window);
             cx.new(|cx| {
                 let computers = cx.new(|cx| Computers::new(problem, window, cx));
@@ -130,8 +130,9 @@ pub fn open(problem: Option<String>) {
                     _chosen: chosen,
                 }
             })
-        })
-        .expect("the window opens");
+        });
+        cx.spawn(async move |_| opened.await.expect("the window opens"))
+            .detach();
         super::surround(crate::design::color::bg());
     });
 }

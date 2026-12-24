@@ -1,6 +1,6 @@
 # GPUI prototype
 
-`crates/drift-gpui` draws Drift's window with GPUI (through GPUI Kit 0.12) instead of a webview, with the engine
+`crates/drift-gpui` draws Drift's window with GPUI (through GPUI Kit 1.1) instead of a webview, with the engine
 linked in process. It exists to judge a port: it copies the look of the sidebar, chat header, transcript and
 composer, and nothing else.
 
@@ -280,6 +280,9 @@ composer, and nothing else.
   every window. `build.rs` puts every dictionary in the exe and the web page, each in the order of the English keys,
   and a string a language lacks is English. Dates and times follow the chosen language, or the system's own format in
   English.
+- Draws right-to-left text in reading order, with GPUI Kit 1.1 on Zed's own GPUI 0.3 (it was drawn backwards before).
+  GPUI cannot mirror a layout, so an Arabic window keeps its sidebar on the left; `dress` in `app.rs` holds the kit's
+  own controls to the same.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

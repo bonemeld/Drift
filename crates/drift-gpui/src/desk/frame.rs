@@ -240,13 +240,14 @@ fn open_window(far: Far, cx: &mut App) {
         });
         shell
     });
-    match opened {
-        Ok((window, shell)) => {
+    cx.spawn(async move |cx| match opened.await {
+        Ok((window, shell)) => cx.update(|cx| {
             let own = &mut cx.global_mut::<Frames>().own;
             own.insert(id, (window, shell.downgrade()));
-        }
+        }),
         Err(error) => eprintln!("drift: a window did not open: {error}"),
-    }
+    })
+    .detach();
 }
 
 /// Closes everything of a computer no longer linked.

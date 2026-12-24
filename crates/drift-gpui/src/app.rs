@@ -201,6 +201,8 @@ pub fn dress(prefs: &Prefs, theme: &str, cx: &mut App) -> String {
         named => named.to_string(),
     };
     crate::i18n::speak(prefs.language.as_deref());
+    // The kit would mirror itself for an Arabic system; the views around it cannot.
+    gpui_kit::base::LayoutDirection::Ltr.set_global(cx);
     crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
     crate::design::type_::set_code(prefs.code);
     crate::design::set_sizes(prefs.sizes);
@@ -220,16 +222,19 @@ pub fn run(client: Client, args: Args, started: Started) {
             let prefs = Prefs::load(&args.data_dir, None);
             args.theme = dress(&prefs, &args.theme, cx);
             let options = started.window(&args, &prefs, cx);
-            gpui_kit::open_window(options, cx, move |window, cx| {
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| {
                 let shell = cx.new(|cx| {
                     let mut shell = Shell::new((client, started.host(cx)), &args, window, cx);
                     started.follow(&args, &mut shell, window, cx);
                     shell
                 });
                 crate::host::framed(shell, &args, window, cx)
+            });
+            cx.spawn(async move |_| {
+                opened.await.expect("the window opens");
+                crate::startup::mark("window open");
             })
-            .expect("the window opens");
-            crate::startup::mark("window open");
+            .detach();
             crate::highlight::start(cx);
         });
 }
