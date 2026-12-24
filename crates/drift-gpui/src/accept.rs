@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px};
+use crate::design::{color, control, corner_px, icon_px};
 use crate::i18n::t;
 
 impl Shell {
@@ -51,7 +51,7 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .flex()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(crate::design::reach(28., 36.))
         .rounded(corner_px(6.))
         .when(on, |button| button.bg(color::accent().opacity(0.12)))
         .when(!all, |button| {

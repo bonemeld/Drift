@@ -67,7 +67,7 @@ impl Shell {
     pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find_bar.settling = None;
         self.transcript.update(cx, |transcript, cx| transcript.close_find(cx));
-        self.composer.update(cx, |composer, cx| composer.focus(window, cx));
+        self.rest(window, cx);
         cx.notify();
     }
 

@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{Area, color, corner_px, icon_px, motion, px, text_in, text_px};
+use crate::design::{Area, color, corner_px, icon_px, motion, px, reach, slim, text_in, text_px};
 use crate::dock::stacked;
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
@@ -66,7 +66,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(reach(28., 40.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
@@ -95,12 +95,18 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 ),
         });
 
+    let slim = slim();
+    let voice = crate::voice::button(shell, cx).into_iter();
+    let (beside, below): (Vec<AnyElement>, Vec<AnyElement>) = voice
+        .map(IntoElement::into_any_element)
+        .chain([send.into_any_element()])
+        .partition(|_| slim);
     let toolbar = div()
         .flex()
         .items_center()
         .gap(px(2.))
-        .px(px(10.))
-        .pb(px(8.))
+        .px(px(if slim { 6. } else { 10. }))
+        .pb(px(if slim { 4. } else { 8. }))
         .child(shell.agent_picker.clone())
         .child(model)
         .child(shell.level_picker.clone())
@@ -113,8 +119,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .on_click(cx.listener(|shell, _, window, cx| shell.pick_files(window, cx))),
             t("prompt.action.attachFile"),
         ))
-        .children(crate::voice::button(shell, cx))
-        .child(send);
+        .children(below);
 
     let said = match (shell.reached, &shell.notice) {
         (false, _) => Some((t("drift.host.reconnecting").to_string(), color::warn())),
@@ -193,7 +198,15 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .pb(px(4.))
                 .text_size(text_in(Area::Composer, 14.8))
                 .line_height(text_in(Area::Composer, 22.2))
-                .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready))
+                .flex()
+                .items_end()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Textarea::new(&shell.composer).appearance(false).disabled(!ready)),
+                )
+                .children(beside)
                 .children(first_step),
         )
         .child(toolbar)
@@ -222,8 +235,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
 
     div()
         .flex_shrink_0()
-        .px(px(16.))
-        .pb(px(16.))
+        .px(px(if slim { 8. } else { 16. }))
+        .pb(px(if slim { 8. } else { 16. }))
         .flex()
         .flex_col()
         .items_center()
@@ -395,7 +408,7 @@ fn icon_button(path: &'static str) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(reach(28., 36.))
         .rounded(corner_px(6.))
         .hover(|button| button.bg(color::raised()))
         .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))

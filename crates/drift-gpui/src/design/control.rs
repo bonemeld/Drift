@@ -2,11 +2,12 @@
 
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    Div, ElementId, FontWeight, InteractiveElement as _, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div,
+    Div, ElementId, FontWeight, HitboxBehavior, InteractiveElement as _, LongPressEvent, MouseButton, MouseDownEvent,
+    ParentElement as _, PlatformInput, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    TouchPhase, canvas, div,
 };
 
-use super::{color, corner_px, px, text_px};
+use super::{color, corner_px, px, reach, text_px, touch};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
@@ -35,19 +36,19 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
     match tone {
         Tone::Plain => button
             .px(px(10.))
-            .py(px(4.))
+            .py(reach(4., 8.))
             .border_color(color::edge())
             .text_color(color::ink_muted())
             .hover(|button| button.border_color(color::edge_strong()).text_color(color::ink())),
         Tone::Danger => button
             .px(px(10.))
-            .py(px(4.))
+            .py(reach(4., 8.))
             .border_color(color::danger().opacity(0.4))
             .text_color(color::danger())
             .hover(|button| button.bg(color::danger().opacity(0.1))),
         Tone::Primary => button
             .px(px(12.))
-            .py(px(6.))
+            .py(reach(6., 9.))
             .border_color(color::accent().opacity(0.6))
             .bg(color::accent().opacity(0.15))
             .font_weight(FontWeight::MEDIUM)
@@ -55,7 +56,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
             .hover(|button| button.bg(color::accent().opacity(0.25))),
         Tone::Solid => button
             .px(px(14.))
-            .py(px(8.))
+            .py(reach(8., 10.))
             .border_color(color::accent())
             .bg(color::accent())
             .font_weight(FontWeight::MEDIUM)
@@ -90,6 +91,37 @@ pub fn toggle(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
         .border_color(if on { color::accent() } else { color::edge_strong() })
         .bg(if on { color::accent() } else { color::raised() })
         .child(knob)
+}
+
+/// Lets a finger held on `row` open what a right click on it does.
+pub fn held(row: Stateful<Div>) -> Stateful<Div> {
+    if !touch() {
+        return row;
+    }
+    let listen = canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+                let begins = phase.bubble() && matches!(event.phase, TouchPhase::Started);
+                if !begins || !hitbox.is_hovered(window) {
+                    return;
+                }
+                window.prevent_default();
+                cx.stop_propagation();
+                let position = event.start_position;
+                window.defer(cx, move |window, cx| {
+                    let press = MouseDownEvent {
+                        button: MouseButton::Right,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    };
+                    window.dispatch_event(PlatformInput::MouseDown(press), cx);
+                });
+            });
+        },
+    );
+    row.child(listen.absolute().size_full())
 }
 
 /// `element` saying `text` when the pointer rests on it.

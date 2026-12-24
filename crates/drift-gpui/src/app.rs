@@ -170,6 +170,8 @@ pub struct Shell {
     pub backdrop: Option<Arc<gpui_kit::RenderImage>>,
     /// The engine answers; one on another computer can be out of reach for a while.
     pub reached: bool,
+    /// A phone shows the list of conversations, not the open one.
+    pub listing: bool,
     pub subscriptions: Vec<Subscription>,
 }
 
@@ -317,7 +319,7 @@ impl Shell {
                                cx: &mut Context<Self>| {
                 match event {
                     PickerEvent::Picked(id) => picked(this, id, cx),
-                    PickerEvent::Closed => this.composer.update(cx, |composer, cx| composer.focus(window, cx)),
+                    PickerEvent::Closed => this.rest(window, cx),
                     PickerEvent::Manage => this.open_models(window, cx),
                     PickerEvent::Footer => this.toggle_ultra(cx),
                 }
@@ -394,6 +396,7 @@ impl Shell {
             settling: None,
             backdrop: None,
             reached: true,
+            listing: true,
             subscriptions,
         };
         shell.listen(cx);
@@ -1098,6 +1101,7 @@ impl Shell {
             self.read_work(id.clone(), cx);
             self.read_browser(id.clone(), cx);
         }
+        self.listing &= id.is_none();
         let workspace = self.selected_workspace.clone();
         self.prefs.update(|prefs| {
             prefs.session.clone_from(&id);
@@ -1110,7 +1114,7 @@ impl Shell {
         self.switch_draft(window, cx);
         self.share_revert(cx);
         self.undone_open = false;
-        self.composer.update(cx, |composer, cx| composer.focus(window, cx));
+        self.rest(window, cx);
         if self.selected_workspace != before {
             self.read_agents(cx);
         }
@@ -1118,11 +1122,20 @@ impl Shell {
         cx.notify();
     }
 
+    /// Leaves the keyboard in the composer, or puts it away where it would come up over what is there to be read.
+    pub fn rest(&self, window: &mut Window, cx: &mut Context<Self>) {
+        match crate::design::touch() {
+            true => window.blur(cx),
+            false => self.composer.update(cx, |composer, cx| composer.focus(window, cx)),
+        }
+    }
+
     /// A workspace with no conversation open: the composer starts a new one there.
     pub fn new_chat(&mut self, workspace_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let changed = self.selected_workspace.as_deref() != Some(workspace_id.as_str());
         self.selected_workspace = Some(workspace_id);
         self.open(None, window, cx);
+        self.listing = false;
         if changed {
             self.read_agents(cx);
         }
@@ -1411,7 +1424,7 @@ impl Shell {
     }
 
     /// The open conversation's title: double-click to rename it there.
-    fn header_title(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn header_title(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.open_session(cx)?;
         let title = self.session(&open)?.title.clone();
         if self.menus.in_header && self.menus.renaming.as_deref() == Some(open.as_str()) {
@@ -1541,11 +1554,11 @@ impl Render for Shell {
         self.dropping &= cx.has_active_drag();
         self.sync_browser(window, cx);
         if std::mem::take(&mut self.modal.closed) && self.modal.open.is_none() {
-            let composer = self.composer.clone();
-            window.defer(cx, move |window, cx| {
-                composer.update(cx, |composer, cx| composer.focus(window, cx))
-            });
+            cx.defer_in(window, |shell, window, cx| shell.rest(window, cx));
         }
+        let slim = crate::phone::measure(window);
+        crate::host::follow_back(self.deep(cx), window, cx);
+        let edges = window.insets().effective();
         let chat = div()
             .relative()
             .flex()
@@ -1555,7 +1568,10 @@ impl Render for Shell {
             .h_full()
             .bg(color::bg())
             .children(self.render_backdrop())
-            .child(self.render_header(cx))
+            .child(match slim {
+                true => self.render_phone_header(cx),
+                false => self.render_header(cx).into_any_element(),
+            })
             .child(
                 div()
                     .flex()
@@ -1586,6 +1602,10 @@ impl Render for Shell {
             .relative()
             .flex()
             .size_full()
+            .pt(edges.top)
+            .pr(edges.right)
+            .pb(edges.bottom)
+            .pl(edges.left)
             .font_family(type_::ui_font())
             .text_color(color::ink())
             .bg(color::bg())
@@ -1612,10 +1632,10 @@ impl Render for Shell {
             }));
         crate::arrange::follow_resize(root, cx)
             .children(
-                (!self.prefs.sidebar_hidden)
+                (if slim { self.listing } else { !self.prefs.sidebar_hidden })
                     .then(|| within(Area::Sidebar, || crate::sidebar::render(self, cx).into_any_element())),
             )
-            .child(chat)
+            .children((!slim || !self.listing).then_some(chat))
             .children(crate::modal::render(self, window, cx))
             .children(self.render_preview(cx))
             .children(self.render_lightbox())

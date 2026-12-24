@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::body::clean;
 use super::{Scene, TranscriptEvent};
 use crate::attach::size_label;
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::search::marked;
@@ -209,7 +209,7 @@ fn copy_button(scene: &Scene, key: String, text: String, hint: &'static str, gro
         .rounded(corner_px(4.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
-        .when(!copied, |button| {
+        .when(!copied && !touch(), |button| {
             button.invisible().group_hover(group, |button| button.visible())
         })
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))

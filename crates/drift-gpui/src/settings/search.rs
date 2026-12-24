@@ -510,6 +510,7 @@ impl Shell {
         if let Some(settings) = self.settings() {
             let input = settings.search.input.clone();
             fields::clear(&input, window, cx);
+            settings.listing = false;
         }
         self.show_section(section, cx);
     }

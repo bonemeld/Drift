@@ -7,7 +7,7 @@ use gpui_kit::{
 
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, touch};
 
 /// A disclosure's row: what it says, and whether it is open.
 pub struct Head {
@@ -121,9 +121,13 @@ pub fn icon_button(id: impl Into<SharedString>, icon: &'static str, says: impl I
 
 /// An icon button of a panel's line, shown while the line is hovered.
 pub fn line_button(id: impl Into<SharedString>, icon: &'static str, says: impl Into<SharedString>) -> Stateful<Div> {
-    icon_button(id, icon, says)
-        .opacity(0.)
-        .group_hover("panel-line", |button| button.opacity(1.))
+    let button = icon_button(id, icon, says);
+    match touch() {
+        true => button,
+        false => button
+            .opacity(0.)
+            .group_hover("panel-line", |button| button.opacity(1.)),
+    }
 }
 
 /// Something installed or connected: its name with badges, lines about it under that, and its controls.

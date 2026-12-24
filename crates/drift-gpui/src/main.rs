@@ -51,6 +51,7 @@ mod models;
 mod nav;
 mod palette;
 mod pdf;
+mod phone;
 mod picker;
 mod placement;
 mod prefs;
@@ -97,6 +98,8 @@ pub struct Args {
     /// picker (`agents`, `models`, `levels`), every row open (`open`), or a draft (`/...`, `@...`).
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
+    /// A snapshot's size, for how a phone draws the window.
+    pub size: Option<(f32, f32)>,
     /// How long after opening the snapshot is drawn.
     pub wait: u64,
 }
@@ -113,6 +116,7 @@ fn parse(data_dir: PathBuf, app_accounts: bool) -> Result<Args, String> {
         snapshot: None,
         #[cfg(feature = "snapshot")]
         stage: None,
+        size: None,
         wait: 4,
     };
     let mut given = std::env::args().skip(1);
@@ -129,6 +133,13 @@ fn parse(data_dir: PathBuf, app_accounts: bool) -> Result<Args, String> {
             "--snapshot" => args.snapshot = Some(value()?.into()),
             #[cfg(feature = "snapshot")]
             "--stage" => args.stage = Some(value()?),
+            "--size" => {
+                let size = value()?;
+                let sides = size
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                args.size = Some(sides.ok_or("--size takes WIDTHxHEIGHT")?);
+            }
             "--wait" => args.wait = value()?.parse().map_err(|_| "--wait needs seconds".to_string())?,
             other => return Err(format!("unknown argument: {other}")),
         }

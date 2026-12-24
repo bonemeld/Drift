@@ -12,7 +12,9 @@ use gpui_kit::{
 use super::groups::{At, Group};
 use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, orchestrated, refusal, retry, tool};
 use crate::clock::time_of_day;
-use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, text_px, type_};
+use crate::design::{
+    Area, color, control, corner_px, icon_px, motion, px, reach, slim, text_in, text_px, touch, type_,
+};
 use crate::i18n::{t, t_with};
 use crate::search::highlighted;
 use crate::thinking;
@@ -159,7 +161,7 @@ fn action(id: String, icon: &'static str, hint: String) -> Stateful<Div> {
     let button = div()
         .id(SharedString::from(id))
         .rounded(corner_px(4.))
-        .p(px(2.))
+        .p(reach(2., 7.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
@@ -170,11 +172,12 @@ fn action(id: String, icon: &'static str, hint: String) -> Stateful<Div> {
 fn footer(scene: &Scene) -> Div {
     div()
         .flex()
+        .when(touch(), |footer| footer.flex_wrap())
         .items_center()
         .gap(px(8.))
         .text_size(text_px(11.2))
         .text_color(color::ink_faint())
-        .when(!scene.transcript.reveals_all(), |footer| {
+        .when(!scene.transcript.reveals_all() && !touch(), |footer| {
             footer.invisible().group_hover(MESSAGE, |footer| footer.visible())
         })
 }
@@ -239,7 +242,7 @@ fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
     );
     let rate = info
         .generation_ms
-        .filter(|ms| *ms > 0 && info.usage.output > 0)
+        .filter(|ms| *ms > 0 && info.usage.output > 0 && !slim())
         .map(|ms| format!("{:.1}", info.usage.output as f64 / (ms as f64 / 1000.)))
         .map(|rate| t_with("drift.message.tokensPerSecond", &[("rate", &rate)]));
     let cost = (info.cost > 0.).then(|| format!("${:.3}", info.cost));

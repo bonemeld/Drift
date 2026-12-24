@@ -5,11 +5,11 @@ use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown
 use gpui_kit::{
     Anchor, AnyElement, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
-    svg,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, anchored, deferred, div,
+    prelude::FluentBuilder as _, svg,
 };
 
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
 use crate::i18n::t;
 
 /// The panel's width, the web app's `w-72`.
@@ -169,7 +169,9 @@ impl Picker {
         self.open = true;
         self.query.update(cx, |query, cx| {
             query.set_value("", window, cx);
-            query.focus(window, cx);
+            if !touch() {
+                query.focus(window, cx);
+            }
         });
         let chosen = self.selected.as_deref();
         self.cursor = self
@@ -181,7 +183,11 @@ impl Picker {
         cx.notify();
     }
 
-    fn close(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub fn close(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         if self.open {
             self.open = false;
             cx.emit(PickerEvent::Closed);
@@ -239,13 +245,17 @@ impl Picker {
         }
 
         let panel = div()
-            .w(px(WIDTH))
-            .rounded(corner_px(8.))
-            .border_1()
-            .border_color(color::edge())
-            .bg(color::overlay())
-            .shadow_lg()
             .overflow_hidden()
+            .map(|panel| match slim() {
+                true => panel.flex().flex_col().min_h_0().w_full(),
+                false => panel
+                    .w(px(WIDTH))
+                    .rounded(corner_px(8.))
+                    .border_1()
+                    .border_color(color::edge())
+                    .bg(color::overlay())
+                    .shadow_lg(),
+            })
             .on_mouse_down_out(cx.listener(|picker, event: &MouseDownEvent, window, cx| {
                 picker.closed_by = Some(event.position);
                 picker.close(window, cx);
@@ -304,7 +314,8 @@ impl Picker {
             .child(
                 div()
                     .id((self.name, 1usize))
-                    .max_h(px(288.))
+                    .when(!slim(), |list| list.max_h(px(288.)))
+                    .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.list)
                     .py(px(4.))
@@ -358,7 +369,7 @@ impl Picker {
         let row = div()
             .id((self.name, index + 16))
             .px(px(12.))
-            .py(px(6.))
+            .py(reach(6., 11.))
             .text_size(text_px(14.))
             .cursor_pointer()
             .text_color(match (chosen, at_cursor) {
@@ -404,7 +415,7 @@ fn heading(group: &str, first: bool) -> AnyElement {
 }
 
 impl Render for Picker {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let chosen = self.selected.as_deref();
         let said = self
             .items
@@ -416,7 +427,8 @@ impl Render for Picker {
             .flex()
             .items_center()
             .gap(px(6.))
-            .h(px(24.))
+            .min_w_0()
+            .h(reach(24., 36.))
             .px(px(8.))
             .rounded(corner_px(6.))
             .cursor_pointer()
@@ -443,9 +455,17 @@ impl Render for Picker {
             false => control::hinted(chip, SharedString::from(self.label)),
         };
 
+        if slim() {
+            let panel = self.open.then(|| {
+                let sheet = crate::phone::sheet(self.name, self.panel(cx), window);
+                deferred(anchored().position(Point::default()).child(sheet)).with_priority(1)
+            });
+            return div().min_w_0().child(chip).children(panel).into_any_element();
+        }
         Popup::new((self.name, 3usize), chip)
             .anchor(Anchor::BottomLeft)
             .offset(px(8.))
             .when(self.open, |popup| popup.content(self.panel(cx)))
+            .into_any_element()
     }
 }

@@ -103,7 +103,7 @@ pub fn menu(menu: PopupMenu, targets: &[Target], entity: &Entity<Transcript>) ->
             0 => menu,
             _ => menu.separator(),
         };
-        menu.item(PopupMenuItem::new(open).on_click(opens(None))).item(
+        menu.item(crate::menus::entry(open).on_click(opens(None))).item(
             PopupMenuItem::element(move |_, _| {
                 div()
                     .flex()

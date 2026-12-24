@@ -116,7 +116,7 @@ impl Shell {
             return;
         }
         self.modal.open = None;
-        self.composer.update(cx, |composer, cx| composer.focus(window, cx));
+        self.rest(window, cx);
         match items.swap_remove(at).target {
             Target::Action(keybind) => {
                 if let Some(run) = keybind.run {

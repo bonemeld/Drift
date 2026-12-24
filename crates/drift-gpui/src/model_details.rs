@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use drift_types::api::EngineSettings;
 use drift_types::catalog::{Cost, Model};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -296,7 +296,7 @@ fn compact_row(details: &Details, model: &Model, cx: &mut Context<Shell>) -> imp
                         .chain(sizes.iter().map(|size| (Some(*size), format_tokens(*size).into())));
                     options.fold(menu.min_w(px(200.)), |menu, (size, label)| {
                         let shell = shell.clone();
-                        let item = PopupMenuItem::new(label)
+                        let item = crate::menus::entry(label)
                             .checked(size == chosen)
                             .on_click(move |_, _, cx| {
                                 shell.update(cx, |shell, cx| shell.pick_compact(size, cx)).ok();

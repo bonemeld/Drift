@@ -72,8 +72,33 @@ pub enum Area {
 thread_local! {
     /// The sizes in use. Views are drawn on one thread, as colour is.
     static SIZES: Cell<Sizes> = const { Cell::new(Sizes::DEFAULT) };
+    static SLIM: Cell<bool> = const { Cell::new(false) };
+    static TOUCH: Cell<bool> = const { Cell::new(false) };
     /// The area being drawn.
     static AREA: Cell<Area> = const { Cell::new(Area::Interface) };
+}
+
+/// The window is a phone's: one thing at a time, over its whole width.
+pub fn slim() -> bool {
+    SLIM.with(Cell::get)
+}
+
+pub fn set_slim(slim: bool) {
+    SLIM.with(|cell| cell.set(slim));
+}
+
+/// Fingers use the window: what a pointer would find by resting on something shows without it.
+pub fn touch() -> bool {
+    TOUCH.with(Cell::get)
+}
+
+pub fn set_touch(touch: bool) {
+    TOUCH.with(|cell| cell.set(touch));
+}
+
+/// A length for a pointer, or the one a finger needs.
+pub fn reach(pointer: f32, finger: f32) -> Pixels {
+    px(if touch() { finger } else { pointer })
 }
 
 pub fn set_sizes(sizes: Sizes) {

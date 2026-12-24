@@ -8,7 +8,8 @@ use drift_types::session::review::{FileStatus, GitSource, Preview, Review, Revie
 use gpui_kit::component::diff::{Diff, DiffAnnotation, DiffFile, DiffHunkSeparator, DiffState};
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div, svg,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div,
+    prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
@@ -440,6 +441,7 @@ impl Shell {
                 .w(px(self.review_width))
                 .h_full()
                 .border_l_1()
+                .map(crate::phone::covering)
                 .border_color(color::edge_soft())
                 .bg(color::bg())
                 .child(header)

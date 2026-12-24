@@ -12,7 +12,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{Area, color, corner_px, motion, px, text_px, within};
+use crate::design::{Area, color, corner_px, motion, px, slim, text_px, within};
 use crate::i18n::t;
 
 pub enum Modal {
@@ -245,6 +245,18 @@ fn remove_body(name: &str, cx: &mut Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
+/// A dialog that lists things comes with its own margins.
+fn listing(modal: &Modal) -> bool {
+    !matches!(modal, Modal::RemoveWorkspace { .. } | Modal::EditWorkspace { .. })
+}
+
+fn padded(modal: &Modal, body: AnyElement) -> AnyElement {
+    match listing(modal) {
+        true => body,
+        false => div().p(px(16.)).child(body).into_any_element(),
+    }
+}
+
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let modal = shell.modal.open.as_ref()?;
     let body = match modal {
@@ -258,8 +270,14 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
         Modal::Palette(palette) => crate::palette::render(shell, palette, cx),
         Modal::Folders(picker) => crate::folders::render(picker, cx),
     };
+    if slim() && !Shell::fills_window(modal) {
+        let sheet = crate::phone::sheet("modal-sheet", padded(modal, body), window);
+        let close = cx.listener(|shell, _, _, cx| shell.close_modal(cx));
+        let cover = div().id("modal").absolute().inset_0().on_click(close).child(sheet);
+        return Some(cover.into_any_element());
+    }
     let palette = matches!(modal, Modal::Palette(_));
-    let listing = !matches!(modal, Modal::RemoveWorkspace { .. } | Modal::EditWorkspace { .. });
+    let listing = listing(modal);
     let width = match modal {
         Modal::Models(_) => 560.,
         Modal::Palette(_) => 544.,
@@ -286,6 +304,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
                 .max_w(px(1216.))
                 .h(relative(0.94))
                 .max_h(px(896.))
+                .when(slim(), |card| card.size_full().max_h_full().rounded_none().border_0())
         })
         .text_color(color::ink())
         .child(body);

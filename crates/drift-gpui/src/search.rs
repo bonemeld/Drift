@@ -85,7 +85,7 @@ impl Shell {
         self.search
             .input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.composer.update(cx, |composer, cx| composer.focus(window, cx));
+        self.rest(window, cx);
         cx.notify();
     }
 

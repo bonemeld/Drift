@@ -296,7 +296,7 @@ pub fn button(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .flex()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(crate::design::reach(28., 36.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))

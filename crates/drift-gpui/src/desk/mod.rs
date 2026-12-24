@@ -149,10 +149,12 @@ impl Started {
                     None => Bounds::centered(None, WINDOW, cx),
                 }))
             }),
-            window_min_size: Some(size(
-                gpui_kit::px(crate::placement::LEAST.0),
-                gpui_kit::px(crate::placement::LEAST.1),
-            )),
+            window_min_size: args.size.is_none().then(|| {
+                size(
+                    gpui_kit::px(crate::placement::LEAST.0),
+                    gpui_kit::px(crate::placement::LEAST.1),
+                )
+            }),
             // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
             show: args.snapshot.is_none(),
             focus: args.snapshot.is_none(),
@@ -172,6 +174,10 @@ impl Started {
     /// Follows what the host has to say for as long as the window lives.
     pub fn follow(self, args: &crate::Args, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         taskbar::start(window, cx);
+        if let Some((width, height)) = args.size {
+            crate::design::set_touch(true);
+            window.resize(size(gpui_kit::px(width), gpui_kit::px(height)));
+        }
         // A snapshot never takes the port, which a running Drift may be using.
         let shown = args.snapshot.is_none();
         shell.follow_remote(self.signals, shown, window, cx);
@@ -194,6 +200,9 @@ fn come_forward(mut again: UnboundedReceiver<()>, window: AnyWindowHandle, cx: &
     })
     .detach();
 }
+
+/// Follows the device's own way back, which a desktop has none of.
+pub fn follow_back(_: bool, _: &Window, _: &App) {}
 
 /// Called when the look changed, for what the host draws outside the window.
 pub fn restyled(cx: &App) {

@@ -159,6 +159,7 @@ impl Shell {
                 .w(px(self.debug_width))
                 .h_full()
                 .border_l_1()
+                .map(crate::phone::covering)
                 .border_color(color::edge_soft())
                 .bg(color::bg())
                 .child(header)

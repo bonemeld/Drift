@@ -7,7 +7,7 @@ use drift_types::catalog::Model;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
@@ -550,7 +550,7 @@ fn limit_row(local: &Local, cx: &mut Context<Shell>) -> impl IntoElement {
         .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
             offered.iter().fold(menu.min_w(px(176.)), |menu, &tokens| {
                 let shell = shell.clone();
-                let item = PopupMenuItem::new(limit_label(tokens))
+                let item = crate::menus::entry(limit_label(tokens))
                     .checked(tokens == limit)
                     .on_click(move |_, _, cx| {
                         shell.update(cx, |shell, cx| shell.save_ollama(Some(tokens), cx)).ok();

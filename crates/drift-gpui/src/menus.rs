@@ -7,9 +7,13 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, Sizable as _};
-use gpui_kit::{AppContext as _, Context, Entity, SharedString, Subscription, WeakEntity, Window};
+use gpui_kit::{
+    AppContext as _, Context, Entity, ParentElement as _, SharedString, Styled as _, Subscription, WeakEntity, Window,
+    div,
+};
 
 use crate::app::Shell;
+use crate::design::{px, text_px, touch};
 use crate::host::files::{self, File};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
@@ -47,7 +51,7 @@ fn item(
     act: impl Fn(&mut Shell, &mut Window, &mut Context<Shell>) + 'static,
 ) -> PopupMenuItem {
     let shell = shell.clone();
-    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+    entry(label).on_click(move |_, window, cx| {
         shell.update(cx, |shell, cx| act(shell, window, cx)).ok();
     })
 }
@@ -88,7 +92,7 @@ pub fn session_menu(
         .submenu(t("drift.thread.moveToWorkspace"), window, cx, move |menu, _, _| {
             let (shell, id) = &to_move;
             if targets.is_empty() {
-                return menu.item(PopupMenuItem::new(t("drift.thread.noOtherWorkspaces")).disabled(true));
+                return menu.item(entry(t("drift.thread.noOtherWorkspaces")).disabled(true));
             }
             targets.iter().fold(menu, |menu, (workspace, name)| {
                 let (id, workspace) = (id.clone(), workspace.clone());
@@ -108,6 +112,15 @@ pub fn session_menu(
 }
 
 /// A workspace's menu, from its row's right click or its More button.
+/// A row of a menu, tall enough for a finger where one uses it.
+pub fn entry(label: impl Into<SharedString>) -> PopupMenuItem {
+    let label = label.into();
+    match touch() {
+        true => PopupMenuItem::element(move |_, _| div().py(px(9.)).text_size(text_px(15.)).child(label.clone())),
+        false => PopupMenuItem::new(label),
+    }
+}
+
 pub fn workspace_menu(menu: PopupMenu, shell: &WeakEntity<Shell>, workspace_id: &str) -> PopupMenu {
     let id = workspace_id.to_string();
     let with = |act: fn(&mut Shell, String, &mut Window, &mut Context<Shell>)| {

@@ -5,14 +5,14 @@ use std::rc::Rc;
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, px, slim, text_px};
 use crate::i18n::t;
 
 /// The one width every dropdown takes, so a column of them lines up.
@@ -114,6 +114,7 @@ pub fn row_with(
         .flex()
         .items_center()
         .gap(px(16.))
+        .when(slim(), |row| row.flex_wrap().gap_y(px(8.)))
         .min_h(px(52.))
         .px(px(4.))
         .py(px(10.))
@@ -125,7 +126,7 @@ pub fn row_with(
                 .flex()
                 .flex_col()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(if slim() { 200. } else { 0. }))
                 .child(
                     div()
                         .text_size(text_px(13.))
@@ -227,7 +228,7 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
                     return menu.label(label.clone());
                 }
                 let (key, pick, shell) = (key.clone(), pick.clone(), shell.clone());
-                let item = PopupMenuItem::new(label.clone())
+                let item = crate::menus::entry(label.clone())
                     .checked(selected.contains(&key))
                     .on_click(move |_, _, cx| {
                         shell.update(cx, |shell, cx| pick(shell, &key, cx)).ok();

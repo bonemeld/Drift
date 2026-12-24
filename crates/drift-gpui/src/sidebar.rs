@@ -14,7 +14,7 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 
 use crate::app::{Shell, WorkspaceEntry};
 use crate::attention::Waiting;
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
 use crate::i18n::{t, t_with};
 use crate::sidebar_keys::{Place, show_row};
 use crate::work::Background;
@@ -43,6 +43,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         .flex_col()
         .flex_shrink_0()
         .w(px(shell.sidebar_width))
+        .when(slim(), |sidebar| sidebar.w_full().border_r_0())
         .h_full()
         .bg(color::sidebar())
         .border_r_1()
@@ -53,7 +54,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .flex_shrink_0()
-                .h(px(48.))
+                .h(reach(48., 56.))
                 .pl(px(16.))
                 .pr(px(10.))
                 .window_control_area(WindowControlArea::Drag)
@@ -99,7 +100,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .flex_shrink_0()
                 .items_center()
                 .gap(px(10.))
-                .h(px(44.))
+                .h(reach(44., 52.))
                 .mx(px(8.))
                 .mb(px(4.))
                 .px(px(8.))
@@ -122,7 +123,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .child(t("sidebar.settings")),
                 ),
         )
-        .child(crate::arrange::resize_handle(cx))
+        .children((!slim()).then(|| crate::arrange::resize_handle(cx)))
 }
 
 /// Marks the row the keyboard is on.
@@ -152,7 +153,7 @@ fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stat
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .size(px(26.))
+        .size(reach(26., 40.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::raised()))
@@ -178,7 +179,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .flex()
         .items_center()
         .gap(px(10.))
-        .h(px(40.))
+        .h(reach(40., 48.))
         .pl(px(8.))
         .pr(px(6.))
         .rounded(corner_px(6.))
@@ -207,7 +208,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
             div()
                 .flex()
                 .items_center()
-                .when(!active, |actions| {
+                .when(!active && !touch(), |actions| {
                     actions.invisible().group_hover(group, |actions| actions.visible())
                 })
                 .child(crate::menus::workspace_more(&id, cx))
@@ -222,6 +223,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         let shell = cx.entity().downgrade();
         let id = id.clone();
         crate::arrange::draggable(header, entry, at)
+            .map(control::held)
             .context_menu(move |menu, _, _| crate::menus::workspace_menu(menu, &shell, &id))
     };
     if collapsed {
@@ -371,7 +373,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .flex()
         .items_center()
         .gap(px(8.))
-        .h(px(32.))
+        .h(reach(32., 44.))
         .pl(px(8.))
         .pr(px(6.))
         .rounded(corner_px(6.))
@@ -417,19 +419,22 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             .flex_shrink_0()
             .text_size(text_px(10.4))
             .text_color(color::ink_faint().opacity(0.75))
-            .group_hover(group.clone(), |age| age.invisible())
+            .when(!touch(), |age| age.group_hover(group.clone(), |age| age.invisible()))
             .child(age(session.updated_at)),
     )
-    .child(
-        div()
-            .absolute()
-            .right(px(3.))
-            .flex()
-            .invisible()
-            .group_hover(group, |actions| actions.visible())
-            .child(fork)
-            .child(archive),
-    )
+    .when(!touch(), |row| {
+        row.child(
+            div()
+                .absolute()
+                .right(px(3.))
+                .flex()
+                .invisible()
+                .group_hover(group, |actions| actions.visible())
+                .child(fork)
+                .child(archive),
+        )
+    })
+    .map(control::held)
     .context_menu(menu)
     .into_any_element()
 }
@@ -491,7 +496,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
         .flex()
         .items_center()
         .gap(px(6.))
-        .h(px(28.))
+        .h(reach(28., 40.))
         .pl(px(20. + depth as f32 * 14.))
         .pr(px(8.))
         .rounded(corner_px(6.))

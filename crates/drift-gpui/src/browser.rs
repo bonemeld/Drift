@@ -467,6 +467,7 @@ impl Shell {
                 .w(px(self.browser_width))
                 .h_full()
                 .border_l_1()
+                .map(crate::phone::covering)
                 .border_color(color::edge_soft())
                 .bg(color::bg())
                 .child(self.browser_tabs(pane, record, cx))

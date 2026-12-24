@@ -45,7 +45,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, px, text_px};
+use crate::design::{color, corner_px, icon_px, px, reach, slim, text_px, touch};
 use crate::engine::Error;
 use crate::i18n::t;
 use crate::modal::Modal;
@@ -161,6 +161,8 @@ const GROUPS: [(&str, &[Section]); 3] = [
 
 pub struct Settings {
     pub section: Section,
+    /// A phone shows the sections, not the chosen one.
+    listing: bool,
     search: search::Search,
     pub providers: Providers,
     /// The engine's own settings, once read.
@@ -210,10 +212,23 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// Whether a phone shows the sections: until one is chosen or searched for.
+    fn lists(&self, cx: &gpui_kit::App) -> bool {
+        self.listing && self.search.query(cx).is_none()
+    }
+
+    /// On a phone, back from a section to the list of them; false when that is what shows.
+    pub fn leave_section(&mut self) -> bool {
+        slim() && !std::mem::replace(&mut self.listing, true)
+    }
+}
+
 impl Shell {
     pub fn open_settings(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
         let settings = Settings {
             section,
+            listing: section == Section::General,
             search: search::Search::new(window, cx),
             providers: Providers::new(window, cx),
             engine: None,
@@ -238,7 +253,9 @@ impl Shell {
             voice: Default::default(),
             images: None,
         };
-        settings.search.focus(window, cx);
+        if !touch() {
+            settings.search.focus(window, cx);
+        }
         self.modal.open = Some(Modal::Settings(Box::new(settings)));
         self.show_section(section, cx);
         self.read_engine_settings(cx);
@@ -339,8 +356,8 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
         .flex_1()
         .min_h_0()
         .size_full()
-        .child(nav(settings.section, cx))
-        .child(
+        .children((!slim() || settings.lists(cx)).then(|| nav(settings, cx)))
+        .children((!slim() || !settings.lists(cx)).then(|| {
             div()
                 .flex()
                 .flex_col()
@@ -357,8 +374,8 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
                         .py(px(16.))
                         .children(banner(settings))
                         .child(body),
-                ),
-        )
+                )
+        }))
         .into_any_element()
 }
 
@@ -404,17 +421,19 @@ fn banner(settings: &Settings) -> Option<AnyElement> {
     Some(banner.into_any_element())
 }
 
-fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
+fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
+    let current = settings.section;
+    let top = slim().then(|| header(settings, cx).into_any_element());
     let groups = GROUPS.iter().map(|(label, sections)| {
         let items = sections.iter().map(|&section| {
-            let on = section == current;
+            let on = section == current && !slim();
             div()
                 .id(SharedString::from(format!("settings-nav-{}", section.label())))
                 .flex()
                 .items_center()
                 .gap(px(10.))
                 .px(px(8.))
-                .py(px(6.))
+                .py(reach(6., 12.))
                 .rounded(corner_px(6.))
                 .text_size(text_px(14.))
                 .cursor_pointer()
@@ -456,6 +475,8 @@ fn nav(current: Section, cx: &mut Context<Shell>) -> impl IntoElement {
         .border_color(color::edge())
         .px(px(12.))
         .py(px(12.))
+        .when(slim(), |nav| nav.w_full().border_r_0())
+        .children(top)
         .children(groups)
 }
 
@@ -476,6 +497,13 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
                 .text_color(color::ink_faint()),
         )
         .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)));
+    let back = (slim() && !settings.lists(cx)).then(|| {
+        panel::icon_button("settings-back", "icons/arrow-left.svg", t("common.goBack"))
+            .mr(px(8.))
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.back(window, cx);
+            }))
+    });
     div()
         .flex()
         .flex_shrink_0()
@@ -483,13 +511,19 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .justify_between()
         .px(px(20.))
         .py(px(14.))
+        .children(back)
         .child(
             div()
                 .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .flex_1()
-                .child(t(settings.section.label())),
+                .child(t(match slim() && settings.lists(cx) {
+                    true => "sidebar.settings",
+                    false => settings.section.label(),
+                })),
         )
-        .child(settings.search.render(cx))
+        .children(
+            (!slim() || settings.lists(cx) || settings.search.query(cx).is_some()).then(|| settings.search.render(cx)),
+        )
         .child(close.ml(px(8.)))
 }

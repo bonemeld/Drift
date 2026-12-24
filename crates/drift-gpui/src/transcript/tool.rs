@@ -9,7 +9,7 @@ use gpui_kit::{
 
 use super::groups::At;
 use super::{Scene, body, delegate, files, findings, picture, shell};
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
 use crate::i18n::{find, t, t_with};
 use crate::prefs::{CommandRows, Look};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -156,7 +156,7 @@ pub(super) fn chevron(open: bool) -> AnyElement {
     };
     div()
         .flex_shrink_0()
-        .when(!open, |chevron| {
+        .when(!open && !touch(), |chevron| {
             chevron.invisible().group_hover(HEAD, |chevron| chevron.visible())
         })
         .child(svg().path(icon).size(icon_px(12.)).text_color(color::ink_faint()))
