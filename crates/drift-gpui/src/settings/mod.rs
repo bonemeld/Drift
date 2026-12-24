@@ -46,7 +46,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, px, reach, slim, text_px, touch};
+use crate::design::{color, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
 use crate::engine::Error;
 use crate::i18n::t;
 use crate::modal::Modal;
@@ -388,14 +388,16 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
                         .px(px(if slim() { 16. } else { 32. }))
                         .pt(px(8.))
                         .pb(px(32.))
-                        .child(
+                        .child(motion::rise_in(
                             div()
                                 .w_full()
                                 .max_w(px(PAGE))
                                 .mx_auto()
                                 .children(banner(settings))
                                 .child(body),
-                        ),
+                            "page",
+                            motion::ENTER,
+                        )),
                 )
         }))
         .into_any_element()

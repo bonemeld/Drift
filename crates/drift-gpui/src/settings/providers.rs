@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::connect::{self, Connect};
 use super::{local, options, rows};
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, px, text_px};
+use crate::design::{color, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::t;
 use crate::modal::Modal;
 
@@ -311,10 +311,6 @@ pub fn mark_tile(provider: &str, size: f32) -> impl IntoElement {
 fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<Shell>) -> AnyElement {
     let open = providers.expanded.as_deref() == Some(entry.id);
     let id = entry.id.to_string();
-    let chevron = match open {
-        true => "icons/chevron-down.svg",
-        false => "icons/chevron-right.svg",
-    };
     let head = div()
         .id(SharedString::from(format!("provider-{}", entry.id)))
         .flex()
@@ -338,7 +334,7 @@ fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<She
         .when(entry.connected(), |head| {
             head.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color::ok()))
         })
-        .child(svg().path(chevron).size(icon_px(14.)).text_color(color::ink_faint()));
+        .child(motion::chevron(open, 14., color::ink_faint()));
     let route = shown(&entry.routes, providers.route.as_deref()).filter(|_| open);
     let panel = route.map(|route| panel(shell, providers, entry, route, cx));
     div()

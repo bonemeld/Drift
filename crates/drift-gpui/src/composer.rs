@@ -325,10 +325,6 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .text_color(color::ink_faint())
             .child(newest.split_whitespace().collect::<Vec<_>>().join(" "))
     });
-    let chevron = match open {
-        true => "icons/chevron-down.svg",
-        false => "icons/chevron-right.svg",
-    };
     let header = div()
         .id("undone-header")
         .flex()
@@ -342,7 +338,7 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             shell.undone_open = !shell.undone_open;
             cx.notify();
         }))
-        .child(svg().path(chevron).size(icon_px(12.)).text_color(color::ink_faint()))
+        .child(motion::chevron(open, 12., color::ink_faint()))
         .child(div().flex_shrink_0().child(t_with(key, &[("count", &count)])))
         .children(preview);
     let rows = undone.into_iter().map(|(id, text)| {

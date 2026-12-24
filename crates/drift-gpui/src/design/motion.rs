@@ -4,11 +4,11 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, Div, ElementId, Hsla, IntoElement, ParentElement as _, Styled, div,
-    pulsating_between,
+    Animation, AnimationExt as _, AnyElement, Div, ElementId, Hsla, IntoElement, ParentElement as _, Rgba,
+    SpringAnimation, SpringConfig, SpringPlayback, Styled, Transformation, div, percentage, pulsating_between, svg,
 };
 
-use super::px;
+use super::{icon_px, px};
 
 /// Content arriving in place: a row, a card, a notice.
 pub const ENTER: Duration = Duration::from_millis(220);
@@ -16,6 +16,12 @@ pub const ENTER: Duration = Duration::from_millis(220);
 pub const POP: Duration = Duration::from_millis(130);
 /// One breath of something at work.
 pub const BREATH: Duration = Duration::from_millis(1400);
+/// How far something that opens rises into its place.
+const RISE: f32 = 8.;
+/// What switches between two looks: there in about a fifth of a second, without swinging past.
+const SWITCH: SpringConfig = SpringConfig::new(900., 60., 1.);
+/// The longest a switch takes to come to rest.
+pub const SWITCHED: Duration = Duration::from_millis(400);
 /// One turn of a subagent's orbit.
 pub const ORBIT: Duration = Duration::from_millis(1600);
 
@@ -80,6 +86,78 @@ where
     let duration = if enabled() { duration } else { Duration::from_millis(1) };
     element.with_animation(id, Animation::new(duration).with_easing(swift), |element, delta| {
         element.opacity(delta)
+    })
+}
+
+/// `element` fading in while it rises the last few pixels to its place; it moves nothing around it.
+pub fn rise_in<E>(element: E, id: impl Into<ElementId>, duration: Duration) -> impl IntoElement
+where
+    E: IntoElement + Styled + 'static,
+{
+    let duration = if enabled() { duration } else { Duration::from_millis(1) };
+    element.with_animation(id, Animation::new(duration).with_easing(swift), |element, delta| {
+        element.relative().top(px(RISE * (1. - delta))).opacity(delta)
+    })
+}
+
+/// A dialog coming down the last few pixels to its place, inside a cover that fades in; it keeps its own `top`.
+pub fn settle_in<E>(element: E, id: impl Into<ElementId>, duration: Duration) -> impl IntoElement
+where
+    E: IntoElement + Styled + 'static,
+{
+    let duration = if enabled() { duration } else { Duration::from_millis(1) };
+    element.with_animation(id, Animation::new(duration).with_easing(swift), |element, delta| {
+        element.mt(px(2. * RISE * (delta - 1.)))
+    })
+}
+
+/// `element` drawn by `look` between its off look at 0 and its on look at 1, moving when `on` changes and still when
+/// first drawn, unless it is to come `from` the other.
+pub fn switch<E>(
+    element: E,
+    id: impl Into<ElementId>,
+    (from, on): (Option<bool>, bool),
+    look: impl FnOnce(E, f32) -> E + 'static,
+) -> impl IntoElement
+where
+    E: IntoElement + 'static,
+{
+    let place = |on: bool| if on { 1.0_f32 } else { 0. };
+    let spring = SpringAnimation::new(SWITCH)
+        .to(place(on))
+        .with_epsilon(0.004)
+        .playback(match enabled() {
+            true => SpringPlayback::Running,
+            false => SpringPlayback::Completed,
+        });
+    let spring = match from {
+        Some(from) => spring.from(place(from)),
+        None => spring,
+    };
+    element.with_spring(id, spring, |element, at| look(element, at.clamp(0., 1.)))
+}
+
+/// The colour `at` of the way from `off` to `on`.
+pub fn mix(off: Hsla, on: Hsla, at: f32) -> Hsla {
+    let (off, on) = (Rgba::from(off), Rgba::from(on));
+    let between = |off: f32, on: f32| off + (on - off) * at;
+    Hsla::from(Rgba {
+        r: between(off.r, on.r),
+        g: between(off.g, on.g),
+        b: between(off.b, on.b),
+        a: between(off.a, on.a),
+    })
+}
+
+/// The arrow of something that folds, turning down as it opens; what holds it has an id of its own.
+pub fn chevron(open: bool, size: f32, ink: Hsla) -> impl IntoElement {
+    let arrow = svg()
+        .path("icons/chevron-right.svg")
+        .size(icon_px(size))
+        .flex_shrink_0()
+        .text_color(ink);
+    switch(arrow, "chevron", (None, open), |arrow, at| {
+        arrow.with_transformation(Transformation::rotate(percentage(at / 4.)))
     })
 }
 

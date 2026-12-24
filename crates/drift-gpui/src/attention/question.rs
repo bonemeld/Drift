@@ -47,7 +47,7 @@ pub fn card(shell: &Shell, request: &Request, thread: Option<AnyElement>, cx: &m
                 .children(delivery_note(progress))
         });
 
-    motion::fade_in(card, SharedString::from(format!("ask-{}", request.id)), motion::ENTER).into_any_element()
+    motion::rise_in(card, SharedString::from(format!("ask-{}", request.id)), motion::ENTER).into_any_element()
 }
 
 /// A small button of the card's header; without a click it is faded.
@@ -226,7 +226,7 @@ fn options(shell: &Shell, question: &Question, draft: &Draft, locked: bool, cx: 
             )
     });
 
-    div()
+    let list = div()
         .id("ask-options")
         .flex()
         .flex_col()
@@ -234,8 +234,13 @@ fn options(shell: &Shell, question: &Question, draft: &Draft, locked: bool, cx: 
         .px(px(6.))
         .max_h(shell.room.left(px(AROUND), px(96.), px(416.)))
         .overflow_y_scroll()
-        .children(rows)
-        .into_any_element()
+        .children(rows);
+    motion::fade_in(
+        list,
+        SharedString::from(format!("ask-{}", question.question)),
+        motion::ENTER,
+    )
+    .into_any_element()
 }
 
 /// The answer the user types, if the question takes one, and the button that goes on.

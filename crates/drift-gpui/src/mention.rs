@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, motion, px, text_px, type_};
+use crate::design::{color, corner_px, motion, px, slim, text_px, type_};
 
 /// The most paths the list offers at once.
 const MAX_HITS: usize = 8;
@@ -210,7 +210,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
             .child(path.clone())
     });
     let panel = div()
-        .w(px(384.))
+        .w(px(if slim() { 340. } else { 560. }))
         .rounded(corner_px(10.))
         .border_1()
         .border_color(color::edge_strong())
@@ -226,7 +226,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                 .py(px(4.))
                 .children(rows),
         );
-    motion::fade_in(panel, "mention-menu", motion::POP).into_any_element()
+    motion::rise_in(panel, "mention-menu", motion::POP).into_any_element()
 }
 
 #[cfg(test)]

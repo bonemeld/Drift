@@ -165,15 +165,7 @@ fn task_dot(task: &TaskRecord) -> AnyElement {
 }
 
 fn chevron(open: bool) -> impl IntoElement {
-    let path = match open {
-        true => "icons/chevron-down.svg",
-        false => "icons/chevron-right.svg",
-    };
-    svg()
-        .path(path)
-        .size(icon_px(12.))
-        .flex_shrink_0()
-        .text_color(color::ink_faint())
+    motion::chevron(open, 12., color::ink_faint())
 }
 
 /// How far a tucked card reaches behind the one below it.

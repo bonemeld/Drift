@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, slim, text_px};
+use crate::design::{color, control, corner_px, icon_px, motion, px, slim, text_px};
 use crate::i18n::t;
 
 /// How far what a group holds stays from its card's sides.
@@ -106,6 +106,18 @@ pub fn group_with(
         )
         .child(card(rows))
         .into_any_element()
+}
+
+/// `group` with small print under its card.
+pub fn noted(group: AnyElement, text: impl Into<SharedString>) -> AnyElement {
+    let note = div()
+        .mt(px(8.))
+        .px(px(2.))
+        .text_size(text_px(12.))
+        .line_height(text_px(17.))
+        .text_color(color::ink_faint())
+        .child(text.into());
+    div().child(group).child(note).into_any_element()
 }
 
 /// A title and description on the left with `control` on the right.
@@ -270,7 +282,7 @@ pub fn segmented(
     let buttons = options.into_iter().map(|(key, label)| {
         let on = key.as_ref() == selected;
         let pick = pick.clone();
-        div()
+        let button = div()
             .id(SharedString::from(format!("{id}-{key}")))
             .px(px(10.))
             .py(px(4.))
@@ -278,10 +290,13 @@ pub fn segmented(
             .text_size(text_px(12.))
             .cursor_pointer()
             .text_color(if on { color::ink() } else { color::ink_muted() })
-            .when(on, |button| button.bg(color::selected()))
             .when(!on, |button| button.hover(|button| button.text_color(color::ink())))
-            .on_click(cx.listener(move |shell, _, _, cx| pick(shell, &key, cx)))
-            .child(label)
+            .child(label);
+        let lit = SharedString::from(format!("{id}-{key}-lit"));
+        let button = button.on_click(cx.listener(move |shell, _, _, cx| pick(shell, &key, cx)));
+        motion::switch(button, lit, (None, on), |button, at| {
+            button.bg(color::selected().opacity(at))
+        })
     });
     field(div())
         .flex()

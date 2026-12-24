@@ -404,6 +404,8 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
                 cx.stop_propagation();
                 shell.finish_rename(false, cx);
             }))
+            // The box's own margins, so the title stays where it was.
+            .mx(px(-12.))
             .child(Input::new(&shell.menus.rename).appearance(false));
         return row.child(field).into_any_element();
     }

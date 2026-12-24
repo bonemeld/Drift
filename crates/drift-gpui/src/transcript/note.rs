@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, TranscriptEvent, message};
-use crate::design::{color, corner_px, icon_px, px, text_px, type_};
+use crate::design::{color, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
@@ -49,18 +49,10 @@ impl Note {
 
     pub(super) fn render(self, scene: &Scene, index: usize) -> AnyElement {
         let open = self.body.is_some() && scene.transcript.opened(&self.key).unwrap_or(false);
-        let chevron = self.body.is_some().then(|| {
-            let icon = if open {
-                "icons/chevron-down.svg"
-            } else {
-                "icons/chevron-right.svg"
-            };
-            svg()
-                .path(icon)
-                .size(icon_px(12.))
-                .flex_shrink_0()
-                .text_color(color::ink_faint())
-        });
+        let chevron = self
+            .body
+            .is_some()
+            .then(|| motion::chevron(open, 12., color::ink_faint()));
         let preview = (!self.preview.is_empty()).then(|| {
             div()
                 .min_w_0()

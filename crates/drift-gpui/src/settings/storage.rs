@@ -10,8 +10,7 @@ use gpui_kit::{
 
 use super::{Settings, panel, rows};
 use crate::app::Shell;
-use crate::design::control::{self, Tone};
-use crate::design::{color, px, text_px};
+use crate::design::{color, control, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 
@@ -192,16 +191,17 @@ fn usage(kept: &Storage, busy: bool, cx: &mut Context<Shell>) -> AnyElement {
             .truncate()
             .child(text)
     };
-    div()
+    let body = div()
         .flex()
         .flex_col()
         .gap(px(12.))
+        .p(px(rows::EDGE))
         .child(total)
         .child(bar)
         .child(div().flex().flex_col().gap(px(6.)).children(legend))
         .child(small(t("drift.storage.estimated").into()))
-        .child(small(kept.path.clone()))
-        .into_any_element()
+        .child(small(kept.path.clone()));
+    rows::card([body.into_any_element()]).into_any_element()
 }
 
 fn threads(kept: &Storage) -> AnyElement {
@@ -241,7 +241,7 @@ fn manage(doing: Option<Doing>, cx: &mut Context<Shell>) -> AnyElement {
         true => t("drift.storage.compacting"),
         false => t("drift.storage.compact.action"),
     };
-    let clean = control::button("storage-clean", clean, Tone::Solid).py(px(4.));
+    let clean = rows::button("storage-clean", clean);
     let compact = rows::button("storage-compact", compact);
     let [clean, compact] = match doing {
         Some(_) => [control::disabled(clean), control::disabled(compact)],

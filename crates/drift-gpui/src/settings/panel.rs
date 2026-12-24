@@ -7,7 +7,7 @@ use gpui_kit::{
 
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px, touch};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, touch};
 
 /// A disclosure's row: what it says, and whether it is open.
 pub struct Head {
@@ -35,10 +35,8 @@ impl Shell {
 /// `head` with `body` under it, which is given only while open.
 pub fn disclosure(head: Head, body: Option<AnyElement>, cx: &mut Context<Shell>) -> AnyElement {
     let id = head.id.clone();
-    let chevron = match head.open.unwrap_or_default() {
-        true => "icons/chevron-down.svg",
-        false => "icons/chevron-right.svg",
-    };
+    let opened = SharedString::from(format!("{id}-opened"));
+    let open = head.open.unwrap_or_default();
     let opens = head.open.is_some();
     let row = rows::row_with(head.id, head.logo, (head.title, head.description))
         .border_b_0()
@@ -47,18 +45,14 @@ pub fn disclosure(head: Head, body: Option<AnyElement>, cx: &mut Context<Shell>)
             row.cursor_pointer()
                 .hover(|row| row.bg(color::hover()))
                 .on_click(cx.listener(move |shell, _, _, cx| shell.fold_panel(&id, cx)))
-                .child(
-                    div()
-                        .p(px(7.))
-                        .child(svg().path(chevron).size(icon_px(14.)).text_color(color::ink_faint())),
-                )
+                .child(div().p(px(7.)).child(motion::chevron(open, 14., color::ink_faint())))
         });
     div()
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
         .child(row)
         .children(body.map(|body| {
-            div()
+            let body = div()
                 .mx(px(rows::EDGE))
                 .mb(px(12.))
                 .overflow_hidden()
@@ -66,7 +60,8 @@ pub fn disclosure(head: Head, body: Option<AnyElement>, cx: &mut Context<Shell>)
                 .border_1()
                 .border_color(color::edge())
                 .bg(color::surface().opacity(0.55))
-                .child(body)
+                .child(body);
+            motion::rise_in(body, opened, motion::ENTER)
         }))
         .into_any_element()
 }

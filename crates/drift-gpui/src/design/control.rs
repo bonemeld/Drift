@@ -4,10 +4,10 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
     Div, ElementId, FontWeight, HitboxBehavior, InteractiveElement as _, LongPressEvent, MouseButton, MouseDownEvent,
     ParentElement as _, PlatformInput, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
-    TouchPhase, canvas, div,
+    TouchPhase, canvas, div, transparent_black,
 };
 
-use super::{color, corner_px, px, reach, text_px, touch};
+use super::{color, corner_px, motion, px, reach, text_px, touch};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
@@ -65,32 +65,43 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
     }
 }
 
-/// A button that cannot be pressed now: faded, with no pointer; the caller leaves its click off.
-pub fn disabled(button: Stateful<Div>) -> Stateful<Div> {
-    button.opacity(0.4).cursor_default()
+/// A button that cannot be pressed now: faded, with no pointer; the caller leaves its click off. One that is filled
+/// loses its colour instead, which faded would only look dirty.
+pub fn disabled(mut button: Stateful<Div>) -> Stateful<Div> {
+    let filled = button.style().background.is_some() && button.style().text.color.is_some();
+    match filled {
+        true => button
+            .bg(color::selected())
+            .border_color(transparent_black())
+            .text_color(color::ink_faint())
+            .cursor_default(),
+        false => button.opacity(0.4).cursor_default(),
+    }
 }
 
 /// An on and off switch, the web app's toggle track; the caller adds what a click does.
 pub fn toggle(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
-    let knob = div()
-        .absolute()
-        .top(px(2.))
-        .left(px(if on { 16. } else { 2. }))
-        .size(px(14.))
-        .rounded_full()
-        .bg(if on { color::accent_ink() } else { color::ink_muted() });
+    let track = div().relative().size_full().rounded_full().border_1();
+    let track = motion::switch(track, "track", (None, on), |track, at| {
+        let knob = div()
+            .absolute()
+            .top(px(2.))
+            .left(px(2. + 14. * at))
+            .size(px(14.))
+            .rounded_full()
+            .bg(motion::mix(color::ink_muted(), color::accent_ink(), at));
+        track
+            .border_color(motion::mix(color::edge_strong(), color::accent(), at))
+            .bg(motion::mix(color::field(), color::accent(), at))
+            .child(knob)
+    });
     div()
         .id(id)
-        .relative()
         .flex_shrink_0()
         .w(px(34.))
         .h(px(20.))
-        .rounded_full()
-        .border_1()
         .cursor_pointer()
-        .border_color(if on { color::accent() } else { color::edge_strong() })
-        .bg(if on { color::accent() } else { color::field() })
-        .child(knob)
+        .child(track)
 }
 
 /// Lets a finger held on `row` open what a right click on it does.

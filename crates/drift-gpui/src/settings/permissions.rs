@@ -144,9 +144,11 @@ fn rules_group(permissions: &Permissions, window: &mut Window, cx: &mut Context<
     let actions = div().flex().gap(px(8.)).children(reset).child(save).into_any_element();
     let edit: rules::Edit =
         Rc::new(|shell, change, cx| shell.edit_rules(|permissions| change(&mut permissions.rules), cx));
-    let mut lines = rules::lines("rule", &permissions.rules, &edit, window, cx);
-    lines.push(panel::plain(t("drift.permissions.rulesDescription")));
-    rows::group_with(t("drift.permissions.rules"), Some(actions), lines)
+    let lines = rules::lines("rule", &permissions.rules, &edit, window, cx);
+    rows::noted(
+        rows::group_with(t("drift.permissions.rules"), Some(actions), lines),
+        t("drift.permissions.rulesDescription"),
+    )
 }
 
 /// The access a grant gives, whichever tool asked for it.

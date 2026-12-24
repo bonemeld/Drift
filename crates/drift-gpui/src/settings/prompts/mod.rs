@@ -19,6 +19,7 @@ use crate::app::Shell;
 use crate::design::{color, corner_px, px, text_px};
 use crate::engine::{Client, Error};
 use crate::i18n::{find, t};
+use crate::tools::agent_label;
 use draft::Draft;
 
 /// What the page on the right edits.
@@ -398,12 +399,12 @@ fn nav(prompts: &Prompts, cx: &mut Context<Shell>) -> AnyElement {
         lists.push((
             title,
             agents
-                .map(|agent| (Item::Agent(agent.name.clone()), agent.name.clone()))
+                .map(|agent| (Item::Agent(agent.name.clone()), agent_label(&agent.name)))
                 .collect(),
         ));
     }
     let off = prompts.disabled.iter();
-    let off = off.map(|agent| (Item::Disabled(agent.name.clone()), agent.name.clone()));
+    let off = off.map(|agent| (Item::Disabled(agent.name.clone()), agent_label(&agent.name)));
     lists.push(("drift.settings.agents.disabledGroup", off.collect()));
     lists.push(("", vec![(Item::New, t("drift.settings.agents.new").to_string())]));
     let lists: Vec<AnyElement> = lists

@@ -2,12 +2,12 @@
 
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, div, prelude::FluentBuilder as _, svg,
+    StatefulInteractiveElement as _, Styled as _, Subscription, div, prelude::FluentBuilder as _,
 };
 
-use super::rows;
+use super::{panel, rows};
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{color, corner_px, px, text_px, type_};
 use crate::i18n::t;
 use crate::keybinds::{self, Group, KEYBINDS, Keybind};
 
@@ -114,7 +114,10 @@ fn line(label: &'static str) -> gpui_kit::Div {
         .flex()
         .items_center()
         .gap(px(8.))
-        .min_h(px(36.))
+        .group("panel-line")
+        .min_h(px(40.))
+        .border_b_1()
+        .border_color(color::edge().opacity(0.7))
         .px(px(rows::EDGE))
         .child(div().flex_1().min_w_0().truncate().text_size(text_px(13.)).child(label))
 }
@@ -142,29 +145,16 @@ fn row(shell: &Shell, keybind: &'static Keybind, capturing: bool, cx: &mut Conte
             true => shell.end_capture(cx),
             false => shell.capture_combo(action, cx),
         }));
-    let clear = div()
-        .id(SharedString::from(format!("unbind-{action}")))
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(24.))
-        .rounded(corner_px(6.))
-        .cursor_pointer()
-        .hover(|button| button.bg(color::hover()))
-        .child(
-            svg()
-                .path("icons/x.svg")
-                .size(icon_px(14.))
-                .text_color(color::ink_faint()),
-        )
-        .on_click(cx.listener(move |shell, _, _, cx| {
-            shell
-                .prefs
-                .update(|prefs| keybinds::assign(action, None, &mut prefs.keybinds));
-            shell.end_capture(cx);
-        }));
-    line(t(keybind.label))
-        .child(keys)
-        .child(control::hinted(clear, t("settings.shortcuts.unassigned")))
-        .into_any_element()
+    let clear = panel::line_button(
+        format!("unbind-{action}"),
+        "icons/x.svg",
+        t("settings.shortcuts.unassigned"),
+    )
+    .on_click(cx.listener(move |shell, _, _, cx| {
+        shell
+            .prefs
+            .update(|prefs| keybinds::assign(action, None, &mut prefs.keybinds));
+        shell.end_capture(cx);
+    }));
+    line(t(keybind.label)).child(clear).child(keys).into_any_element()
 }

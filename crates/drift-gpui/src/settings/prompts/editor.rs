@@ -168,7 +168,11 @@ pub fn agent(
     let draft = prompts.draft(agent);
     let mut buttons: Vec<AnyElement> = remove_button(prompts, agent, cx).into_iter().collect();
     buttons.extend(saving(prompts, !draft.lacks_tools(), cx));
-    let mut parts = vec![heading(agent.name.clone(), agent.description.clone(), buttons)];
+    let mut parts = vec![heading(
+        crate::tools::agent_label(&agent.name),
+        agent.description.clone(),
+        buttons,
+    )];
     parts.extend(defined(agent).map(|place| {
         div()
             .font_family(type_::code_font())
@@ -455,5 +459,9 @@ pub fn disabled(prompts: &Prompts, agent: &DisabledAgent, cx: &mut Context<Shell
         }
         .into_any_element()
     });
-    heading(agent.name.clone(), about, enable.into_iter().collect())
+    heading(
+        crate::tools::agent_label(&agent.name),
+        about,
+        enable.into_iter().collect(),
+    )
 }

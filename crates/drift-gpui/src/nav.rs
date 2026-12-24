@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use gpui_kit::{Context, Window};
 
 use crate::app::Shell;
+use crate::design::motion;
 
 /// How many visits are remembered.
 const LIMIT: usize = 100;
@@ -158,6 +159,14 @@ impl Shell {
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.prefs.update(|prefs| prefs.sidebar_hidden = !prefs.sidebar_hidden);
+        self.sidebar_moving = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(motion::SWITCHED).await;
+            this.update(cx, |this, cx| {
+                this.sidebar_moving = None;
+                cx.notify();
+            })
+            .ok();
+        }));
         cx.notify();
     }
 }

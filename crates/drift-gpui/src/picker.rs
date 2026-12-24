@@ -328,7 +328,7 @@ impl Picker {
             )
             .children(self.footer.as_ref().map(|footer| self.footer_row(footer, cx)));
 
-        motion::fade_in(panel, (self.name, 2usize), motion::POP).into_any_element()
+        motion::rise_in(panel, (self.name, 2usize), motion::POP).into_any_element()
     }
 
     fn footer_row(&self, footer: &Footer, cx: &mut Context<Self>) -> impl IntoElement {

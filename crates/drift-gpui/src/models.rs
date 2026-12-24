@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::choice::{self, Offered};
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
 
@@ -220,10 +220,6 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
         "drift.model.enabledCount",
         &[("enabled", &enabled.to_string()), ("total", &all.len().to_string())],
     );
-    let chevron = match open {
-        true => "icons/chevron-down.svg",
-        false => "icons/chevron-right.svg",
-    };
     let switch = control::toggle(SharedString::from(format!("models-all-{provider}")), every).on_click(cx.listener(
         move |shell, _, _, cx| {
             cx.stop_propagation();
@@ -252,7 +248,7 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
             }
         }))
         .on_click(cx.listener(move |shell, _, _, cx| shell.fold_provider(folded.clone(), cx)))
-        .child(svg().path(chevron).size(icon_px(14.)).text_color(color::ink_faint()))
+        .child(motion::chevron(open, 14., color::ink_faint()))
         .child(
             div()
                 .flex_1()

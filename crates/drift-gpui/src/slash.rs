@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, motion, px, text_px, type_};
+use crate::design::{color, corner_px, motion, px, slim, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::transcript::Undo;
 
@@ -596,7 +596,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
     };
 
     let panel = div()
-        .w(px(320.))
+        .w(px(if slim() { 340. } else { 560. }))
         .rounded(corner_px(10.))
         .border_1()
         .border_color(color::edge_strong())
@@ -612,7 +612,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
                 .py(px(4.))
                 .children(rows),
         );
-    motion::fade_in(panel, "slash-menu", motion::POP).into_any_element()
+    motion::rise_in(panel, "slash-menu", motion::POP).into_any_element()
 }
 
 fn row(index: usize, at_cursor: bool, cx: &mut Context<Shell>) -> Stateful<Div> {

@@ -412,11 +412,6 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
         (false, true) => t("drift.message.compactionFailed"),
         (false, false) => t("drift.message.compactedSummary"),
     };
-    let chevron = if open {
-        "icons/chevron-down.svg"
-    } else {
-        "icons/chevron-right.svg"
-    };
     let rule = || div().flex_1().h(px(1.)).bg(color::edge());
     let (entity, toggled) = (scene.entity.clone(), key.clone());
     let line = div()
@@ -442,7 +437,7 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
                 .items_center()
                 .gap(px(6.))
                 .when(foldable, |label| {
-                    label.child(svg().path(chevron).size(icon_px(12.)).text_color(color::ink_faint()))
+                    label.child(motion::chevron(open, 12., color::ink_faint()))
                 })
                 .child(label),
         )
@@ -608,11 +603,6 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
     };
     let heading =
         reasoning_heading(text).map(|heading| div().min_w_0().truncate().text_color(color::ink_muted()).child(heading));
-    let chevron = if open {
-        "icons/chevron-down.svg"
-    } else {
-        "icons/chevron-right.svg"
-    };
     let (entity, key) = (scene.entity.clone(), row.id.clone());
     let line = div()
         .id(SharedString::from(format!("thought-{}", row.id)))
@@ -627,13 +617,7 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
         .on_click(move |_, _, cx| {
             entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx));
         })
-        .child(
-            svg()
-                .path(chevron)
-                .size(icon_px(12.))
-                .flex_shrink_0()
-                .text_color(color::ink_faint()),
-        )
+        .child(motion::chevron(open, 12., color::ink_faint()))
         .child(word)
         .children(heading);
     let body = open.then(|| {

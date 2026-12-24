@@ -301,6 +301,9 @@ composer, and nothing else.
 - A question is a compact numbered list with your own answer typed in place: one click or a number key in an empty
   message box picks an answer and moves on, Enter sends. A permission shows what always allowing covers, and refusing
   can tell the model what to do instead.
+- Movement comes from design/motion.rs: switches, segmented choices, fold arrows and the sidebar spring between their
+  two looks and stay still when first drawn; menus, cards and settings pages rise a few pixels into place, dialogs
+  settle down. None of it runs when Windows has animations off.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

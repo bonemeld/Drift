@@ -333,6 +333,17 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
         })
         .text_color(color::ink())
         .child(body);
+    let card = card.on_mouse_down(
+        MouseButton::Left,
+        cx.listener(|shell, _, window, cx| {
+            cx.stop_propagation();
+            // A click beside a settings box leaves it, which saves it.
+            if matches!(shell.modal.open, Some(Modal::Settings(_))) && !window.default_prevented() {
+                shell.modal.focus_dialog(window, cx);
+            }
+        }),
+    );
+    let card = motion::settle_in(card, "modal-settle", motion::ENTER);
     let overlay = div()
         .id("modal")
         .track_focus(&shell.modal.focus)
@@ -351,15 +362,6 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
                 shell.close_modal(cx);
             }
         }))
-        .child(card.on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|shell, _, window, cx| {
-                cx.stop_propagation();
-                // A click beside a settings box leaves it, which saves it.
-                if matches!(shell.modal.open, Some(Modal::Settings(_))) && !window.default_prevented() {
-                    shell.modal.focus_dialog(window, cx);
-                }
-            }),
-        ));
+        .child(card);
     Some(motion::fade_in(overlay, "modal-fade", motion::ENTER).into_any_element())
 }

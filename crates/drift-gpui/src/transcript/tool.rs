@@ -152,16 +152,12 @@ fn subtitle(text: String, mono: bool) -> AnyElement {
 }
 
 pub(super) fn chevron(open: bool) -> AnyElement {
-    let icon = match open {
-        true => "icons/chevron-down.svg",
-        false => "icons/chevron-right.svg",
-    };
     div()
         .flex_shrink_0()
         .when(!open && !touch(), |chevron| {
             chevron.invisible().group_hover(HEAD, |chevron| chevron.visible())
         })
-        .child(svg().path(icon).size(icon_px(12.)).text_color(color::ink_faint()))
+        .child(motion::chevron(open, 12., color::ink_faint()))
         .into_any_element()
 }
 

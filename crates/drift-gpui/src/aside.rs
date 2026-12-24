@@ -159,5 +159,5 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
                 .pb(px(10.))
                 .child(said),
         );
-    Some(motion::fade_in(card, "aside-in", motion::ENTER).into_any_element())
+    Some(motion::rise_in(card, "aside-in", motion::ENTER).into_any_element())
 }

@@ -313,5 +313,5 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
         .flex_col()
         .gap(px(4.))
         .children(rows);
-    Some(motion::fade_in(list, "queue", motion::ENTER).into_any_element())
+    Some(motion::rise_in(list, "queue", motion::ENTER).into_any_element())
 }

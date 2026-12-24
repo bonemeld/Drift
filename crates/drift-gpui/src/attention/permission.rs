@@ -54,7 +54,7 @@ pub fn card(shell: &Shell, request: &Request, thread: Option<AnyElement>, cx: &m
         .child(asked(request, thread).children(change))
         .child(answers(shell, request, cx));
 
-    motion::fade_in(
+    motion::rise_in(
         card,
         SharedString::from(format!("permit-{}", request.id)),
         motion::ENTER,

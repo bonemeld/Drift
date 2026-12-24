@@ -7,7 +7,9 @@ use std::time::Duration;
 use crate::Args;
 use crate::attention::Attention;
 use crate::choice::{self, Choice, Pick};
-use crate::design::{Area, Sizes, ZOOM, color, control, corner_px, icon_px, px, settled, text_px, type_, within};
+use crate::design::{
+    Area, Sizes, ZOOM, color, control, corner_px, icon_px, motion, px, settled, text_px, type_, within,
+};
 use crate::engine::{Client, Control, Error, Frame};
 use crate::host::{Host, Started};
 use crate::i18n::{t, t_with};
@@ -32,8 +34,8 @@ use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, Text
 use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
     ExternalPaths, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
-    WindowControlArea, div, svg,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
+    WindowControlArea, div, prelude::FluentBuilder as _, svg,
 };
 
 /// How long after losing the engine it is looked for again, doubling up to the longest.
@@ -184,6 +186,8 @@ pub struct Shell {
     pub reached: bool,
     /// A phone shows the list of conversations, not the open one.
     pub listing: bool,
+    /// Up while the sidebar slides in or out.
+    pub sidebar_moving: Option<Task<()>>,
     /// The language the boxes that outlive a draw were worded in, by id.
     spoken: &'static str,
     pub room: crate::phone::Room,
@@ -432,6 +436,7 @@ impl Shell {
             backdrop: None,
             reached: true,
             listing: true,
+            sidebar_moving: None,
             spoken: crate::i18n::spoken().id,
             room: crate::phone::Room::default(),
             subscriptions,
@@ -1564,6 +1569,28 @@ impl Shell {
         Some(control::hinted(shown, t("drift.thread.renameHint")).into_any_element())
     }
 
+    /// The sidebar at its width, or on its way in or out of the window's left edge.
+    fn render_sidebar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (shown, moving) = (!self.prefs.sidebar_hidden, self.sidebar_moving.is_some());
+        if !shown && !moving {
+            return None;
+        }
+        let full = px(self.sidebar_width);
+        let sidebar = within(Area::Sidebar, || crate::sidebar::render(self, cx).into_any_element());
+        let frame = div()
+            .flex()
+            .flex_shrink_0()
+            .justify_end()
+            .h_full()
+            .when(moving, |frame| frame.overflow_hidden())
+            .child(sidebar);
+        let from = moving.then_some(!shown);
+        let frame = motion::switch(frame, "sidebar-slide", (from, shown), move |frame, at| {
+            frame.w(full * at)
+        });
+        Some(frame.into_any_element())
+    }
+
     /// Ends a scroll by the middle button.
     pub fn rest_wheel(&self, cx: &mut Context<Self>) {
         self.wheel.update(cx, |wheel, cx| wheel.stop(cx));
@@ -1722,10 +1749,12 @@ impl Render for Shell {
                 }
             }));
         crate::arrange::follow_resize(root, cx)
-            .children(
-                (if slim { self.listing } else { !self.prefs.sidebar_hidden })
+            .children(match slim {
+                true => self
+                    .listing
                     .then(|| within(Area::Sidebar, || crate::sidebar::render(self, cx).into_any_element())),
-            )
+                false => self.render_sidebar(cx),
+            })
             .children((!slim || !self.listing).then_some(chat))
             .children(crate::modal::render(self, window, cx))
             .children(self.render_preview(cx))

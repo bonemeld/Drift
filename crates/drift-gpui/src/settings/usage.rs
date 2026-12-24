@@ -45,12 +45,8 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         true => control::disabled(refresh),
         false => refresh.on_click(cx.listener(|shell, _, _, cx| shell.refresh_linked_usage(true, cx))),
     };
-    let empty = (reporting.is_empty() && !loading).then(|| {
-        div()
-            .text_size(text_px(12.))
-            .text_color(color::ink_faint())
-            .child(t("drift.usage.none"))
-    });
+    let empty =
+        (reporting.is_empty() && !loading).then(|| super::rows::card([super::panel::plain(t("drift.usage.none"))]));
     div()
         .flex()
         .flex_col()

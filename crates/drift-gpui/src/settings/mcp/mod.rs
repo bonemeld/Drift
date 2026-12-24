@@ -368,12 +368,14 @@ fn servers(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Con
     if lines.is_empty() {
         lines.push(panel::plain(t("dialog.mcp.empty")));
     }
-    lines.push(panel::plain(t("drift.mcp.engineDescription")));
     div()
         .id("mcp-servers")
         .track_focus(&focus)
         .on_key_down(cx.listener(Shell::mcp_key))
-        .child(rows::group(t("drift.mcp.servers"), lines))
+        .child(rows::noted(
+            rows::group(t("drift.mcp.servers"), lines),
+            t("drift.mcp.engineDescription"),
+        ))
         .into_any_element()
 }
 
