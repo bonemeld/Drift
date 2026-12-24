@@ -1144,6 +1144,7 @@ export const drift = {
     "drift.permission.change": "التغيير المقترح",
     "drift.permission.stop": "رفض وإيقاف",
     "drift.permission.stopHint": "رفض هذا الاستدعاء وإنهاء الدور",
+    "drift.permission.instead": "أخبر النموذج بما يجب فعله بدلًا من ذلك",
     "drift.mcp.readOnlyTrusted": "يمكن لوكيلَي التخطيط والاستكشاف استخدام أدواته للقراءة فقط",
     "drift.mcp.status.connecting": "جارٍ الاتصال...",
     "drift.message.compactedSummary": "تم ضغط السياق · ملخص",

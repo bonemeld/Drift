@@ -1174,6 +1174,7 @@ export const drift = {
     "drift.permission.change": "Foreslået ændring",
     "drift.permission.stop": "Afvis og stop",
     "drift.permission.stopHint": "Afvis dette kald og afslut turen",
+    "drift.permission.instead": "Fortæl modellen, hvad den skal gøre i stedet",
     "drift.mcp.readOnlyTrusted": "Plan og Udforsk må bruge dens skrivebeskyttede værktøjer",
     "drift.mcp.status.connecting": "forbinder...",
     "drift.message.compactedSummary": "Kontekst komprimeret · resumé",

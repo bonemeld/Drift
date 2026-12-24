@@ -1183,6 +1183,7 @@ export const drift = {
     "drift.permission.change": "Alteração proposta",
     "drift.permission.stop": "Negar e parar",
     "drift.permission.stopHint": "Recusar esta chamada e encerrar o turno",
+    "drift.permission.instead": "Diga ao modelo o que fazer em vez disso",
     "drift.mcp.readOnlyTrusted": "Planejamento e Exploração podem usar as ferramentas somente leitura dele",
     "drift.mcp.status.connecting": "conectando...",
     "drift.message.compactedSummary": "Contexto compactado · resumo",

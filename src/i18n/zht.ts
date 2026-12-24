@@ -1123,6 +1123,7 @@ export const drift = {
     "drift.permission.change": "建議的變更",
     "drift.permission.stop": "拒絕並停止",
     "drift.permission.stopHint": "拒絕此呼叫並結束本輪",
+    "drift.permission.instead": "告訴模型改做什麼",
     "drift.mcp.readOnlyTrusted": "規劃和探索可以使用其唯讀工具",
     "drift.mcp.status.connecting": "正在連線...",
     "drift.message.compactedSummary": "上下文已壓縮 · 摘要",

@@ -1168,6 +1168,7 @@ export const drift = {
     "drift.permission.change": "Predložena izmjena",
     "drift.permission.stop": "Odbij i zaustavi",
     "drift.permission.stopHint": "Odbij ovaj poziv i završi potez",
+    "drift.permission.instead": "Recite modelu šta da uradi umjesto toga",
     "drift.mcp.readOnlyTrusted": "Planiranje i Istraživanje smiju koristiti njegove alate samo za čitanje",
     "drift.mcp.status.connecting": "povezivanje...",
     "drift.message.compactedSummary": "Kontekst sažet · sažetak",

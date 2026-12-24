@@ -1174,6 +1174,7 @@ export const drift = {
     "drift.permission.change": "提案された変更",
     "drift.permission.stop": "拒否して停止",
     "drift.permission.stopHint": "この呼び出しを拒否してターンを終了",
+    "drift.permission.instead": "代わりに何をするかモデルに伝える",
     "drift.mcp.readOnlyTrusted": "計画と探索がこのサーバーの読み取り専用ツールを使用できます",
     "drift.mcp.status.connecting": "接続中...",
     "drift.message.compactedSummary": "コンテキスト圧縮済み · 要約",

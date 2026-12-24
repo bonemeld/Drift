@@ -1177,6 +1177,7 @@ export const drift = {
     "drift.permission.change": "Önerilen değişiklik",
     "drift.permission.stop": "Reddet ve durdur",
     "drift.permission.stopHint": "Bu çağrıyı reddet ve turu bitir",
+    "drift.permission.instead": "Modele bunun yerine ne yapacağını söyleyin",
     "drift.mcp.readOnlyTrusted": "Planlama ve Keşif salt okunur araçlarını kullanabilir",
     "drift.mcp.status.connecting": "bağlanıyor...",
     "drift.message.compactedSummary": "Bağlam sıkıştırıldı · özet",

@@ -298,6 +298,9 @@ composer, and nothing else.
   before.
 - Until a model is connected the message box is locked: no typing, pasting, dropped files, dictation or last prompt; a
   click on it opens Providers, or adds the first workspace.
+- A question is a compact numbered list with your own answer typed in place: one click or a number key in an empty
+  message box picks an answer and moves on, Enter sends. A permission shows what always allowing covers, and refusing
+  can tell the model what to do instead.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

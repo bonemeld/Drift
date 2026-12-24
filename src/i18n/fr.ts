@@ -1194,6 +1194,7 @@ export const drift = {
     "drift.permission.change": "Modification proposée",
     "drift.permission.stop": "Refuser et arrêter",
     "drift.permission.stopHint": "Refuser cet appel et terminer le tour",
+    "drift.permission.instead": "Dites au modèle quoi faire à la place",
     "drift.mcp.readOnlyTrusted": "Planification et Exploration peuvent utiliser ses outils en lecture seule",
     "drift.mcp.status.connecting": "connexion...",
     "drift.message.compactedSummary": "Contexte compacté · résumé",

@@ -191,6 +191,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             if keys.key == "enter" && keys.modifiers.alt && !keys.modifiers.control {
                 cx.stop_propagation();
                 shell.send_as(true, window, cx);
+            } else if shell.answer_key(event, window, cx) {
+                cx.stop_propagation();
             }
         }))
         .capture_action(cx.listener(|shell, _: &Paste, _, cx| {

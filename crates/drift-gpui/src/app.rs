@@ -332,7 +332,8 @@ impl Shell {
                 TranscriptEvent::RetryCompaction { boundary } => this.retry_compaction(boundary.clone(), cx),
             },
         );
-        let mut subscriptions = vec![submitted, typing, asked, editing, renaming, naming, searching, finding];
+        let mut subscriptions = vec![submitted, asked, editing, renaming, naming, searching, finding];
+        subscriptions.extend(typing);
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let manage = (name == "pick-model").then_some("dialog.model.manage");
             let picker = cx.new(|cx| {

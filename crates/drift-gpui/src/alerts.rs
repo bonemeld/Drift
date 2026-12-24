@@ -23,7 +23,7 @@ impl Shell {
     /// Allows or denies a permission from its notification's own buttons.
     pub fn answer_from_notification(&mut self, request: &str, allow: bool, cx: &mut Context<Self>) {
         let reply = if allow { Reply::Once } else { Reply::Deny };
-        self.reply_permission(request.to_string(), reply, cx);
+        self.reply_permission(request.to_string(), reply, None, cx);
     }
 
     /// Alerts the user to what `event` says; called before the event changes anything.

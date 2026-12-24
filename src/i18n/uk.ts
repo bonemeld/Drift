@@ -1174,6 +1174,7 @@ export const drift = {
     "drift.permission.change": "Запропонована зміна",
     "drift.permission.stop": "Відхилити й зупинити",
     "drift.permission.stopHint": "Відхилити цей виклик і завершити хід",
+    "drift.permission.instead": "Скажіть моделі, що зробити натомість",
     "drift.mcp.readOnlyTrusted": "Планування і Дослідження можуть використовувати його інструменти лише для читання",
     "drift.mcp.status.connecting": "підключення...",
     "drift.message.compactedSummary": "Контекст стиснено · підсумок",

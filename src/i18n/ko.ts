@@ -1159,6 +1159,7 @@ export const drift = {
     "drift.permission.change": "제안된 변경",
     "drift.permission.stop": "거부 후 중지",
     "drift.permission.stopHint": "이 호출을 거부하고 턴을 종료",
+    "drift.permission.instead": "대신 무엇을 할지 모델에 알려 주세요",
     "drift.mcp.readOnlyTrusted": "계획과 탐색이 이 서버의 읽기 전용 도구를 사용할 수 있음",
     "drift.mcp.status.connecting": "연결 중...",
     "drift.message.compactedSummary": "컨텍스트 압축됨 · 요약",

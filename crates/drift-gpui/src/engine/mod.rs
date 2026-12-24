@@ -597,11 +597,11 @@ impl Client {
         self.get("/permissions".into()).await
     }
 
-    pub async fn reply_permission(&self, request_id: &str, reply: Reply) -> Result<(), Error> {
+    pub async fn reply_permission(&self, request_id: &str, reply: Reply, message: Option<String>) -> Result<(), Error> {
         let body = ReplyBody {
             reply,
             pattern: None,
-            message: None,
+            message,
         };
         self.post(format!("/permissions/{}/reply", encoded(request_id)), &body)
             .await
