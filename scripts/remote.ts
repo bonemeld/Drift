@@ -171,7 +171,8 @@ const releaseSteps = [
     "cmd /c 'cargo build --release --locked 2>&1'",
     "if ($LASTEXITCODE -eq 0) { cmd /c '%USERPROFILE%\\.bun\\bin\\bun.exe x tauri bundle 2>&1' }",
 ];
-const steps = job === "run" ? [command] : job === "gates" ? appSteps("run gates") : releaseSteps;
+const jobs = { run: [command], gates: appSteps("run gates"), release: releaseSteps };
+const steps = jobs[job];
 const timed = [
     "$watch = [Diagnostics.Stopwatch]::StartNew()",
     ...steps,

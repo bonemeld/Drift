@@ -6,7 +6,7 @@ it in Settings and save its key, and the table below says exactly what each choi
 
 Dictation is off by default. Speaking to an agent is a minority habit and local dictation needs a
 model download before it does anything, so the microphone button does not exist until it is turned
-on in Settings > Voice. Nothing is fetched, and no shell command is issued, while it is off. Read
+on in Settings > Voice. Nothing is fetched, and the microphone is not opened, while it is off. Read
 aloud is off by default too: no play button appears and nothing is spoken until it is turned on.
 
 ## What leaves the machine
@@ -19,7 +19,7 @@ aloud is off by default too: no play button appears and nothing is spoken until 
 | Read aloud, OpenAI or ElevenLabs | The prose of each reply you play or that is read automatically, in pieces of up to 2,500 characters | That provider, with your key |
 
 Keys are kept in the same credential store as provider sign-ins, are shown back only by their last
-four characters, and are never read by the webview. No other provider is ever tried in place of
+four characters, and never leave the engine. No other provider is ever tried in place of
 the one you picked.
 
 ## Why a sidecar rather than a Rust binding
@@ -55,8 +55,8 @@ DLLs beside the executable.
 
 The GPU binary is 72MB against 1.8MB for the CPU one, because the SPIR-V compute shaders are
 embedded, and it imports `vulkan-1.dll` at load time so it cannot start on a machine with no
-graphics driver. Both are therefore shipped. `whisper_binary` picks the GPU build when
-`vulkan-1.dll` is present, and `voice_transcribe` retries once on the CPU build if the GPU
+graphics driver. Both are therefore shipped. The engine (`voice/local.rs`) picks the GPU build when
+`vulkan-1.dll` is present, and retries once on the CPU build if the GPU
 attempt fails, which covers a driver that advertises Vulkan but cannot actually run it.
 
 On a machine with no GPU the smaller models remain perfectly usable: `base-q5_1` transcribes
@@ -85,22 +85,19 @@ Whisper is not a streaming model. It reads 30 second windows, which is why conti
 streaming implementations resort to chunking and stitching. Dictation does not need that,
 because speech already arrives in phrases separated by pauses.
 
-- `src/voice/capture.ts` opens the microphone in an `AudioContext` fixed at 16 kHz, which is
-  what whisper wants, so nothing has to be resampled afterwards. An `AudioWorklet` loaded from
-  a blob URL posts frames back, and they are gathered into uniform 32ms blocks.
-- `src/voice/audio.ts` is the segmenter. It measures the energy of each block, requires a
-  run of voiced blocks before it believes speech started, keeps a short pre-roll so the first
-  word is not clipped, and closes the phrase after a run of silence. It is pure and unit
-  tested, including the cases that matter most: silence alone never produces a phrase, and a
-  brief knock is not mistaken for speech.
-- `src/voice/dictation.ts` sends each finished phrase to the sidecar, or to the engine when a
-  cloud provider is picked. Phrases are transcribed one at a time through a promise chain so
-  they reach the draft in the order they were spoken.
-- `src-tauri/src/voice.rs` writes the samples to a temporary WAV, runs the sidecar, and
-  returns the text.
+- `crates/drift-gpui/src/desk/microphone.rs` listens to a Windows microphone on a thread of its own, at 16 kHz with one
+  channel, which is what whisper wants; Windows does the resampling. In a browser or the phone app
+  `web/microphone.rs` does the same with an `AudioContext` and an `AudioWorklet`. Either hands on uniform 32 ms blocks.
+- `voice/phrases.rs` cuts them into phrases. It measures the level of each block, requires a run of loud ones before it
+  believes speech started, keeps a little from before so the first word is whole, and ends the phrase after a run of
+  quiet. It is pure and unit tested: silence alone never makes a phrase, and a knock is not mistaken for speech.
+- `voice/mod.rs` sends each finished phrase to the engine, one at a time, so they reach the draft in the order they were
+  spoken.
+- The engine (`crates/drift-engine/src/voice/`) runs whisper on a temporary WAV, or asks the chosen provider. A phone or
+  browser is therefore transcribed by the PC's whisper too.
 
 Gating on the segmenter is what keeps whisper from hallucinating. It invents filler during
-silence, so silence is never sent to it. `cleanTranscript` is the second line of defence and
+silence, so silence is never sent to it. `phrases::words` is the second line of defence and
 drops a result that is nothing but a bracketed marker such as `[BLANK_AUDIO]`.
 
 ## Decisions
@@ -112,7 +109,7 @@ drops a result that is nothing but a bracketed marker such as `[BLANK_AUDIO]`.
   so repo names, library names, and CLI flags are passed as `--prompt` rather than being
   hoped for.
 - **The download is cancellable.** A 547MB fetch that cannot be stopped is hostile, so the
-  command polls an atomic flag and the partial file is removed on cancel.
+  download stops and the partial file is removed on cancel.
 - **Voice keys are their own.** A voice provider uses only the key saved in Settings > Voice, never
   an OpenAI sign-in from Models or an environment variable, so audio and text go to a cloud only
   after an explicit choice. One key serves both directions for OpenAI and ElevenLabs.
@@ -120,7 +117,7 @@ drops a result that is nothing but a bracketed marker such as `[BLANK_AUDIO]`.
   picker; the defaults are the providers' current recommended ones and a picker can come when
   someone needs another.
 - **Choices are per device.** Like the rest of dictation's settings, the chosen providers, voices
-  and switches are kept in the app's local storage; only keys live in the engine.
+  and switches are kept in the app's own preferences; only keys live in the engine.
 
 ## Cloud transcription
 
@@ -137,8 +134,7 @@ needs its own key, saved in the row that appears when it is picked.
 
 Shapes were taken from each provider's current documentation on 2026-10-19.
 
-**Why the engine makes the request.** Local whisper stays in the shell because it runs the bundled
-sidecar. Cloud requests need a key, and keys already live in the engine's credential store
+**Why the engine makes the request.** Cloud requests need a key, and keys already live in the engine's credential store
 (`Credentials::secret`, under `voice:<provider>`), as web search's do. Putting the requests in the
 engine (`crates/drift-engine/src/voice/`, routes `GET /voice`, `PUT/DELETE /voice/keys`,
 `POST /voice/transcribe`, `POST /voice/speak`, `GET /voice/voices`) keeps the key on the engine's side of the API, lets
@@ -169,7 +165,7 @@ Playback stops on a new prompt, on Stop, on switching conversations, and when th
 again. Starting another reply stops the first. Errors (no key, a refused key, no local voice)
 appear as a notice.
 
-**What is spoken.** `speakableText` (`src/voice/speakable.ts`) turns the reply's Markdown into
+**What is spoken.** `voice/speakable.rs` turns the reply's Markdown into
 prose. Fenced code blocks are spoken as "Code block" and tables as "A table". Links are read by
 their text, bare URLs by their host, and file references (a path in backticks or plain text, with
 or without `:line`) by their file name, so `src/ui/composer.tsx:42` is read as "composer.tsx".
@@ -194,19 +190,12 @@ longer returns stays selectable, and the list is fetched again when the key chan
 API that lists voices, so its picker is the fixed built-in list; its custom `voice_...` voices are
 not supported.
 
-**Why the local voice is the system's own.** The local voice is the Web Speech API's
-`speechSynthesis` in the webview, which on Windows speaks with the installed system voices.
-It needs no model, no download, no build step and no new dependency; where whisper needs a CMake
-build and a model fetch, this needs nothing. Only voices with `localService` set are offered or
-used, because WebView2 also lists Microsoft's online "Natural" voices, which send the text to
-Microsoft. The alternatives were weighed:
-
-- Piper or Kokoro through ONNX Runtime would need a second native runtime in the build and the
-  installer, plus a voice model download of tens to hundreds of megabytes, for a feature that is
-  off by default.
-- sherpa-onnx bundles the same ONNX Runtime through a C API; the build cost is the same.
-- Calling WinRT's `SpeechSynthesizer` from the shell would reach the same voices with more code and
-  a round trip for every sentence, and would not work in the browser.
+**Why the local voice is the system's own.** The local voice is Windows' `SpeechSynthesizer` (`desk/sound.rs`), or the
+browser's `speechSynthesis` where the app runs in one (`web/sound.rs`); both speak with the voices installed on the
+device. It needs no model, no download, no build step and no new dependency. In a browser only voices with
+`localService` set are offered or used, because Chromium also lists online voices, which send the text away. Piper,
+Kokoro or sherpa-onnx would each need a second native runtime in the installer, plus a voice model of tens to hundreds
+of megabytes, for a feature that is off by default.
 
 The system voices sound plainer than the cloud ones; picking OpenAI or ElevenLabs is the way to
 better speech, and the Settings note says that the reply text then leaves the machine.
@@ -216,8 +205,6 @@ better speech, and the Settings note says that the reply text then leaves the ma
 An Android WebView may offer no `speechSynthesis` or no local voice; there the local voice reports
 that it cannot speak, while cloud voices still work, because the engine makes the request and the
 phone only plays the MP3. Unverified on a phone so far.
-In the browser dev loop local whisper is unavailable (it needs the shell), while cloud dictation and
-both kinds of read aloud work.
 
 The very first transcription after installing takes around nine seconds while the graphics
 driver compiles and caches the Vulkan pipelines. That cost is paid once per machine, not once

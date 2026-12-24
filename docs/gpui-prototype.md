@@ -272,6 +272,8 @@ composer, and nothing else.
   otherwise shows a line picked afresh. About's jellyfish (`jellyfish/`) is 2.6's meshes and shading drawn by a small
   rasterizer off the window's thread, as GPUI takes no shaders of an app's own; it stops while the window is behind
   others. `--stage splash|splash-out` draws the splash.
+- The Solid phone pages are gone: the phone app and the browser both run the app itself, so `app.html` and `src/app`'s
+  pages went, and `docs/voice.md` describes 3.0's dictation and reading aloud.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
