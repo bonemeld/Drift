@@ -65,9 +65,14 @@ async fn a_detached_command_outlives_its_call_and_stop() {
     assert!(result.output.contains("keeps running"), "{}", result.output);
 
     sandbox.ctx.abort.cancel();
-    tokio::time::sleep(Duration::from_millis(4000)).await;
+    let written = sandbox.ctx.workspace.join("detached.txt");
+    let waited = tokio::time::timeout(Duration::from_secs(20), async {
+        while !written.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
     assert!(
-        sandbox.ctx.workspace.join("detached.txt").exists(),
+        waited.await.is_ok(),
         "what a detached command started was stopped with its call"
     );
 }

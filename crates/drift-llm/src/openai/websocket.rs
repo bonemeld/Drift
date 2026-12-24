@@ -78,11 +78,15 @@ struct Connection {
     jobs: mpsc::Sender<connection::Job>,
     /// When it is replaced, ahead of the server's own limit.
     expires: Instant,
+    /// Where the last request's chunks go, for as long as it is being answered.
+    last: mpsc::WeakSender<Result<Chunk, Error>>,
 }
 
 impl Connection {
     fn expired(&self) -> bool {
-        self.jobs.is_closed() || Instant::now() >= self.expires
+        // A request stopped part way ends its connection, which may not have noticed yet.
+        let stopped = self.last.upgrade().is_some_and(|last| last.is_closed());
+        stopped || self.jobs.is_closed() || Instant::now() >= self.expires
     }
 }
 
@@ -117,7 +121,8 @@ impl Pool {
             return Ok(None);
         }
 
-        let opened = self.sender(client, prepared, key.as_deref()).await;
+        let (send, receive) = mpsc::channel(CHUNK_BUFFER);
+        let opened = self.sender(client, prepared, key.as_deref(), &send).await;
         let opened = opened.inspect_err(|error| self.dropped.note(key.as_deref(), error));
         // A refused sign-in or a limit is the request's own answer; a connection that failed to open is not.
         let Some(jobs) = (match opened {
@@ -129,7 +134,6 @@ impl Pool {
         };
 
         // Hand the request to the connection task and stream back what it forwards.
-        let (send, receive) = mpsc::channel(CHUNK_BUFFER);
         let job = connection::Job {
             body: prepared.body.clone(),
             timeouts: prepared.timeouts,
@@ -157,6 +161,7 @@ impl Pool {
         client: &reqwest::Client,
         prepared: &Prepared,
         key: Option<&str>,
+        send: &mpsc::Sender<Result<Chunk, Error>>,
     ) -> Result<Option<mpsc::Sender<connection::Job>>, Error> {
         let slot = self.slot(key);
         let mut connection = slot.lock().await;
@@ -175,10 +180,14 @@ impl Pool {
             *connection = Some(Connection {
                 jobs,
                 expires: Instant::now() + LIFETIME,
+                last: send.downgrade(),
             });
         }
 
-        Ok(connection.as_ref().map(|connection| connection.jobs.clone()))
+        Ok(connection.as_mut().map(|connection| {
+            connection.last = send.downgrade();
+            connection.jobs.clone()
+        }))
     }
 
     /// The conversation's slot; a request without a conversation gets a connection of its own.
@@ -234,8 +243,8 @@ fn least_recent_free(entries: &HashMap<String, Entry>) -> Option<String> {
         .map(|(key, _)| key.clone())
 }
 
-/// The stream once its response has begun, or `None` when the socket dropped first. A request lost that early
-/// sent nothing back, so SSE can take it again without the user seeing a failure.
+/// The stream once its response has begun, or `None` when the socket dropped, or its connection ended, first. A request
+/// lost that early sent nothing back, so SSE can take it again without the user seeing a failure.
 async fn begun(mut stream: ChunkStream) -> Option<ChunkStream> {
     let mut leading = Vec::new();
     while let Some(chunk) = stream.next().await {
@@ -244,12 +253,12 @@ async fn begun(mut stream: ChunkStream) -> Option<ChunkStream> {
             Ok(Chunk::Limits(limits)) => leading.push(Ok(Chunk::Limits(limits))),
             first => {
                 leading.push(first);
-                break;
+                return Some(Box::pin(futures_util::stream::iter(leading).chain(stream)));
             }
         }
     }
 
-    Some(Box::pin(futures_util::stream::iter(leading).chain(stream)))
+    None
 }
 
 /// A hash of the endpoint, conversation and every header, so credentials and modes never share a connection. The
