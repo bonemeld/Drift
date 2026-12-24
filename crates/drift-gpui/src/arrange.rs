@@ -205,20 +205,6 @@ const WEEKDAYS: [&str; 7] = [
     "common.weekday.friday",
     "common.weekday.saturday",
 ];
-const MONTHS: [&str; 12] = [
-    "common.month.short.jan",
-    "common.month.short.feb",
-    "common.month.short.mar",
-    "common.month.short.apr",
-    "common.month.short.may",
-    "common.month.short.jun",
-    "common.month.short.jul",
-    "common.month.short.aug",
-    "common.month.short.sep",
-    "common.month.short.oct",
-    "common.month.short.nov",
-    "common.month.short.dec",
-];
 
 fn local_date(ms: i64, offset: UtcOffset) -> Date {
     OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000))
@@ -234,11 +220,8 @@ fn day_label(day: Date, today: Date) -> String {
         1 => t("drift.sidebar.yesterday").to_string(),
         2..7 => t(WEEKDAYS[usize::from(day.weekday().number_days_from_sunday())]).to_string(),
         _ => {
-            let month = t(MONTHS[usize::from(u8::from(day.month())) - 1]);
-            match day.year() == today.year() {
-                true => format!("{} {month}", day.day()),
-                false => format!("{} {month} {}", day.day(), day.year()),
-            }
+            let year = (day.year() != today.year()).then(|| day.year());
+            crate::clock::date(day.day(), day.month().into(), year)
         }
     }
 }

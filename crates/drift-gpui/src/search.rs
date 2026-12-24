@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, corner_px, icon_px, px, text_px};
-use crate::i18n::t;
+use crate::i18n::{reword, t};
 
 /// Keystrokes settle before the engine is asked.
 const SETTLE: Duration = Duration::from_millis(180);
@@ -34,6 +34,10 @@ pub struct Search {
 }
 
 impl Search {
+    pub fn reword(&self, window: &mut Window, cx: &mut Context<Shell>) {
+        reword(&self.input, "drift.search.sessions.placeholder", window, cx);
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, Subscription) {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("drift.search.sessions.placeholder")));
         let typing = cx.subscribe_in(

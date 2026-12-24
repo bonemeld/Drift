@@ -21,7 +21,7 @@ use crate::design::control::{self, Tone};
 use crate::design::{color, corner_px, icon_px, motion, px, text_px, type_};
 use crate::diff;
 use crate::dock::{TUCK, stacked};
-use crate::i18n::{t, t_with};
+use crate::i18n::{reword, t, t_with};
 
 /// What a conversation waits on the user for, as its sidebar row says.
 #[derive(Clone, Copy, PartialEq)]
@@ -80,6 +80,10 @@ pub struct Attention {
 }
 
 impl Attention {
+    pub fn reword(&self, window: &mut Window, cx: &mut Context<Shell>) {
+        reword(&self.custom, "drift.question.customPlaceholder", window, cx);
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, Subscription) {
         let custom = cx.new(|cx| InputState::new(window, cx).placeholder(t("drift.question.customPlaceholder")));
         let typing = cx.subscribe_in(&custom, window, |shell, input, event: &InputEvent, _, cx| match event {

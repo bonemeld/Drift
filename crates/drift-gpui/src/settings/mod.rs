@@ -518,6 +518,7 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
                 .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .flex_1()
+                .pr(px(12.))
                 .child(t(match slim() && settings.lists(cx) {
                     true => "sidebar.settings",
                     false => settings.section.label(),

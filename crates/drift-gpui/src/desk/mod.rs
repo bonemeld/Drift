@@ -76,12 +76,13 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
         eprintln!("drift: {message}");
         std::process::exit(2);
     });
+    crate::i18n::speak(Prefs::load(&args.data_dir, None).language.as_deref());
     // Two engines on one `drift.db` would both think they own it.
     let again = match instance::launch(&args.data_dir, installed) {
         Launch::First(again) => again,
         Launch::Again => return None,
         Launch::Older => {
-            alert("An older Drift is still running. Close it, then open Drift again.");
+            alert(crate::i18n::t("drift.start.older"));
             return None;
         }
     };
@@ -90,7 +91,8 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
         false => None,
     };
     let local = Local::open(&args.data_dir, args.app_accounts, left.unwrap_or_default()).unwrap_or_else(|error| {
-        alert(&format!("Drift could not start: {error}"));
+        let error = error.to_string();
+        alert(&crate::i18n::t_with("drift.start.failed", &[("error", &error)]));
         std::process::exit(1);
     });
     startup::mark("engine open");

@@ -24,6 +24,10 @@ const ROWS: [(Section, &[Row]); 18] = [
         Section::General,
         &[
             (
+                "settings.general.row.language.title",
+                "settings.general.row.language.description",
+            ),
+            (
                 "drift.settings.dayDividers.title",
                 "drift.settings.dayDividers.description",
             ),
@@ -490,6 +494,7 @@ impl Search {
             .flex()
             .items_center()
             .w(px(224.))
+            .min_w_0()
             .pl(px(8.))
             .pr(px(4.))
             .rounded(corner_px(6.))

@@ -183,6 +183,8 @@ pub struct Shell {
     pub reached: bool,
     /// A phone shows the list of conversations, not the open one.
     pub listing: bool,
+    /// The language the boxes that outlive a draw were worded in, by id.
+    spoken: &'static str,
     pub room: crate::phone::Room,
     pub subscriptions: Vec<Subscription>,
 }
@@ -198,6 +200,7 @@ pub fn dress(prefs: &Prefs, theme: &str, cx: &mut App) -> String {
         "" => prefs.theme.clone().unwrap_or_default(),
         named => named.to_string(),
     };
+    crate::i18n::speak(prefs.language.as_deref());
     crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
     crate::design::type_::set_code(prefs.code);
     crate::design::set_sizes(prefs.sizes);
@@ -327,7 +330,7 @@ impl Shell {
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let manage = (name == "pick-model").then_some("dialog.model.manage");
             let picker = cx.new(|cx| {
-                let picker = Picker::new(name, t(label), window, cx);
+                let picker = Picker::new(name, label, window, cx);
                 match manage {
                     Some(hint) => picker.managed(hint),
                     None => picker,
@@ -421,6 +424,7 @@ impl Shell {
             backdrop: None,
             reached: true,
             listing: true,
+            spoken: crate::i18n::spoken().id,
             room: crate::phone::Room::default(),
             subscriptions,
         };
@@ -690,6 +694,7 @@ impl Shell {
 
     /// Draws the window in the theme, accent and faces the preferences hold.
     pub fn restyle(&mut self, cx: &mut Context<Self>) {
+        crate::i18n::speak(self.prefs.language.as_deref());
         crate::design::type_::set_faces(self.prefs.ui_font.as_deref(), self.prefs.code_font.as_deref());
         crate::design::type_::set_code(self.prefs.code);
         crate::design::set_sizes(self.prefs.sizes);
@@ -895,6 +900,21 @@ impl Shell {
     /// No provider is connected, so there is no model to send with.
     pub fn needs_model(&self, open: Option<&str>) -> bool {
         !self.providers.is_empty() && self.choice(open).model.is_none()
+    }
+
+    /// Words what outlives a draw in the language now spoken.
+    fn reword(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.reword(window, cx);
+        self.find_bar.reword(window, cx);
+        self.attention.reword(window, cx);
+        for picker in [&self.agent_picker, &self.model_picker, &self.level_picker] {
+            picker.update(cx, |picker, cx| picker.reword(window, cx));
+        }
+        self.refresh_pickers(cx);
+        if let Some(section) = self.settings().map(|settings| settings.section) {
+            self.open_settings(section, window, cx);
+        }
+        cx.refresh_windows();
     }
 
     /// Puts what can be chosen, and what is, into the composer's three pickers.
@@ -1591,6 +1611,10 @@ impl Render for Shell {
         self.sync_browser(window, cx);
         if std::mem::take(&mut self.modal.closed) && self.modal.open.is_none() {
             cx.defer_in(window, |shell, window, cx| shell.rest(window, cx));
+        }
+        if self.spoken != crate::i18n::spoken().id {
+            self.spoken = crate::i18n::spoken().id;
+            cx.defer_in(window, |shell, window, cx| shell.reword(window, cx));
         }
         let slim = crate::phone::measure(window);
         // A menu takes the keyboard only once it is drawn.

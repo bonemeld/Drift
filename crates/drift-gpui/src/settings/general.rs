@@ -1,4 +1,4 @@
-//! General: the sidebar's day dividers; how the transcript shows commands, groups, edited files, errors and
+//! General: the language; the sidebar's day dividers; how the transcript shows commands, groups, edited files, errors and
 //! summaries; which files preview; and the engine's auto-accept and compaction.
 
 use std::rc::Rc;
@@ -11,7 +11,7 @@ use crate::design::px;
 
 use super::rows::{self, Dropdown};
 use crate::app::Shell;
-use crate::i18n::{find, t};
+use crate::i18n::{LANGUAGES, find, spoken, t};
 use crate::prefs::{CommandRows, Look, PreviewMode};
 use crate::tools::Kind;
 
@@ -93,6 +93,25 @@ impl Shell {
     }
 }
 
+fn language(cx: &mut Context<Shell>) -> AnyElement {
+    let options = LANGUAGES.iter().map(|it| (it.id.into(), it.label.into())).collect();
+    rows::row(
+        "language",
+        t("settings.general.row.language.title"),
+        t("settings.general.row.language.description"),
+    )
+    .child(rows::dropdown(
+        "language-pick",
+        Dropdown::one(options, spoken().id),
+        Rc::new(|shell, id, cx| {
+            shell.prefs.update(|prefs| prefs.language = Some(id.to_string()));
+            shell.restyle(cx);
+        }),
+        cx,
+    ))
+    .into_any_element()
+}
+
 pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<Shell>) -> AnyElement {
     div()
         .flex()
@@ -100,19 +119,23 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
         .gap(px(20.))
         .child(rows::group(
             t("settings.general.section.display"),
-            std::iter::once(rows::switch(
-                "day-dividers",
-                copy(
-                    "drift.settings.dayDividers.title",
-                    "drift.settings.dayDividers.description",
+            [
+                language(cx),
+                rows::switch(
+                    "day-dividers",
+                    copy(
+                        "drift.settings.dayDividers.title",
+                        "drift.settings.dayDividers.description",
+                    ),
+                    Some(shell.prefs.day_dividers),
+                    Rc::new(|shell, cx| {
+                        shell.prefs.update(|prefs| prefs.day_dividers = !prefs.day_dividers);
+                        cx.notify();
+                    }),
+                    cx,
                 ),
-                Some(shell.prefs.day_dividers),
-                Rc::new(|shell, cx| {
-                    shell.prefs.update(|prefs| prefs.day_dividers = !prefs.day_dividers);
-                    cx.notify();
-                }),
-                cx,
-            ))
+            ]
+            .into_iter()
             .chain(reveal(&shell.prefs.look, cx)),
         ))
         .child(transcript(&shell.prefs.look, cx))

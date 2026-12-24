@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, text_px};
-use crate::i18n::t;
+use crate::i18n::{reword, t};
 
 /// Keystrokes settle before the conversation is searched.
 const SETTLE: Duration = Duration::from_millis(150);
@@ -22,6 +22,10 @@ pub struct FindBar {
 }
 
 impl FindBar {
+    pub fn reword(&self, window: &mut Window, cx: &mut Context<Shell>) {
+        reword(&self.input, "drift.search.transcript.placeholder", window, cx);
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, Subscription) {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("drift.search.transcript.placeholder")));
         let typing = cx.subscribe_in(&input, window, |shell, _, event: &InputEvent, _, cx| match event {

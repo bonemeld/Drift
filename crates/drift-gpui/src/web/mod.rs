@@ -237,6 +237,14 @@ fn quiet(window: &Window) {
 
 pub fn restyled(_: &App) {}
 
+/// Tells the browser which language the page is in.
+pub fn spoken(tag: &str) {
+    let page = web_sys::window().and_then(|window| window.document()?.document_element());
+    if let Some(page) = page {
+        page.set_attribute("lang", tag).ok();
+    }
+}
+
 /// Colours what is drawn around the page as its own edge is.
 pub fn surround(tone: Hsla) {
     if SURROUND.replace(Some(tone)) == Some(tone) {

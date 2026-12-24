@@ -569,7 +569,7 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Shows calls, summaries and edited files as `look` says; every row folds again.
+    /// Says whether replies can be read aloud, and which one is.
     pub fn set_reading(&mut self, reads: bool, reading: Option<String>, cx: &mut Context<Self>) {
         (self.reads, self.reading) = (reads, reading);
         cx.notify();
@@ -589,6 +589,7 @@ impl Transcript {
         (well && self.ends_turn(last)).then(|| (message.info.id.clone(), message::text(message)))
     }
 
+    /// Shows calls, summaries and edited files as `look` says; every row folds again.
     pub fn set_look(&mut self, look: crate::prefs::Look, cx: &mut Context<Self>) {
         let kinds = crate::tools::Kind::ALL
             .into_iter()

@@ -110,7 +110,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .pb(px(if slim { 4. } else { 8. }))
         .child(shell.agent_picker.clone())
         .child(model)
-        .child(shell.level_picker.clone())
+        .child(div().flex_shrink_0().child(shell.level_picker.clone()))
         .child(div().flex_1())
         .children(crate::accept::shield(shell, cx))
         .child(control::hinted(

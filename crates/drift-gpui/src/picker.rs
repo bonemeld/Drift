@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
-use crate::i18n::t;
+use crate::i18n::{reword, t};
 
 /// The panel's width, the web app's `w-72`.
 const WIDTH: f32 = 288.;
@@ -49,7 +49,7 @@ pub struct Footer {
 
 pub struct Picker {
     name: &'static str,
-    /// What is being chosen, said when the pointer rests on the chip.
+    /// The key of what is being chosen, said when the pointer rests on the chip.
     label: &'static str,
     items: Vec<Item>,
     selected: Option<String>,
@@ -72,6 +72,11 @@ pub struct Picker {
 impl EventEmitter<PickerEvent> for Picker {}
 
 impl Picker {
+    /// Says its own words again, the language having changed.
+    pub fn reword(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        reword(&self.query, "common.search.placeholder", window, cx);
+    }
+
     pub fn new(name: &'static str, label: &'static str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("common.search.placeholder")));
         let typing = cx.subscribe_in(
@@ -452,7 +457,7 @@ impl Render for Picker {
             );
         let chip = match self.open {
             true => chip,
-            false => control::hinted(chip, SharedString::from(self.label)),
+            false => control::hinted(chip, SharedString::from(t(self.label))),
         };
 
         if slim() {

@@ -15,12 +15,38 @@ pub fn time_of_day(ms: i64) -> String {
     windows::local(ms).map_or_else(String::new, |local| windows::time(&local))
 }
 
-/// `ms` since 1970 as a short weekday, date and time in the user's zone and format, such as `Mon, Dec 22 15:07`.
-#[cfg(windows)]
+/// `ms` since 1970 as a short weekday, date and time in the user's zone, such as `Tue 22 Dec 15:07`.
 pub fn date_and_time(ms: i64) -> String {
-    windows::local(ms).map_or_else(String::new, |local| {
-        format!("{} {}", windows::date(&local, "ddd, MMM d"), windows::time(&local))
-    })
+    let (weekday, month, day) = calendar(ms);
+    format!("{weekday} {} {}", date(day, month, None), time_of_day(ms))
+}
+
+const MONTHS: [&str; 12] = [
+    "common.month.short.jan",
+    "common.month.short.feb",
+    "common.month.short.mar",
+    "common.month.short.apr",
+    "common.month.short.may",
+    "common.month.short.jun",
+    "common.month.short.jul",
+    "common.month.short.aug",
+    "common.month.short.sep",
+    "common.month.short.oct",
+    "common.month.short.nov",
+    "common.month.short.dec",
+];
+
+/// A day as the user's language writes it, such as `22 Dec` or `22 Dec 2026`; January is month 1.
+pub fn date(day: u8, month: u8, year: Option<i32>) -> String {
+    let day = day.to_string();
+    let month = t(MONTHS[usize::from(month.clamp(1, 12)) - 1]);
+    match year {
+        None => t_with("common.date.short", &[("day", &day), ("month", month)]),
+        Some(year) => t_with(
+            "common.date.long",
+            &[("day", &day), ("month", month), ("year", &year.to_string())],
+        ),
+    }
 }
 
 /// How long before `now` `ms` was, such as `5m ago`, to go inside a sentence.
@@ -37,16 +63,34 @@ pub fn ago(ms: i64, now: i64) -> String {
 
 /// The day an ISO time names, such as `22 Dec 2026`; none for anything else.
 pub fn iso_day(text: &str) -> Option<String> {
-    let days = crate::choice::days(text.get(..10)?)?;
-    Some(day(days * 86_400_000 + 43_200_000))
+    let mut parts = text.get(..10)?.splitn(3, '-');
+    let year = parts.next()?.parse().ok()?;
+    let month = parts.next()?.parse().ok().filter(|month| (1..=12).contains(month))?;
+    Some(date(parts.next()?.parse().ok()?, month, Some(year)))
 }
 
+/// The short weekday, month and day `ms` is in the user's zone.
 #[cfg(windows)]
-fn day(ms: i64) -> String {
-    windows::local(ms).map_or_else(String::new, |local| windows::date(&local, "d MMM yyyy"))
+fn calendar(ms: i64) -> (String, u8, u8) {
+    windows::local(ms).map_or_else(Default::default, |local| {
+        let (month, day) = windows::month_and_day(&local);
+        (windows::weekday(&local), month, day)
+    })
 }
 
-/// `ms` in the browser's own language and zone, with the parts `options` names.
+#[cfg(target_family = "wasm")]
+fn calendar(ms: i64) -> (String, u8, u8) {
+    let date = js_sys::Date::new(&(ms as f64).into());
+    let weekday = local(ms, &[("weekday", "short")]);
+    (weekday, date.get_month() as u8 + 1, date.get_date() as u8)
+}
+
+#[cfg(not(any(windows, target_family = "wasm")))]
+fn calendar(_: i64) -> (String, u8, u8) {
+    Default::default()
+}
+
+/// `ms` in the user's language and the browser's zone, with the parts `options` names.
 #[cfg(target_family = "wasm")]
 fn local(ms: i64, options: &[(&str, &str)]) -> String {
     let named = js_sys::Object::new();
@@ -54,7 +98,10 @@ fn local(ms: i64, options: &[(&str, &str)]) -> String {
         js_sys::Reflect::set(&named, &(*name).into(), &(*value).into()).ok();
     }
     let date = js_sys::Date::new(&(ms as f64).into());
-    let locales = js_sys::Array::new();
+    let locales: js_sys::Array = crate::i18n::tag()
+        .into_iter()
+        .map(wasm_bindgen::JsValue::from)
+        .collect();
     js_sys::Intl::DateTimeFormat::new(&locales, &named)
         .format()
         .call1(&wasm_bindgen::JsValue::NULL, &date)
@@ -68,31 +115,10 @@ pub fn time_of_day(ms: i64) -> String {
     local(ms, &[("hour", "2-digit"), ("minute", "2-digit")])
 }
 
-#[cfg(target_family = "wasm")]
-pub fn date_and_time(ms: i64) -> String {
-    let date = local(ms, &[("weekday", "short"), ("month", "short"), ("day", "numeric")]);
-    format!("{date} {}", time_of_day(ms))
-}
-
-#[cfg(target_family = "wasm")]
-fn day(ms: i64) -> String {
-    local(ms, &[("day", "numeric"), ("month", "short"), ("year", "numeric")])
-}
-
-#[cfg(not(any(windows, target_family = "wasm")))]
-fn day(ms: i64) -> String {
-    time_of_day(ms)
-}
-
 #[cfg(not(any(windows, target_family = "wasm")))]
 pub fn time_of_day(ms: i64) -> String {
     let minutes = ms.max(0) / 60_000;
     format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
-}
-
-#[cfg(not(any(windows, target_family = "wasm")))]
-pub fn date_and_time(ms: i64) -> String {
-    time_of_day(ms)
 }
 
 #[cfg(windows)]
@@ -160,11 +186,11 @@ mod windows {
     }
 
     pub fn time(local: &SystemTime) -> String {
-        let mut out = [0u16; 64];
-        // SAFETY: reads `local` and writes at most `out.len()` units into `out`.
+        let (locale, mut out) = (locale(), [0u16; 64]);
+        // SAFETY: reads `local` and the nul-ended `locale`, and writes at most `out.len()` units into `out`.
         let written = unsafe {
             GetTimeFormatEx(
-                core::ptr::null(),
+                named(locale.as_ref()),
                 TIME_NOSECONDS,
                 local,
                 core::ptr::null(),
@@ -175,14 +201,27 @@ mod windows {
         said(&out, written)
     }
 
-    /// `local`'s date in the user's language, laid out by `picture` (`ddd, MMM d`).
-    pub fn date(local: &SystemTime, picture: &str) -> String {
-        let picture: Vec<u16> = picture.encode_utf16().chain([0]).collect();
-        let mut out = [0u16; 64];
-        // SAFETY: reads `local` and the nul-ended `picture`, and writes at most `out.len()` units into `out`.
+    /// The user's language by the system's name, nul-ended; none is the system's own.
+    fn locale() -> Option<Vec<u16>> {
+        crate::i18n::tag().map(|tag| tag.encode_utf16().chain([0]).collect())
+    }
+
+    fn named(locale: Option<&Vec<u16>>) -> *const u16 {
+        locale.map_or(core::ptr::null(), |tag| tag.as_ptr())
+    }
+
+    pub fn month_and_day(local: &SystemTime) -> (u8, u8) {
+        (local.month as u8, local.day as u8)
+    }
+
+    /// `local`'s weekday, short.
+    pub fn weekday(local: &SystemTime) -> String {
+        let picture: Vec<u16> = "ddd".encode_utf16().chain([0]).collect();
+        let (locale, mut out) = (locale(), [0u16; 64]);
+        // SAFETY: reads `local`, the nul-ended `locale` and `picture`, and writes at most `out.len()` units into `out`.
         let written = unsafe {
             GetDateFormatEx(
-                core::ptr::null(),
+                named(locale.as_ref()),
                 0,
                 local,
                 picture.as_ptr(),

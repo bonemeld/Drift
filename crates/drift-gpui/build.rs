@@ -1,6 +1,7 @@
-//! Turns the web app's English dictionary (`src/i18n/en.ts`) into a sorted table the window looks strings up in,
-//! so both apps say the same words from one file.
+//! Turns the web app's dictionaries (`src/i18n`) into the tables the window looks strings up in, so both apps say the
+//! same words from the same files.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -26,29 +27,56 @@ fn details() {
     }
 }
 
-fn words() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/i18n/en.ts");
-    println!("cargo:rerun-if-changed={}", source.display());
-    let text = std::fs::read_to_string(&source).expect("src/i18n/en.ts is read");
+/// Between one string of a language and the next.
+const SEPARATOR: char = '\u{1}';
 
+fn words() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/i18n");
+    println!("cargo:rerun-if-changed={}", folder.display());
+    let out = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
+    let english = dictionary(&folder.join("en.ts"));
+
+    let mut table = format!("const SEPARATOR: char = {SEPARATOR:?};\nstatic EN: &[(&str, &str)] = &[\n");
+    for (key, value) in &english {
+        writeln!(table, "    ({key:?}, {value:?}),").expect("a string takes the line");
+    }
+    table.push_str("];\nstatic OTHERS: &[(&str, &str)] = &[\n");
+    let files = std::fs::read_dir(&folder).expect("src/i18n is read");
+    for file in files.map(|file| file.expect("src/i18n is read").path()) {
+        let id = file
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .expect("a language's name");
+        if id == "en" {
+            continue;
+        }
+        // Its strings alone, in the order of the English keys, so the keys are held once.
+        let said = dictionary(&file);
+        let strings: Vec<&str> = english
+            .keys()
+            .map(|key| said.get(key).map_or("", String::as_str))
+            .collect();
+        let path = Path::new(&out).join(format!("{id}.txt"));
+        std::fs::write(&path, strings.join(&SEPARATOR.to_string())).expect("a language is written");
+        writeln!(table, "    ({id:?}, include_str!({path:?})),").expect("a string takes the line");
+    }
+    table.push_str("];\n");
+    std::fs::write(Path::new(&out).join("words.rs"), table).expect("the table is written");
+}
+
+/// The strings of one language by key.
+fn dictionary(file: &Path) -> BTreeMap<String, String> {
+    println!("cargo:rerun-if-changed={}", file.display());
+    let text = std::fs::read_to_string(file).expect("a language is read");
     let mut strings = strings(&text).into_iter();
-    let mut pairs = Vec::new();
+    let mut pairs = BTreeMap::new();
     while let (Some(key), Some(value)) = (strings.next(), strings.next()) {
         // A string this reader pairs wrongly would shift every key after it onto a value.
         let named = key.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
-        assert!(named, "src/i18n/en.ts: {key:?} is read as a key");
-        pairs.push((key, value));
+        assert!(named, "{}: {key:?} is read as a key", file.display());
+        pairs.entry(key).or_insert(value);
     }
-    pairs.sort();
-    pairs.dedup_by(|later, earlier| later.0 == earlier.0);
-
-    let mut table = String::from("static EN: &[(&str, &str)] = &[\n");
-    for (key, value) in pairs {
-        writeln!(table, "    ({key:?}, {value:?}),").expect("a string takes the line");
-    }
-    table.push_str("];\n");
-    let out = Path::new(&std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("en.rs");
-    std::fs::write(out, table).expect("the table is written");
+    pairs
 }
 
 /// Every quoted string of the file in order, escapes undone: keys and values alternate.

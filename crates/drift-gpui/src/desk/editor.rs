@@ -7,6 +7,8 @@ use std::sync::OnceLock;
 
 use gpui_kit::App;
 
+use crate::i18n::t_with;
+
 /// Keeps a spawned editor from flashing a console window.
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -43,14 +45,17 @@ pub fn open_file(path: &str, line: Option<u32>, cx: &mut App) -> Result<(), Stri
 fn local_file(path: &str) -> Result<&Path, String> {
     // The shell stops at a NUL, so `evil.exe\0.txt` would run evil.exe.
     if path.contains('\0') {
-        return Err("The file path contains a NUL character".into());
+        return Err(t_with(
+            "drift.file.notHere",
+            &[("path", &path.replace('\0', "\u{2400}"))],
+        ));
     }
     let file = Path::new(path);
     if !local_absolute(file) {
-        return Err(format!("Only a file on this computer opens: {path}"));
+        return Err(t_with("drift.file.notHere", &[("path", path)]));
     }
     if !file.is_file() {
-        return Err(format!("No such file: {path}"));
+        return Err(t_with("drift.file.missing", &[("path", path)]));
     }
     Ok(file)
 }

@@ -83,6 +83,7 @@ fn prefs(kept: &Kept) -> Prefs {
     prefs.workspace = kept.text("drift.workspace");
     kept.put("drift.workspace.order", &mut prefs.order);
     kept.put("drift.workspace.collapsed", &mut prefs.collapsed);
+    prefs.language = kept.text("drift.language");
     prefs.updates_off = kept.get("drift.autoUpdate") == Some(false);
     kept.put("drift.sidebar.hidden", &mut prefs.sidebar_hidden);
     kept.put("drift.sidebar.width", &mut prefs.sidebar_width);
