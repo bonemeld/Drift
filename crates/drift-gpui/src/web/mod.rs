@@ -4,6 +4,7 @@
 pub mod computers;
 pub mod editor;
 pub mod files;
+mod fonts;
 pub mod microphone;
 mod phone;
 pub mod sound;
@@ -11,8 +12,10 @@ pub mod transport;
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::rc::Rc;
 
 use drift_types::remote::Device;
+use gpui_kit::web::{CanvasFontFallback, WebBackendPreference, WebPlatform};
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, Hsla, IntoElement as _, ParentElement as _, Rgba, Styled as _,
     Window, WindowOptions, div,
@@ -39,8 +42,8 @@ const FONTS: [&[u8]; 8] = [
     include_bytes!("../../fonts/inter-500-normal.ttf"),
     include_bytes!("../../fonts/inter-600-normal.ttf"),
     include_bytes!("../../fonts/inter-700-normal.ttf"),
-    include_bytes!("../../fonts/cascadia-code-400-normal.ttf"),
-    include_bytes!("../../fonts/cascadia-code-600-normal.ttf"),
+    include_bytes!("../../fonts/drift-code-400-normal.ttf"),
+    include_bytes!("../../fonts/drift-code-600-normal.ttf"),
     // What GPUI draws text of no named font in here; without it such text stops the app.
     include_bytes!("../../fonts/ibm-plex-sans-400-normal.ttf"),
 ];
@@ -65,7 +68,13 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
 }
 
 pub fn application() -> gpui_kit::Application {
-    gpui_kit::platform::single_threaded_web()
+    // The device's own fonts draw emoji, Chinese, Japanese and Korean, which would be most of the download.
+    let platform = WebPlatform::new_with_backend_and_font_fallback(
+        false,
+        WebBackendPreference::Auto,
+        CanvasFontFallback::EmojiAndCjk,
+    );
+    gpui_kit::Application::with_platform(Rc::new(platform))
 }
 
 /// Gives the window its fonts, and says whether fingers use it.
@@ -76,6 +85,7 @@ fn prepare(cx: &mut App) {
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         eprintln!("drift: fonts not loaded: {error}");
     }
+    fonts::follow(cx);
 }
 
 impl Started {

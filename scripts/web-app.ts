@@ -1,6 +1,6 @@
 // Builds the window for a browser and the phone app, into crates/drift-gpui/web/dist (docs/gpui-prototype.md).
 // `--quick` builds in a fraction of the time, for trying a change: the page is several times larger and slower.
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { brotliCompressSync, constants } from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -69,6 +69,8 @@ const page = readFileSync(path.join(app, "web/index.html"), "utf8")
     .replace("drift.js", `${name}.js`)
     .replace("<!-- logo -->", () => logo);
 writeFileSync(path.join(dist, "index.html"), page);
+// Each fetched the first time a conversation has its script (src/web/fonts.rs).
+cpSync(path.join(app, "fonts/scripts"), path.join(assets, "fonts"), { recursive: true });
 const packed = brotliCompressSync(readFileSync(wasm), { params: { [constants.BROTLI_PARAM_QUALITY]: quick ? 1 : 9 } });
 writeFileSync(`${wasm}.br`, packed);
 console.log(`drift.wasm ${mb(statSync(wasm).size)}, ${mb(packed.length)} sent`);

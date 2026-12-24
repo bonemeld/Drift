@@ -10,7 +10,11 @@ pub const UI_FONT: &str = match cfg!(target_family = "wasm") {
     true => "Inter",
     false => "Segoe UI Variable Text",
 };
-pub const CODE_FONT: &str = "Cascadia Code";
+/// Cascadia Code goes by another name in a browser, where it is cut to what is shown (`fonts/OFL.txt`).
+pub const CODE_FONT: &str = match cfg!(target_family = "wasm") {
+    true => "Drift Code",
+    false => "Cascadia Code",
+};
 
 thread_local! {
     /// The faces in use, the user's own or the defaults. Views are drawn on one thread, as colour is.

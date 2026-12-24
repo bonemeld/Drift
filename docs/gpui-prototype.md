@@ -283,6 +283,10 @@ composer, and nothing else.
 - Draws right-to-left text in reading order, with GPUI Kit 1.1 on Zed's own GPUI 0.3 (it was drawn backwards before).
   GPUI cannot mirror a layout, so an Arabic window keeps its sidebar on the left; `dress` in `app.rs` holds the kit's
   own controls to the same.
+- Shows every character in a browser and the phone app. The page's own fonts have Latin, Greek, Cyrillic, arrows and
+  box drawing; the device's draw emoji, Chinese, Japanese and Korean; and eighteen more scripts (`fonts/scripts`, 16
+  to 400 KB each) are fetched from whoever served the page the first time one is shown (`web/fonts.rs`). Licenses are
+  in `fonts/OFL.txt`; Cascadia Code goes by Drift Code there, as its license asks of a cut copy.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
