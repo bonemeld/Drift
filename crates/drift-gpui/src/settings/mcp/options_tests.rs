@@ -2,8 +2,10 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use super::{DirectoryServer, InstallKind, options, preferred};
-use crate::mcp::ServerConfigInput;
+use drift_types::mcp::directory::DirectoryServer;
+use drift_types::mcp::server::ServerConfigInput;
+
+use super::options::{InstallKind, options, preferred};
 
 fn server(packages: Value, remotes: Value) -> DirectoryServer {
     serde_json::from_value(json!({ "name": "io.example/x", "packages": packages, "remotes": remotes })).unwrap()

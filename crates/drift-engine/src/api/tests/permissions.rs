@@ -10,7 +10,7 @@ async fn a_workspaces_kept_grants_are_listed_and_revoked() {
         "m",
         "c",
         "bash",
-        crate::tool::Ask::shell(crate::tool::command::Dialect::Bash, "cargo build", "cargo build"),
+        crate::tool::shell_ask(crate::tool::command::Dialect::Bash, "cargo build", "cargo build"),
     );
     let asking = {
         let engine = harness.engine.clone();

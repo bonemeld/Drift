@@ -5,9 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use ::http::HeaderMap;
-use serde::{Deserialize, Serialize};
+pub use drift_types::usage::{Limits, Window};
 use serde_json::Value;
-use utoipa::ToSchema;
 
 /// The kind a request refused for spent usage is given, whatever the provider called it.
 pub const LIMIT_REACHED: &str = "usage_limit_reached";
@@ -15,119 +14,88 @@ pub const LIMIT_REACHED: &str = "usage_limit_reached";
 /// Windows shorter than a day are the rolling five-hour one; longer ones are weekly.
 const DAY_MINUTES: f64 = 1440.0;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Limits {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub five_hour: Option<Window>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub weekly: Option<Window>,
-    /// The plan's usage is spent until then, in ms; requests before it are refused or paid for with credits.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spent_until: Option<i64>,
-    /// A Claude subscription past its limits is drawing on paid extra usage, where its cache keeps five minutes.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub overage: bool,
+/// Codex's `x-codex-*` or Anthropic's `anthropic-ratelimit-unified-*` headers; `None` when there are neither.
+pub fn from_headers(headers: &HeaderMap) -> Option<Limits> {
+    codex_headers(headers).or_else(|| anthropic_headers(headers))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Window {
-    pub used_percent: f64,
-    /// In ms.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resets_at: Option<i64>,
+/// The `codex.rate_limits` event a Codex WebSocket sends before each response.
+pub fn from_codex_event(event: &Value) -> Option<Limits> {
+    let limits = &event["rate_limits"];
+    let windows = ["primary", "secondary"].map(|which| {
+        let window = &limits[which];
+        let resets_at = seconds_at(window["reset_at"].as_f64(), window["reset_after_seconds"].as_f64());
+
+        window["window_minutes"]
+            .as_f64()
+            .zip(window["used_percent"].as_f64())
+            .map(|(minutes, used)| {
+                (
+                    minutes,
+                    Window {
+                        used_percent: used,
+                        resets_at,
+                    },
+                )
+            })
+    });
+    let reached = limits["limit_reached"].as_bool() == Some(true);
+
+    sorted(windows.into_iter().flatten(), reached.then_some(None))
 }
 
-impl Limits {
-    /// Codex's `x-codex-*` or Anthropic's `anthropic-ratelimit-unified-*` headers; `None` when there are neither.
-    pub fn from_headers(headers: &HeaderMap) -> Option<Self> {
-        codex_headers(headers).or_else(|| anthropic_headers(headers))
-    }
+/// What Claude's `/api/oauth/usage` reports of a subscription: each window's use in percent, its reset in RFC 3339.
+pub fn from_anthropic_usage(body: &Value) -> Option<Limits> {
+    let window = |key: &str, minutes: f64| {
+        let entry = &body[key];
+        let resets_at = entry["resets_at"]
+            .as_str()
+            .and_then(|text| time::OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok())
+            .map(|at| i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX));
 
-    /// The `codex.rate_limits` event a Codex WebSocket sends before each response.
-    pub fn from_codex_event(event: &Value) -> Option<Self> {
-        let limits = &event["rate_limits"];
-        let windows = ["primary", "secondary"].map(|which| {
-            let window = &limits[which];
-            let resets_at = seconds_at(window["reset_at"].as_f64(), window["reset_after_seconds"].as_f64());
+        Some((
+            minutes,
+            Window {
+                used_percent: entry["utilization"].as_f64()?,
+                resets_at,
+            },
+        ))
+    };
 
-            window["window_minutes"]
-                .as_f64()
-                .zip(window["used_percent"].as_f64())
-                .map(|(minutes, used)| {
-                    (
-                        minutes,
-                        Window {
-                            used_percent: used,
-                            resets_at,
-                        },
-                    )
-                })
-        });
-        let reached = limits["limit_reached"].as_bool() == Some(true);
-
-        Self::of(windows.into_iter().flatten(), reached.then_some(None))
-    }
-
-    /// What Claude's `/api/oauth/usage` reports of a subscription: each window's use in percent, its reset in RFC 3339.
-    pub fn from_anthropic_usage(body: &Value) -> Option<Self> {
-        let window = |key: &str, minutes: f64| {
-            let entry = &body[key];
-            let resets_at = entry["resets_at"]
-                .as_str()
-                .and_then(|text| time::OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok())
-                .map(|at| i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX));
-
-            Some((
-                minutes,
-                Window {
-                    used_percent: entry["utilization"].as_f64()?,
-                    resets_at,
-                },
-            ))
-        };
-
-        Self::of(
-            [window("five_hour", 300.0), window("seven_day", 10080.0)]
-                .into_iter()
-                .flatten(),
-            None,
-        )
-    }
-
-    /// When usage is spent as of `now`; `None` while the account can still be used.
-    pub fn spent_at(&self, now: i64) -> Option<i64> {
-        self.spent_until.filter(|until| *until > now)
-    }
-
-    /// Sorts reported windows into the five-hour and weekly ones. `refused` is the provider saying usage is
-    /// spent, with when it frees if it said; a full window says the same.
-    fn of(windows: impl Iterator<Item = (f64, Window)>, refused: Option<Option<i64>>) -> Option<Self> {
-        let mut limits = Self::default();
-        for (minutes, window) in windows.filter(|(minutes, _)| *minutes > 0.0) {
-            let slot = if minutes < DAY_MINUTES {
-                &mut limits.five_hour
-            } else {
-                &mut limits.weekly
-            };
-            *slot = Some(window);
-        }
-
-        let full = [limits.five_hour, limits.weekly]
+    sorted(
+        [window("five_hour", 300.0), window("seven_day", 10080.0)]
             .into_iter()
-            .flatten()
-            .filter(|window| window.used_percent >= 100.0)
-            .filter_map(|window| window.resets_at)
-            .max();
-        limits.spent_until = match refused {
-            Some(until) => until.or(full).or_else(|| latest_reset(&limits)),
-            None => full,
-        };
+            .flatten(),
+        None,
+    )
+}
 
-        let reported = limits.five_hour.is_some() || limits.weekly.is_some() || refused.is_some();
-        reported.then_some(limits)
+/// Sorts reported windows into the five-hour and weekly ones. `refused` is the provider saying usage is
+/// spent, with when it frees if it said; a full window says the same.
+fn sorted(windows: impl Iterator<Item = (f64, Window)>, refused: Option<Option<i64>>) -> Option<Limits> {
+    let mut limits = Limits::default();
+    for (minutes, window) in windows.filter(|(minutes, _)| *minutes > 0.0) {
+        let slot = if minutes < DAY_MINUTES {
+            &mut limits.five_hour
+        } else {
+            &mut limits.weekly
+        };
+        *slot = Some(window);
     }
+
+    let full = [limits.five_hour, limits.weekly]
+        .into_iter()
+        .flatten()
+        .filter(|window| window.used_percent >= 100.0)
+        .filter_map(|window| window.resets_at)
+        .max();
+    limits.spent_until = match refused {
+        Some(until) => until.or(full).or_else(|| latest_reset(&limits)),
+        None => full,
+    };
+
+    let reported = limits.five_hour.is_some() || limits.weekly.is_some() || refused.is_some();
+    reported.then_some(limits)
 }
 
 /// Without a named reset, a refused account is spent until its last window resets.
@@ -158,7 +126,7 @@ fn codex_headers(headers: &HeaderMap) -> Option<Limits> {
         ))
     });
 
-    Limits::of(windows.into_iter().flatten(), None)
+    sorted(windows.into_iter().flatten(), None)
 }
 
 /// Anthropic reports each window's use as a fraction and its reset in epoch seconds.
@@ -182,7 +150,7 @@ fn anthropic_headers(headers: &HeaderMap) -> Option<Limits> {
     let refused = rejected.then(|| seconds_at(number("reset"), None));
     let overage = header(headers, "anthropic-ratelimit-unified-overage-in-use") == Some("true");
 
-    let mut limits = Limits::of(
+    let mut limits = sorted(
         [window("5h", 300.0), window("7d", 10080.0)].into_iter().flatten(),
         refused,
     )?;

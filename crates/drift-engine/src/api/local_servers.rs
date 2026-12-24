@@ -5,37 +5,12 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::Engine;
 use crate::config;
 use crate::llm::local::LOCAL;
-
-/// A local server as the engine reaches it.
-#[derive(Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalServer {
-    /// Where the engine asks for its models.
-    pub address: String,
-    /// Where it listens unless the user says otherwise.
-    pub default_address: String,
-    /// The largest window its models run with, in tokens; absent for each model's full window.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context_limit: Option<u64>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalServerInput {
-    /// An http or https address; absent or empty for the default.
-    #[serde(default)]
-    pub address: Option<String>,
-    /// Absent or 0 for each model's full window.
-    #[serde(default)]
-    pub context_limit: Option<u64>,
-}
+pub use drift_types::api::{LocalServer, LocalServerInput};
 
 #[utoipa::path(get, path = "/providers/{id}/server", operation_id = "getLocalServer", responses((status = 200, body = LocalServer), (status = 404)))]
 pub(super) async fn get(

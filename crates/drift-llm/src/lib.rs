@@ -494,7 +494,7 @@ impl Error {
                 _ => {}
             }
 
-            let spent = limits::Limits::from_headers(headers).and_then(|limits| limits.spent_until);
+            let spent = limits::from_headers(headers).and_then(|limits| limits.spent_until);
             if *status == 429 && (spent.is_some() || kind == limits::LIMIT_REACHED) {
                 *kind = limits::LIMIT_REACHED.into();
                 *retry_after = spent.map(wait_until).or(*retry_after);

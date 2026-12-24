@@ -51,7 +51,7 @@ fn used(input: u64) -> Vec<MessageWithParts> {
 fn the_compaction_setting_caps_a_large_window_and_never_raises_a_small_one() {
     let mut large = model(1_000_000, 128_000);
     let point = |setting: CompactAt, model: &mut Model| {
-        model.limit.compact = setting.cap(model);
+        model.limit.compact = cap(setting, model);
         model.compaction_point()
     };
 

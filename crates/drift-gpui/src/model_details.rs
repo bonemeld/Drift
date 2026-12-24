@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use drift_engine::api::settings::EngineSettings;
-use drift_engine::llm::catalog::{Cost, Model};
+use drift_types::api::EngineSettings;
+use drift_types::catalog::{Cost, Model};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{Disableable as _, Sizable as _};

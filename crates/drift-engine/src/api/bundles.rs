@@ -3,12 +3,12 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use serde::Deserialize;
 
 use super::error::ApiError;
 use crate::Engine;
-use crate::config::bundles::{Bundle, BundleError, BundlePartKind, InstallBundle};
+use crate::config::bundles::{Bundle, BundleError, InstallBundle};
+pub use drift_types::api::{BundleEnabled, PartSwitch};
 
 fn refused(error: BundleError) -> ApiError {
     match error {
@@ -46,12 +46,6 @@ pub(super) async fn remove(
     engine.remove_bundle(&query.id).await.map(Json).map_err(refused)
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct BundleEnabled {
-    pub id: String,
-    pub enabled: bool,
-}
-
 /// The bundle's one switch; off, none of its parts apply.
 #[utoipa::path(put, path = "/bundles/enabled", operation_id = "setBundleEnabled", request_body = BundleEnabled, responses((status = 200, body = Vec<Bundle>), (status = 404)))]
 pub(super) async fn set_enabled(
@@ -63,16 +57,6 @@ pub(super) async fn set_enabled(
         .await
         .map(Json)
         .map_err(refused)
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct PartSwitch {
-    pub id: String,
-    pub kind: BundlePartKind,
-    /// The part's name as the bundle lists it; ignored for `programs`.
-    #[serde(default)]
-    pub name: String,
-    pub enabled: bool,
 }
 
 /// One part's switch inside a bundle.

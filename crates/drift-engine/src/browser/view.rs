@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tokio::sync::mpsc;
-use utoipa::ToSchema;
 
 use super::driver::Driver;
-use super::input::{KeyInput, MouseInput};
+use super::input::MouseInput;
+pub(super) use drift_types::browser::Copied;
+pub use drift_types::browser::{Frame, Notice, PaneFile, ViewInput};
 
 /// The narrowest and widest layouts a pane gives a page; a narrower pane shows it scaled down, so pages keep their
 /// desktop layout.
@@ -17,95 +18,6 @@ const PANE_SHAPES: (f64, f64) = (0.4, 2.5);
 
 /// The viewport a browser's pane asks its pages for, shared by them; `None` until a pane has measured itself.
 pub(crate) type PaneFit = std::sync::Arc<std::sync::Mutex<Option<(u64, u64)>>>;
-
-/// One picture of the active page.
-pub struct Frame {
-    pub page: String,
-    /// The page's size in CSS pixels, which pane coordinates map onto.
-    pub width: f64,
-    pub height: f64,
-    pub jpeg: Vec<u8>,
-}
-
-#[derive(Serialize)]
-struct Header<'a> {
-    page: &'a str,
-    width: f64,
-    height: f64,
-}
-
-impl Frame {
-    /// One binary message: a 4-byte little-endian header length, the JSON header, then the JPEG.
-    pub fn encode(&self) -> Vec<u8> {
-        let header = Header {
-            page: &self.page,
-            width: self.width,
-            height: self.height,
-        };
-        let header = serde_json::to_vec(&header).expect("a frame header always serialises");
-        let length = u32::try_from(header.len()).expect("a frame header is short");
-
-        let mut message = Vec::with_capacity(4 + header.len() + self.jpeg.len());
-        message.extend_from_slice(&length.to_le_bytes());
-        message.extend_from_slice(&header);
-        message.extend_from_slice(&self.jpeg);
-
-        message
-    }
-}
-
-/// What the pane sends on its view socket.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum ViewInput {
-    #[serde(rename = "mouse")]
-    Mouse(MouseInput),
-    #[serde(rename = "key")]
-    Key(KeyInput),
-    /// Composed text (an input method, a dead key), typed into the focused element.
-    #[serde(rename = "text")]
-    Text { text: String },
-    /// What the user pasted: a paste event the page sees with its text and files, then the text inserted.
-    #[serde(rename = "paste")]
-    Paste {
-        text: String,
-        #[serde(default)]
-        files: Vec<PaneFile>,
-    },
-    /// Text or files dropped on the pane at a point of the page.
-    #[serde(rename = "drop")]
-    Drop {
-        x: f64,
-        y: f64,
-        #[serde(default)]
-        text: String,
-        #[serde(default)]
-        files: Vec<PaneFile>,
-    },
-    #[serde(rename = "select")]
-    Select { page: String },
-    #[serde(rename = "close")]
-    Close { page: String },
-    #[serde(rename = "newPage")]
-    NewPage {},
-    /// An address to load in the active page, or `back`, `forward`, `reload`.
-    #[serde(rename = "navigate")]
-    Navigate { url: String },
-    #[serde(rename = "dialog")]
-    Dialog { accept: bool, text: Option<String> },
-    /// The size in CSS pixels the pane shows the page at, so the page can be laid out to fill it.
-    #[serde(rename = "fit")]
-    Fit { width: f64, height: f64 },
-}
-
-/// A file the pane pasted or dropped, its bytes in base64.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct PaneFile {
-    pub name: String,
-    #[serde(default)]
-    pub mime: String,
-    pub data: String,
-}
 
 const PANE_JS: &str = include_str!("pane.js");
 
@@ -141,16 +53,6 @@ pub(crate) fn pick_script(mouse: &MouseInput) -> Option<String> {
     mouse
         .presses()
         .then(|| pane_script("pick", &serde_json::json!({ "x": mouse.x, "y": mouse.y })))
-}
-
-/// What the engine tells a pane besides frames, as JSON text.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Notice {
-    /// The CSS cursor the page shows under the pane's pointer.
-    Cursor { cursor: String },
-    /// Text this pane's click or shortcut copied in the browser, for the pane to put on its user's clipboard.
-    Copied { text: String },
 }
 
 /// Applies the pane's input in the order it was sent. Moves and wheel turns that queued while the browser was busy
@@ -276,13 +178,6 @@ pub(crate) struct Clipboard {
     pub(crate) held: Option<String>,
 }
 
-/// One copy or cut, told apart from the last by its id.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub(crate) struct Copied {
-    pub(crate) id: f64,
-    pub(crate) text: String,
-}
-
 impl Clipboard {
     /// What an input copied: a new copy (what the clipboard now holds, or what was copied when the page cannot read
     /// it), else a change of the clipboard. Copying the same text again counts, as the user's clipboard may differ.
@@ -374,6 +269,8 @@ pub(crate) fn pane_viewport(width: f64, height: f64) -> Option<(u64, u64)> {
 
 #[cfg(test)]
 mod tests {
+    use drift_types::browser::KeyInput;
+
     use super::*;
 
     #[test]

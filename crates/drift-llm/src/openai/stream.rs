@@ -1,4 +1,3 @@
-use crate::limits::Limits;
 use crate::{Chunk, Error, STREAMED, StopReason};
 use drift_types::session::Usage;
 use serde_json::Value;
@@ -52,7 +51,10 @@ impl StreamState {
                 self.finished(&value["response"], kind == "response.incomplete")
             }
             "response.failed" => return Err(api_error(STREAMED, &value["response"].to_string())),
-            "codex.rate_limits" => Limits::from_codex_event(value).map(Chunk::Limits).into_iter().collect(),
+            "codex.rate_limits" => crate::limits::from_codex_event(value)
+                .map(Chunk::Limits)
+                .into_iter()
+                .collect(),
             "error" => {
                 let status = value["status"]
                     .as_u64()

@@ -4,11 +4,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use drift_engine::api::browser::{CredentialInput, WorkspaceBrowser};
-use drift_engine::api::settings::EngineSettings;
-use drift_engine::browser::engines::EngineStatus;
-use drift_engine::browser::project::Credential;
-use drift_engine::browser::{BrowserProject, BrowserSettings, Kind, Storage, Window as Shown};
+use drift_types::api::{CredentialInput, EngineSettings, WorkspaceBrowser};
+use drift_types::browser::{BrowserProject, BrowserSettings, Credential, EngineStatus, Kind, Storage, Window as Shown};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
@@ -537,7 +534,7 @@ fn sign_in_form(window: &mut Window, cx: &mut Context<Shell>) -> (Boxes, AnyElem
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::browser::engines::Download;
+    use drift_types::browser::Download;
 
     use super::*;
 

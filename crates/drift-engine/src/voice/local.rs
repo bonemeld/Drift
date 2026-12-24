@@ -7,16 +7,13 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 use super::{Phrase, VoiceError};
 use crate::Engine;
+pub use drift_types::voice::{LOCAL, LocalModel, LocalVoice, ModelDownload};
 
-/// The provider that is this computer.
-pub const LOCAL: &str = "local";
 const NAME: &str = "Whisper";
 const HOST: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
 /// A slow processor finishes a phrase well inside this.
@@ -56,34 +53,6 @@ fn model(id: &str) -> Result<&'static Model, VoiceError> {
         .iter()
         .find(|model| model.id == id)
         .ok_or_else(|| VoiceError::Invalid(format!("unknown speech model: {id}")))
-}
-
-/// Whether this computer can transcribe, how fast, and with which models.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalVoice {
-    /// The recognizer ships with this build.
-    pub supported: bool,
-    /// It runs on the graphics card.
-    pub accelerated: bool,
-    pub models: Vec<LocalModel>,
-    pub download: Option<ModelDownload>,
-    /// Why the last download ended without its model.
-    pub failed: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct LocalModel {
-    pub id: String,
-    pub bytes: u64,
-    pub installed: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct ModelDownload {
-    pub model: String,
-    pub received: u64,
-    pub total: u64,
 }
 
 /// One download at a time, and how the last one failed.

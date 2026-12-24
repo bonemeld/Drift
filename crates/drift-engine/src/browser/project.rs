@@ -2,64 +2,12 @@
 //! lives, how to sign in, and notes for the agent. Passwords are never in the file: a sign-in names a credential
 //! the user stored for the workspace, kept in the keychain.
 
-use std::collections::BTreeMap;
-
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
-use super::{Kind, Storage, Window};
+use super::Kind;
 use crate::Engine;
+pub use drift_types::browser::{BrowserProject, Credential, Login};
 
 /// The names, users and domains of a workspace's credentials; their passwords are keychain secrets.
 const CREDENTIALS_KEY: &str = "browserCredentials";
-
-/// `browser` in drift.json.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct BrowserProject {
-    /// The engine this project's pages need, over Settings.
-    pub engine: Option<Kind>,
-    /// Where the app lives; `open` with a path, or with no address, starts here.
-    pub base_url: Option<String>,
-    /// Address patterns (`*` matches anything) that choose an engine when the browser opens on one.
-    pub engines: BTreeMap<Kind, Vec<String>>,
-    pub storage: Option<Storage>,
-    pub window: Option<Window>,
-    /// Hosts the browser may sign in to with the user's Windows account (patterns such as `*.corp.local`).
-    pub integrated_auth: Vec<String>,
-    /// How to sign in to the app with `login`.
-    pub login: Option<Login>,
-    /// What the agent should know about the app: its layout, menus, frames, quirks.
-    pub notes: Option<String>,
-}
-
-/// How `login` signs in. Values may hold `{user}`, `{password}` and `{domain}` from the named credential.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Login {
-    /// The credential to sign in with, stored in Settings > Browser for this workspace.
-    pub credential: String,
-    /// An address that signs in by itself, relative to `baseUrl` or absolute.
-    pub url: Option<String>,
-    /// Where the sign-in form is, relative to `baseUrl` or absolute; the current page when left out.
-    pub path: Option<String>,
-    /// Form fields to fill: a selector (`#id`, `name`, or CSS) and its value.
-    pub fields: BTreeMap<String, String>,
-    /// The selector of the button that sends the form.
-    pub submit: Option<String>,
-}
-
-/// A credential as Settings shows it: never its password.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Credential {
-    pub name: String,
-    pub user: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub domain: String,
-    #[serde(default)]
-    pub has_password: bool,
-}
 
 /// What a sign-in fills in, password included; it never leaves the engine.
 pub(crate) struct Secret {
@@ -68,9 +16,16 @@ pub(crate) struct Secret {
     pub(crate) domain: String,
 }
 
-impl BrowserProject {
+/// Where a project says its pages are.
+pub(crate) trait Addresses {
+    fn engine_for(&self, url: &str) -> Option<Kind>;
+    fn integrated_auth_hosts(&self) -> (Vec<String>, Vec<String>);
+    fn resolve(&self, url: &str) -> String;
+}
+
+impl Addresses for BrowserProject {
     /// The engine the first pattern matching `url` names.
-    pub(crate) fn engine_for(&self, url: &str) -> Option<Kind> {
+    fn engine_for(&self, url: &str) -> Option<Kind> {
         let url = self.resolve(url);
 
         self.engines
@@ -80,7 +35,7 @@ impl BrowserProject {
     }
 
     /// Host patterns for Windows sign-in: a host, or `*.` and a domain of two labels or more; any other is refused.
-    pub(crate) fn integrated_auth_hosts(&self) -> (Vec<String>, Vec<String>) {
+    fn integrated_auth_hosts(&self) -> (Vec<String>, Vec<String>) {
         self.integrated_auth
             .iter()
             .map(|pattern| pattern.trim().to_lowercase())
@@ -88,7 +43,7 @@ impl BrowserProject {
     }
 
     /// An address as the agent wrote it: a path is taken from `baseUrl`, a bare host gets a scheme.
-    pub(crate) fn resolve(&self, url: &str) -> String {
+    fn resolve(&self, url: &str) -> String {
         match &self.base_url {
             Some(base) if looks_like_path(url) => join(base, url),
             _ => super::with_scheme(url),
@@ -268,6 +223,8 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     #[test]

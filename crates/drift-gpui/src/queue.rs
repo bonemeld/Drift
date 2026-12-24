@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use drift_engine::session::types::Part;
-use drift_engine::store::QueuedPrompt;
+use drift_types::session::Part;
+use drift_types::workspace::QueuedPrompt;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -158,7 +158,7 @@ impl Shell {
             .into_iter()
             .chain(files)
             .collect();
-        let prompt = drift_engine::session::turn::Prompt { parts, ..item.prompt };
+        let prompt = drift_types::turn::Prompt { parts, ..item.prompt };
         self.queue_call(cx, async move |client| client.edit_queued(&item.id, &prompt).await);
         cx.notify();
     }

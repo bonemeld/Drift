@@ -3,46 +3,17 @@
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use super::tree::TreeError;
-use super::types::{MessageStatus, MessageWithParts, Part, Session, Todo, Visibility};
+use super::types::{MessageStatus, MessageWithParts, Part, Session, Visibility};
 use crate::Engine;
 use crate::event::Event;
+pub use drift_types::session::backup::{Backup, Restored, SessionBackup};
 
 /// What a backup file says it is, so another JSON file is refused rather than half read.
 pub const BACKUP_FORMAT: &str = "drift-sessions";
 pub const BACKUP_VERSION: u32 = 1;
 /// Messages written per transaction while restoring, so a long conversation never holds the store for long.
 const PAGE: usize = 200;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Backup {
-    pub format: String,
-    pub version: u32,
-    pub exported_at: i64,
-    /// Each conversation before its subagents.
-    pub sessions: Vec<SessionBackup>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionBackup {
-    pub session: Session,
-    pub messages: Vec<MessageWithParts>,
-    #[serde(default)]
-    pub todos: Vec<Todo>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Restored {
-    pub imported: Vec<String>,
-    /// Already here, so left as they are.
-    pub skipped: Vec<String>,
-}
 
 #[derive(Debug)]
 pub enum BackupError {

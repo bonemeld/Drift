@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use drift_engine::session::types::Session;
-use drift_engine::store::{RemovedWorkspace, Workspace};
+use drift_types::session::Session;
+use drift_types::workspace::{RemovedWorkspace, Workspace};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, svg,

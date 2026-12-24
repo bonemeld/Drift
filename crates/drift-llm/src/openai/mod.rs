@@ -147,7 +147,7 @@ impl OpenAi {
             turn.note(response.headers());
         }
 
-        let limits = super::limits::Limits::from_headers(response.headers()).map(|limits| Ok(Chunk::Limits(limits)));
+        let limits = super::limits::from_headers(response.headers()).map(|limits| Ok(Chunk::Limits(limits)));
         let mut state = StreamState::default();
         let events = sse::events(response.bytes_stream(), self.timeouts.idle);
         let chunks = events.flat_map(move |event| {

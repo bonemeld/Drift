@@ -17,6 +17,7 @@ use crate::event::Event;
 use crate::id;
 use crate::llm::catalog::Model;
 use crate::llm::{self, Block, ChatMessage};
+pub use drift_types::session::compaction::{CompactAt, ModelChoice};
 
 /// The recent history kept verbatim: at most this many turns, within [`tail_budget`] estimated tokens.
 const TAIL_TURNS: usize = 2;
@@ -47,45 +48,12 @@ const AUTO_COMPACT_TOKENS: u64 = 400_000;
 /// The earliest point the user may set; below it, compaction comes too often to pay for itself.
 pub const MIN_COMPACT_TOKENS: u64 = 100_000;
 
-/// The model and reasoning level the composer shows for a compaction the user asks for, which may differ from the
-/// conversation's own until the next prompt is sent; absent fields keep the conversation's.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelChoice {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<ModelRef>,
-    /// The reasoning level by variant name: absent keeps the conversation's, null asks for the model's default.
-    #[serde(
-        default,
-        deserialize_with = "drift_types::turn::present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[schema(value_type = Option<String>, nullable = true)]
-    pub variant: Option<Option<String>>,
-}
-
-/// Where conversations compact, as the user chose it in Settings; each model's point follows from its window and
-/// prices.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum CompactAt {
-    /// At most 400k tokens, and below the first context length a provider charges more past.
-    #[default]
-    Auto,
-    /// Only when the model's window is nearly full.
-    Later,
-    /// At half the automatic point, and never below 100k tokens.
-    Earlier,
-}
-
-impl CompactAt {
-    /// The point this setting compacts `model` at, when that is below the window's own; 0 for none.
-    pub fn cap(self, model: &Model) -> u64 {
-        match self {
-            Self::Auto => auto_cap(model),
-            Self::Later => 0,
-            Self::Earlier => (auto_cap(model).min(model.own_compaction_point()) / 2).max(MIN_COMPACT_TOKENS),
-        }
+/// The point this setting compacts `model` at, when that is below the window's own; 0 for none.
+pub fn cap(at: CompactAt, model: &Model) -> u64 {
+    match at {
+        CompactAt::Auto => auto_cap(model),
+        CompactAt::Later => 0,
+        CompactAt::Earlier => (auto_cap(model).min(model.own_compaction_point()) / 2).max(MIN_COMPACT_TOKENS),
     }
 }
 

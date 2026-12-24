@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use drift_engine::mcp::directory::{Field, InstallKind, InstallOption};
+use super::options::{Field, InstallKind, InstallOption};
 use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, Window, div,

@@ -15,16 +15,17 @@ use crate::picker::{Picker, PickerEvent};
 use crate::prefs::Prefs;
 use crate::slash::SlashState;
 use crate::transcript::{Transcript, TranscriptEvent, Undo};
-use drift_engine::api::providers::ProviderStatus;
-use drift_engine::config::{Agent, Command as WorkspaceCommand};
-use drift_engine::event::{Event, SessionStatus};
-use drift_engine::permission::Request as PermissionRequest;
-use drift_engine::question::Request as QuestionRequest;
-use drift_engine::session::revert::Undone;
-use drift_engine::session::turn::Prompt;
-use drift_engine::session::types::{ModelRef, Part, Session, Visibility};
-use drift_engine::store::Workspace;
 use drift_remote::Signal;
+use drift_types::api::providers::ProviderStatus;
+use drift_types::config::agent::Agent;
+use drift_types::config::command::Command as WorkspaceCommand;
+use drift_types::event::{Event, SessionStatus};
+use drift_types::permission::Request as PermissionRequest;
+use drift_types::question::Request as QuestionRequest;
+use drift_types::session::revert::Undone;
+use drift_types::session::{ModelRef, Part, Session, Visibility};
+use drift_types::turn::Prompt;
+use drift_types::workspace::Workspace;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
     AnyElement, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
@@ -338,7 +339,7 @@ impl Shell {
                     what,
                 } => {
                     if let Some(session) = this.open_session(cx) {
-                        let front = drift_engine::api::fronts::FrontBody {
+                        let front = drift_types::api::FrontBody {
                             process_id: process_id.clone(),
                             task_id: task_id.clone(),
                         };

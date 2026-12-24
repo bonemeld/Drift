@@ -16,7 +16,7 @@ fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
 
 #[test]
 fn codex_headers_name_the_weekly_and_five_hour_windows() {
-    let limits = Limits::from_headers(&headers(&[
+    let limits = from_headers(&headers(&[
         ("x-codex-primary-used-percent", "39"),
         ("x-codex-primary-window-minutes", "10080"),
         ("x-codex-primary-reset-at", "1791996130"),
@@ -45,17 +45,17 @@ fn claude_usage_names_a_full_week_spent_until_it_resets() {
         "extra_usage": { "is_enabled": false }
     });
 
-    let limits = Limits::from_anthropic_usage(&body).unwrap();
+    let limits = from_anthropic_usage(&body).unwrap();
 
     assert_eq!(limits.five_hour.unwrap().used_percent, 0.0);
     assert_eq!(limits.weekly.unwrap().used_percent, 100.0);
     assert_eq!(limits.spent_until, Some(1_792_936_799_772));
-    assert_eq!(Limits::from_anthropic_usage(&json!({ "five_hour": null })), None);
+    assert_eq!(from_anthropic_usage(&json!({ "five_hour": null })), None);
 }
 
 #[test]
 fn a_window_of_zero_minutes_is_not_reported() {
-    let limits = Limits::from_headers(&headers(&[
+    let limits = from_headers(&headers(&[
         ("x-codex-primary-used-percent", "39"),
         ("x-codex-primary-window-minutes", "10080"),
         ("x-codex-secondary-used-percent", "0"),
@@ -65,12 +65,12 @@ fn a_window_of_zero_minutes_is_not_reported() {
 
     assert!(limits.five_hour.is_none());
     assert!(limits.weekly.is_some());
-    assert_eq!(Limits::from_headers(&HeaderMap::new()), None);
+    assert_eq!(from_headers(&HeaderMap::new()), None);
 }
 
 #[test]
 fn a_full_window_spends_the_account_until_it_resets() {
-    let limits = Limits::from_headers(&headers(&[
+    let limits = from_headers(&headers(&[
         ("x-codex-primary-used-percent", "100"),
         ("x-codex-primary-window-minutes", "10080"),
         ("x-codex-primary-reset-at", "1791996130"),
@@ -99,7 +99,7 @@ fn the_codex_socket_event_reports_the_same_windows_and_a_reached_limit() {
         "credits": { "has_credits": true }
     });
 
-    let limits = Limits::from_codex_event(&event).unwrap();
+    let limits = from_codex_event(&event).unwrap();
 
     assert_eq!(limits.weekly.unwrap().used_percent, 98.0);
     assert_eq!(
@@ -111,7 +111,7 @@ fn the_codex_socket_event_reports_the_same_windows_and_a_reached_limit() {
 
 #[test]
 fn anthropic_headers_report_fractions_and_a_rejection() {
-    let limits = Limits::from_headers(&headers(&[
+    let limits = from_headers(&headers(&[
         ("anthropic-ratelimit-unified-status", "rejected"),
         ("anthropic-ratelimit-unified-reset", "1791700000"),
         ("anthropic-ratelimit-unified-5h-utilization", "1.0"),
@@ -126,7 +126,7 @@ fn anthropic_headers_report_fractions_and_a_rejection() {
     assert_eq!(limits.spent_until, Some(1_791_700_000_000));
     assert!(!limits.overage);
 
-    let extra = Limits::from_headers(&headers(&[
+    let extra = from_headers(&headers(&[
         ("anthropic-ratelimit-unified-5h-utilization", "1.0"),
         ("anthropic-ratelimit-unified-overage-in-use", "true"),
     ]))

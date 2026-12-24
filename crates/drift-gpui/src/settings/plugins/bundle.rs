@@ -1,8 +1,8 @@
 //! A bundle: a Claude Code plugin whose skills, agents, commands, MCP servers and programs came together. Its row, its page
 //! with a switch for every part, and what one in a registry holds.
 
-use drift_engine::config::bundles::{Bundle, BundlePart, BundlePartKind};
-use drift_engine::config::registry::{BundleContents, RegistryPart};
+use drift_types::config::bundle::{Bundle, BundlePart, BundlePartKind};
+use drift_types::config::registry::{BundleContents, RegistryPart};
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
@@ -248,7 +248,7 @@ fn server_row(
     shell: &Shell,
     settings: &Settings,
     bundle: &Bundle,
-    part: &drift_engine::config::bundles::BundleServer,
+    part: &drift_types::config::bundle::BundleServer,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let server = settings.mcp.server(&part.server);

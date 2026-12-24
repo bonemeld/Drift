@@ -1,5 +1,6 @@
 //! Each browser action: find the conversation's browser and page, act, and say what changed.
 
+use crate::browser::Addresses as _;
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;

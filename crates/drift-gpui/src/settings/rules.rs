@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use drift_engine::permission::{Decision, Rule};
+use drift_types::permission::{Decision, Rule};
 use gpui_kit::{
     AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div,

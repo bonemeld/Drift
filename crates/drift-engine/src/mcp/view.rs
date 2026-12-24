@@ -3,230 +3,117 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use super::{Error, OAuthClient, ServerConfig, ServerRow};
+pub use drift_types::mcp::server::{OAuthInput, OAuthView, ServerConfigInput, ServerConfigView, ServerView};
 
-/// A server as clients see it: every field but the values of its env vars and headers.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ServerView {
-    pub name: String,
-    pub config: ServerConfigView,
-    pub enabled: bool,
-    /// Read-only agents may use the tools it marks read-only; set on save (`PUT /mcp/{name}?readOnlyTrusted=`).
-    pub read_only_trusted: bool,
-    pub updated_at: i64,
-    /// Workspaces where it is on though the switch is off, or off though the switch is on.
-    pub workspaces: Vec<super::WorkspaceChoice>,
-    /// The bundle it came with, whose screen holds its switch; none for a server added on its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bundle: Option<String>,
-}
+pub fn shown(row: &ServerRow) -> ServerView {
+    let names = |values: &BTreeMap<String, String>| values.keys().cloned().collect();
+    let config = match &row.config {
+        ServerConfig::Stdio {
+            command,
+            args,
+            env,
+            cwd,
+            timeout_seconds,
+        } => ServerConfigView::Stdio {
+            command: command.clone(),
+            args: args.clone(),
+            env: names(env),
+            cwd: cwd.clone(),
+            timeout_seconds: *timeout_seconds,
+        },
+        ServerConfig::Http {
+            url,
+            headers,
+            oauth,
+            timeout_seconds,
+        } => ServerConfigView::Http {
+            url: url.clone(),
+            headers: names(headers),
+            oauth: oauth.as_ref().map(shown_app),
+            timeout_seconds: *timeout_seconds,
+        },
+        ServerConfig::Sse {
+            url,
+            headers,
+            oauth,
+            timeout_seconds,
+        } => ServerConfigView::Sse {
+            url: url.clone(),
+            headers: names(headers),
+            oauth: oauth.as_ref().map(shown_app),
+            timeout_seconds: *timeout_seconds,
+        },
+    };
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum ServerConfigView {
-    Stdio {
-        command: String,
-        args: Vec<String>,
-        /// Names only.
-        env: Vec<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        cwd: Option<String>,
-        #[serde(rename = "timeoutSeconds", skip_serializing_if = "Option::is_none")]
-        timeout_seconds: Option<u64>,
-    },
-    Http {
-        url: String,
-        /// Names only.
-        headers: Vec<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        oauth: Option<OAuthView>,
-        #[serde(rename = "timeoutSeconds", skip_serializing_if = "Option::is_none")]
-        timeout_seconds: Option<u64>,
-    },
-    Sse {
-        url: String,
-        /// Names only.
-        headers: Vec<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        oauth: Option<OAuthView>,
-        #[serde(rename = "timeoutSeconds", skip_serializing_if = "Option::is_none")]
-        timeout_seconds: Option<u64>,
-    },
-}
-
-/// A pre-registered app as clients see it: whether it has a secret, never the secret.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthView {
-    pub client_id: String,
-    pub has_secret: bool,
-    pub scopes: Vec<String>,
-}
-
-/// A pre-registered app as a client sends it: a `null` secret keeps the saved one for the same client id, an empty one clears it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthInput {
-    pub client_id: String,
-    #[serde(default)]
-    pub client_secret: Option<String>,
-    #[serde(default)]
-    pub scopes: Vec<String>,
-}
-
-/// A config as a client sends it. A `null` value keeps the one saved under that name, so a secret can be kept without being read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum ServerConfigInput {
-    Stdio {
-        command: String,
-        #[serde(default)]
-        args: Vec<String>,
-        #[serde(default)]
-        env: BTreeMap<String, Option<String>>,
-        #[serde(default)]
-        cwd: Option<String>,
-        #[serde(default, rename = "timeoutSeconds")]
-        timeout_seconds: Option<u64>,
-    },
-    Http {
-        url: String,
-        #[serde(default)]
-        headers: BTreeMap<String, Option<String>>,
-        #[serde(default)]
-        oauth: Option<OAuthInput>,
-        #[serde(default, rename = "timeoutSeconds")]
-        timeout_seconds: Option<u64>,
-    },
-    Sse {
-        url: String,
-        #[serde(default)]
-        headers: BTreeMap<String, Option<String>>,
-        #[serde(default)]
-        oauth: Option<OAuthInput>,
-        #[serde(default, rename = "timeoutSeconds")]
-        timeout_seconds: Option<u64>,
-    },
-}
-
-impl ServerView {
-    pub fn of(row: &ServerRow) -> Self {
-        let names = |values: &BTreeMap<String, String>| values.keys().cloned().collect();
-        let config = match &row.config {
-            ServerConfig::Stdio {
-                command,
-                args,
-                env,
-                cwd,
-                timeout_seconds,
-            } => ServerConfigView::Stdio {
-                command: command.clone(),
-                args: args.clone(),
-                env: names(env),
-                cwd: cwd.clone(),
-                timeout_seconds: *timeout_seconds,
-            },
-            ServerConfig::Http {
-                url,
-                headers,
-                oauth,
-                timeout_seconds,
-            } => ServerConfigView::Http {
-                url: url.clone(),
-                headers: names(headers),
-                oauth: oauth.as_ref().map(OAuthView::of),
-                timeout_seconds: *timeout_seconds,
-            },
-            ServerConfig::Sse {
-                url,
-                headers,
-                oauth,
-                timeout_seconds,
-            } => ServerConfigView::Sse {
-                url: url.clone(),
-                headers: names(headers),
-                oauth: oauth.as_ref().map(OAuthView::of),
-                timeout_seconds: *timeout_seconds,
-            },
-        };
-
-        Self {
-            name: row.name.clone(),
-            config,
-            enabled: row.enabled,
-            read_only_trusted: row.read_only_trusted,
-            updated_at: row.updated_at,
-            workspaces: row.workspaces.clone(),
-            bundle: row.bundle.clone(),
-        }
+    ServerView {
+        name: row.name.clone(),
+        config,
+        enabled: row.enabled,
+        read_only_trusted: row.read_only_trusted,
+        updated_at: row.updated_at,
+        workspaces: row.workspaces.clone(),
+        bundle: row.bundle.clone(),
     }
 }
 
-impl ServerConfigInput {
-    /// The config to save: kept values come from `saved`, and one with nothing saved to keep is refused, naming it.
-    pub fn resolve(self, saved: Option<&ServerConfig>) -> Result<ServerConfig, Error> {
-        let (saved_env, saved_headers) = match saved {
-            Some(ServerConfig::Stdio { env, .. }) => (Some(env), None),
-            Some(ServerConfig::Http { headers, .. } | ServerConfig::Sse { headers, .. }) => (None, Some(headers)),
-            None => (None, None),
-        };
-        let cwd_of = |cwd: Option<String>| {
-            cwd.map(|directory| directory.trim().to_string())
-                .filter(|directory| !directory.is_empty())
-        };
-        let saved_app = saved.and_then(|config| config.remote()).and_then(|(_, app)| app);
+/// The config to save: kept values come from `saved`, and one with nothing saved to keep is refused, naming it.
+pub fn resolve(input: ServerConfigInput, saved: Option<&ServerConfig>) -> Result<ServerConfig, Error> {
+    let (saved_env, saved_headers) = match saved {
+        Some(ServerConfig::Stdio { env, .. }) => (Some(env), None),
+        Some(ServerConfig::Http { headers, .. } | ServerConfig::Sse { headers, .. }) => (None, Some(headers)),
+        None => (None, None),
+    };
+    let cwd_of = |cwd: Option<String>| {
+        cwd.map(|directory| directory.trim().to_string())
+            .filter(|directory| !directory.is_empty())
+    };
+    let saved_app = saved.and_then(|config| config.remote()).and_then(|(_, app)| app);
 
-        Ok(match self {
-            Self::Stdio {
-                command,
-                args,
-                env,
-                cwd,
-                timeout_seconds,
-            } => ServerConfig::Stdio {
-                command,
-                args,
-                env: keep(env, saved_env)?,
-                cwd: cwd_of(cwd),
-                timeout_seconds,
-            },
-            Self::Http {
-                url,
-                headers,
-                oauth,
-                timeout_seconds,
-            } => ServerConfig::Http {
-                url,
-                headers: keep(headers, saved_headers)?,
-                oauth: app(oauth, saved_app),
-                timeout_seconds,
-            },
-            Self::Sse {
-                url,
-                headers,
-                oauth,
-                timeout_seconds,
-            } => ServerConfig::Sse {
-                url,
-                headers: keep(headers, saved_headers)?,
-                oauth: app(oauth, saved_app),
-                timeout_seconds,
-            },
-        })
-    }
+    Ok(match input {
+        ServerConfigInput::Stdio {
+            command,
+            args,
+            env,
+            cwd,
+            timeout_seconds,
+        } => ServerConfig::Stdio {
+            command,
+            args,
+            env: keep(env, saved_env)?,
+            cwd: cwd_of(cwd),
+            timeout_seconds,
+        },
+        ServerConfigInput::Http {
+            url,
+            headers,
+            oauth,
+            timeout_seconds,
+        } => ServerConfig::Http {
+            url,
+            headers: keep(headers, saved_headers)?,
+            oauth: app(oauth, saved_app),
+            timeout_seconds,
+        },
+        ServerConfigInput::Sse {
+            url,
+            headers,
+            oauth,
+            timeout_seconds,
+        } => ServerConfig::Sse {
+            url,
+            headers: keep(headers, saved_headers)?,
+            oauth: app(oauth, saved_app),
+            timeout_seconds,
+        },
+    })
 }
 
-impl OAuthView {
-    fn of(app: &OAuthClient) -> Self {
-        Self {
-            client_id: app.client_id.clone(),
-            has_secret: app.client_secret.is_some(),
-            scopes: app.scopes.clone(),
-        }
+fn shown_app(app: &OAuthClient) -> OAuthView {
+    OAuthView {
+        client_id: app.client_id.clone(),
+        has_secret: app.client_secret.is_some(),
+        scopes: app.scopes.clone(),
     }
 }
 
@@ -305,7 +192,7 @@ mod tests {
             oauth: Some(app),
             timeout_seconds: None,
         });
-        let shown = serde_json::to_string(&ServerView::of(&saved)).unwrap();
+        let shown = serde_json::to_string(&shown(&saved)).unwrap();
         assert!(
             shown.contains("Authorization") && !shown.contains("secret-token"),
             "{shown}"
@@ -329,14 +216,14 @@ mod tests {
             }),
             timeout_seconds: None,
         };
-        let resolve = |oauth: serde_json::Value| {
+        let app = |oauth: serde_json::Value| {
             let sent: ServerConfigInput =
                 serde_json::from_value(json!({ "type": "sse", "url": "https://x.example/sse", "oauth": oauth }))
                     .unwrap();
-            sent.resolve(Some(&saved)).unwrap().remote().unwrap().1.cloned()
+            resolve(sent, Some(&saved)).unwrap().remote().unwrap().1.cloned()
         };
         assert_eq!(
-            resolve(json!({ "clientId": "one", "scopes": [" read ", ""] })),
+            app(json!({ "clientId": "one", "scopes": [" read ", ""] })),
             Some(OAuthClient {
                 client_id: "one".into(),
                 client_secret: Some("s1".into()),
@@ -344,17 +231,17 @@ mod tests {
             })
         );
         assert_eq!(
-            resolve(json!({ "clientId": "two" })).unwrap().client_secret,
+            app(json!({ "clientId": "two" })).unwrap().client_secret,
             None,
             "another app does not get this one's secret"
         );
         assert_eq!(
-            resolve(json!({ "clientId": "one", "clientSecret": "" }))
+            app(json!({ "clientId": "one", "clientSecret": "" }))
                 .unwrap()
                 .client_secret,
             None
         );
-        assert_eq!(resolve(json!({ "clientId": " " })), None, "no client id, no app");
+        assert_eq!(app(json!({ "clientId": " " })), None, "no client id, no app");
     }
 
     #[test]
@@ -376,7 +263,7 @@ mod tests {
             cwd,
             timeout_seconds,
             ..
-        } = sent.resolve(Some(&saved)).unwrap()
+        } = resolve(sent, Some(&saved)).unwrap()
         else {
             panic!()
         };
@@ -391,11 +278,14 @@ mod tests {
         let nothing_kept: ServerConfigInput =
             serde_json::from_value(json!({ "type": "stdio", "command": "npx", "env": { "OTHER": null } })).unwrap();
         assert_eq!(
-            nothing_kept.resolve(Some(&saved)).unwrap_err().to_string(),
+            resolve(nothing_kept, Some(&saved)).unwrap_err().to_string(),
             "OTHER has no saved value to keep"
         );
         let moved: ServerConfigInput =
             serde_json::from_value(json!({ "type": "sse", "url": "https://legacy.example/sse" })).unwrap();
-        assert!(matches!(moved.resolve(Some(&saved)).unwrap(), ServerConfig::Sse { .. }));
+        assert!(matches!(
+            resolve(moved, Some(&saved)).unwrap(),
+            ServerConfig::Sse { .. }
+        ));
     }
 }

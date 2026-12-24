@@ -10,5 +10,6 @@ workspace = true
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
+thiserror = { workspace = true }
 # These shapes are the API's, so each carries its schema.
 utoipa = "6"

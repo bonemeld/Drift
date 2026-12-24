@@ -1,23 +1,10 @@
 //! Prompts the user queued for after the running turn, kept outside the transcript until one starts a turn.
 
 use rusqlite::{OptionalExtension, params};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::Store;
 use drift_types::turn::Prompt;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct QueuedPrompt {
-    pub id: String,
-    pub session_id: String,
-    pub prompt: Prompt,
-    pub created_at: i64,
-    /// Why it could not start a turn; the queue waits until the user edits, sends or discards it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
+pub use drift_types::workspace::QueuedPrompt;
 
 type Row = (String, String, String, i64, Option<String>);
 

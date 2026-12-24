@@ -6,68 +6,25 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::error::ApiError;
 use super::providers::{credentials_changed, credentials_error};
 use crate::Engine;
 use crate::llm::Credential;
 use crate::llm::credentials::Account;
-use crate::llm::limits::Limits;
+pub use drift_types::api::providers::{AccountChangeBody, AccountOrderBody, ProviderAccount};
 
-/// One stored credential of a provider, in the order the engine uses them.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderAccount {
-    pub id: String,
-    /// What the user named it, else the email it signed in with.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    /// A subscription sign-in, which takes turns with the provider's others; else an API key.
-    pub signed_in: bool,
-    /// What it last reported of its subscription's usage; absent until it has answered a request.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limits: Option<Limits>,
-    /// The user says it is in its provider's cyber program; after a cyber refusal only such accounts are tried.
-    pub cyber_verified: bool,
-    /// An API key that pays only for Fast mode, taken before the sign-ins for Fast models and never for others.
-    pub fast_only: bool,
-}
+pub(super) fn account_shown(engine: &Engine, account: Account) -> ProviderAccount {
+    let signed_in = matches!(engine.credentials.account(&account.key), Some(Credential::OAuth { .. }));
 
-impl ProviderAccount {
-    pub(super) fn of(engine: &Engine, account: Account) -> Self {
-        let signed_in = matches!(engine.credentials.account(&account.key), Some(Credential::OAuth { .. }));
-
-        Self {
-            limits: engine.limits.get(&account.key),
-            id: account.key,
-            label: account.label,
-            signed_in,
-            cyber_verified: account.cyber_verified,
-            fast_only: account.fast_only,
-        }
+    ProviderAccount {
+        limits: engine.limits.get(&account.key),
+        id: account.key,
+        label: account.label,
+        signed_in,
+        cyber_verified: account.cyber_verified,
+        fast_only: account.fast_only,
     }
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct AccountOrderBody {
-    /// Every account id, first used first.
-    pub order: Vec<String>,
-}
-
-#[derive(Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountChangeBody {
-    /// A new name; empty clears it. Left out, the name stays.
-    #[serde(default)]
-    pub label: Option<String>,
-    /// Whether it is in its provider's cyber program. Left out, it stays as it is.
-    #[serde(default)]
-    pub cyber_verified: Option<bool>,
-    /// Whether an Anthropic API key pays for Fast mode alone. Left out, it stays as it is.
-    #[serde(default)]
-    pub fast_only: Option<bool>,
 }
 
 #[utoipa::path(put, path = "/providers/{id}/accounts", operation_id = "reorderProviderAccounts", request_body = AccountOrderBody, responses((status = 204), (status = 400)))]

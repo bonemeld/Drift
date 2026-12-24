@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use drift_engine::api::websearch::{SearchKey, WebSearchState};
-use drift_engine::websearch::{KeyCheck, KeyState, SearchProvider, WebSearch};
+use drift_types::api::{SearchKey, WebSearchState};
+use drift_types::websearch::{KeyCheck, KeyState, SearchProvider, WebSearch};
 use gpui_kit::{
     AnyElement, Context, Hsla, IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div,
@@ -432,7 +432,7 @@ fn key_form(provider: &SearchProvider, window: &mut Window, cx: &mut Context<She
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::websearch::Balance;
+    use drift_types::websearch::Balance;
 
     use super::*;
 

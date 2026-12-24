@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use drift_engine::permission::{Grant, Rule};
+use drift_types::permission::{Grant, Rule};
 use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, Window, div,
@@ -307,7 +307,7 @@ fn grant_line(grant: &Grant, id: String, named: bool, cx: &mut Context<Shell>) -
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::permission::Decision;
+    use drift_types::permission::Decision;
 
     use super::*;
 

@@ -473,7 +473,7 @@ impl Engine {
             let Some(body) = llm::anthropic::oauth::usage(&llm::http::client(), &access).await else {
                 continue;
             };
-            if let Some(limits) = Limits::from_anthropic_usage(&body)
+            if let Some(limits) = crate::llm::limits::from_anthropic_usage(&body)
                 && self.limits.record(&account.key, limits.clone())
             {
                 self.publish_limits(provider, &account.key, limits);

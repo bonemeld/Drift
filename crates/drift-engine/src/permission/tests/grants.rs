@@ -1,3 +1,4 @@
+use super::super::grants::allows;
 use super::*;
 
 #[test]
@@ -104,15 +105,16 @@ fn always_widens_a_fetch_to_its_site_and_an_outside_path_to_its_folder_but_never
         }
     );
     assert!(
-        grant.allows(
+        allows(
+            grant,
             "read",
             &sibling.join("src").join("deep").join("main.rs").to_string_lossy()
         ),
         "the folder and everything under it"
     );
     assert!(
-        !grant.allows("read", &sibling.join("Cargo.toml").to_string_lossy())
-            && !grant.allows("edit", &file.to_string_lossy()),
+        !allows(grant, "read", &sibling.join("Cargo.toml").to_string_lossy())
+            && !allows(grant, "edit", &file.to_string_lossy()),
         "not beside it, and reading only"
     );
     let searched = Ask::new("read", sibling.to_string_lossy(), "Search");
@@ -179,8 +181,8 @@ fn assert_fetch_grants() {
     };
     assert_eq!(site.pattern, "https://docs.rs/*");
     assert!(
-        fetch[0].allows("webfetch", "https://docs.rs/tokio/latest/tokio/")
-            && !fetch[0].allows("webfetch", "https://evil.example/docs.rs/")
+        allows(&fetch[0], "webfetch", "https://docs.rs/tokio/latest/tokio/")
+            && !allows(&fetch[0], "webfetch", "https://evil.example/docs.rs/")
     );
 }
 
@@ -190,10 +192,10 @@ fn always_on_a_billed_image_allows_every_image_but_nothing_else() {
         panic!("one grant")
     };
     assert!(
-        grant.allows("generate_image", "a blue circle"),
+        allows(grant, "generate_image", "a blue circle"),
         "a prompt never repeats"
     );
-    assert!(!grant.allows("websearch", "a blue circle"));
+    assert!(!allows(grant, "websearch", "a blue circle"));
 }
 
 #[test]

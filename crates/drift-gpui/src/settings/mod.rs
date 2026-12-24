@@ -163,7 +163,7 @@ pub struct Settings {
     search: search::Search,
     pub providers: Providers,
     /// The engine's own settings, once read.
-    pub engine: Option<drift_engine::api::settings::EngineSettings>,
+    pub engine: Option<drift_types::api::EngineSettings>,
     /// What went wrong reading or saving them.
     pub error: Option<String>,
     /// What just went right.
@@ -188,7 +188,7 @@ pub struct Settings {
     storage: storage::Kept,
     remote: remote::Remote,
     voice: voice::Voice,
-    images: Option<drift_engine::api::images::ImageGenerationState>,
+    images: Option<drift_types::api::ImageGenerationState>,
 }
 
 impl Settings {

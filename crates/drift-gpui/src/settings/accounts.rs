@@ -1,9 +1,8 @@
 //! A provider's sign-ins and API keys, first used first; Drift moves on to the next when one reaches its usage
 //! limit. Each is renamed, moved, marked cyber verified or Fast mode only, or signed out on its own.
 
-use drift_engine::api::provider_accounts::{AccountChangeBody, ProviderAccount};
-use drift_engine::api::providers::ProviderStatus;
-use drift_engine::llm::usage::{UsageWindow, WindowKind};
+use drift_types::api::providers::{AccountChangeBody, ProviderAccount, ProviderStatus};
+use drift_types::usage::{UsageWindow, WindowKind};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _,

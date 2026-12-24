@@ -22,11 +22,11 @@ fn rule(kind: &str, pattern: &str, decision: Decision) -> Rule {
 
 /// A shell ask as the bash tool makes it: the line plus the commands it runs.
 fn shell(line: &str) -> Ask {
-    Ask::shell(crate::tool::command::Dialect::Bash, line, line)
+    crate::tool::shell_ask(crate::tool::command::Dialect::Bash, line, line)
 }
 
 fn powershell(line: &str) -> Ask {
-    Ask::shell(crate::tool::command::Dialect::PowerShell, line, line)
+    crate::tool::shell_ask(crate::tool::command::Dialect::PowerShell, line, line)
 }
 
 fn approve_always(permissions: &Permissions, ask: Ask) {

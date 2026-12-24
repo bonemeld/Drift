@@ -1,22 +1,7 @@
 use crate::tool::Ask;
+pub use drift_types::permission::{Decision, Rule};
 use globset::GlobBuilder;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Decision {
-    Allow,
-    Deny,
-    Ask,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct Rule {
-    pub kind: String,
-    pub pattern: String,
-    pub decision: Decision,
-}
 
 /// Ordered rules; the first match wins, otherwise the operation's default applies.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -36,55 +21,61 @@ pub struct Policies<'a> {
 /// Rules with their globs compiled, for checking many targets against the same policy; the first match wins.
 pub struct Compiled(Vec<(Rule, Option<globset::GlobMatcher>)>);
 
-impl Rule {
+/// What a rule covers.
+pub(super) trait Covers {
+    fn matches(&self, ask: &Ask) -> bool;
+    fn matches_target(&self, kind: &str, target: &str) -> bool;
+    fn has_wildcards(&self) -> bool;
+}
+
+impl Covers for Rule {
     fn matches(&self, ask: &Ask) -> bool {
         ask.targets()
             .iter()
             .any(|target| self.matches_target(&ask.kind, target))
     }
 
-    pub(super) fn matches_target(&self, kind: &str, target: &str) -> bool {
+    fn matches_target(&self, kind: &str, target: &str) -> bool {
         if self.kind != kind && self.kind != "*" {
             return false;
         }
 
-        self.matcher()
-            .is_some_and(|matcher| matcher.is_match(system_form(target).as_ref()))
+        matcher(self).is_some_and(|matcher| matcher.is_match(system_form(target).as_ref()))
     }
 
-    pub(super) fn has_wildcards(&self) -> bool {
+    fn has_wildcards(&self) -> bool {
         self.pattern.contains(['*', '?', '[', '{'])
     }
+}
 
-    /// Why the rule could never match as written: a kind that names no operation, or a pattern that is no glob.
-    pub fn problem(&self) -> Option<String> {
-        let kind_ok = self.kind == "*"
-            || (!self.kind.is_empty()
-                && self
-                    .kind
-                    .chars()
-                    .all(|character| character.is_ascii_lowercase() || character == '-' || character == '_'));
-        if !kind_ok {
-            return Some(format!("\"{}\" is not a permission kind", self.kind));
-        }
-        if self.pattern.trim().is_empty() {
-            return Some(format!("a {} rule needs a pattern; use * for every target", self.kind));
-        }
-
-        GlobBuilder::new(&self.pattern)
-            .build()
-            .err()
-            .map(|error| format!("\"{}\" is not a valid pattern: {error}", self.pattern))
+/// Why the rule could never match as written: a kind that names no operation, or a pattern that is no glob.
+pub fn problem(rule: &Rule) -> Option<String> {
+    let kind_ok = rule.kind == "*"
+        || (!rule.kind.is_empty()
+            && rule
+                .kind
+                .chars()
+                .all(|character| character.is_ascii_lowercase() || character == '-' || character == '_'));
+    if !kind_ok {
+        return Some(format!("\"{}\" is not a permission kind", rule.kind));
+    }
+    if rule.pattern.trim().is_empty() {
+        return Some(format!("a {} rule needs a pattern; use * for every target", rule.kind));
     }
 
-    fn matcher(&self) -> Option<globset::GlobMatcher> {
-        GlobBuilder::new(&system_form(&self.pattern))
-            .literal_separator(false)
-            .case_insensitive(cfg!(windows))
-            .build()
-            .ok()
-            .map(|glob| glob.compile_matcher())
-    }
+    GlobBuilder::new(&rule.pattern)
+        .build()
+        .err()
+        .map(|error| format!("\"{}\" is not a valid pattern: {error}", rule.pattern))
+}
+
+fn matcher(rule: &Rule) -> Option<globset::GlobMatcher> {
+    GlobBuilder::new(&system_form(&rule.pattern))
+        .literal_separator(false)
+        .case_insensitive(cfg!(windows))
+        .build()
+        .ok()
+        .map(|glob| glob.compile_matcher())
 }
 
 /// Windows paths ignore case and take either slash, so there rules and targets match as the system reads them.
@@ -115,7 +106,7 @@ impl Compiled {
         let compiled = rules
             .into_iter()
             .map(|rule| {
-                let matcher = rule.matcher();
+                let matcher = matcher(&rule);
                 (rule, matcher)
             })
             .collect();

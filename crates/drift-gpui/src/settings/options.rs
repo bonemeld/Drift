@@ -1,7 +1,7 @@
 //! A connected provider's own options the engine keeps: for now, caching Claude for an hour on the routes that can.
 
-use drift_engine::api::settings::EngineSettings;
-use drift_engine::session::turn::provider_options::{HOUR_CACHE_PROVIDERS, ProviderOptions};
+use drift_types::api::EngineSettings;
+use drift_types::turn::{HOUR_CACHE_PROVIDERS, ProviderOptions};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, div,

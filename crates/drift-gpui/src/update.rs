@@ -19,6 +19,7 @@ use crate::app::Shell;
 use crate::design::{color, px, text_px};
 use crate::i18n::{t, t_with};
 
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What the latest release is, which every release puts here.
 const LATEST: &str = "https://github.com/bonemeld/Drift/releases/latest/download/latest.json";
 /// The key every release is signed with.
@@ -162,7 +163,7 @@ impl Shell {
                 };
                 if wanted {
                     let latest = remote.spawn(async { get(LATEST).await }).await;
-                    match latest.and_then(|latest| newer(&latest, drift_engine::VERSION)) {
+                    match latest.and_then(|latest| newer(&latest, VERSION)) {
                         Ok(None) => {}
                         Ok(Some(release)) => {
                             this.update(cx, |shell, cx| shell.offer(release, cx)).ok();

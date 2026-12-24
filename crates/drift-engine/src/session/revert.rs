@@ -6,14 +6,13 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 use super::snapshot::FileChange;
 use super::types::{MessageWithParts, Part, Revert, Role, Session};
 use crate::Engine;
 use crate::event::Event;
+pub use drift_types::session::revert::Undone;
 
 /// How long an undo waits for the turn it stopped to finish its stop, a tool's cleanup included.
 #[cfg(not(test))]
@@ -58,18 +57,6 @@ enum ShiftError {
     },
     #[error("could not save the conversation's undo point ({0})")]
     Mark(MarkError),
-}
-
-/// The session after an undo or redo, and the files it left alone.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct Undone {
-    pub session: Session,
-    /// Changed by someone else since the session last wrote them.
-    pub kept: Vec<String>,
-    /// Seen changing while a command ran, which does not show who changed them.
-    pub unattributed: Vec<String>,
-    /// Written by a call with no undo record (an imported conversation's older or unmatched edits); left as they are.
-    pub unrecorded: Vec<String>,
 }
 
 /// A physical file's chronological change chain, with independent snapshot owners for its endpoints.

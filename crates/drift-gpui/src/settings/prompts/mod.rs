@@ -7,11 +7,8 @@ mod editor;
 use std::collections::HashMap;
 use std::future::Future;
 
-use drift_engine::api::prompts::BasePrompt;
-use drift_engine::api::settings::ToolName;
-use drift_engine::config::agent_files::NewAgent;
-use drift_engine::config::overrides::SavedOverrides;
-use drift_engine::config::{Agent, AgentKind, AgentSource, DisabledAgent};
+use drift_types::api::{BasePrompt, ToolName};
+use drift_types::config::agent::{Agent, AgentKind, AgentSource, DisabledAgent, NewAgent, SavedOverrides};
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,

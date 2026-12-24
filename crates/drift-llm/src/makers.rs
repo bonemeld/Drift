@@ -1,10 +1,8 @@
 //! Model makers' own APIs, each served by a shared adapter in its dialect: Meta, Moonshot, DeepSeek, MiniMax,
 //! Alibaba, Z.AI.
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use super::{Provider, anthropic, compat, openai};
+pub use drift_types::catalog::ProviderFamily;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Maker {
@@ -151,17 +149,6 @@ const ROUTES: &[Route] = &[
         true,
     ),
 ];
-
-/// Where a route sits among its maker's others, so settings can show them as one provider.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct ProviderFamily {
-    /// The maker's main route, which names the family.
-    pub id: String,
-    pub name: String,
-    /// A coding plan's endpoint rather than pay-as-you-go.
-    pub plan: bool,
-    pub china: bool,
-}
 
 fn find(provider: &str) -> Option<&'static Route> {
     ROUTES.iter().find(|route| route.id == provider)

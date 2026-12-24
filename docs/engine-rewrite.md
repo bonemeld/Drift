@@ -68,7 +68,10 @@ above it changes:
 
 - `crates/drift-base`: `id`, `platform` and random hex. It knows nothing of conversations or
   models. A registry root crosses its border as `Hive`, not as a raw handle.
-- `crates/drift-types`: the plain data every layer speaks, shapes and their conversions only.
+- `crates/drift-types`: the plain data every layer speaks, shapes and their conversions only. Every shape of
+  the API is in it, so a client can be built from it alone, for a browser too, without the engine; the engine
+  re-exports each from where it was, and keeps behaviour that needs more than the shape as functions or a trait
+  beside it.
   `session` is what was `session::types` (messages, parts, sessions, tool metadata) with the
   snapshot's `FileChange`; `task` is a subagent's record, `turn` the prompt a client sends, `mcp`
   a server as it is saved. Each is still named from its old place in the engine.

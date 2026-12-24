@@ -7,10 +7,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use crate::llm::credentials::Credentials;
+pub use drift_types::config::registry::{
+    RegistryKind, RegistrySource, Repo, SourceInput, SourceKind, azure_repo, github_repo,
+};
 
 const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 
@@ -52,119 +52,8 @@ fn status_hint(status: reqwest::StatusCode) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RegistryKind {
-    Plugins,
-    Mcp,
-}
-
-/// How a source is reached.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SourceKind {
-    /// A JSON document at a URL; downloads are whatever the document names.
-    #[default]
-    Url,
-    /// A file in a GitHub repository, private ones with a token; downloads under the same repository use the API.
-    Github,
-    /// A file in an Azure DevOps Git repository, with a PAT; downloads under the same repository use the items API.
-    AzureDevops,
-    /// A folder on this machine or a share, holding the document and the files it names beside it.
-    Folder,
-}
-
-/// A registry the user added. Secrets are not here: a token lives in the credential store under the source's id.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistrySource {
-    /// Stable, so the token outlives a rename; the engine makes one when a new source has none.
-    #[serde(default)]
-    #[schema(required)]
-    pub id: String,
-    pub name: String,
-    pub kind: RegistryKind,
-    #[serde(default)]
-    pub source: SourceKind,
-    /// For `url`: the document. For `github` and `azure_devops`: the repository's web URL. For `folder`: the folder.
-    pub url: String,
-    /// For a repository: the branch, tag or commit; the default branch when empty.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub r#ref: String,
-    /// For a repository: the document's path inside it; `registry.json` when empty.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub path: String,
-    /// Whether a token is stored for it; the token itself is never returned.
-    #[serde(default)]
-    pub has_token: bool,
-    /// Plain http is refused unless the user says so for this source.
-    #[serde(default)]
-    pub allow_http: bool,
-    /// An extra root certificate (PEM) trusted for this source's hosts, for an internal CA.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ca_pem: Option<String>,
-}
-
-/// The `/settings` body's view of a source: the same, plus a token to store or clear.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceInput {
-    #[serde(flatten)]
-    pub source: RegistrySource,
-    /// A new token to keep; empty clears it; absent leaves it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub token: Option<String>,
-}
-
 pub fn token_key(id: &str) -> String {
     format!("registry:{id}")
-}
-
-/// A parsed GitHub or Azure DevOps repository web URL.
-#[derive(Debug, PartialEq)]
-pub struct Repo {
-    pub host: String,
-    pub owner: String,
-    pub project: Option<String>,
-    pub name: String,
-}
-
-/// `https://github.com/owner/repo[.git][/...]`.
-pub fn github_repo(url: &str) -> Option<Repo> {
-    let rest = url.trim().strip_prefix("https://github.com/")?;
-    let mut parts = rest.split('/').filter(|part| !part.is_empty());
-    let owner = parts.next()?;
-    let name = parts.next()?.trim_end_matches(".git");
-    Some(Repo {
-        host: "github.com".into(),
-        owner: owner.into(),
-        project: None,
-        name: name.into(),
-    })
-}
-
-/// `https://dev.azure.com/org/project/_git/repo` or `https://org.visualstudio.com/project/_git/repo`.
-pub fn azure_repo(url: &str) -> Option<Repo> {
-    let url = url.trim();
-    let (host, rest) = url.strip_prefix("https://").and_then(|rest| rest.split_once('/'))?;
-    let mut parts: Vec<&str> = rest.split('/').filter(|part| !part.is_empty()).collect();
-    let git = parts.iter().position(|part| *part == "_git")?;
-    let name = parts.get(git + 1)?.to_string();
-    parts.truncate(git);
-    let (owner, project) = if host == "dev.azure.com" {
-        (parts.first()?.to_string(), parts.get(1)?.to_string())
-    } else {
-        (
-            host.strip_suffix(".visualstudio.com")?.to_string(),
-            parts.first()?.to_string(),
-        )
-    };
-    Some(Repo {
-        host: host.into(),
-        owner,
-        project: Some(project),
-        name,
-    })
 }
 
 /// What a source resolves to for its document, and how a path inside the same repository or folder becomes a fetchable location.
@@ -176,29 +65,29 @@ pub enum Location {
     File(PathBuf),
 }
 
-impl RegistrySource {
-    fn document_path(&self) -> &str {
-        if self.path.trim().is_empty() {
-            "registry.json"
-        } else {
-            self.path.trim().trim_start_matches('/')
-        }
-    }
-
+/// Where a source's files are.
+pub trait Locate {
     /// Where the registry document is.
-    pub fn document(&self, token: Option<&str>) -> Result<Location, SourceError> {
+    fn document(&self, token: Option<&str>) -> Result<Location, SourceError>;
+    /// A file inside the source's repository or folder; for a `url` source, an absolute URL as given.
+    fn file(&self, path_or_url: &str, token: Option<&str>) -> Result<Location, SourceError>;
+    /// The archive of the source's repository at its ref, for a skill pack kept in the same repository.
+    fn archive(&self, token: Option<&str>) -> Result<Location, SourceError>;
+}
+
+impl Locate for RegistrySource {
+    fn document(&self, token: Option<&str>) -> Result<Location, SourceError> {
         match self.source {
             SourceKind::Url => Ok(Location::Http {
                 url: self.url.trim().to_owned(),
                 headers: bearer(token),
             }),
-            SourceKind::Folder => Ok(Location::File(Path::new(self.url.trim()).join(self.document_path()))),
-            SourceKind::Github | SourceKind::AzureDevops => self.repo_file(self.document_path(), token),
+            SourceKind::Folder => Ok(Location::File(Path::new(self.url.trim()).join(document_path(self)))),
+            SourceKind::Github | SourceKind::AzureDevops => repo_file(self, document_path(self), token),
         }
     }
 
-    /// A file inside the source's repository or folder; for a `url` source, an absolute URL as given.
-    pub fn file(&self, path_or_url: &str, token: Option<&str>) -> Result<Location, SourceError> {
+    fn file(&self, path_or_url: &str, token: Option<&str>) -> Result<Location, SourceError> {
         match self.source {
             SourceKind::Url => Ok(Location::Http {
                 url: path_or_url.to_owned(),
@@ -223,19 +112,18 @@ impl RegistrySource {
                     return Ok(Location::Http {
                         url: path_or_url.to_owned(),
                         headers: if same_host(&self.url, path_or_url) {
-                            self.repo_headers(token)
+                            repo_headers(self, token)
                         } else {
                             Vec::new()
                         },
                     });
                 }
-                self.repo_file(path_or_url, token)
+                repo_file(self, path_or_url, token)
             }
         }
     }
 
-    /// The archive of the source's repository at its ref, for a skill pack kept in the same repository.
-    pub fn archive(&self, token: Option<&str>) -> Result<Location, SourceError> {
+    fn archive(&self, token: Option<&str>) -> Result<Location, SourceError> {
         match self.source {
             SourceKind::Github => {
                 let repo = github_repo(&self.url).ok_or(SourceError::InvalidGithubUrl)?;
@@ -249,12 +137,12 @@ impl RegistrySource {
                         "https://api.github.com/repos/{}/{}/tarball/{ref}",
                         repo.owner, repo.name
                     ),
-                    headers: self.repo_headers(token),
+                    headers: repo_headers(self, token),
                 })
             }
             SourceKind::AzureDevops => {
                 let repo = azure_repo(&self.url).ok_or(SourceError::InvalidAzureUrl)?;
-                let version = self.azure_version();
+                let version = azure_version(self);
                 Ok(Location::Http {
                     url: format!(
                         "https://{}/{}/{}/_apis/git/repositories/{}/items?path=/&$format=zip&download=true{version}&api-version=7.1",
@@ -263,73 +151,81 @@ impl RegistrySource {
                         repo.project.unwrap_or_default(),
                         repo.name
                     ),
-                    headers: self.repo_headers(token),
+                    headers: repo_headers(self, token),
                 })
             }
             _ => Err(SourceError::NotRepository),
         }
     }
+}
 
-    fn repo_file(&self, path: &str, token: Option<&str>) -> Result<Location, SourceError> {
-        let path = path.trim_start_matches('/');
-        match self.source {
-            SourceKind::Github => {
-                let repo = github_repo(&self.url).ok_or(SourceError::InvalidGithubUrl)?;
-                let r#ref = if self.r#ref.is_empty() {
-                    "HEAD".to_owned()
-                } else {
-                    self.r#ref.clone()
-                };
-                // The contents API with the raw media type serves private files with a token and public ones without.
-                let url = format!(
-                    "https://api.github.com/repos/{}/{}/contents/{path}?ref={ref}",
-                    repo.owner, repo.name
-                );
-                let mut headers = self.repo_headers(token);
-                headers.push(("accept".into(), "application/vnd.github.raw+json".into()));
-                Ok(Location::Http { url, headers })
-            }
-            SourceKind::AzureDevops => {
-                let repo = azure_repo(&self.url).ok_or(SourceError::InvalidAzureUrl)?;
-                let version = self.azure_version();
-                let url = format!(
-                    "https://{}/{}/{}/_apis/git/repositories/{}/items?path=/{path}&download=true{version}&api-version=7.1",
-                    repo.host,
-                    repo.owner,
-                    repo.project.unwrap_or_default(),
-                    repo.name
-                );
-                Ok(Location::Http {
-                    url,
-                    headers: self.repo_headers(token),
-                })
-            }
-            _ => unreachable!("repo_file is only called for repository sources"),
-        }
+fn document_path(source: &RegistrySource) -> &str {
+    if source.path.trim().is_empty() {
+        "registry.json"
+    } else {
+        source.path.trim().trim_start_matches('/')
     }
+}
 
-    fn azure_version(&self) -> String {
-        if self.r#ref.is_empty() {
-            String::new()
-        } else {
-            format!("&versionDescriptor.version={}", self.r#ref)
+fn repo_file(source: &RegistrySource, path: &str, token: Option<&str>) -> Result<Location, SourceError> {
+    let path = path.trim_start_matches('/');
+    match source.source {
+        SourceKind::Github => {
+            let repo = github_repo(&source.url).ok_or(SourceError::InvalidGithubUrl)?;
+            let r#ref = if source.r#ref.is_empty() {
+                "HEAD".to_owned()
+            } else {
+                source.r#ref.clone()
+            };
+            // The contents API with the raw media type serves private files with a token and public ones without.
+            let url = format!(
+                "https://api.github.com/repos/{}/{}/contents/{path}?ref={ref}",
+                repo.owner, repo.name
+            );
+            let mut headers = repo_headers(source, token);
+            headers.push(("accept".into(), "application/vnd.github.raw+json".into()));
+            Ok(Location::Http { url, headers })
         }
+        SourceKind::AzureDevops => {
+            let repo = azure_repo(&source.url).ok_or(SourceError::InvalidAzureUrl)?;
+            let version = azure_version(source);
+            let url = format!(
+                "https://{}/{}/{}/_apis/git/repositories/{}/items?path=/{path}&download=true{version}&api-version=7.1",
+                repo.host,
+                repo.owner,
+                repo.project.unwrap_or_default(),
+                repo.name
+            );
+            Ok(Location::Http {
+                url,
+                headers: repo_headers(source, token),
+            })
+        }
+        _ => unreachable!("repo_file is only called for repository sources"),
     }
+}
 
-    /// GitHub takes a bearer token; Azure DevOps takes a PAT as basic auth with an empty user.
-    fn repo_headers(&self, token: Option<&str>) -> Vec<(String, String)> {
-        use base64::Engine;
+fn azure_version(source: &RegistrySource) -> String {
+    if source.r#ref.is_empty() {
+        String::new()
+    } else {
+        format!("&versionDescriptor.version={}", source.r#ref)
+    }
+}
 
-        match (self.source, token) {
-            (SourceKind::AzureDevops, Some(token)) => {
-                let credentials = format!(":{token}");
-                let encoded = base64::engine::general_purpose::STANDARD.encode(credentials);
+/// GitHub takes a bearer token; Azure DevOps takes a PAT as basic auth with an empty user.
+fn repo_headers(source: &RegistrySource, token: Option<&str>) -> Vec<(String, String)> {
+    use base64::Engine;
 
-                vec![("authorization".into(), format!("Basic {encoded}"))]
-            }
-            (_, Some(token)) => vec![("authorization".into(), format!("Bearer {token}"))],
-            (_, None) => Vec::new(),
+    match (source.source, token) {
+        (SourceKind::AzureDevops, Some(token)) => {
+            let credentials = format!(":{token}");
+            let encoded = base64::engine::general_purpose::STANDARD.encode(credentials);
+
+            vec![("authorization".into(), format!("Basic {encoded}"))]
         }
+        (_, Some(token)) => vec![("authorization".into(), format!("Bearer {token}"))],
+        (_, None) => Vec::new(),
     }
 }
 

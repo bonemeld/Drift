@@ -7,9 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 pub use drift_types::turn::Prompt;
 
@@ -62,6 +60,7 @@ mod steps;
 pub mod warming;
 
 pub(super) use calls::{read_only_reason, read_only_refusal};
+pub use drift_types::turn::Receipt;
 use hooks::{AfterTool, BeforeTool};
 #[cfg(test)]
 use limits::waits;
@@ -87,13 +86,6 @@ const MAX_REQUESTED_WAIT: Duration = Duration::from_secs(10 * 60);
 pub const OUTPUT_LIMIT_ENDING: &str = "The reply stopped at the output limit";
 /// A finished reply's `error` when the provider's safety filter ended it, so it never ends in silence.
 pub const REFUSED_ENDING: &str = "The provider's safety filter ended the reply.";
-
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Receipt {
-    pub session: Session,
-    pub message: Message,
-}
 
 #[derive(Debug, PartialEq)]
 pub enum TurnError {

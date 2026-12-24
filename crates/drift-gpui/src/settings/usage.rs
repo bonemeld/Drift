@@ -1,6 +1,6 @@
 //! Usage: the plan limits of every linked provider that reports them, one block per account when it has several.
 
-use drift_engine::api::providers::ProviderStatus;
+use drift_types::api::providers::ProviderStatus;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, svg,

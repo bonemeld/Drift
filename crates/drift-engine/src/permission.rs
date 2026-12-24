@@ -8,60 +8,20 @@ mod policy;
 mod tests;
 
 pub use grants::Grant;
-pub use policy::{Compiled, Decision, Policies, Policy, Rule};
+pub use policy::{Compiled, Decision, Policies, Policy, Rule, problem};
 
 use crate::event::{Event, Hub};
 use crate::id;
 use crate::tool::Ask;
+pub use drift_types::permission::{Reply, ReplyBody, Request};
 use grants::{always_grants, grants_for};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 /// How far up a chain of subagents approvals are looked for; delegation is one level deep today.
 const MAX_LINEAGE: usize = 4;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-#[schema(as = PermissionRequest)]
-pub struct Request {
-    pub id: String,
-    pub session_id: String,
-    pub message_id: String,
-    pub call_id: String,
-    pub tool: String,
-    #[serde(flatten)]
-    pub ask: Ask,
-    pub created_at: i64,
-    /// What answering "always" would allow from now on, for the client to show before it is chosen.
-    #[serde(default)]
-    pub always: Vec<Grant>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Reply {
-    Once,
-    /// Allow this and matching calls in this workspace from now on, in every session; `pattern` widens the match.
-    Always,
-    /// Refuse this call; the turn goes on, and the model hears `message` if there is one.
-    Deny,
-    /// Refuse this call and end the turn.
-    Stop,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct ReplyBody {
-    pub reply: Reply,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pattern: Option<String>,
-    /// What the user wants the model told when refusing.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-}
 
 /// Writes a workspace's "always" grants, all of them, when one is added.
 pub type GrantSaver = Box<dyn Fn(&str, &[Grant]) + Send + Sync>;

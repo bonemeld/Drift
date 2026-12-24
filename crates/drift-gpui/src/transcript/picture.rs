@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use drift_engine::api::images::BlobImage;
+use drift_types::api::BlobImage;
 use drift_types::session::ToolStatus;
 use gpui_kit::{
     AnyElement, Div, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,

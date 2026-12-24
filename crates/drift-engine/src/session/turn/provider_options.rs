@@ -2,35 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use crate::Engine;
+pub use drift_types::turn::{HOUR_CACHE_PROVIDERS, ProviderOptions};
 
 pub const PROVIDER_OPTIONS_KEY: &str = "providerOptions";
-
-/// The routes that cache Claude for an hour when asked, at twice the write price: Anthropic's API by key, Bedrock,
-/// Vertex and OpenRouter. A Claude subscription caches for an hour whatever its option says.
-pub const HOUR_CACHE_PROVIDERS: [&str; 5] = [
-    "anthropic",
-    "amazon-bedrock",
-    "google-vertex-anthropic",
-    "google-vertex",
-    "openrouter",
-];
 
 /// Whether a route keeps this model's cache for an hour when asked: only Claude does, so Gemini on Vertex or GPT,
 /// DeepSeek and Qwen through OpenRouter keep their own lifetimes and are never sent an hour's breakpoint.
 pub fn caches_for_an_hour(provider: &str, model: &str) -> bool {
     HOUR_CACHE_PROVIDERS.contains(&provider) && model.contains("claude")
-}
-
-/// One provider's options, all off by default.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ProviderOptions {
-    /// Requests keep their prompt cache for an hour instead of five minutes; only on [`HOUR_CACHE_PROVIDERS`].
-    pub hour_cache: bool,
 }
 
 impl Engine {

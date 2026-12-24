@@ -3,24 +3,12 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use serde::Deserialize;
 
 use super::error::ApiError;
 use crate::Engine;
-use crate::voice::{LocalVoice, Speech, SpeechVoice, SpokenAudio, Transcription, VoiceError, VoiceProvider};
-
-/// Settings > Voice: the cloud providers and which have a key, shown by its last characters.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct VoiceState {
-    pub providers: Vec<VoiceProvider>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct Transcript {
-    pub text: String,
-}
+use crate::voice::{LocalVoice, Speech, SpeechVoice, SpokenAudio, Transcription, VoiceError};
+pub use drift_types::api::{Transcript, VoiceKey, VoiceState};
 
 impl From<VoiceError> for ApiError {
     fn from(error: VoiceError) -> Self {
@@ -42,12 +30,6 @@ fn state(engine: &Engine) -> Json<VoiceState> {
 #[utoipa::path(get, path = "/voice", operation_id = "getVoice", responses((status = 200, body = VoiceState)))]
 pub(super) async fn get(State(engine): State<Arc<Engine>>) -> Json<VoiceState> {
     state(&engine)
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct VoiceKey {
-    pub provider: String,
-    pub key: String,
 }
 
 /// Saves a provider's key in the credential store, replacing the one it had.

@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::future::Future;
 
-use drift_engine::api::lsp::{LspEnabled, LspServer};
-use drift_engine::lsp::{LspSource, LspState, LspStatus};
+use drift_types::api::{LspEnabled, LspServer};
+use drift_types::lsp::{LspSource, LspState, LspStatus};
 use gpui_kit::{
     AnyElement, Context, Hsla, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
 };

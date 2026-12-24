@@ -9,7 +9,9 @@ use rmcp::service::{ClientLifecycleMode, ClientServiceExt};
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 
-use super::{Client, DriftClient, Era, Error, Failure, Listing, Live, PROBE_WAIT, STEP_LIMIT, ServerConfig, Transport};
+use super::{
+    Client, DriftClient, Era, Error, Failure, Listing, Live, PROBE_WAIT, STEP_LIMIT, ServerConfig, transport_of,
+};
 use super::{lifecycle, oauth, sse};
 use crate::platform::process::Tree;
 
@@ -54,7 +56,7 @@ pub(super) async fn open(
     Ok(Live {
         service,
         era,
-        transport: Transport::of(config),
+        transport: transport_of(config),
         listing: Mutex::new(Listing::new(tools, ttl)),
         instructions,
         prompts,

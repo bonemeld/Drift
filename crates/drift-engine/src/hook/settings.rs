@@ -1,111 +1,46 @@
 //! The settings a plugin declares (the `configurable` world): the form Settings draws, the defaults its config
 //! falls back to, and the check a saved config must pass.
 
-use serde::{Deserialize, Serialize};
+pub use drift_types::plugin::{Choice, Pair, Setting, SettingKind};
 use serde_json::{Map, Value};
-use utoipa::ToSchema;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Setting {
-    /// Where its value lives in the plugin's config object.
-    pub key: String,
-    pub label: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
-    pub kind: SettingKind,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum SettingKind {
-    Text {
-        default: String,
-        placeholder: String,
-        multiline: bool,
-        secret: bool,
-    },
-    Number {
-        default: Option<f64>,
-        min: Option<f64>,
-        max: Option<f64>,
-        integer: bool,
-    },
-    Toggle {
-        default: bool,
-    },
-    Choice {
-        default: String,
-        choices: Vec<Choice>,
-    },
-    /// A list of strings, a row each.
-    Items {
-        default: Vec<String>,
-        placeholder: String,
-        secret: bool,
-    },
-    /// An object of strings, a row of two fields each.
-    #[serde(rename_all = "camelCase")]
-    Pairs {
-        default: Vec<Pair>,
-        key_label: String,
-        value_label: String,
-        secret_keys: bool,
-        secret_values: bool,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct Choice {
-    pub value: String,
-    pub label: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct Pair {
-    pub key: String,
-    pub value: String,
-}
-
-impl SettingKind {
-    /// The value an unset setting has; a number with no default has none.
-    fn default_value(&self) -> Option<Value> {
-        match self {
-            Self::Text { default, .. } | Self::Choice { default, .. } => Some(Value::from(default.as_str())),
-            Self::Number { default, .. } => default.map(Value::from),
-            Self::Toggle { default } => Some(Value::Bool(*default)),
-            Self::Items { default, .. } => Some(Value::from(default.clone())),
-            Self::Pairs { default, .. } => Some(Value::Object(
-                default
-                    .iter()
-                    .map(|pair| (pair.key.clone(), Value::from(pair.value.as_str())))
-                    .collect(),
-            )),
-        }
+/// The value an unset setting has; a number with no default has none.
+fn default_value(kind: &SettingKind) -> Option<Value> {
+    match kind {
+        SettingKind::Text { default, .. } | SettingKind::Choice { default, .. } => Some(Value::from(default.as_str())),
+        SettingKind::Number { default, .. } => default.map(Value::from),
+        SettingKind::Toggle { default } => Some(Value::Bool(*default)),
+        SettingKind::Items { default, .. } => Some(Value::from(default.clone())),
+        SettingKind::Pairs { default, .. } => Some(Value::Object(
+            default
+                .iter()
+                .map(|pair| (pair.key.clone(), Value::from(pair.value.as_str())))
+                .collect(),
+        )),
     }
+}
 
-    /// Why `value` cannot be this setting's, if it cannot.
-    fn problem(&self, value: &Value) -> Option<String> {
-        match self {
-            Self::Text { .. } => (!value.is_string()).then(|| "is text".into()),
-            Self::Toggle { .. } => (!value.is_boolean()).then(|| "is on or off".into()),
-            Self::Number { min, max, integer, .. } => number_problem(value, *min, *max, *integer),
-            Self::Choice { choices, .. } => {
-                let known = choices
-                    .iter()
-                    .any(|choice| value.as_str() == Some(choice.value.as_str()));
-                (!known).then(|| "is one of the choices offered".into())
-            }
-            Self::Items { .. } => {
-                let strings = value.as_array().is_some_and(|items| items.iter().all(Value::is_string));
-                (!strings).then(|| "is a list of text".into())
-            }
-            Self::Pairs { .. } => {
-                let strings = value
-                    .as_object()
-                    .is_some_and(|pairs| pairs.values().all(Value::is_string));
-                (!strings).then(|| "is pairs of text".into())
-            }
+/// Why `value` cannot be this setting's, if it cannot.
+fn problem_with(kind: &SettingKind, value: &Value) -> Option<String> {
+    match kind {
+        SettingKind::Text { .. } => (!value.is_string()).then(|| "is text".into()),
+        SettingKind::Toggle { .. } => (!value.is_boolean()).then(|| "is on or off".into()),
+        SettingKind::Number { min, max, integer, .. } => number_problem(value, *min, *max, *integer),
+        SettingKind::Choice { choices, .. } => {
+            let known = choices
+                .iter()
+                .any(|choice| value.as_str() == Some(choice.value.as_str()));
+            (!known).then(|| "is one of the choices offered".into())
+        }
+        SettingKind::Items { .. } => {
+            let strings = value.as_array().is_some_and(|items| items.iter().all(Value::is_string));
+            (!strings).then(|| "is a list of text".into())
+        }
+        SettingKind::Pairs { .. } => {
+            let strings = value
+                .as_object()
+                .is_some_and(|pairs| pairs.values().all(Value::is_string));
+            (!strings).then(|| "is pairs of text".into())
         }
     }
 }
@@ -131,11 +66,7 @@ fn number_problem(value: &Value, min: Option<f64>, max: Option<f64>, integer: bo
 pub fn with_defaults(settings: &[Setting], config: &Value) -> Value {
     let mut filled = config.as_object().cloned().unwrap_or_default();
     for setting in settings {
-        if let Some(default) = setting
-            .kind
-            .default_value()
-            .filter(|_| !filled.contains_key(&setting.key))
-        {
+        if let Some(default) = default_value(&setting.kind).filter(|_| !filled.contains_key(&setting.key)) {
             filled.insert(setting.key.clone(), default);
         }
     }
@@ -151,7 +82,7 @@ pub fn problem(settings: &[Setting], config: &Value) -> Option<String> {
 
     settings.iter().find_map(|setting| {
         let value = values.get(&setting.key)?;
-        let problem = setting.kind.problem(value)?;
+        let problem = problem_with(&setting.kind, value)?;
         Some(format!("{} {problem}", setting.label))
     })
 }

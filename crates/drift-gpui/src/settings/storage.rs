@@ -2,7 +2,7 @@
 
 use std::future::Future;
 
-use drift_engine::storage::Storage;
+use drift_types::storage::Storage;
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, div, relative,

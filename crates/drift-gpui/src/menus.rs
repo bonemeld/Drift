@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use drift_engine::api::workspaces::WorkspacePatch;
-use drift_engine::session::backup::Backup;
+use drift_types::api::WorkspacePatch;
+use drift_types::session::backup::Backup;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};

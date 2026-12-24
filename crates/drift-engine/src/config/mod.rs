@@ -247,7 +247,7 @@ impl Config {
         for command in self.commands.iter_mut().filter(|command| command.server.is_none()) {
             let referenced = arguments::referenced_skill(&command.template);
             if let Some(skill) = referenced.and_then(|name| self.skills.iter().find(|skill| skill.name == name)) {
-                command.document(skill);
+                command::document(command, skill);
             }
         }
 
@@ -262,7 +262,7 @@ impl Config {
                 skill.instructions.clone(),
             );
             command.skill = Some(skill.name.clone());
-            command.document(skill);
+            command::document(&mut command, skill);
             self.commands.push(command);
         }
     }

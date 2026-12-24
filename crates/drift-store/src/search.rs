@@ -4,11 +4,10 @@
 //! looked up in the index of [`super::spoken`].
 
 use rusqlite::{Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::Store;
 use super::spoken::runs;
+pub use drift_types::workspace::SearchHit;
 
 /// Conversations returned for each kind of match.
 const MAX_RESULTS: usize = 40;
@@ -22,21 +21,6 @@ const CATCH_UP: usize = 5;
 const EXCERPT_RADIUS: usize = 70;
 const MIN_QUERY_CHARS: usize = 2;
 const MAX_QUERY_CHARS: usize = 200;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchHit {
-    pub session_id: String,
-    pub workspace_id: String,
-    pub title: String,
-    pub updated_at: i64,
-    pub archived: bool,
-    /// For a match in the text: the message it is in, and one line around it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub excerpt: Option<String>,
-}
 
 /// Escapes the wildcards `LIKE` would read, so a query matches as typed.
 fn escape_like(query: &str) -> String {

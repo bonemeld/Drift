@@ -1,8 +1,7 @@
 //! A tool call as its row shows it: what it was given, what it recorded, and the title and subtitle the web
 //! app's `src/ui/tool-labels.ts` words for it.
 
-use drift_engine::session::types::{Part, ToolStatus};
-use drift_types::session::{MetadataFile, ToolFileChange, ToolMetadata};
+use drift_types::session::{MetadataFile, Part, ToolFileChange, ToolMetadata, ToolStatus};
 use serde_json::Value;
 
 use crate::i18n::{t, t_with};

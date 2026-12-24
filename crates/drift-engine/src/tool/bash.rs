@@ -80,7 +80,7 @@ impl Tool for Bash {
 
     fn ask(&self, context: &Context, input: &Value) -> Option<Ask> {
         let command = input["command"].as_str()?;
-        let mut ask = Ask::shell(
+        let mut ask = crate::tool::shell_ask(
             self.dialect(),
             command,
             input["description"].as_str().unwrap_or(command),

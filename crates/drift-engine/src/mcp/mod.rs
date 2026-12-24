@@ -25,9 +25,7 @@ use std::time::{Duration, Instant};
 use rmcp::RoleClient;
 use rmcp::model::ProtocolVersion;
 use rmcp::service::RunningService;
-use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 use crate::platform::process::Tree;
 use crate::store::Store;
@@ -37,6 +35,7 @@ use client::lifecycle;
 use connect::attempts;
 pub(crate) use tool::{Given, wire_names};
 
+pub use drift_types::mcp::server::{ServerStatus, State, ToolInfo, Transport};
 pub use drift_types::mcp::{Era, OAuthClient, ServerConfig, ServerRow, WorkspaceChoice};
 pub use error::Error;
 pub use oauth::{SignInError, forget as forget_sign_in, forget_if_moved, move_sign_in};
@@ -82,57 +81,11 @@ fn unreadable(name: String) -> ServerStatus {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum State {
-    Disabled,
-    Disconnected,
-    Connecting,
-    Connected,
-    Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ServerStatus {
-    #[serde(flatten)]
-    pub server: ServerView,
-    pub state: State,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub tools: Vec<ToolInfo>,
-    /// How the engine talks to it.
-    pub transport: Transport,
-    /// The MCP protocol version the server agreed to; absent until connected.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub protocol: Option<String>,
-    /// Whether that version is stateless (2026-07-28 on) or the legacy handshake; absent until connected.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub era: Option<Era>,
-    /// The server refused to connect until the user signs in (`POST /mcp/{name}/signin`).
-    pub needs_sign_in: bool,
-    /// A sign-in is kept for it (`DELETE /mcp/{name}/signin` forgets it).
-    pub signed_in: bool,
-    /// Its saved definition does not parse in this build: it can only be saved again or removed.
-    pub unreadable: bool,
-}
-
-/// The wire a server is spoken to over; a stateless transport will join these.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Transport {
-    Stdio,
-    StreamableHttp,
-    Sse,
-}
-
-impl Transport {
-    fn of(config: &ServerConfig) -> Self {
-        match config {
-            ServerConfig::Stdio { .. } => Self::Stdio,
-            ServerConfig::Http { .. } => Self::StreamableHttp,
-            ServerConfig::Sse { .. } => Self::Sse,
-        }
+fn transport_of(config: &ServerConfig) -> Transport {
+    match config {
+        ServerConfig::Stdio { .. } => Transport::Stdio,
+        ServerConfig::Http { .. } => Transport::StreamableHttp,
+        ServerConfig::Sse { .. } => Transport::Sse,
     }
 }
 
@@ -163,13 +116,6 @@ struct DriftClient {
 }
 
 type Client = RunningService<RoleClient, DriftClient>;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct ToolInfo {
-    pub name: String,
-    pub description: String,
-    pub read_only: bool,
-}
 
 struct Live {
     service: Client,

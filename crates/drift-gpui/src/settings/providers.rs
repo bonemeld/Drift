@@ -1,7 +1,7 @@
 //! Providers: every provider in the catalog, a maker's routes together under one row, connected ones first; a row
 //! opens to connect it, sign in, or manage its accounts.
 
-use drift_engine::api::providers::ProviderStatus;
+use drift_types::api::providers::ProviderStatus;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,

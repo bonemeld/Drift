@@ -51,6 +51,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{name}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces what is changed on agent `name`, over whatever defines it, from its next turn on. */
+        put: operations["saveAgentOverride"];
+        post?: never;
+        /** Puts agent `name` back to its definition. */
+        delete: operations["resetAgentOverride"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What Settings changed on each agent, by name: `prompt`, `model`, `tools`, `permissions` and `variant`. */
+        get: operations["listAgentOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/blobs/{hash}": {
         parameters: {
             query?: never;
@@ -530,6 +565,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A logo a registry names, at a public https address; the engine fetches it so the UI never does. */
+        get: operations["getPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins": {
         parameters: {
             query?: never;
@@ -813,6 +865,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan usage, one entry per account in use order; null when the provider, or every sign-in it has, reports no plan. */
+        get: operations["providerUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/questions": {
         parameters: {
             query?: never;
@@ -906,6 +975,77 @@ export interface paths {
         };
         /** A source's registry document, read by the engine with the source's token and trust settings. */
         get: operations["fetchRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/registries/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Servers to install: what the user's own registries list, then GitHub's most popular. */
+        get: operations["mcpDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/registries/mcp/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a public registry finds; the official one is slow, so each is asked on its own. */
+        get: operations["searchMcpDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/registries/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the user's plugin sources and Drift's own registry offer, with whichever could not be read. */
+        get: operations["pluginRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversations whose title holds the query, ranked, then those whose text does, newest first, each with the
+         *     message that matched. Subagents' conversations are reached through their parent and left out.
+         */
+        get: operations["searchSessions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1463,6 +1603,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storage/clean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes undo history, images and shell output nothing needs, as Drift does every few hours, and says what is left. */
+        post: operations["cleanStorage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storage/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the database's free pages back to the disk, and says what is left. */
+        post: operations["compactStorage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks/{id}": {
         parameters: {
             query?: never;
@@ -1546,6 +1736,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/voice/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transcription on this computer: whether it can, its models, and the one being downloaded. */
+        get: operations["localVoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/voice/local/{model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts downloading a speech model. */
+        post: operations["downloadVoiceModel"];
+        /** Stops a speech model's download, or deletes the model. */
+        delete: operations["removeVoiceModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/voice/speak": {
         parameters: {
             query?: never;
@@ -1572,7 +1797,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Transcribes one dictated phrase with the cloud provider named; a failure names why and tries no other. */
+        /** Transcribes one dictated phrase with the provider named, `local` being this computer; a failure names why and tries no other. */
         post: operations["transcribeSpeech"];
         delete?: never;
         options?: never;
@@ -1666,6 +1891,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Takes a workspace off the sidebar; its conversations are purged seven days on unless its folder is added again. */
+        delete: operations["removeWorkspace"];
+        options?: never;
+        head?: never;
+        /**
+         * Renames a workspace, sets its icon, or points it at another folder: a folder another workspace holds brings
+         *     that one's conversations along and drops it.
+         */
+        patch: operations["editWorkspace"];
         trace?: never;
     };
     "/workspaces/{id}/browser": {
@@ -1830,6 +2076,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspaces taken off the sidebar whose conversations are not yet purged, most recently removed first; adding
+         *     one's folder again brings it back.
+         */
+        get: operations["listRemovedWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1848,6 +2114,12 @@ export interface components {
         AccountOrderBody: {
             /** @description Every account id, first used first. */
             order: string[];
+        };
+        /** @description One account's plan usage; `usage` is `None` when its request failed, so the UI keeps what it last showed. */
+        AccountUsage: {
+            key: string;
+            label?: string | null;
+            usage?: components["schemas"]["ProviderUsage"] | null;
         };
         Agent: {
             /** @description Front matter `background: true|false`: how a `task` for this agent runs when the call does not say. */
@@ -1890,6 +2162,14 @@ export interface components {
         ApiKeyBody: {
             key: string;
         };
+        Argument: components["schemas"]["Input"] & {
+            isRepeated?: boolean;
+            name?: string;
+            type: components["schemas"]["ArgumentKind"];
+            valueHint?: string;
+        };
+        /** @enum {string} */
+        ArgumentKind: "named" | "positional";
         AsideAnswer: {
             answer: string;
             /**
@@ -2048,6 +2328,29 @@ export interface components {
             source?: string | null;
             version: string;
         };
+        BundleContents: {
+            /** @default [] */
+            agents: components["schemas"]["RegistryPart"][];
+            /** @default [] */
+            commands: components["schemas"]["RegistryPart"][];
+            /**
+             * @description Claude Code hook events; listed, never run.
+             * @default []
+             */
+            hooks: string[];
+            /** @default [] */
+            programs: string[];
+            /** @default [] */
+            servers: components["schemas"]["BundledServer"][];
+            /** @default [] */
+            skills: components["schemas"]["RegistryPart"][];
+        };
+        /** @description An MCP server a bundle holds, how it is reached, and the `${NAME}` values it asks for. */
+        BundledServer: {
+            asks?: string[];
+            name: string;
+            type?: string;
+        };
         BundleEnabled: {
             enabled: boolean;
             id: string;
@@ -2168,6 +2471,16 @@ export interface components {
             /** @description `worktree.setup`: commands run in a new worktree, each asking like `bash`. */
             worktreeSetup?: string[];
         };
+        /** @description A value asked for before a plugin is installed. */
+        ConfigField: {
+            default?: unknown;
+            description?: string | null;
+            key: string;
+            label: string;
+            type: components["schemas"]["ConfigFieldKind"];
+        };
+        /** @enum {string} */
+        ConfigFieldKind: "string" | "list" | "boolean" | "number" | "json";
         Control: {
             instance: string;
             /** Format: int64 */
@@ -2235,6 +2548,49 @@ export interface components {
             defaultPrompt?: string | null;
             kind: string;
             message: string;
+        };
+        /** @description What can be shown before anything is searched for, with whichever registry could not be read. */
+        Directory: {
+            failures: components["schemas"]["RegistryFailure"][];
+            /** @description The user's own sources' first, then GitHub's most popular. */
+            servers: components["schemas"]["DirectoryServer"][];
+        };
+        /** @description One server a registry lists. */
+        DirectoryServer: {
+            /** @default  */
+            description: string;
+            /** @default null */
+            image: string | null;
+            /**
+             * @description `publisher.domain/server`, unique in its registry.
+             * @default
+             */
+            name: string;
+            /** @default [] */
+            packages: components["schemas"]["Package"][];
+            /** @default  */
+            publisher: string;
+            /** @default [] */
+            remotes: components["schemas"]["Remote"][];
+            /** @default null */
+            repository: string | null;
+            /**
+             * @description The user's source that lists it; none for a public registry.
+             * @default null
+             */
+            sourceName: string | null;
+            /**
+             * Format: int64
+             * @description Stars on GitHub, when its repository is known there.
+             * @default 0
+             */
+            stars: number;
+            /** @default  */
+            title: string;
+            /** @default [] */
+            topics: string[];
+            /** @default null */
+            website: string | null;
         };
         /** @description An agent a file turned off with `disable: true`, and which file did. */
         DisabledAgent: {
@@ -2307,6 +2663,12 @@ export interface components {
              */
             shellHandoff?: boolean | null;
             /**
+             * Format: int64
+             * @description How long a shell command may run when the model does not say, in milliseconds: a minute to a day, or 0 for no
+             *     limit. Left out of a PUT, it stays as it is.
+             */
+            shellTimeoutMs?: number | null;
+            /**
              * @description A subagent may wait on its background command with `wake`, giving up its slot until the command ends; only
              *     while background processes are on. Left out of a PUT, it stays as it is.
              */
@@ -2346,6 +2708,8 @@ export interface components {
             resumeTurns?: boolean | null;
             retryRefusals?: boolean | null;
             shellHandoff?: boolean | null;
+            /** Format: int64 */
+            shellTimeoutMs?: number | null;
             subagentWake?: boolean | null;
             taskTagLimits?: {
                 [key: string]: number;
@@ -2383,6 +2747,14 @@ export interface components {
             /** @enum {string} */
             type: "workspace.created";
             workspace: components["schemas"]["Workspace"];
+        } | {
+            /** @enum {string} */
+            type: "workspace.updated";
+            workspace: components["schemas"]["Workspace"];
+        } | {
+            /** @enum {string} */
+            type: "workspace.removed";
+            workspaceId: string;
         } | {
             session: components["schemas"]["Session"];
             /** @enum {string} */
@@ -2686,6 +3058,26 @@ export interface components {
             /** @enum {string} */
             type: "workspace.open";
         };
+        /** @description A value an entry gives, or asks for. */
+        Input: {
+            /** @default null */
+            default: string | null;
+            /** @default null */
+            description: string | null;
+            /** @default false */
+            isRequired: boolean;
+            /** @default false */
+            isSecret: boolean;
+            /** @default null */
+            value: string | null;
+            /**
+             * @description What the `{name}` placeholders in the value stand for.
+             * @default {}
+             */
+            variables: {
+                [key: string]: components["schemas"]["Input"];
+            };
+        };
         /** @description What a registry entry needs to be installed. */
         Install: {
             config?: unknown;
@@ -2806,6 +3198,12 @@ export interface components {
             spentUntil?: number | null;
             weekly?: components["schemas"]["Window"] | null;
         };
+        LocalModel: {
+            /** Format: int64 */
+            bytes: number;
+            id: string;
+            installed: boolean;
+        };
         /** @description A local server as the engine reaches it. */
         LocalServer: {
             /** @description Where the engine asks for its models. */
@@ -2826,6 +3224,17 @@ export interface components {
              * @description Absent or 0 for each model's full window.
              */
             contextLimit?: number | null;
+        };
+        /** @description Whether this computer can transcribe, how fast, and with which models. */
+        LocalVoice: {
+            /** @description It runs on the graphics card. */
+            accelerated: boolean;
+            download?: components["schemas"]["ModelDownload"] | null;
+            /** @description Why the last download ended without its model. */
+            failed?: string | null;
+            models: components["schemas"]["LocalModel"][];
+            /** @description The recognizer ships with this build. */
+            supported: boolean;
         };
         /** @description How `login` signs in. Values may hold `{user}`, `{password}` and `{domain}` from the named credential. */
         Login: {
@@ -2981,6 +3390,13 @@ export interface components {
             /** @description The reasoning level by variant name: absent keeps the conversation's, null asks for the model's default. */
             variant?: string | null;
         };
+        ModelDownload: {
+            model: string;
+            /** Format: int64 */
+            received: number;
+            /** Format: int64 */
+            total: number;
+        };
         /**
          * @description A faster, cheaper or deeper way to run a model (models.dev `experimental.modes`), listed as its own
          *     model `<id>-<mode>` as opencode lists it: the base model's id on the wire, with these fields and headers.
@@ -3028,6 +3444,10 @@ export interface components {
         Moved: {
             /** @description The session and the subagents that moved with it. */
             moved: string[];
+        };
+        /** @description An environment variable or a header. */
+        Named: components["schemas"]["Input"] & {
+            name: string;
         };
         NewAgent: {
             description?: string;
@@ -3094,6 +3514,20 @@ export interface components {
             /** @description The skills it brought, by folder name. */
             skills: string[];
             source?: string | null;
+        };
+        Package: {
+            environmentVariables?: components["schemas"]["Named"][];
+            identifier: string;
+            packageArguments?: components["schemas"]["Argument"][];
+            /** @description `npm`, `pypi` or `oci`; Drift cannot run others. */
+            registryType: string;
+            runtimeArguments?: components["schemas"]["Argument"][];
+            runtimeHint?: string;
+            transport: components["schemas"]["PackageTransport"];
+            version?: string;
+        };
+        PackageTransport: {
+            type: string;
         };
         PageRecord: {
             active: boolean;
@@ -3313,6 +3747,12 @@ export interface components {
             /** @description What it declares through the `configurable` world; Settings shows a form for them. */
             settings?: components["schemas"]["Setting"][];
         };
+        /** @enum {string} */
+        PluginKind: "wasm" | "skill" | "skills" | "bundle";
+        PluginRegistry: {
+            failures: components["schemas"]["RegistryFailure"][];
+            plugins: components["schemas"]["RegistryPlugin"][];
+        };
         /**
          * @description Whether the file's lines are listed, and why not.
          * @enum {string}
@@ -3440,6 +3880,11 @@ export interface components {
             };
             name: string;
         };
+        ProviderUsage: {
+            plan?: string | null;
+            status: components["schemas"]["UsageStatus"];
+            windows: components["schemas"]["UsageWindow"][];
+        };
         Purged: {
             /** @description Conversations deleted, subagents and archived ones included. */
             deleted: number;
@@ -3508,8 +3953,49 @@ export interface components {
             /** @description A model the provider suggests retrying on; Drift only offers it, never switches by itself. */
             model?: string | null;
         };
+        /** @description A registry, or one entry of it, that could not be read. */
+        RegistryFailure: {
+            error: string;
+            name: string;
+        };
         /** @enum {string} */
         RegistryKind: "plugins" | "mcp";
+        /** @description A skill, agent or command an entry holds. */
+        RegistryPart: {
+            description?: string;
+            name: string;
+        };
+        /** @description One thing a registry offers. */
+        RegistryPlugin: {
+            /** @description For skills and bundles: the archive, and the folders in it to keep. */
+            archive?: string;
+            author?: string;
+            category?: string;
+            config?: components["schemas"]["ConfigField"][];
+            contents?: components["schemas"]["BundleContents"] | null;
+            description?: string;
+            /** @description The component, its hash and its size in bytes. */
+            download?: string;
+            hooks?: string[];
+            id: string;
+            /** @description Its picture's https URL. */
+            image?: string | null;
+            kind?: components["schemas"]["PluginKind"];
+            name: string;
+            /** @description For a bundle: its folder inside the archive, and what that holds. */
+            path?: string;
+            sha256?: string;
+            /** Format: int64 */
+            size?: number;
+            skills?: components["schemas"]["RegistryPart"][];
+            /** @description Its page. */
+            source?: string;
+            /** @description The user's source that lists it; none for Drift's own. */
+            sourceId?: string | null;
+            sourceName?: string | null;
+            subdirs?: string[];
+            version?: string;
+        };
         /** @description A registry the user added. Secrets are not here: a token lives in the credential store under the source's id. */
         RegistrySource: {
             /** @description Plain http is refused unless the user says so for this source. */
@@ -3529,6 +4015,21 @@ export interface components {
             source?: components["schemas"]["SourceKind"];
             /** @description For `url`: the document. For `github` and `azure_devops`: the repository's web URL. For `folder`: the folder. */
             url: string;
+        };
+        Remote: {
+            headers?: components["schemas"]["Named"][];
+            type: components["schemas"]["RemoteKind"];
+            url: string;
+            variables?: {
+                [key: string]: components["schemas"]["Input"];
+            };
+        };
+        /** @enum {string} */
+        RemoteKind: "streamable-http" | "sse";
+        /** @description A workspace off the sidebar, kept with its conversations until the purge. */
+        RemovedWorkspace: components["schemas"]["Workspace"] & {
+            /** Format: int64 */
+            removedAt: number;
         };
         RenameBody: {
             to: string;
@@ -3641,6 +4142,17 @@ export interface components {
         };
         SavedValue: {
             value: string;
+        };
+        SearchHit: {
+            archived: boolean;
+            excerpt?: string | null;
+            /** @description For a match in the text: the message it is in, and one line around it. */
+            messageId?: string | null;
+            sessionId: string;
+            title: string;
+            /** Format: int64 */
+            updatedAt: number;
+            workspaceId: string;
         };
         SearchKey: {
             key: string;
@@ -3897,6 +4409,41 @@ export interface components {
         };
         /** @enum {string} */
         State: "disabled" | "disconnected" | "connecting" | "connected" | "failed";
+        /** @description Bytes, where they are, and how many threads they hold. */
+        Storage: {
+            /** Format: int64 */
+            archivedThreads: number;
+            /**
+             * Format: int64
+             * @description Free inside the database, reused before it grows; compacting gives it back to the disk.
+             */
+            free: number;
+            /**
+             * Format: int64
+             * @description What images take, estimated from a sample.
+             */
+            images: number;
+            /**
+             * Format: int64
+             * @description What messages take, estimated from a sample.
+             */
+            messages: number;
+            /** Format: int64 */
+            output: number;
+            /** @description The database's file. */
+            path: string;
+            /** Format: int64 */
+            subagentThreads: number;
+            /** Format: int64 */
+            threads: number;
+            /**
+             * Format: int64
+             * @description The database with its log, and the folders.
+             */
+            total: number;
+            /** Format: int64 */
+            undo: number;
+        };
         SubagentBody: {
             /** @description What was typed after `/subagent`: `[seq|async] [model] <prompt>`. */
             arguments?: string;
@@ -4084,7 +4631,7 @@ export interface components {
         Transcript: {
             text: string;
         };
-        /** @description One dictated phrase for a cloud provider. */
+        /** @description One dictated phrase for a provider, `local` being this computer. */
         Transcription: {
             /** @description 16 kHz mono 16-bit little-endian samples, base64. */
             audio: string;
@@ -4092,6 +4639,8 @@ export interface components {
             keyterms?: string[];
             /** @description An ISO 639-1 code; left out or `auto`, the provider detects the language. */
             language?: string | null;
+            /** @description The speech model this computer uses. */
+            model?: string | null;
             provider: string;
         };
         /**
@@ -4118,6 +4667,16 @@ export interface components {
             input: number;
             /** Format: int64 */
             output: number;
+        };
+        /** @enum {string} */
+        UsageStatus: "ok" | "expired" | "unsubscribed";
+        UsageWindow: {
+            kind: components["schemas"]["WindowKind"];
+            label?: string | null;
+            /** Format: int64 */
+            resetsAt?: number | null;
+            /** Format: double */
+            usedPercent: number;
         };
         /** @description One skill the user has, from a pack or their own folders. */
         UserSkill: {
@@ -4238,6 +4797,8 @@ export interface components {
             /** Format: double */
             usedPercent: number;
         };
+        /** @enum {string} */
+        WindowKind: "session" | "weekly" | "monthly" | "period";
         /** @description One file a worker changed, with the lines its calls added and removed. */
         WorkerEdit: {
             additions: number;
@@ -4261,6 +4822,13 @@ export interface components {
         WorkspaceChoice: {
             enabled: boolean;
             workspaceId: string;
+        };
+        /** @description What a workspace edit changes; a field left out stays as it is. */
+        WorkspacePatch: {
+            /** @description A `data:` image URL, or empty for the initials tile. */
+            icon?: string | null;
+            name?: string | null;
+            path?: string | null;
         };
     };
     responses: never;
@@ -4374,6 +4942,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    saveAgentOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resetAgentOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    listAgentOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -5300,6 +5947,33 @@ export interface operations {
             };
         };
     };
+    getPicture: {
+        parameters: {
+            query: {
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlobImage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPlugins: {
         parameters: {
             query?: never;
@@ -5854,6 +6528,33 @@ export interface operations {
             };
         };
     };
+    providerUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountUsage"][] | null;
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listQuestions: {
         parameters: {
             query?: never;
@@ -6038,6 +6739,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    mcpDirectory: {
+        parameters: {
+            query?: {
+                /** @description Reads every registry again rather than what was read in the last ten minutes. */
+                fresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Directory"];
+                };
+            };
+        };
+    };
+    searchMcpDirectory: {
+        parameters: {
+            query: {
+                query: string;
+                registry: "github" | "official";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryServer"][];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    pluginRegistry: {
+        parameters: {
+            query?: {
+                /** @description Reads every registry again rather than what was read in the last ten minutes. */
+                fresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginRegistry"];
+                };
+            };
+        };
+    };
+    searchSessions: {
+        parameters: {
+            query: {
+                query: string;
+                /** @description One workspace; left out, every workspace on the sidebar. */
+                workspace?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchHit"][];
                 };
             };
         };
@@ -7218,6 +8016,71 @@ export interface operations {
             };
         };
     };
+    getStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storage"];
+                };
+            };
+        };
+    };
+    cleanStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storage"];
+                };
+            };
+        };
+    };
+    compactStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storage"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getTask: {
         parameters: {
             query?: never;
@@ -7353,6 +8216,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VoiceState"];
+                };
+            };
+        };
+    };
+    localVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalVoice"];
+                };
+            };
+        };
+    };
+    downloadVoiceModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalVoice"];
+                };
+            };
+        };
+    };
+    removeVoiceModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalVoice"];
                 };
             };
         };
@@ -7593,6 +8517,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Workspace"];
                 };
+            };
+        };
+    };
+    removeWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    editWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspacePatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7899,6 +8879,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listRemovedWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedWorkspace"][];
+                };
             };
         };
     };

@@ -3,10 +3,10 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use drift_engine::api::providers::ProviderStatus;
-use drift_engine::config::{Agent, AgentKind};
-use drift_engine::llm::catalog::Model;
-use drift_engine::session::types::{ModelRef, Session};
+use drift_types::api::providers::ProviderStatus;
+use drift_types::catalog::Model;
+use drift_types::config::agent::{Agent, AgentKind};
+use drift_types::session::{ModelRef, Session};
 
 use crate::i18n::{t, t_with};
 use crate::picker::Item;

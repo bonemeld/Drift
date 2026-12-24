@@ -1,9 +1,9 @@
 //! A call's move from its row's header: a command or subagent the running turn waits for goes on in the background,
 //! and one the turn left there can be waited for again.
 
-use drift_engine::background::ProcessState;
-use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
+use drift_types::process::ProcessState;
 use drift_types::session::{Part, PartRow, ToolStatus};
+use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div,

@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-use super::sources::{Fetcher, Location, RegistryKind, RegistrySource};
+use super::sources::{Fetcher, Locate as _, Location, RegistryKind, RegistrySource};
 
 /// The most an archive may unpack to, so a small download cannot fill the disk.
 const MAX_UNPACKED_BYTES: u64 = 1024 * 1024 * 1024;

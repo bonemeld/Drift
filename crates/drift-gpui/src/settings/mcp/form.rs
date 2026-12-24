@@ -2,8 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use drift_engine::mcp::view::{OAuthInput, OAuthView};
-use drift_engine::mcp::{ServerConfigInput, ServerConfigView, ServerView};
+use drift_types::mcp::server::{OAuthInput, OAuthView, ServerConfigInput, ServerConfigView, ServerView};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {

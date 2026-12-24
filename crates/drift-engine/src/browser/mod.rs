@@ -21,14 +21,15 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use crate::Engine;
 use crate::event::Event;
 use crate::store::Workspace;
+pub use drift_types::browser::{
+    BrowserRecord, BrowserSettings, BrowserState, DialogRecord, Kind, PageRecord, Storage, Window,
+};
 use driver::{Driver, Spec};
 pub use input::{KeyInput, MouseInput};
+pub(crate) use project::Addresses;
 pub use project::BrowserProject;
 pub use view::PaneFile;
 pub(crate) use view::apply_inputs;
@@ -43,19 +44,6 @@ const IDLE_CHECK: Duration = Duration::from_secs(60);
 /// The longest a new browser waits for the conversation's last one to finish ending.
 const ENDING_WAIT: Duration = Duration::from_secs(15);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = BrowserKind)]
-pub enum Kind {
-    #[default]
-    Chrome,
-    Edge,
-    Firefox,
-    Camoufox,
-    /// Edge's Internet Explorer mode, for sites that need Trident.
-    Ie,
-}
-
 /// How an engine is driven.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Family {
@@ -67,122 +55,11 @@ pub(crate) enum Family {
     Ie,
 }
 
-/// Whether a conversation's profile is its own or its workspace's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = BrowserStorage)]
-pub enum Storage {
-    #[default]
-    Isolated,
-    Shared,
-}
-
-/// Headless, or a real window placed off-screen for sites that check how a page renders.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = BrowserWindow)]
-pub enum Window {
-    #[default]
-    Hidden,
-    Offscreen,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum BrowserState {
-    Running,
-    Stopped,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserSettings {
-    pub enabled: bool,
-    pub engine: Kind,
-    pub storage: Storage,
-    pub window: Window,
-}
-
-impl Default for BrowserSettings {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            engine: Kind::Chrome,
-            storage: Storage::Isolated,
-            window: Window::Hidden,
-        }
-    }
-}
-
-/// An alert, confirm or prompt waiting on a page; nothing else runs on it until it is answered.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DialogRecord {
-    pub kind: String,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_prompt: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PageRecord {
-    pub id: String,
-    pub url: String,
-    pub title: String,
-    pub active: bool,
-    /// Opened by a page (a popup or a link to a new tab), not by the agent.
-    pub popup: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dialog: Option<DialogRecord>,
-}
-
-/// A conversation's browser as the pane and the API show it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserRecord {
-    pub session_id: String,
-    pub engine: Kind,
-    pub storage: Storage,
-    pub window: Window,
-    pub state: BrowserState,
-    pub started_at: i64,
-    pub pages: Vec<PageRecord>,
-}
-
-impl Kind {
-    pub(crate) const ALL: [Kind; 5] = [Kind::Chrome, Kind::Edge, Kind::Firefox, Kind::Camoufox, Kind::Ie];
-
-    pub(crate) fn id(self) -> &'static str {
-        match self {
-            Self::Chrome => "chrome",
-            Self::Edge => "edge",
-            Self::Firefox => "firefox",
-            Self::Camoufox => "camoufox",
-            Self::Ie => "ie",
-        }
-    }
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Chrome => "Chrome",
-            Self::Edge => "Edge",
-            Self::Firefox => "Firefox",
-            Self::Camoufox => "Camoufox",
-            Self::Ie => "IE mode",
-        }
-    }
-
-    pub(crate) fn family(self) -> Family {
-        match self {
-            Self::Chrome | Self::Edge => Family::Chromium,
-            Self::Firefox | Self::Camoufox => Family::Gecko,
-            Self::Ie => Family::Ie,
-        }
-    }
-
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.id() == text)
+fn family(kind: Kind) -> Family {
+    match kind {
+        Kind::Chrome | Kind::Edge => Family::Chromium,
+        Kind::Firefox | Kind::Camoufox => Family::Gecko,
+        Kind::Ie => Family::Ie,
     }
 }
 
@@ -325,7 +202,7 @@ impl Engine {
             let running_kind = running.common().kind;
             // IE mode that follows a site list opens Chrome's and Edge's addresses itself, beside its IE mode tabs.
             let asked = self.asked_kind(session_id, &wanted, running_kind).filter(|asked| {
-                wanted.kind.is_some() || !(running.mixes_engines() && asked.family() == Family::Chromium)
+                wanted.kind.is_some() || !(running.mixes_engines() && family(*asked) == Family::Chromium)
             });
             let Some(asked) = asked else {
                 return Ok((running, notes));
@@ -342,7 +219,7 @@ impl Engine {
 
         let plan = self.plan_browser(session_id, wanted).await?;
         notes.extend(plan.notes);
-        let driver: Arc<dyn Driver> = match plan.spec.kind.family() {
+        let driver: Arc<dyn Driver> = match family(plan.spec.kind) {
             Family::Chromium => chromium::Chromium::start(self.me.clone(), plan.spec).await?,
             Family::Gecko => firefox::Firefox::start(self.me.clone(), plan.spec).await?,
             Family::Ie if plan.site_list => mixed::Mixed::start(self.me.clone(), plan.spec).await?,
@@ -368,7 +245,7 @@ impl Engine {
         }
         let (_, project) = self.browser_project(session_id);
         let mapped = wanted.url.and_then(|url| project.engine_for(url))?;
-        let stand_in = mapped.family() == Family::Chromium && running.family() == Family::Chromium;
+        let stand_in = family(mapped) == Family::Chromium && family(running) == Family::Chromium;
 
         (mapped != running && !stand_in).then_some(mapped)
     }
@@ -497,7 +374,7 @@ impl Engine {
             Ok(()) => return Ok(wanted),
             Err(missing) => missing,
         };
-        if wanted.family() != Family::Chromium {
+        if family(wanted) != Family::Chromium {
             return Err(missing);
         }
 
@@ -620,8 +497,8 @@ mod tests {
         for kind in Kind::ALL {
             assert_eq!(Kind::parse(kind.id()), Some(kind));
         }
-        assert_eq!(Kind::Ie.family(), Family::Ie);
-        assert_eq!(Kind::Camoufox.family(), Family::Gecko);
+        assert_eq!(family(Kind::Ie), Family::Ie);
+        assert_eq!(family(Kind::Camoufox), Family::Gecko);
     }
 
     #[test]

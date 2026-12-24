@@ -4,13 +4,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use similar::{ChangeTag, TextDiff};
-use utoipa::ToSchema;
 
 use super::revert::{Endpoint, is_prompt};
 use super::snapshot::plain_git;
 use crate::Engine;
+pub use drift_types::session::review::{FileStatus, GitSource, Preview, Review, ReviewCommit, ReviewFile, ReviewRefs};
 
 /// Either side past this size is listed without its lines.
 const MAX_DIFF_BYTES: usize = 1024 * 1024;
@@ -20,84 +19,6 @@ const DIFF_TIMEOUT: Duration = Duration::from_secs(2);
 const RECENT_COMMITS: &str = "50";
 /// Git's tree with nothing in it, the base of a repository without commits.
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
-#[derive(Debug, Default, Clone, Serialize, Deserialize, ToSchema)]
-pub struct Review {
-    pub files: Vec<ReviewFile>,
-    /// Changed files past the listed ones.
-    pub omitted: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct ReviewFile {
-    /// Relative to the workspace with `/` separators, or absolute for a file outside it.
-    pub path: String,
-    /// The file on this computer, to open it; none when where it lives is unknown.
-    pub location: Option<String>,
-    pub status: FileStatus,
-    pub additions: usize,
-    pub deletions: usize,
-    pub preview: Preview,
-    /// Both versions merged line by line, each line prefixed with ` `, `+` or `-`; empty unless `preview` is `lines`.
-    pub lines: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum FileStatus {
-    Added,
-    Deleted,
-    Modified,
-    /// Shown as it is, for a review of files rather than a change.
-    Unchanged,
-}
-
-/// Whether the file's lines are listed, and why not.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Preview {
-    Lines,
-    Binary,
-    Large,
-    /// Its recorded content is gone, as when the workspace that wrote it was removed.
-    Unavailable,
-}
-
-/// What a workspace review compares the working tree with.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum GitSource {
-    /// `HEAD`, untracked files included.
-    Uncommitted,
-    /// Where the current branch left `target`, untracked files included.
-    Branch,
-    /// Only what commit `target` changed.
-    Commit,
-    /// The files `target` names, one workspace-relative path a line, as they are on disk; no repository needed.
-    Files,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
-pub struct ReviewRefs {
-    /// The workspace is inside a git repository; nothing else is filled in when it is not.
-    pub repo: bool,
-    /// The checked-out branch; none when detached.
-    pub branch: Option<String>,
-    /// Local and remote branches other than the checked-out one.
-    pub branches: Vec<String>,
-    /// The latest commits on `HEAD`, newest first.
-    pub commits: Vec<ReviewCommit>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct ReviewCommit {
-    pub id: String,
-    pub short: String,
-    pub subject: String,
-    pub author: String,
-    /// Unix seconds.
-    pub time: i64,
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReviewError {
@@ -145,13 +66,13 @@ impl Engine {
 
         let mut review = Review::default();
         for net in nets {
-            if review.full() {
+            if full(&review) {
                 review.omitted += 1;
                 continue;
             }
             let before = self.recorded(&net.before).await;
             let after = self.recorded(&net.after).await;
-            review.push(net.path, net.file, before, after);
+            push(&mut review, net.path, net.file, before, after);
         }
 
         // A write that left no undo record still changed the file; it is listed without lines rather than dropped.
@@ -162,7 +83,7 @@ impl Engine {
                 .iter()
                 .any(|file| file.path.replace('\\', "/").to_lowercase() == key)
             {
-                review.push(path, None, Side::Unavailable, Side::Unavailable);
+                push(&mut review, path, None, Side::Unavailable, Side::Unavailable);
             }
         }
 
@@ -283,7 +204,7 @@ async fn files(root: &Path, listed: &str) -> Result<Review, ReviewError> {
 
     let mut review = Review::default();
     for path in paths {
-        if review.full() {
+        if full(&review) {
             review.omitted += usize::from(tokio::fs::try_exists(root.join(path)).await.unwrap_or(false));
             continue;
         }
@@ -358,12 +279,18 @@ async fn working_tree(root: &Path, base: &str) -> Result<Review, ReviewError> {
         .split('\0')
         .filter(|path| !path.is_empty())
     {
-        if review.full() {
+        if full(&review) {
             review.omitted += 1;
             continue;
         }
         let after = on_disk(root, path).await;
-        review.push(path.to_string(), openable(root, path).await, Side::Absent, after);
+        push(
+            &mut review,
+            path.to_string(),
+            openable(root, path).await,
+            Side::Absent,
+            after,
+        );
     }
 
     Ok(review)
@@ -396,7 +323,7 @@ async fn push_changes(root: &Path, review: &mut Review, changes: Vec<RawChange>,
         .filter(|change| change.before.is_none() || change.before != change.after)
         .collect();
     for batch in changes.chunks(MAX_FILES) {
-        if review.full() {
+        if full(review) {
             review.omitted += batch.len();
             continue;
         }
@@ -412,7 +339,7 @@ async fn push_changes(root: &Path, review: &mut Review, changes: Vec<RawChange>,
             .collect();
         let blobs = stored_all(root, ids).await;
         for change in batch {
-            if review.full() {
+            if full(review) {
                 review.omitted += 1;
                 continue;
             }
@@ -422,7 +349,7 @@ async fn push_changes(root: &Path, review: &mut Review, changes: Vec<RawChange>,
                 Source::Blobs => stored(&blobs, change.after.as_deref()),
             };
             let opens = openable(root, &change.path).await;
-            review.push(change.path.clone(), opens, before, after);
+            push(review, change.path.clone(), opens, before, after);
         }
     }
 }
@@ -587,28 +514,26 @@ pub(crate) async fn git_text(root: &Path, args: &[&str]) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-impl Review {
-    /// Adds a file unless both sides hold the same bytes, as a stat-only change does.
-    fn full(&self) -> bool {
-        self.files.len() == MAX_FILES
+/// Adds a file unless both sides hold the same bytes, as a stat-only change does.
+fn full(review: &Review) -> bool {
+    review.files.len() == MAX_FILES
+}
+
+fn push(review: &mut Review, path: String, location: Option<PathBuf>, before: Side, after: Side) {
+    if let (Side::Present(left), Side::Present(right)) = (&before, &after)
+        && left == right
+    {
+        return;
+    }
+    if review.files.len() == MAX_FILES {
+        review.omitted += 1;
+        return;
     }
 
-    fn push(&mut self, path: String, location: Option<PathBuf>, before: Side, after: Side) {
-        if let (Side::Present(left), Side::Present(right)) = (&before, &after)
-            && left == right
-        {
-            return;
-        }
-        if self.files.len() == MAX_FILES {
-            self.omitted += 1;
-            return;
-        }
-
-        self.files.push(ReviewFile {
-            location: location.as_deref().map(self::location),
-            ..review_file(path, &before, &after)
-        });
-    }
+    review.files.push(ReviewFile {
+        location: location.as_deref().map(self::location),
+        ..review_file(path, &before, &after)
+    });
 }
 
 /// Rebuilt from its components so a `/` from git becomes the platform's separator.

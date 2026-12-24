@@ -1,9 +1,9 @@
 //! Typing `/` at the start of the composer lists commands: Drift's own and the workspace's. Picking one runs it,
 //! or fills it in when it still wants words after it; a command with choices lists those next.
 
-use drift_engine::config::Command as WorkspaceCommand;
-use drift_engine::session::compaction::ModelChoice;
-use drift_engine::session::types::Visibility;
+use drift_types::config::command::Command as WorkspaceCommand;
+use drift_types::session::Visibility;
+use drift_types::session::compaction::ModelChoice;
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
@@ -432,7 +432,7 @@ impl Shell {
 
     /// `/busy 12` keeps twelve of the chat's background subagents working; `/busy off` stops counting.
     fn keep_busy(&mut self, session: String, args: &str, cx: &mut Context<Self>) {
-        let most = drift_engine::session::tasks::MAX_BACKGROUND_LIMIT;
+        let most = drift_types::task::MAX_BACKGROUND_LIMIT;
         let word = args.trim().to_lowercase();
         let count = match word.as_str() {
             "off" => Some(0),

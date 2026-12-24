@@ -43,9 +43,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use connections::Readers;
 
+pub use drift_types::workspace::{RemovedWorkspace, Workspace};
 use rusqlite::{Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 const DATABASE_FILE: &str = "drift.db";
 /// Memory-map the database so hot reads skip the syscall per page.
@@ -69,25 +68,6 @@ impl Store {
             streaming: Mutex::default(),
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Workspace {
-    pub id: String,
-    pub path: String,
-    pub name: String,
-    pub icon: String,
-    pub last_used: i64,
-}
-
-/// A workspace off the sidebar, kept with its conversations until the purge.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RemovedWorkspace {
-    #[serde(flatten)]
-    pub workspace: Workspace,
-    pub removed_at: i64,
 }
 
 pub fn open(dir: &Path) -> rusqlite::Result<Store> {

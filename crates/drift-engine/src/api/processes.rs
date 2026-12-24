@@ -4,12 +4,11 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::Engine;
 use crate::background::ProcessRecord;
+pub use drift_types::api::ProcessOutput;
 
 /// The conversation's background processes, oldest first, recently ended ones included.
 #[utoipa::path(get, path = "/sessions/{id}/processes", operation_id = "listProcesses", responses((status = 200, body = Vec<ProcessRecord>)))]
@@ -36,12 +35,6 @@ pub(super) async fn stop(
 
 /// How much of a process's newest output its row in the dock shows.
 const OUTPUT_BYTES: usize = 64 * 1024;
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct ProcessOutput {
-    /// The newest output, at most 64 KB, with colours and cursor moves taken out.
-    pub output: String,
-}
 
 /// A process's newest output, for its row in the dock; reading it marks nothing read for the model.
 #[utoipa::path(get, path = "/processes/{id}/output", operation_id = "processOutput", responses((status = 200, body = ProcessOutput), (status = 404)))]

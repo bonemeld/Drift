@@ -8,40 +8,9 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 use utoipa::{IntoParams, ToSchema};
 
-use super::error::ErrorBody;
 use crate::Engine;
 use crate::event::{Envelope, Replay};
-
-/// Everything the server writes to the socket.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-#[serde(untagged)]
-pub enum Frame {
-    Control(Control),
-    Event(Box<Envelope>),
-}
-
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "type")]
-pub enum Control {
-    /// First frame. A client without a cursor, or one that knew another `instance`, hydrates and then trusts events after `seq`.
-    #[serde(rename = "hello")]
-    Hello {
-        version: String,
-        instance: String,
-        seq: u64,
-    },
-    /// The cursor was too old to replay: hydrate again, then trust events after `seq`.
-    #[serde(rename = "resync")]
-    Resync { seq: u64 },
-    /// How a `question.reply` sent on this socket ended; only the socket that sent it hears.
-    #[serde(rename = "question.result", rename_all = "camelCase")]
-    QuestionResult {
-        request_id: String,
-        ok: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        error: Option<ErrorBody>,
-    },
-}
+pub use drift_types::api::{Control, Frame};
 
 #[derive(Deserialize, IntoParams)]
 pub(super) struct EventsQuery {

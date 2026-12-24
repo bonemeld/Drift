@@ -25,6 +25,8 @@ drift-engine = { path = "../drift-engine" }
 drift-pairing = { path = "../drift-pairing" }
 drift-remote = { path = "../drift-remote" }
 drift-types = { path = "../drift-types" }
+# Already built for the engine's API; names a request's method.
+http = "1"
 gpui-kit = { version = "0.12", features = ["syntect"] }
 # Already built for the kit, which colours only its own code blocks.
 syntect = { version = "5.3", default-features = false, features = ["parsing"] }

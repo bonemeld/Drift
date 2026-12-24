@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use drift_engine::event::{Event, SessionStatus};
+use drift_types::event::{Event, SessionStatus};
 use drift_types::session::{Message, MessageStatus, Role};
 use gpui_kit::{Context, SystemNotification, Task, Window};
 

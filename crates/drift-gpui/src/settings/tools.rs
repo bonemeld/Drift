@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use drift_engine::api::settings::EngineSettings;
-use drift_engine::config::CacheTtl;
-use drift_engine::session::turn::warming::PromptCache;
+use drift_types::api::EngineSettings;
+use drift_types::config::agent::CacheTtl;
+use drift_types::turn::PromptCache;
 use gpui_kit::{
     AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div,

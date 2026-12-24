@@ -3,8 +3,8 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::{IntoParams, ToSchema};
+use serde::Deserialize;
+use utoipa::IntoParams;
 
 use super::error::ApiError;
 use super::settings::FreshQuery;
@@ -13,11 +13,7 @@ use crate::event::Event;
 use crate::mcp::directory::{Directory, DirectoryServer, Searched};
 use crate::mcp::{ServerConfig, ServerConfigInput, ServerRow, ServerStatus};
 use crate::store::Renamed;
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct EnabledBody {
-    pub enabled: bool,
-}
+pub use drift_types::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
 
 #[derive(Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
@@ -49,11 +45,6 @@ pub(super) struct ConnectQuery {
 fn workspace_path(engine: &Engine, id: Option<&str>) -> Option<std::path::PathBuf> {
     let workspace = engine.store.workspace(id?).ok().flatten()?;
     Some(crate::tool::canonical(std::path::Path::new(&workspace.path)))
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct RenameBody {
-    pub to: String,
 }
 
 /// Servers to install: what the user's own registries list, then GitHub's most popular.
@@ -105,8 +96,7 @@ pub(super) async fn save(
             if query.create && (saved.is_some() || store.unreadable_mcp_servers()?.contains(&name)) {
                 return Err(taken(&name));
             }
-            let config = input
-                .resolve(saved.as_ref().map(|row| &row.config))
+            let config = crate::mcp::view::resolve(input, saved.as_ref().map(|row| &row.config))
                 .map_err(|why| ApiError::new(StatusCode::BAD_REQUEST, "secret", why.to_string()))?;
             let mut row = store.save_mcp_server(&name, &config)?;
             if let Some(trusted) = query.read_only_trusted {
@@ -149,17 +139,6 @@ pub(super) async fn rename(
     engine.hub.publish(Event::McpRemoved { name });
 
     reconnected(&engine, row, query.workspace.as_deref()).await
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct SignInPage {
-    /// Open this in the browser; when the browser comes back, the server connects signed in.
-    pub url: String,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct SavedValue {
-    pub value: String,
 }
 
 /// One saved env value of a local server, or header of a remote one, for its owner to check it. 403 for a

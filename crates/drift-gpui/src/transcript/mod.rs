@@ -29,9 +29,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use drift_engine::background::{ProcessRecord, ProcessState};
-use drift_engine::event::Event;
-use drift_engine::session::types::{MessageWithParts, ModelRef, Part, PartRow, Role};
+use drift_types::event::Event;
+use drift_types::process::{ProcessRecord, ProcessState};
+use drift_types::session::{MessageWithParts, ModelRef, Part, PartRow, Role};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewStyle;
@@ -46,7 +46,7 @@ use crate::design::{color, px, type_};
 use crate::engine::Client;
 use crate::tools::Call;
 use crate::work::Activity;
-use drift_engine::session::tasks::TaskRecord;
+use drift_types::task::TaskRecord;
 use groups::{At, Group};
 
 /// The transcript's column, as Drift's `max-w-3xl`.

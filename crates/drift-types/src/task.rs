@@ -119,3 +119,6 @@ pub struct WorkerEdit {
     pub additions: usize,
     pub deletions: usize,
 }
+
+/// The most background workers Settings may allow at once; the engine streamed 48 agents with every read unslowed.
+pub const MAX_BACKGROUND_LIMIT: usize = 64;

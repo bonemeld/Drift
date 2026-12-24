@@ -126,7 +126,7 @@ pub(super) async fn stream_from(
         return Err(api_error(status.as_u16(), &text).with_headers(&headers));
     }
 
-    let limits = super::limits::Limits::from_headers(response.headers()).map(|limits| Ok(Chunk::Limits(limits)));
+    let limits = super::limits::from_headers(response.headers()).map(|limits| Ok(Chunk::Limits(limits)));
     let events = sse::events(response.bytes_stream(), timeouts.idle);
     let chunks = events.flat_map(move |event| {
         let items: Vec<Result<Chunk, Error>> = match event {

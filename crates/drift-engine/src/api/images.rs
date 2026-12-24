@@ -4,20 +4,12 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use base64::Engine as _;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use serde::Deserialize;
 
 use super::error::ApiError;
 use crate::Engine;
-use crate::imagegen::{ImageGeneration, ImageProvider, PROVIDERS, SETTINGS_KEY, Size};
-
-/// Settings > Image generation: the choice, and each provider with its models and whether it has a key.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageGenerationState {
-    pub settings: ImageGeneration,
-    pub providers: Vec<ImageProvider>,
-}
+use crate::imagegen::{ImageGeneration, PROVIDERS, SETTINGS_KEY, Size};
+pub use drift_types::api::{BlobImage, ImageGenerationState, ImageKey};
 
 fn state(engine: &Engine) -> Json<ImageGenerationState> {
     Json(ImageGenerationState {
@@ -61,14 +53,6 @@ pub(super) async fn put(
     Ok(state(&engine))
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageKey {
-    pub provider: String,
-    /// Empty to remove the saved key.
-    pub key: String,
-}
-
 /// Saves the API key a provider without a Settings > Providers entry is paid with, or a server's key.
 #[utoipa::path(put, path = "/image-generation/keys", operation_id = "setImageKey", request_body = ImageKey, responses((status = 200, body = ImageGenerationState), (status = 400)))]
 pub(super) async fn set_key(
@@ -80,14 +64,6 @@ pub(super) async fn set_key(
         .map_err(|error| ApiError::new(StatusCode::BAD_REQUEST, "key", error))?;
 
     Ok(state(&engine))
-}
-
-/// An image a tool call returned, which its metadata names by hash.
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct BlobImage {
-    pub mime: String,
-    /// Base64.
-    pub data: String,
 }
 
 #[utoipa::path(get, path = "/blobs/{hash}", operation_id = "getBlob", responses((status = 200, body = BlobImage), (status = 404)))]

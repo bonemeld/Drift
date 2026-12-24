@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Duration;
 
-use drift_engine::store::SearchHit;
+use drift_types::workspace::SearchHit;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, HighlightStyle, InteractiveElement as _, IntoElement,

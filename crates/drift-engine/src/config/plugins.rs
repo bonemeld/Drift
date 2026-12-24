@@ -1,10 +1,12 @@
 //! Installing registry plugins: fetched, hash-checked, written under the user's config and listed in their drift.json.
 
+use super::sources::Locate as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::hook::PluginEntry;
+pub use drift_types::config::skills::Install;
 
 const PLUGINS_DIR: &str = "plugins";
 const MAX_COMPONENT_BYTES: usize = 64 * 1024 * 1024;
@@ -46,22 +48,6 @@ fn file_error(operation: &'static str, path: &Path, source: std::io::Error) -> P
         path: path.to_path_buf(),
         source,
     }
-}
-
-/// What a registry entry needs to be installed.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Install {
-    /// Becomes the file name: letters, digits, `-` and `_` only.
-    pub id: String,
-    pub url: String,
-    /// Hex SHA-256 of the component; the download must match it.
-    pub sha256: String,
-    #[serde(default)]
-    pub config: Value,
-    /// The registry source it was listed by, whose token and trust apply to the download; none for Drift's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub registry: Option<String>,
 }
 
 /// The user's config directory, where plugins and drift.json live.

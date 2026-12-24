@@ -3,15 +3,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use drift_engine::api::{self, Answer, Method};
-use drift_engine::{Engine, Options};
+use drift_engine::{Engine, Options, api};
 use drift_remote::Signal;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::legacy::Left;
 
-use super::{Pending, Remote, Socket, Transport, View};
+use super::{Answer, Method, Pending, Remote, Socket, Transport, View};
 
 pub struct Local {
     engine: Arc<Engine>,
@@ -57,16 +56,30 @@ impl Transport for Local {
             .runtime
             .spawn(async move { api.request(method, &path, body).await });
 
-        Box::pin(async move { answered.await.map_err(|error| error.to_string())? })
+        Box::pin(async move {
+            let answer = answered.await.map_err(|error| error.to_string())??;
+            Ok(Answer {
+                status: answer.status.as_u16(),
+                body: answer.body.into(),
+            })
+        })
     }
 
     fn events(&self, cursor: Option<u64>) -> Socket {
         let _entered = self.runtime.enter();
-        self.api.events(cursor)
+        let socket = self.api.events(cursor);
+        Socket {
+            frames: socket.frames,
+            _open: Box::new(socket.incoming),
+        }
     }
 
     fn browser_view(&self, session_id: &str) -> Option<View> {
         let _entered = self.runtime.enter();
-        self.api.browser_view(session_id)
+        let view = self.api.browser_view(session_id)?;
+        Some(View {
+            out: view.out,
+            inputs: view.inputs,
+        })
     }
 }

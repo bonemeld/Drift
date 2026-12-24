@@ -78,11 +78,10 @@ impl Tool for Create {
     /// Making it is allowed by default; each setup command asks as a `bash` line would.
     fn asks(&self, context: &Context, input: &Value) -> Vec<Ask> {
         let name = input["name"].as_str().unwrap_or_default();
-        let setup = context
-            .config
-            .worktree_setup
-            .iter()
-            .map(|line| Ask::shell(self.bash.dialect(), line, format!("Set up worktree {name}: {line}")));
+        let setup =
+            context.config.worktree_setup.iter().map(|line| {
+                crate::tool::shell_ask(self.bash.dialect(), line, format!("Set up worktree {name}: {line}"))
+            });
 
         self.ask(context, input).into_iter().chain(setup).collect()
     }

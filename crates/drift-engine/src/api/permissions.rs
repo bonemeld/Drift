@@ -31,7 +31,7 @@ pub(super) async fn save_rules(
             format!("at most {MAX_RULES} rules"),
         ));
     }
-    if let Some(problem) = rules.iter().find_map(Rule::problem) {
+    if let Some(problem) = rules.iter().find_map(crate::permission::problem) {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "invalid", problem));
     }
 

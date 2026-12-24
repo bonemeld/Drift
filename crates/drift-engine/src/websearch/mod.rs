@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use utoipa::ToSchema;
 
 use crate::Engine;
 
@@ -19,6 +18,7 @@ mod credits;
 mod providers;
 
 pub use credits::{Balance, KeyCheck, KeyState};
+pub use drift_types::websearch::{SearchProvider, WebSearch};
 pub use providers::{BUILT_IN, Query, Site};
 
 pub const SETTINGS_KEY: &str = "webSearch";
@@ -108,39 +108,6 @@ pub enum SearchError {
     /// The key is not accepted (wrong, or out of credit).
     Refused(String),
     Failed(String),
-}
-
-/// Settings > Web search, kept by the engine.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct WebSearch {
-    /// A provider's id, `auto` (the first that can answer, in `order`) or `off`, which removes the tool.
-    pub provider: String,
-    /// The providers `auto` tries, in turn; ones left out follow in their own order.
-    pub order: Vec<String>,
-}
-
-impl Default for WebSearch {
-    fn default() -> Self {
-        Self {
-            provider: "auto".into(),
-            order: Vec::new(),
-        }
-    }
-}
-
-/// A provider as Settings lists it.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchProvider {
-    pub id: String,
-    pub name: String,
-    /// Built in, so it takes keys; a plugin's brings its own.
-    pub built_in: bool,
-    /// Keys saved for it, shown by their last four characters.
-    pub keys: Vec<String>,
-    /// Whether a key is found in the environment instead.
-    pub from_environment: bool,
 }
 
 /// What routing remembers between searches.

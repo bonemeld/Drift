@@ -1,8 +1,8 @@
 //! A subagent's row: the `task` or `spawn_thread` call that started it, with three dots circling while it works,
 //! its agent and how far it has got, and a click that opens its own conversation.
 
-use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
 use drift_types::session::{Part, PartRow, ToolStatus};
+use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, svg,

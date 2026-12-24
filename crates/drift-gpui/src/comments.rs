@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use base64::Engine as _;
-use drift_engine::session::review::ReviewFile;
-use drift_engine::session::types::Part;
+use drift_types::session::Part;
+use drift_types::session::review::ReviewFile;
 use gpui_kit::component::diff::{DiffAnnotation, DiffLinePosition, DiffLineRange, DiffSide};
 use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
 use gpui_kit::{
@@ -466,7 +466,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::session::review::{FileStatus, Preview, ReviewFile};
+    use drift_types::session::review::{FileStatus, Preview, ReviewFile};
     use gpui_kit::component::diff::DiffSide;
 
     use super::{Side, line_at};

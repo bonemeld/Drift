@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use drift_engine::session::types::Session;
+use drift_types::session::Session;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, WindowControlArea, canvas, div, img,

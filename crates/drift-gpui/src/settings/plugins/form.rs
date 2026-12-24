@@ -3,8 +3,8 @@
 
 use std::rc::Rc;
 
-use drift_engine::config::registry::{ConfigField, ConfigFieldKind, RegistryPlugin};
-use drift_engine::hook::settings::{Choice, Setting, SettingKind};
+use drift_types::config::registry::{ConfigField, ConfigFieldKind, RegistryPlugin};
+use drift_types::plugin::{Choice, Setting, SettingKind};
 use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,

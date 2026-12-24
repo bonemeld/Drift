@@ -2,10 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use super::AgentKind;
+pub use drift_types::config::agent::NewAgent;
 
 /// A prompt longer than this is refused; it is sent with every turn the agent runs.
 const MAX_PROMPT_BYTES: usize = 64 * 1024;
@@ -33,16 +31,6 @@ pub enum AgentFileError {
         path: PathBuf,
         source: std::io::Error,
     },
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-pub struct NewAgent {
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-    pub kind: AgentKind,
-    #[serde(default)]
-    pub prompt: String,
 }
 
 fn agents_dir() -> Result<PathBuf, AgentFileError> {

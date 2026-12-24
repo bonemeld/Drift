@@ -3,20 +3,12 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use serde::Deserialize;
 
 use super::error::ApiError;
 use crate::Engine;
-use crate::websearch::{KeyCheck, SETTINGS_KEY, SearchProvider, WebSearch};
-
-/// Settings > Web search: the choice, and every provider with its keys shown by their last characters.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct WebSearchState {
-    pub settings: WebSearch,
-    pub providers: Vec<SearchProvider>,
-}
+use crate::websearch::{KeyCheck, SETTINGS_KEY, WebSearch};
+pub use drift_types::api::{FullKey, SearchKey, WebSearchState};
 
 fn state(engine: &Engine) -> Json<WebSearchState> {
     Json(WebSearchState {
@@ -53,14 +45,6 @@ pub(super) async fn put(
     Ok(state(&engine))
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchKey {
-    /// A built-in provider's id.
-    pub provider: String,
-    pub key: String,
-}
-
 /// Adds a key to a built-in provider's list; keys set aside as refused are all tried again.
 #[utoipa::path(post, path = "/websearch/keys", operation_id = "addWebSearchKey", request_body = SearchKey, responses((status = 200, body = WebSearchState)))]
 pub(super) async fn add_key(
@@ -80,11 +64,6 @@ pub(super) struct KeyAt {
     pub provider: String,
     /// The key's place in the provider's list, from 0.
     pub index: usize,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct FullKey {
-    pub key: String,
 }
 
 /// One saved key in full; the state lists keys only by their last four characters.

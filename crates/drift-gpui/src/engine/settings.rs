@@ -1,31 +1,24 @@
 //! The routes only Settings asks.
 
-use drift_engine::api::browser::{CredentialInput, EnginePath, WorkspaceBrowser};
-use drift_engine::api::bundles::{BundleEnabled, PartSwitch};
-use drift_engine::api::images::{BlobImage, ImageGenerationState, ImageKey};
-use drift_engine::api::lsp::{LspEnabled, LspServer};
-use drift_engine::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
-use drift_engine::api::prompts::{BasePrompts, PromptBody};
-use drift_engine::api::settings::{EngineSettings, PluginConfig, PluginEnabled, SkillEnabled, ToolName};
-use drift_engine::api::websearch::{FullKey, SearchKey, WebSearchState};
-use drift_engine::browser::Kind;
-use drift_engine::browser::engines::EngineStatus;
-use drift_engine::browser::project::Credential;
-use drift_engine::config::agent_files::NewAgent;
-use drift_engine::config::bundles::{Bundle, InstallBundle};
-use drift_engine::config::overrides::SavedOverrides;
-use drift_engine::config::plugins::Install;
-use drift_engine::config::registry::PluginRegistry;
-use drift_engine::config::skills::{InstallPack, Pack, UserSkill};
-use drift_engine::config::sources::SourceInput;
-use drift_engine::hook::PluginInfo;
-use drift_engine::imagegen::ImageGeneration;
-use drift_engine::lsp::LspStatus;
-use drift_engine::mcp::directory::{Directory, DirectoryServer, Searched};
-use drift_engine::mcp::{ServerConfigInput, ServerStatus};
-use drift_engine::permission::{Grant, Rule};
-use drift_engine::storage::Storage;
-use drift_engine::websearch::{KeyCheck, WebSearch};
+use drift_types::api::mcp::{EnabledBody, RenameBody, SavedValue, SignInPage};
+use drift_types::api::{
+    BasePrompts, BlobImage, BundleEnabled, CredentialInput, EnginePath, EngineSettings, FullKey, ImageGenerationState,
+    ImageKey, LspEnabled, LspServer, PartSwitch, PluginConfig, PluginEnabled, PromptBody, SearchKey, SkillEnabled,
+    ToolName, WebSearchState, WorkspaceBrowser,
+};
+use drift_types::browser::{Credential, EngineStatus, Kind};
+use drift_types::config::agent::{NewAgent, SavedOverrides};
+use drift_types::config::bundle::{Bundle, InstallBundle};
+use drift_types::config::registry::{PluginRegistry, SourceInput};
+use drift_types::config::skills::{Install, InstallPack, Pack, UserSkill};
+use drift_types::imagegen::ImageGeneration;
+use drift_types::lsp::LspStatus;
+use drift_types::mcp::directory::{Directory, DirectoryServer, Searched};
+use drift_types::mcp::server::{ServerConfigInput, ServerStatus};
+use drift_types::permission::{Grant, Rule};
+use drift_types::plugin::PluginInfo;
+use drift_types::storage::Storage;
+use drift_types::websearch::{KeyCheck, WebSearch};
 
 use super::{Client, Error, Method, encoded};
 

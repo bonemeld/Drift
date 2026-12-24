@@ -32,7 +32,7 @@ async fn auto_accept_answers_every_ask_and_only_a_deny_rule_still_refuses() {
 fn assert_auto_accept_policy(h: &Harness) {
     let ask = |ask: crate::tool::Ask| h.engine.permissions.decide_now(&h.session.id, &Policy::default(), &ask);
     let workspace = h._dir.join("ws");
-    let bash = |line: &str| crate::tool::Ask::shell(crate::tool::command::Dialect::Bash, line, line);
+    let bash = |line: &str| crate::tool::shell_ask(crate::tool::command::Dialect::Bash, line, line);
     assert_eq!(
         ask(crate::tool::Ask {
             default_allow: true,
@@ -73,7 +73,7 @@ fn assert_auto_accept_policy(h: &Harness) {
     );
     assert_eq!(ask(bash("cat ../notes")), Decision::Allow, "a line reaching outside");
     assert_eq!(
-        ask(crate::tool::Ask::shell(
+        ask(crate::tool::shell_ask(
             crate::tool::command::Dialect::Bash,
             "powershell.exe -Command \"Get-Process\"",
             "run"
@@ -124,7 +124,7 @@ async fn accept_all_survives_a_restart() {
     reopened.bind_permissions("ses_later", &h.session.workspace_id);
     let ask = crate::tool::Ask {
         default_allow: true,
-        ..crate::tool::Ask::shell(crate::tool::command::Dialect::Bash, "git push", "")
+        ..crate::tool::shell_ask(crate::tool::command::Dialect::Bash, "git push", "")
     };
     assert_eq!(
         reopened.permissions.decide_now("ses_later", &Policy::default(), &ask),

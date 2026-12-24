@@ -2,8 +2,8 @@
 
 use std::rc::Rc;
 
-use drift_engine::api::images::{ImageGenerationState, ImageKey};
-use drift_engine::imagegen::{ImageGeneration, ImageProvider, Payment};
+use drift_types::api::{ImageGenerationState, ImageKey};
+use drift_types::imagegen::{ImageGeneration, ImageProvider, Payment};
 use gpui_kit::{
     AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
     div,

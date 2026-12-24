@@ -1,4 +1,5 @@
-use super::policy::fallback;
+use super::grants::allows;
+use super::policy::{Covers as _, fallback};
 use super::{Compiled, Decision, Grant, Permissions, Policies, Policy};
 use crate::tool::Ask;
 
@@ -163,7 +164,7 @@ impl Permissions {
         let lineage = self.lineage(session_id);
         let covers = |grant: &Grant| {
             (wildcards || matches!(grant, Grant::Exact { .. }))
-                && targets.iter().any(|target| grant.allows(kind, target))
+                && targets.iter().any(|target| allows(grant, kind, target))
         };
         let by_session = lineage
             .iter()

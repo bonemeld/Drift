@@ -9,27 +9,7 @@ use utoipa::ToSchema;
 use crate::Engine;
 use crate::event::Event;
 use crate::store::{RemovedWorkspace, Workspace};
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct NewWorkspace {
-    pub path: String,
-    pub name: String,
-    #[serde(default)]
-    pub icon: String,
-}
-
-/// What a workspace edit changes; a field left out stays as it is.
-#[derive(Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspacePatch {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// A `data:` image URL, or empty for the initials tile.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
-}
+pub use drift_types::api::{NewWorkspace, WorkspacePatch};
 
 /// Renames a workspace, sets its icon, or points it at another folder: a folder another workspace holds brings
 /// that one's conversations along and drops it.

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use drift_engine::session::types::Part;
+use drift_types::session::Part;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Task, Window, div, prelude::FluentBuilder as _,

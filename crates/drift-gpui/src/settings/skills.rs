@@ -2,10 +2,10 @@
 
 use std::future::Future;
 
-use drift_engine::api::settings::SkillEnabled;
-use drift_engine::config::bundles::Bundle;
-use drift_engine::config::registry::RegistryPlugin;
-use drift_engine::config::skills::{InstallPack, Pack, UserSkill};
+use drift_types::api::SkillEnabled;
+use drift_types::config::bundle::Bundle;
+use drift_types::config::registry::RegistryPlugin;
+use drift_types::config::skills::{InstallPack, Pack, UserSkill};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,

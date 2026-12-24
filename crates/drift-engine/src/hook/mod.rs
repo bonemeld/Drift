@@ -17,6 +17,7 @@ mod tools;
 #[cfg(feature = "wasm-plugins")]
 pub mod wasm;
 
+pub use drift_types::plugin::PluginInfo;
 pub use error::Error;
 pub use events::relay_session_events;
 pub(crate) use events::session_event;
@@ -312,27 +313,6 @@ pub struct Listed {
     pub entry: String,
     pub path: Result<std::path::PathBuf, Error>,
     pub config: Value,
-}
-
-/// A loaded plugin as the API reports it; `error` set means it is not running.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginInfo {
-    pub name: String,
-    pub path: String,
-    /// Off in Settings: listed, not loaded.
-    pub enabled: bool,
-    /// Its config object from drift.json, so Settings can show and edit it.
-    #[serde(default)]
-    pub config: Value,
-    /// The host interfaces it imports (`store`, `files`, `process`, `http`, `notify`), `lsp` when Drift starts its language servers, and `tools` when it adds tools.
-    #[serde(default)]
-    pub capabilities: Vec<String>,
-    /// What it declares through the `configurable` world; Settings shows a form for them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub settings: Vec<Setting>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
 }
 
 /// The hooks in the order they were configured; every event visits each in turn.

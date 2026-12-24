@@ -14,8 +14,6 @@ use crate::event::Event;
 
 /// Background workers running at once across the engine unless Settings say otherwise; more wait their turn.
 pub const DEFAULT_BACKGROUND_LIMIT: usize = 4;
-/// The most background workers Settings may allow at once; the engine streamed 48 agents with every read unslowed.
-pub const MAX_BACKGROUND_LIMIT: usize = 64;
 pub const BACKGROUND_TASKS_KEY: &str = "backgroundTasks";
 pub const BACKGROUND_LIMIT_KEY: &str = "backgroundTaskLimit";
 /// How many levels of subagents a conversation may have: 1, its own only, up to [`MAX_DELEGATION_DEPTH`].
@@ -1068,7 +1066,7 @@ pub use mail::Told;
 pub use reports::{MESSAGE, message_text};
 pub use turns::MAX_TURNS;
 mod waiting;
-pub use drift_types::task::{Mode, TaskRecord, TaskState, WorkerEdit};
+pub use drift_types::task::{MAX_BACKGROUND_LIMIT, Mode, TaskRecord, TaskState, WorkerEdit};
 
 #[cfg(test)]
 pub(crate) mod tests;

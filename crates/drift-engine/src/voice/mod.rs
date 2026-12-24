@@ -4,8 +4,6 @@
 use std::time::Duration;
 
 use base64::Engine as _;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use crate::Engine;
 
@@ -14,6 +12,7 @@ mod speech;
 mod transcribe;
 mod voices;
 
+pub use drift_types::voice::{Speech, SpokenAudio, Transcription, VoiceProvider};
 pub(crate) use local::Downloads;
 pub use local::{LOCAL, LocalModel, LocalVoice, ModelDownload};
 pub use voices::{SpeechVoice, VoiceGroup};
@@ -65,55 +64,6 @@ pub const PROVIDERS: &[Provider] = &[
         speaks: false,
     },
 ];
-
-/// A provider as Settings > Voice lists it.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct VoiceProvider {
-    pub id: String,
-    pub name: String,
-    pub transcription: bool,
-    pub speech: bool,
-    /// The saved key's last four characters; never the key.
-    pub key: Option<String>,
-}
-
-/// One dictated phrase for a provider, `local` being this computer.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Transcription {
-    pub provider: String,
-    /// The speech model this computer uses.
-    #[serde(default)]
-    pub model: Option<String>,
-    /// 16 kHz mono 16-bit little-endian samples, base64.
-    pub audio: String,
-    /// An ISO 639-1 code; left out or `auto`, the provider detects the language.
-    #[serde(default)]
-    pub language: Option<String>,
-    /// Words the provider should expect: repo names, libraries, flags.
-    #[serde(default)]
-    pub keyterms: Vec<String>,
-}
-
-/// One piece of a reply to speak.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Speech {
-    pub provider: String,
-    pub text: String,
-    /// The provider's voice; its default when left out.
-    #[serde(default)]
-    pub voice: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SpokenAudio {
-    /// The audio file, base64.
-    pub audio: String,
-    pub mime: String,
-}
 
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum VoiceError {

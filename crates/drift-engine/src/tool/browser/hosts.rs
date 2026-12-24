@@ -1,5 +1,6 @@
 //! Which sites a call acts on, for its permission asks, and which of them are the user's own machines and network.
 
+use crate::browser::Addresses as _;
 use std::net::IpAddr;
 
 use serde_json::Value;

@@ -1,9 +1,9 @@
 //! Local servers: LM Studio's models and whether each is loaded large enough, and Ollama's address, models and the
 //! largest window they run with.
 
-use drift_engine::api::local_servers::{LocalServer, LocalServerInput};
-use drift_engine::api::providers::ProviderStatus;
-use drift_engine::llm::catalog::Model;
+use drift_types::api::providers::ProviderStatus;
+use drift_types::api::{LocalServer, LocalServerInput};
+use drift_types::catalog::Model;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};

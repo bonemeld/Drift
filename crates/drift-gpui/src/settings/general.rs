@@ -3,8 +3,8 @@
 
 use std::rc::Rc;
 
-use drift_engine::api::settings::EngineSettings;
-use drift_engine::session::compaction::CompactAt;
+use drift_types::api::EngineSettings;
+use drift_types::session::compaction::CompactAt;
 use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
 
 use crate::design::px;

@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use drift_engine::api::fronts::FrontBody;
-use drift_engine::background::{ProcessRecord, ProcessState};
-use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
+use drift_types::api::FrontBody;
+use drift_types::process::{ProcessRecord, ProcessState};
 use drift_types::session::{Todo, TodoStatus};
+use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::{
     AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled, Task, div, prelude::FluentBuilder as _, svg,
@@ -895,7 +895,7 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::session::tasks::TaskRecord;
+    use drift_types::task::TaskRecord;
 
     use super::dock_tasks;
 

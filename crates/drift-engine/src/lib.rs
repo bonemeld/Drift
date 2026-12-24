@@ -490,7 +490,7 @@ impl Engine {
                 let own = chosen
                     .get(&format!("{provider}/{key}"))
                     .and_then(|tokens| session::compaction::chosen_cap(model, *tokens));
-                model.limit.compact = own.unwrap_or_else(|| compact_at.cap(model));
+                model.limit.compact = own.unwrap_or_else(|| session::compaction::cap(compact_at, model));
                 // Resolved here so every reader, the UI's meters included, sees the point itself.
                 model.limit.compact = model.compaction_point();
             }

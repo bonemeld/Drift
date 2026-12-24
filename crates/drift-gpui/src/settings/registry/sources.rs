@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use drift_engine::config::sources::{RegistryKind, RegistrySource, SourceInput, SourceKind};
+use drift_types::config::registry::{RegistryKind, RegistrySource, SourceInput, SourceKind};
 use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, Window, div,
@@ -99,8 +99,8 @@ fn problem(source: &RegistrySource) -> Option<&'static str> {
     if url.is_empty() {
         return None;
     }
-    let github = || drift_engine::config::sources::github_repo(url).is_some();
-    let azure = || drift_engine::config::sources::azure_repo(url).is_some();
+    let github = || drift_types::config::registry::github_repo(url).is_some();
+    let azure = || drift_types::config::registry::azure_repo(url).is_some();
     match source.source {
         SourceKind::Url if url.starts_with("http://") && !source.allow_http => {
             Some("drift.registry.sources.problem.http")

@@ -1,58 +1,14 @@
 use crate::credentials::Account;
-use serde::{Deserialize, Serialize};
+pub use drift_types::usage::{AccountUsage, ProviderUsage, UsageStatus, UsageWindow, WindowKind};
 use serde_json::Value;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-use utoipa::ToSchema;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const DAY_MINUTES: u64 = 24 * 60;
 const WEEK_MINUTES: u64 = 7 * DAY_MINUTES;
-
-#[derive(Serialize, Deserialize, ToSchema, Clone, Copy, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum WindowKind {
-    Session,
-    Weekly,
-    Monthly,
-    Period,
-}
-
-#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct UsageWindow {
-    pub kind: WindowKind,
-    pub label: Option<String>,
-    pub used_percent: f64,
-    pub resets_at: Option<i64>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema, Clone, Copy, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum UsageStatus {
-    Ok,
-    Expired,
-    Unsubscribed,
-}
-
-#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderUsage {
-    pub status: UsageStatus,
-    pub plan: Option<String>,
-    pub windows: Vec<UsageWindow>,
-}
-
-/// One account's plan usage; `usage` is `None` when its request failed, so the UI keeps what it last showed.
-#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountUsage {
-    pub key: String,
-    pub label: Option<String>,
-    pub usage: Option<ProviderUsage>,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Source {

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use drift_engine::session::types::Part;
+use drift_types::session::Part;
 use gpui_kit::{
     AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _,
     PathPromptOptions, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img, svg,

@@ -5,12 +5,11 @@ mod form;
 
 use std::future::Future;
 
-use drift_engine::api::bundles::{BundleEnabled, PartSwitch};
-use drift_engine::api::settings::{PluginConfig, PluginEnabled};
-use drift_engine::config::bundles::{Bundle, BundlePartKind, InstallBundle};
-use drift_engine::config::plugins::Install;
-use drift_engine::config::registry::{PluginKind, RegistryPlugin};
-use drift_engine::hook::PluginInfo;
+use drift_types::api::{BundleEnabled, PartSwitch, PluginConfig, PluginEnabled};
+use drift_types::config::bundle::{Bundle, BundlePartKind, InstallBundle};
+use drift_types::config::registry::{PluginKind, RegistryPlugin};
+use drift_types::config::skills::Install;
+use drift_types::plugin::PluginInfo;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div,

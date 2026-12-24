@@ -1,53 +1,11 @@
 //! What each built-in key has left, read from its provider's account endpoint, which spends no credit.
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use utoipa::ToSchema;
 
 use super::providers::{BUILT_IN, Provider};
 use super::{Attempt, SearchError, last_four, send};
 use crate::Engine;
-
-/// How a key answered a check.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum KeyState {
-    Ok,
-    Refused,
-    RateLimited,
-    Failed,
-}
-
-/// What a provider says a key can still spend.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Balance {
-    pub left: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub total: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plan: Option<String>,
-    /// When the plan's credits renew, as the provider wrote it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub renews: Option<String>,
-}
-
-/// One key's check; Exa tells a plain key only that it works, so its balance is absent.
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct KeyCheck {
-    pub provider: String,
-    /// The key by its last four characters.
-    pub key: String,
-    /// Its place among the keys saved in Settings; absent for the environment's key.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub index: Option<usize>,
-    pub state: KeyState,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub balance: Option<Balance>,
-}
+pub use drift_types::websearch::{Balance, KeyCheck, KeyState};
 
 impl Engine {
     /// Asks about every built-in key at once; a refused or spent key is set aside and one with credit is tried again.

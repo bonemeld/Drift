@@ -6,12 +6,11 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::Engine;
 use crate::session::front::{Front, FrontError};
+pub use drift_types::api::FrontBody;
 
 impl From<FrontError> for ApiError {
     fn from(error: FrontError) -> Self {
@@ -36,14 +35,6 @@ pub(super) async fn to_background(
     engine.to_background(&id, &call_id)?;
 
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// One background command or subagent of the conversation; exactly one of the two.
-#[derive(Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct FrontBody {
-    pub process_id: Option<String>,
-    pub task_id: Option<String>,
 }
 
 /// The running turn waits for this command or subagent before its next step, as if it had waited for it all along.

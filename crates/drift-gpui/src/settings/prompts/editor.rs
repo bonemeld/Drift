@@ -2,8 +2,8 @@
 
 use std::rc::Rc;
 
-use drift_engine::api::prompts::BasePrompt;
-use drift_engine::config::{Agent, AgentKind, AgentSource, DisabledAgent};
+use drift_types::api::BasePrompt;
+use drift_types::config::agent::{Agent, AgentKind, AgentSource, DisabledAgent};
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div,

@@ -1,20 +1,13 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use crate::session::backup::BackupError;
 use crate::session::branch::BranchError;
 use crate::session::revert::RevertError;
 use crate::session::tree::TreeError;
 use crate::session::turn::TurnError;
-
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct ErrorBody {
-    pub code: String,
-    pub message: String,
-}
+pub use drift_types::api::ErrorBody;
 
 #[derive(Debug)]
 pub(super) struct ApiError {

@@ -5,158 +5,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use utoipa::ToSchema;
 
 use super::sources::{RegistryKind, RegistrySource, SourceKind};
 use crate::Engine;
+pub use drift_types::config::registry::{
+    BundleContents, BundledServer, ConfigField, ConfigFieldKind, PluginKind, PluginRegistry, RegistryFailure,
+    RegistryPart, RegistryPlugin,
+};
 
 const DRIFT_REGISTRY: &str = "https://raw.githubusercontent.com/kylepelham/Drift-Plugins/main/registry.json";
 const DRIFT: &str = "Drift";
 const KEPT: Duration = Duration::from_secs(10 * 60);
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PluginKind {
-    /// A WebAssembly component.
-    #[default]
-    Wasm,
-    Skill,
-    Skills,
-    /// A Claude Code plugin folder whose parts install together.
-    Bundle,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ConfigFieldKind {
-    String,
-    List,
-    Boolean,
-    Number,
-    Json,
-}
-
-/// A value asked for before a plugin is installed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ConfigField {
-    pub key: String,
-    pub label: String,
-    #[serde(rename = "type")]
-    pub kind: ConfigFieldKind,
-    #[serde(default)]
-    pub default: Value,
-    #[serde(default)]
-    pub description: Option<String>,
-}
-
-/// A skill, agent or command an entry holds.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct RegistryPart {
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-}
-
-/// An MCP server a bundle holds, how it is reached, and the `${NAME}` values it asks for.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct BundledServer {
-    pub name: String,
-    #[serde(rename = "type", default)]
-    pub transport: String,
-    #[serde(default, deserialize_with = "listed")]
-    pub asks: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
-pub struct BundleContents {
-    #[serde(deserialize_with = "listed")]
-    pub skills: Vec<RegistryPart>,
-    #[serde(deserialize_with = "listed")]
-    pub agents: Vec<RegistryPart>,
-    #[serde(deserialize_with = "listed")]
-    pub commands: Vec<RegistryPart>,
-    #[serde(deserialize_with = "listed")]
-    pub servers: Vec<BundledServer>,
-    #[serde(deserialize_with = "listed")]
-    pub programs: Vec<String>,
-    /// Claude Code hook events; listed, never run.
-    #[serde(deserialize_with = "listed")]
-    pub hooks: Vec<String>,
-}
-
-/// One thing a registry offers.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryPlugin {
-    pub id: String,
-    pub name: String,
-    #[serde(default)]
-    pub kind: PluginKind,
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
-    pub category: String,
-    #[serde(default)]
-    pub author: String,
-    #[serde(default)]
-    pub version: String,
-    /// Its page.
-    #[serde(default)]
-    pub source: String,
-    /// Its picture's https URL.
-    #[serde(default)]
-    pub image: Option<String>,
-    #[serde(default, deserialize_with = "listed")]
-    pub hooks: Vec<String>,
-    #[serde(default, deserialize_with = "listed")]
-    pub config: Vec<ConfigField>,
-    /// The component, its hash and its size in bytes.
-    #[serde(default)]
-    pub download: String,
-    #[serde(default)]
-    pub sha256: String,
-    #[serde(default)]
-    pub size: u64,
-    /// For skills and bundles: the archive, and the folders in it to keep.
-    #[serde(default)]
-    pub archive: String,
-    #[serde(default, deserialize_with = "listed")]
-    pub subdirs: Vec<String>,
-    #[serde(default, deserialize_with = "listed")]
-    pub skills: Vec<RegistryPart>,
-    /// For a bundle: its folder inside the archive, and what that holds.
-    #[serde(default)]
-    pub path: String,
-    #[serde(default)]
-    pub contents: Option<BundleContents>,
-    /// The user's source that lists it; none for Drift's own.
-    #[serde(default)]
-    pub source_id: Option<String>,
-    #[serde(default)]
-    pub source_name: Option<String>,
-}
-
-/// A registry, or one entry of it, that could not be read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct RegistryFailure {
-    pub name: String,
-    pub error: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct PluginRegistry {
-    pub plugins: Vec<RegistryPlugin>,
-    pub failures: Vec<RegistryFailure>,
-}
-
-/// A list that may be missing or null.
-fn listed<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Vec<T>, D::Error> {
-    Option::<Vec<T>>::deserialize(from).map(Option::unwrap_or_default)
-}
 
 /// The documents read in the last ten minutes, by source id.
 #[derive(Default)]

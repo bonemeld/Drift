@@ -4,11 +4,15 @@ mod directory;
 mod editor;
 mod form;
 mod install;
+mod options;
+#[cfg(test)]
+mod options_tests;
 
 use std::future::Future;
 
-use drift_engine::config::bundles::Bundle;
-use drift_engine::mcp::{Era, ServerStatus, State, Transport};
+use drift_types::config::bundle::Bundle;
+use drift_types::mcp::Era;
+use drift_types::mcp::server::{ServerStatus, State, Transport};
 use gpui_kit::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,

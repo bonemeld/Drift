@@ -3,16 +3,7 @@
 //! columns, and literal invocations (`/design hooks <on|off>`). Fenced examples and other skills'
 //! commands are not read, and a free-form hint (`[target]`) stays usage help, never a choice.
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct Subcommand {
-    pub name: String,
-    pub description: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage: Option<String>,
-}
+pub(super) use drift_types::config::command::Subcommand;
 
 /// The one skill a command's template calls (`skill({ name: "design" })`), when it calls exactly one.
 pub(super) fn referenced_skill(template: &str) -> Option<String> {

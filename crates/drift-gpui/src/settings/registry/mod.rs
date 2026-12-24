@@ -4,7 +4,7 @@ pub mod sources;
 
 use std::collections::HashSet;
 
-use drift_engine::config::registry::{PluginKind, PluginRegistry, RegistryPlugin};
+use drift_types::config::registry::{PluginKind, PluginRegistry, RegistryPlugin};
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, svg,

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::error::ApiError;
@@ -21,79 +21,8 @@ use crate::session::turn::warming::PromptCache;
 /// The shell limits Settings takes, in milliseconds: a minute to a day.
 const SHELL_TIMEOUTS: std::ops::RangeInclusive<u64> = 60_000..=86_400_000;
 
-/// Engine-wide preferences the user changes in Settings.
-#[derive(Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineSettings {
-    /// Compact a conversation automatically when it nears its model's context window. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_compact: Option<bool>,
-    /// Where conversations compact: at most 400k tokens and below a price step, near the window, or earlier. Left out
-    /// of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compact_at: Option<CompactAt>,
-    /// Compaction points in tokens for single models, by `provider/model`, in place of `compact_at`'s. A PUT replaces
-    /// the whole map.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model_compact: Option<BTreeMap<String, u64>>,
-    /// Load the tools of large MCP servers on request with `tool_search`, on models that take deferred tools. Left out of
-    /// a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_search: Option<bool>,
-    /// Let `task` run subagents in the background. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_tasks: Option<bool>,
-    /// How many background subagents run at once, 1 to 64; more wait for a slot. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_task_limit: Option<usize>,
-    /// How many levels of subagents a conversation may have, 1 to 3: at 1 only the conversation delegates, above it
-    /// its subagents may too, in the foreground. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delegation_depth: Option<u8>,
-    /// How many subagents with each tag `task` gives run at once, 1 to 64 by tag, such as `gpu`; past it, more wait
-    /// for one to finish. A PUT replaces the whole map.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task_tag_limits: Option<BTreeMap<String, usize>>,
-    /// Let agents run shell commands in the background and see them with `process`. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_processes: Option<bool>,
-    /// A shell command still running at its time limit moves to the background instead of being stopped; only while
-    /// background processes are on. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shell_handoff: Option<bool>,
-    /// A subagent may wait on its background command with `wake`, giving up its slot until the command ends; only
-    /// while background processes are on. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subagent_wake: Option<bool>,
-    /// How long a shell command may run when the model does not say, in milliseconds: a minute to a day, or 0 for no
-    /// limit. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shell_timeout_ms: Option<u64>,
-    /// Every session answers its own asks; only a deny rule still refuses. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_accept_all: Option<bool>,
-    /// Registries besides the built-in ones, for a team's own plugins, skills and MCP servers. Left out of a PUT, they stay as they are.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub registry_sources: Option<Vec<RegistrySource>>,
-    /// Start a turn again after Drift restarts in the middle of it. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resume_turns: Option<bool>,
-    /// A cyber refusal is retried once by sending `.`; refused again, the `.` goes and the refusal stands. Off by
-    /// default. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retry_refusals: Option<bool>,
-    /// Prompt cache warming, off by default. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt_cache: Option<PromptCache>,
-    /// Each provider's options by provider id. A PUT replaces the providers it names and keeps the rest.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_options: Option<BTreeMap<String, ProviderOptions>>,
-    /// The `browser` tool and how its browsers start. Left out of a PUT, it stays as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub browser: Option<BrowserSettings>,
-}
-
-use crate::config::sources::{RegistrySource, SourceInput};
+use crate::config::sources::SourceInput;
+pub use drift_types::api::{EngineSettings, PluginConfig, PluginEnabled, SkillEnabled, ToolName};
 
 /// The same settings, with each source's token to store or clear, for a PUT.
 #[derive(Deserialize, ToSchema)]
@@ -312,15 +241,6 @@ pub(super) struct ToolsQuery {
     pub workspace: Option<String>,
 }
 
-/// A tool an agent's `tools` list can name, as Settings offers it.
-#[derive(Clone, Serialize, Deserialize, ToSchema)]
-pub struct ToolName {
-    pub name: String,
-    /// The MCP server it comes from; none for a built-in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server: Option<String>,
-}
-
 /// Every tool an agent could be offered: the built-ins of both tool profiles, then the workspace's MCP tools.
 #[utoipa::path(get, path = "/tools", operation_id = "listTools", params(ToolsQuery), responses((status = 200, body = Vec<ToolName>)))]
 pub(super) async fn tools(
@@ -412,14 +332,6 @@ pub(super) async fn reload_plugins(State(engine): State<Arc<Engine>>) -> Json<Ve
     Json(engine.reload_plugins().await)
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginEnabled {
-    /// The plugin's entry in drift.json.
-    pub path: String,
-    pub enabled: bool,
-}
-
 /// Installs a plugin from a registry: fetched over https, checked against the hash, listed in drift.json.
 #[utoipa::path(post, path = "/plugins/install", operation_id = "installPlugin", request_body = crate::config::plugins::Install, responses((status = 200, body = Vec<crate::hook::PluginInfo>)))]
 pub(super) async fn install_plugin(
@@ -451,13 +363,6 @@ pub(super) async fn remove_plugin(
         .await
         .map(Json)
         .map_err(|error| ApiError::new(axum::http::StatusCode::BAD_REQUEST, "plugin", error.to_string()))
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginConfig {
-    pub path: String,
-    pub config: serde_json::Value,
 }
 
 /// Replaces a plugin's config object in drift.json.
@@ -520,17 +425,6 @@ pub(super) async fn skills(
         workspace_path(&engine, query.workspace.as_deref()).as_deref(),
         &engine.disabled_skills(),
     ))
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct SkillEnabled {
-    /// The skill's folder, as listed.
-    pub path: String,
-    pub enabled: bool,
-    /// The workspace the skill belongs to, for one of its own.
-    #[serde(default)]
-    pub workspace: Option<String>,
 }
 
 /// Turns a skill on or off; off, the model is never offered it.

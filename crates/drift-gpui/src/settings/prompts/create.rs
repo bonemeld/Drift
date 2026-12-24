@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use drift_engine::config::AgentKind;
+use drift_types::config::agent::AgentKind;
 use gpui_kit::{
     AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
     div,

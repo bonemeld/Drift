@@ -1,3 +1,4 @@
+use super::transport_of;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, Weak};
@@ -5,12 +6,12 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 use super::connect::{SignIn, open};
+use super::oauth;
 use super::response::tool_info;
 use super::{
     Attempt, Connecting, EndConnections, Ending, Era, Error, Failure, Key, Live, ServerRow, ServerStatus, Servers,
-    Shown, Slots, Start, State, Transient, Transport, Watch, WorkspaceServer, unreadable,
+    Shown, Slots, Start, State, Transient, Watch, WorkspaceServer, unreadable,
 };
-use super::{ServerView, oauth};
 use crate::event::{Event, Hub};
 use crate::store::Store;
 
@@ -93,12 +94,12 @@ impl Servers {
                 .is_some_and(|store| oauth::has_sign_in(store, &row.name));
 
         ServerStatus {
-            transport: Transport::of(&row.config),
+            transport: transport_of(&row.config),
             protocol,
             era,
             needs_sign_in,
             signed_in,
-            server: ServerView::of(&row),
+            server: super::view::shown(&row),
             state,
             error,
             tools,

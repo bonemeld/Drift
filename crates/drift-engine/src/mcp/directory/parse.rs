@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{DirectoryServer, Input, Package, Remote};
+use super::{DirectoryServer, Package, Remote, one_line};
 
 const OFFICIAL_META: &str = "io.modelcontextprotocol.registry/official";
 const PUBLISHER_META: &str = "io.modelcontextprotocol.registry/publisher-provided";
@@ -75,15 +75,6 @@ fn readable<T: DeserializeOwned>(list: &Value) -> Vec<T> {
         .collect()
 }
 
-/// `text` on one line, cut at `most` characters.
-fn one_line(text: &str, most: usize) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    match line.char_indices().nth(most) {
-        Some((at, _)) => format!("{}...", line[..at].trim_end()),
-        None => line,
-    }
-}
-
 /// `io.github.acme/x`, `com.acme/x` and `com.acme.tools/x` are published by acme.
 fn publisher(name: &str) -> &str {
     let space = name.split('/').next().unwrap_or(name);
@@ -98,14 +89,6 @@ fn https(value: &Value) -> Option<String> {
     let url = value.as_str().filter(|url| url.len() <= 2048)?;
     let parsed = reqwest::Url::parse(url).ok()?;
     (parsed.scheme() == "https").then(|| url.to_string())
-}
-
-impl Input {
-    /// What it is for, on one line.
-    pub fn about(&self) -> Option<String> {
-        let about = one_line(self.description.as_deref()?, 1000);
-        (!about.is_empty()).then_some(about)
-    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,8 @@
 //! An MCP server as it is saved: how to reach it, where it is on, and what it last spoke.
 
+pub mod directory;
+pub mod server;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 

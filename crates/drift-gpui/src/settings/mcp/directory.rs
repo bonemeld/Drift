@@ -5,13 +5,14 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use drift_engine::config::registry::RegistryFailure;
-use drift_engine::mcp::directory::{self, Directory, DirectoryServer, InstallKind, InstallOption, Searched};
+use drift_types::config::registry::RegistryFailure;
+use drift_types::mcp::directory::{Directory, DirectoryServer, Searched};
 use gpui_kit::{
     AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
     div,
 };
 
+use super::options::{self, InstallKind, InstallOption};
 use crate::app::Shell;
 use crate::design::{color, px, text_px};
 use crate::i18n::{t, t_with};
@@ -33,7 +34,7 @@ pub struct Entry {
 
 fn entries(servers: Vec<DirectoryServer>) -> Vec<Entry> {
     let entries = servers.into_iter().map(|server| Entry {
-        options: directory::options(&server),
+        options: options::options(&server),
         server,
     });
     entries.filter(|entry| !entry.options.is_empty()).collect()
@@ -59,7 +60,7 @@ pub struct Chosen {
 impl Chosen {
     fn new(entry: Entry) -> Self {
         Self {
-            at: directory::preferred(&entry.options),
+            at: options::preferred(&entry.options),
             entry,
             typed: HashMap::new(),
             shown: HashSet::new(),
@@ -376,7 +377,7 @@ fn badges(entry: &Entry) -> Vec<AnyElement> {
             .filter(|kind| has(*kind))
             .map(|kind| rows::badge(kind_name(kind), color::ink_muted(), false)),
     );
-    if entry.options[directory::preferred(&entry.options)].needs_typing() {
+    if entry.options[options::preferred(&entry.options)].needs_typing() {
         badges.push(rows::badge(t("drift.mcp.registry.needsKey"), color::warn(), true));
     }
     badges

@@ -460,7 +460,7 @@ impl Chromium {
                 if let Some(script) = super::view::pick_script(&mouse) {
                     let _ = tokio::time::timeout(super::view::PICK_WAIT, page.evaluate_page(&script)).await;
                 }
-                if let Some(event) = mouse.event() {
+                if let Some(event) = input::mouse_event(&mouse) {
                     page.send("Input.dispatchMouseEvent", event);
                 }
                 self.follow_pointer(mouse.x, mouse.y);

@@ -1,8 +1,8 @@
 //! How full the open conversation's context is, from its newest reply's usage since the last summary, and a rough
 //! split of what fills it.
 
-use drift_engine::llm::catalog::Model;
-use drift_engine::session::types::{MessageWithParts, ModelRef, Part, Role, ToolStatus, Usage};
+use drift_types::catalog::Model;
+use drift_types::session::{MessageWithParts, ModelRef, Part, Role, ToolStatus, Usage};
 
 use super::Transcript;
 

@@ -7,47 +7,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::Kind;
 use crate::Engine;
 use crate::platform::process::which;
+pub use drift_types::browser::{Download, EngineStatus};
 
 /// Settings: a program path per engine the user set by hand; for IE mode, IEDriverServer's.
 pub const PATHS_KEY: &str = "browserPaths";
 
 const CAMOUFOX_RELEASES: &str = "https://api.github.com/repos/daijro/camoufox/releases?per_page=20";
 const SELENIUM_RELEASES: &str = "https://api.github.com/repos/SeleniumHQ/selenium/releases?per_page=100";
-
-/// Whether an engine can run here, and what it would take if not.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineStatus {
-    pub engine: Kind,
-    pub available: bool,
-    /// The program it runs, or for IE mode, IEDriverServer.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    /// Set by the user in Settings rather than found.
-    pub custom: bool,
-    /// What is missing, when it is not available.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub missing: Option<String>,
-    /// Drift can download it.
-    pub downloadable: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub download: Option<Download>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Download {
-    pub done: u64,
-    pub total: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
 
 /// Downloads in flight or failed, by engine.
 #[derive(Default)]

@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use drift_engine::voice::LOCAL;
 use drift_types::session::ModelRef;
 use drift_types::turn::present;
+use drift_types::voice::LOCAL;
 use serde::{Deserialize, Serialize};
 
 use crate::alerts::Kind;

@@ -1,7 +1,7 @@
 //! A command's row opened: what ran and what it printed, each with its own copy button, a cut middle marked with a
 //! way to the whole, and under them the notes Drift wrote for the model or how the command runs on in the background.
 
-use drift_engine::background::ProcessState;
+use drift_types::process::ProcessState;
 use drift_types::session::PartRow;
 use gpui_kit::{
     AnyElement, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,

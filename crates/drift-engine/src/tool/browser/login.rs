@@ -1,6 +1,7 @@
 //! Signing in with a credential the user stored: the engine types it, so the password never reaches the model or
 //! the transcript.
 
+use crate::browser::Addresses as _;
 use serde_json::{Value, json};
 
 use super::super::Context;

@@ -3,10 +3,9 @@
 
 use std::collections::HashMap;
 
-use drift_engine::event::Event;
-use drift_engine::permission::{Grant, Reply, Request as PermissionRequest};
-use drift_engine::question::{Question, Request as QuestionRequest};
-use drift_engine::tool::Reason;
+use drift_types::event::Event;
+use drift_types::permission::{Grant, Reason, Reply, Request as PermissionRequest};
+use drift_types::question::{Question, Request as QuestionRequest};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};

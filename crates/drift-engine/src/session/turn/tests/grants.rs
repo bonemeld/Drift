@@ -47,7 +47,7 @@ fn assert_workspace_grants_survive_restart(h: &Harness) {
     )
     .unwrap();
     reopened.bind_permissions("ses_later", &h.session.workspace_id);
-    let ask = crate::tool::Ask::shell(crate::tool::command::Dialect::Bash, "cargo --version", "");
+    let ask = crate::tool::shell_ask(crate::tool::command::Dialect::Bash, "cargo --version", "");
     assert_eq!(
         reopened.permissions.decide_now("ses_later", &Policy::default(), &ask),
         Decision::Allow,

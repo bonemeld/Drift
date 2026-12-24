@@ -7,72 +7,20 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
 use super::Plan;
 use crate::Engine;
 use crate::event::Event;
 use crate::session::oneshot::SendOptions;
 use crate::session::types::Visibility;
+pub use drift_types::turn::PromptCache;
 
 pub const PROMPT_CACHE_KEY: &str = "promptCache";
-const DEFAULT_PROMPT: &str = "This is a keep-alive request. Do no work and use no tools. Reply with exactly: OK";
 /// A keep-alive answers in a word; one that takes longer than this is given up and tried next interval.
 const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(120);
-const MAX_MINUTES: u32 = 24 * 60;
 #[cfg(not(test))]
 const MINUTE: Duration = Duration::from_secs(60);
 #[cfg(test)]
 const MINUTE: Duration = Duration::from_millis(200);
-
-/// Settings > Execution > Prompt cache, kept by the engine.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", default)]
-pub struct PromptCache {
-    /// Keep an idle conversation's prompt cache warm.
-    pub warming: bool,
-    /// Minutes between keep-alive requests, 1 to 59.
-    pub interval_minutes: u32,
-    /// Minutes after the last real request that warming goes on for, at least one interval.
-    pub window_minutes: u32,
-    /// What a keep-alive request asks; empty takes the default.
-    pub prompt: String,
-    /// How long a subagent's requests keep their cache, unless its agent says.
-    pub subagent: crate::config::CacheTtl,
-}
-
-impl Default for PromptCache {
-    fn default() -> Self {
-        Self {
-            warming: false,
-            interval_minutes: 4,
-            window_minutes: 30,
-            prompt: String::new(),
-            subagent: crate::config::CacheTtl::Auto,
-        }
-    }
-}
-
-impl PromptCache {
-    /// Why the settings cannot be kept, if they cannot.
-    pub fn problem(&self) -> Option<&'static str> {
-        if !(1..60).contains(&self.interval_minutes) {
-            return Some("the interval is 1 to 59 minutes");
-        }
-        if self.window_minutes < self.interval_minutes || self.window_minutes > MAX_MINUTES {
-            return Some("the window is at least one interval and at most a day");
-        }
-
-        None
-    }
-
-    fn prompt(&self) -> &str {
-        Some(self.prompt.trim())
-            .filter(|prompt| !prompt.is_empty())
-            .unwrap_or(DEFAULT_PROMPT)
-    }
-}
 
 /// Each session's warming loop, so a real request can replace it.
 #[derive(Default)]

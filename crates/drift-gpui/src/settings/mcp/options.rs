@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::{Argument, ArgumentKind, DirectoryServer, Input, Named, Package, Remote, RemoteKind};
-use crate::mcp::ServerConfigInput;
+use drift_types::mcp::directory::{Argument, ArgumentKind, DirectoryServer, Input, Named, Package, Remote, RemoteKind};
+use drift_types::mcp::server::ServerConfigInput;
 
 /// One thing to type: a header, a variable, or a placeholder in either.
 #[derive(Clone, Debug, PartialEq)]

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use drift_engine::session::types::{MessageWithParts, Part, Role, ToolStatus};
+use drift_types::session::{MessageWithParts, Part, Role, ToolStatus};
 use drift_types::task::WorkerEdit;
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,

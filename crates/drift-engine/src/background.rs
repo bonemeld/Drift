@@ -13,13 +13,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 use crate::platform::process::Tree;
 pub use buffer::Unread;
 use buffer::{Buffer, url_in};
+pub use drift_types::process::{ProcessRecord, ProcessState};
 pub(crate) use monitor::Watcher;
 
 /// Settings: agents may run commands in the background, and a command at its time limit moves there.
@@ -30,37 +29,6 @@ pub const WAKE_KEY: &str = "subagentWake";
 
 /// Ended processes a conversation keeps listed; older ones are forgotten.
 const ENDED_KEPT: usize = 20;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ProcessState {
-    Running,
-    Exited,
-    Stopped,
-}
-
-/// A background process as the dock and the API show it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ProcessRecord {
-    pub id: String,
-    pub session_id: String,
-    pub command: String,
-    pub description: String,
-    pub state: ProcessState,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub exit_code: Option<i32>,
-    pub started_at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ended_at: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_line: Option<String>,
-    /// The first web address it printed, such as a dev server's.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// Everything it printed, up to 64 MB.
-    pub log: String,
-}
 
 /// The output pipes of a spawned shell, kept apart from the child so a read can be dropped and resumed.
 pub struct Pipes {

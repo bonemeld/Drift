@@ -208,7 +208,7 @@ fn voice(kept: &Kept, prefs: &mut Prefs) {
     kept.put("drift.voice.readAloud.auto", &mut voice.read_all);
     kept.put("drift.voice.readAloud.provider", &mut voice.speech);
     kept.put("drift.voice.readAloud.voices", &mut voice.voices);
-    voice.voices.remove(drift_engine::voice::LOCAL);
+    voice.voices.remove(drift_types::voice::LOCAL);
 }
 
 /// Its background picture, kept inside its settings, as the file this version draws; whether there is one.

@@ -1,40 +1,24 @@
+use super::policy::Covers as _;
 use super::{Decision, ReplyBody, Request, Rule};
 use crate::tool::Ask;
-use serde::{Deserialize, Serialize};
+pub use drift_types::permission::Grant;
 use std::path::Path;
-use utoipa::ToSchema;
 
-/// What the user approved with "always": kept for the workspace, across sessions and restarts.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(tag = "grant", rename_all = "snake_case")]
-pub enum Grant {
-    /// This path, command or target, taken literally: `[id].tsx` is a file name, not a glob.
-    Exact { kind: String, target: String },
-    /// A known subcommand with any arguments: `cargo test` covers `cargo test --release`, not `cargo publish`.
-    Subcommand { prefix: String },
-    /// Everything under a folder outside the workspace, as opencode's "always" for an external directory.
-    Folder { kind: String, folder: String },
-    /// A pattern the client supplied on purpose.
-    Pattern(Rule),
-}
-
-impl Grant {
-    pub(super) fn allows(&self, kind: &str, target: &str) -> bool {
-        match self {
-            Self::Exact {
-                kind: granted,
-                target: exact,
-            } => granted == kind && exact == target,
-            Self::Subcommand { prefix } => {
-                kind == "bash"
-                    && (target == prefix
-                        || target
-                            .strip_prefix(prefix.as_str())
-                            .is_some_and(|rest| rest.starts_with(' ')))
-            }
-            Self::Folder { kind: granted, folder } => granted == kind && Path::new(target).starts_with(folder),
-            Self::Pattern(rule) => rule.matches_target(kind, target),
+pub(super) fn allows(grant: &Grant, kind: &str, target: &str) -> bool {
+    match grant {
+        Grant::Exact {
+            kind: granted,
+            target: exact,
+        } => granted == kind && exact == target,
+        Grant::Subcommand { prefix } => {
+            kind == "bash"
+                && (target == prefix
+                    || target
+                        .strip_prefix(prefix.as_str())
+                        .is_some_and(|rest| rest.starts_with(' ')))
         }
+        Grant::Folder { kind: granted, folder } => granted == kind && Path::new(target).starts_with(folder),
+        Grant::Pattern(rule) => rule.matches_target(kind, target),
     }
 }
 

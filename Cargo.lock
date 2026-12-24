@@ -1773,6 +1773,7 @@ version = "3.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "utoipa",
 ]
 

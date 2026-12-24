@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use drift_engine::session::review::{FileStatus, GitSource, Preview, Review, ReviewFile, ReviewRefs};
+use drift_types::session::review::{FileStatus, GitSource, Preview, Review, ReviewFile, ReviewRefs};
 use gpui_kit::component::diff::{Diff, DiffAnnotation, DiffFile, DiffHunkSeparator, DiffState};
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -647,7 +647,7 @@ fn note(text: impl Into<SharedString>) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::session::review::{FileStatus, Preview, ReviewFile};
+    use drift_types::session::review::{FileStatus, Preview, ReviewFile};
 
     use super::{patch, same_path};
 

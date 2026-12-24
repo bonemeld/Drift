@@ -5,24 +5,11 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::Engine;
 use crate::session::turn::aside::AsideError;
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct AsideBody {
-    pub question: String,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct AsideAnswer {
-    pub answer: String,
-    /// What it cost, which the conversation's total now includes.
-    pub cost: f64,
-}
+pub use drift_types::api::{AsideAnswer, AsideBody};
 
 /// Asks the conversation's model a side question on what the conversation holds, with no tools, while any turn goes
 /// on; neither the question nor the answer is saved. 400 for an empty question, 502 when the model gave no answer.

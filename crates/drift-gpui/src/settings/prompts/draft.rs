@@ -1,7 +1,7 @@
 //! An agent as edited, and the fields that then differ from it, which are all Settings saves.
 
-use drift_engine::config::Agent;
-use drift_engine::permission::Rule;
+use drift_types::config::agent::Agent;
+use drift_types::permission::Rule;
 use serde_json::{Map, Value, json};
 
 use crate::choice;

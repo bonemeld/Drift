@@ -8,11 +8,9 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
 
 use super::Lease;
 use super::error::ApiError;
@@ -20,32 +18,9 @@ use crate::Engine;
 use crate::browser::driver::{Driver, watch};
 use crate::browser::engines::EngineStatus;
 use crate::browser::project::Credential;
-use crate::browser::{BrowserProject, BrowserRecord, Frame, Kind, Notice, ViewInput, apply_inputs};
-
-/// A workspace's browser setup as Settings shows it: its drift.json section and its stored sign-ins.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceBrowser {
-    pub project: BrowserProject,
-    pub credentials: Vec<Credential>,
-}
-
-/// A sign-in to store; a password left out keeps the stored one.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct CredentialInput {
-    pub user: String,
-    #[serde(default)]
-    pub domain: String,
-    #[serde(default)]
-    pub password: Option<String>,
-}
-
-/// Where an engine's program is, set by hand; empty goes back to finding it.
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct EnginePath {
-    pub path: Option<String>,
-}
+use crate::browser::{BrowserRecord, Frame, Kind, Notice, ViewInput, apply_inputs};
+pub use drift_types::api::{CredentialInput, EnginePath, WorkspaceBrowser};
+pub use drift_types::browser::ViewOut;
 
 /// The conversation's browser, or null when it has none running.
 #[utoipa::path(get, path = "/sessions/{id}/browser", operation_id = "getBrowser", responses((status = 200, body = Option<BrowserRecord>)))]
@@ -227,12 +202,6 @@ impl ViewWire for WebSocket {
             }
         }
     }
-}
-
-/// What a browser view sends a pane in the engine's own process.
-pub enum ViewOut {
-    Frame(Arc<Frame>),
-    Notice(Notice),
 }
 
 /// A pane's end of a browser view in the engine's own process; dropping it stops watching.

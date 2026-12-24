@@ -3,10 +3,10 @@
 
 use std::collections::HashMap;
 
-use drift_engine::background::{ProcessRecord, ProcessState};
-use drift_engine::event::{Event, SessionStatus};
-use drift_engine::session::tasks::{Mode, TaskRecord, TaskState};
-use drift_engine::session::types::{Part, PartRow, Session, Todo, ToolStatus, Visibility};
+use drift_types::event::{Event, SessionStatus};
+use drift_types::process::{ProcessRecord, ProcessState};
+use drift_types::session::{Part, PartRow, Session, Todo, ToolStatus, Visibility};
+use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::Context;
 
 use crate::app::Shell;
@@ -344,8 +344,8 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::event::{Event, SessionStatus};
-    use drift_engine::session::types::PartRow;
+    use drift_types::event::{Event, SessionStatus};
+    use drift_types::session::PartRow;
 
     use super::Work;
 

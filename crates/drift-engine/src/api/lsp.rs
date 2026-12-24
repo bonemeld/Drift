@@ -3,32 +3,18 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::{IntoParams, ToSchema};
+use serde::Deserialize;
+use utoipa::IntoParams;
 
 use super::error::ApiError;
 use crate::Engine;
 use crate::lsp::LspStatus;
+pub use drift_types::api::{LspEnabled, LspServer};
 
 #[derive(Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct LspQuery {
     /// The workspace whose drift.json and `node_modules/.bin` count too.
-    pub workspace: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LspServer {
-    pub name: String,
-    pub workspace: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LspEnabled {
-    pub name: String,
-    pub enabled: bool,
     pub workspace: Option<String>,
 }
 

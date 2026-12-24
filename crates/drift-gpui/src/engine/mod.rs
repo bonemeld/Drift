@@ -1,55 +1,72 @@
 //! The only code that talks to the engine. Requests and the event socket go through a [`Transport`]: the engine
-//! linked into this process today, a connection to another computer's later, with the same API either way.
+//! linked into this process, or one on another computer, with the same API either way.
 
 mod local;
 mod remote;
 mod settings;
 mod voice;
 
+use std::any::Any;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use drift_engine::api::asides::{AsideAnswer, AsideBody};
-use drift_engine::api::fronts::FrontBody;
-use drift_engine::api::images::BlobImage;
-use drift_engine::api::local_servers::{LocalServer, LocalServerInput};
-use drift_engine::api::processes::ProcessOutput;
-use drift_engine::api::provider_accounts::{AccountChangeBody, AccountOrderBody};
-use drift_engine::api::providers::{
-    ApiKeyBody, OAuthFinishBody, OAuthMode, OAuthStartBody, OAuthStarted, ProviderStatus,
+use drift_types::api::providers::{
+    AccountChangeBody, AccountOrderBody, ApiKeyBody, OAuthFinishBody, OAuthMode, OAuthStartBody, OAuthStarted,
+    ProviderStatus,
 };
-use drift_engine::api::questions::AnswerBody;
-use drift_engine::api::sessions::{
+use drift_types::api::sessions::{
     Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
     RetryModelBody, RevertBody, SpawnBody, SubagentBody,
 };
-use drift_engine::api::workspaces::{NewWorkspace, WorkspacePatch};
-use drift_engine::api::{Answer, ErrorBody, Method};
-use drift_engine::background::ProcessRecord;
-use drift_engine::browser::BrowserRecord;
-use drift_engine::config::Config;
-use drift_engine::llm::usage::AccountUsage;
-use drift_engine::permission::{Reply, ReplyBody, Request as PermissionRequest};
-use drift_engine::question::Request as QuestionRequest;
-use drift_engine::session::backup::{Backup, Restored};
-use drift_engine::session::compaction::ModelChoice;
-use drift_engine::session::revert::Undone;
-use drift_engine::session::review::{GitSource, Review, ReviewRefs};
-use drift_engine::session::tasks::TaskRecord;
-use drift_engine::session::turn::{Prompt, Receipt};
-use drift_engine::session::types::{MessageWithParts, ModelRef, Session, Todo};
-use drift_engine::store::{QueuedPrompt, RemovedWorkspace, SearchHit, Workspace};
+use drift_types::api::{
+    AnswerBody, AsideAnswer, AsideBody, BlobImage, ErrorBody, FrontBody, LocalServer, LocalServerInput, NewWorkspace,
+    ProcessOutput, WorkspacePatch,
+};
+use drift_types::browser::{BrowserRecord, ViewInput};
+use drift_types::config::WorkspaceConfig;
+use drift_types::permission::{Reply, ReplyBody, Request as PermissionRequest};
+use drift_types::process::ProcessRecord;
+use drift_types::question::Request as QuestionRequest;
+use drift_types::session::backup::{Backup, Restored};
+use drift_types::session::compaction::ModelChoice;
+use drift_types::session::revert::Undone;
+use drift_types::session::review::{GitSource, Review, ReviewRefs};
+use drift_types::session::{MessageWithParts, ModelRef, Session, Todo};
+use drift_types::task::TaskRecord;
+use drift_types::turn::{Prompt, Receipt};
+use drift_types::usage::AccountUsage;
+use drift_types::workspace::{QueuedPrompt, RemovedWorkspace, SearchHit, Workspace};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::sync::mpsc;
 
-pub use drift_engine::api::browser::{LocalView as View, ViewOut};
-pub use drift_engine::api::{Control, Frame, LocalSocket as Socket};
+pub use drift_types::api::{Control, Frame};
+pub use drift_types::browser::ViewOut;
+pub use http::Method;
 pub use local::Local;
 pub use remote::Remote;
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// What a route answered: its status, and its body whole.
+pub struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+/// This end of an event socket; dropping it closes the socket.
+pub struct Socket {
+    pub frames: mpsc::Receiver<Frame>,
+    _open: Box<dyn Any + Send>,
+}
+
+/// A pane's end of a browser view; dropping it stops watching.
+pub struct View {
+    pub out: mpsc::Receiver<ViewOut>,
+    pub inputs: mpsc::UnboundedSender<ViewInput>,
+}
 
 pub trait Transport: Send + Sync + 'static {
     /// One request to `path`, query included, with a JSON `body`; `Err` when the engine cannot be reached.
@@ -118,7 +135,7 @@ impl Client {
 
     async fn send<T: DeserializeOwned>(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Result<T, Error> {
         let answer = self.0.request(method, path, body).await.map_err(Error::Unreachable)?;
-        if !answer.status.is_success() {
+        if !(200..300).contains(&answer.status) {
             return Err(refusal(&answer));
         }
         // A route with nothing to say answers with no body, which reads as `()`.
@@ -378,7 +395,7 @@ impl Client {
     }
 
     /// What a workspace resolves to from the user's and the project's files: its agents, commands and rules.
-    pub async fn workspace_config(&self, workspace_id: &str) -> Result<Config, Error> {
+    pub async fn workspace_config(&self, workspace_id: &str) -> Result<WorkspaceConfig, Error> {
         self.get(format!("/workspaces/{}/config", encoded(workspace_id))).await
     }
 
@@ -649,7 +666,7 @@ impl Client {
 }
 
 fn refusal(answer: &Answer) -> Error {
-    let status = answer.status.as_u16();
+    let status = answer.status;
     match serde_json::from_slice::<ErrorBody>(&answer.body) {
         Ok(body) => Error::Refused {
             status,

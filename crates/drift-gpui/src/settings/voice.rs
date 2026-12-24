@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use drift_engine::voice::{LOCAL, LocalModel, LocalVoice, ModelDownload, SpeechVoice, VoiceGroup, VoiceProvider};
+use drift_types::voice::{LOCAL, LocalModel, LocalVoice, ModelDownload, SpeechVoice, VoiceGroup, VoiceProvider};
 use gpui_kit::{
     AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
     Styled as _, Task, Window, div, relative,

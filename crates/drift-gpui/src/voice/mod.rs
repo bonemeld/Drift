@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 use base64::Engine as _;
-use drift_engine::voice::{LOCAL, Transcription};
+use drift_types::voice::{LOCAL, Transcription};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Task, Window, div, prelude::FluentBuilder as _, svg,

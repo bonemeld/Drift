@@ -1,8 +1,8 @@
 //! `/account`: the chat uses one of its provider's accounts while that has usage left, or `auto` hands it back to
 //! the order set in Settings. A chat that has sent nothing yet keeps the pick for its first prompt.
 
-use drift_engine::api::provider_accounts::ProviderAccount;
-use drift_engine::event::{Event, SwitchReason};
+use drift_types::api::providers::ProviderAccount;
+use drift_types::event::{Event, SwitchReason};
 use gpui_kit::Context;
 
 use crate::app::Shell;

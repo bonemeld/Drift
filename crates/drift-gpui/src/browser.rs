@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use drift_engine::browser::{
+use drift_types::browser::{
     BrowserRecord, BrowserState, Frame, KeyInput, Kind, MouseInput, Notice, PageRecord, ViewInput,
 };
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -632,7 +632,7 @@ impl Shell {
     fn dialog_bar(
         &self,
         pane: &Pane,
-        dialog: &drift_engine::browser::DialogRecord,
+        dialog: &drift_types::browser::DialogRecord,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let prompt = dialog.kind == "prompt";

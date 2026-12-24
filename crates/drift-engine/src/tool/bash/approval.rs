@@ -197,7 +197,7 @@ pub(super) fn enter_workdir(context: &Context, directory: &Path, ask: &mut Ask) 
 /// `-`, a variable, a glob), it and every later move still ask.
 pub(super) fn drop_moves_within(context: &Context, start: &Path, ask: &mut Ask) {
     let mut here = Some(start.to_path_buf());
-    ask.retain_commands(|command| {
+    super::super::ask::retain_commands(ask, |command| {
         let Some(from) = &here else { return true };
         match move_within(context, from, command) {
             Move::Inside(next) => {

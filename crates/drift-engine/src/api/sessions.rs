@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use super::error::ApiError;
@@ -16,8 +16,12 @@ use crate::session::compaction::ModelChoice;
 use crate::session::revert::Undone;
 use crate::session::tasks::TaskRecord;
 use crate::session::turn::{Prompt, Receipt};
-use crate::session::types::{MessageWithParts, ModelRef, Session, Visibility};
+use crate::session::types::{MessageWithParts, Session, Visibility};
 use crate::store::{NewSession, SessionFilter};
+pub use drift_types::api::sessions::{
+    Aborted, CommandBody, ExportBody, ForkBody, ImportBody, MoveBody, Moved, NewSessionBody, PatchSession,
+    RetryModelBody, RevertBody, SpawnBody, SubagentBody,
+};
 
 const DEFAULT_LIMIT: usize = 50;
 const MAX_LIMIT: usize = 200;
@@ -46,56 +50,11 @@ pub(super) enum SubagentFilter {
     Active,
 }
 
-#[derive(Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct NewSessionBody {
-    pub workspace_id: String,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub model: Option<ModelRef>,
-    /// `build` unless the workspace defines others; see the workspace config.
-    #[serde(default)]
-    pub agent: Option<String>,
-}
-
-#[derive(Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PatchSession {
-    pub title: Option<String>,
-    pub model: Option<ModelRef>,
-    pub agent: Option<String>,
-    pub archived: Option<bool>,
-    /// Answer this session's asks, and its subagents', except secrets and anything outside the workspace.
-    #[serde(default)]
-    pub auto_accept: Option<bool>,
-    /// Ultra: on every substantive task the conversation orchestrates subagents, cost no object.
-    #[serde(default)]
-    pub ultra: Option<bool>,
-    /// How many of its background subagents the conversation keeps working, 0 to 64; 0 turns it off.
-    #[serde(default)]
-    pub keep_busy: Option<u8>,
-    /// The provider account this chat uses while it has usage left, by account id; null leaves it to the account
-    /// order. Left out, it stays as it is.
-    #[serde(
-        default,
-        deserialize_with = "drift_types::turn::present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[schema(value_type = Option<String>, nullable = true)]
-    pub account: Option<Option<String>>,
-}
-
 #[derive(Deserialize, IntoParams)]
 pub(super) struct MessagesQuery {
     /// Page: messages before this message id.
     pub before: Option<String>,
     pub limit: Option<usize>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct Aborted {
-    pub aborted: bool,
 }
 
 #[utoipa::path(get, path = "/sessions", operation_id = "listSessions", params(ListQuery), responses((status = 200, body = Vec<Session>)))]
@@ -297,19 +256,6 @@ pub(super) async fn abort(
     })
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct RetryModelBody {
-    pub model: ModelRef,
-    /// The variant to retry at, by name: absent keeps the turn's, null asks for the model's default.
-    #[serde(
-        default,
-        deserialize_with = "drift_types::turn::present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[schema(value_type = Option<String>, nullable = true)]
-    pub variant: Option<Option<String>>,
-}
-
 /// Moves a turn that is waiting to retry onto another model; it retries at once and the session keeps
 /// the model. 409 when nothing is waiting to retry; 400 or 401 when the model cannot be used.
 #[utoipa::path(post, path = "/sessions/{id}/retry", operation_id = "switchRetryModel", request_body = RetryModelBody, responses((status = 204), (status = 400), (status = 401), (status = 409)))]
@@ -320,16 +266,6 @@ pub(super) async fn switch_retry_model(
 ) -> Result<StatusCode, ApiError> {
     engine.switch_retry_model(&id, &body.model, body.variant).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RevertBody {
-    /// The prompt to go back to; it and everything after it are hidden.
-    pub message_id: String,
-    /// Move only the conversation: every file stays as it is now.
-    #[serde(default)]
-    pub keep_files: bool,
 }
 
 /// Undoes the conversation back to a prompt or compaction, and the files its turns and subagents
@@ -440,15 +376,6 @@ pub(super) async fn delete(
     }
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct CommandBody {
-    pub name: String,
-    #[serde(default)]
-    pub arguments: String,
-    #[serde(default)]
-    pub model: Option<ModelRef>,
-}
-
 /// Expands a workspace command's template, or has an MCP server fill its prompt, and submits it as a turn.
 #[utoipa::path(post, path = "/sessions/{id}/command", operation_id = "runCommand", request_body = CommandBody, responses((status = 202, body = Receipt), (status = 404), (status = 502)))]
 pub(super) async fn command(
@@ -466,13 +393,6 @@ pub(super) async fn command(
     ))
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct SubagentBody {
-    /// What was typed after `/subagent`: `[seq|async] [model] <prompt>`.
-    #[serde(default)]
-    pub arguments: String,
-}
-
 /// Starts the user's own subagent as `task` would: `async` (the default) in the background, `seq` as the next turn.
 #[utoipa::path(post, path = "/sessions/{id}/subagent", operation_id = "startSubagent", request_body = SubagentBody, responses((status = 202, body = SubagentStart), (status = 400), (status = 404)))]
 pub(super) async fn subagent(
@@ -486,12 +406,6 @@ pub(super) async fn subagent(
     ))
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct SpawnBody {
-    /// What the new thread should do; it starts with a copy of this conversation and works out what it needs.
-    pub instruction: String,
-}
-
 /// Spawns a thread from this conversation and starts it at once. It runs on its own from then on.
 #[utoipa::path(post, path = "/sessions/{id}/spawn", operation_id = "spawnThread", request_body = SpawnBody, responses((status = 201, body = Session), (status = 400), (status = 404)))]
 pub(super) async fn spawn(
@@ -500,14 +414,6 @@ pub(super) async fn spawn(
     Json(body): Json<SpawnBody>,
 ) -> Result<(StatusCode, Json<Session>), ApiError> {
     Ok((StatusCode::CREATED, Json(engine.spawn(&id, &body.instruction).await?)))
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ForkBody {
-    /// Copy through this message; default is the last finished one, leaving out a turn in flight.
-    #[serde(default)]
-    pub at_message: Option<String>,
 }
 
 /// Copies finished history into a new, independent conversation.
@@ -520,24 +426,6 @@ pub(super) async fn fork(
     Ok((StatusCode::CREATED, Json(engine.fork(&id, body.at_message.as_deref())?)))
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct MoveBody {
-    pub workspace_id: String,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct Moved {
-    /// The session and the subagents that moved with it.
-    pub moved: Vec<String>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportBody {
-    pub ids: Vec<String>,
-}
-
 /// The sessions, with their subagents, as one backup file's contents.
 #[utoipa::path(post, path = "/sessions/export", operation_id = "exportSessions", request_body = ExportBody, responses((status = 200, body = Backup), (status = 404)))]
 pub(super) async fn export_sessions(
@@ -545,13 +433,6 @@ pub(super) async fn export_sessions(
     Json(body): Json<ExportBody>,
 ) -> Result<Json<Backup>, ApiError> {
     Ok(Json(engine.export_sessions(&body.ids)?))
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportBody {
-    pub workspace_id: String,
-    pub backup: Backup,
 }
 
 /// Restores a backup into a workspace; sessions already here are skipped, never overwritten.

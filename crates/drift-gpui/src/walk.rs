@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use drift_engine::session::review::{Preview, ReviewFile};
-use drift_engine::session::types::{FindingOutcome, FindingVerdict, ReviewFinding};
+use drift_types::session::review::{Preview, ReviewFile};
+use drift_types::session::{FindingOutcome, FindingVerdict, ReviewFinding};
 use gpui_kit::component::diff::{DiffAnnotation, DiffLinePosition, DiffSide};
 use gpui_kit::{
     AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -484,7 +484,7 @@ pub fn note(notes: &Notes, id: &ElementId, shell: &WeakEntity<Shell>) -> Option<
 
 #[cfg(test)]
 mod tests {
-    use drift_engine::session::types::ReviewFinding;
+    use drift_types::session::ReviewFinding;
 
     use super::{Anchor, anchor};
 

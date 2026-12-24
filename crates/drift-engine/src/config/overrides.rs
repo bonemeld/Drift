@@ -1,6 +1,6 @@
 //! The user's per-agent choices from Settings, applied over whatever defines the agent.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -8,13 +8,11 @@ use serde_json::Value;
 use super::{Config, parse_model};
 use crate::Engine;
 use crate::session::types::ModelRef;
+pub use drift_types::config::agent::SavedOverrides;
 
 const OVERRIDES_KEY: &str = "agentOverrides";
 const MAX_OVERRIDES: usize = 128;
 const MAX_OVERRIDE_BYTES: usize = 256 * 1024;
-
-/// Each agent's changed fields as Settings saved them, by agent name.
-pub type SavedOverrides = BTreeMap<String, Value>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum OverrideError {

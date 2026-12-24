@@ -1,7 +1,7 @@
 //! Replies read aloud, by this computer's own voices or a provider's.
 
 use base64::Engine as _;
-use drift_engine::voice::{LOCAL, Speech};
+use drift_types::voice::{LOCAL, Speech};
 use gpui_kit::{AsyncApp, Context, Task};
 
 use super::speakable;

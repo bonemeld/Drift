@@ -1,58 +1,13 @@
 //! Real input for a page: mouse and key events as the DevTools Protocol takes them, from the agent's `press`
 //! and from the pane, where the user types and clicks.
 
-use serde::{Deserialize, Serialize};
+pub use drift_types::browser::{KeyInput, MouseInput};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
 
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;
 const META: u8 = 4;
 const SHIFT: u8 = 8;
-
-/// A mouse event from the pane, in the page's CSS pixels.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct MouseInput {
-    /// `down`, `up`, `move` or `wheel`.
-    pub event: String,
-    pub x: f64,
-    pub y: f64,
-    #[serde(default)]
-    pub button: Option<String>,
-    #[serde(default)]
-    pub click_count: Option<u32>,
-    #[serde(default)]
-    pub delta_x: Option<f64>,
-    #[serde(default)]
-    pub delta_y: Option<f64>,
-    #[serde(default)]
-    pub modifiers: u8,
-    /// The buttons held, as `MouseEvent.buttons` has them (1 left, 2 right, 4 middle), so a move with one held drags.
-    #[serde(default)]
-    pub buttons: u8,
-}
-
-/// A key event from the pane, as a browser's `KeyboardEvent` describes it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct KeyInput {
-    /// `down` or `up`.
-    pub event: String,
-    pub key: String,
-    pub code: String,
-    #[serde(default)]
-    pub key_code: u32,
-    #[serde(default)]
-    pub modifiers: u8,
-}
-
-impl KeyInput {
-    /// Whether Control or Meta is held, so the key is a shortcut rather than typing.
-    pub(crate) fn is_shortcut(&self) -> bool {
-        self.modifiers & (CONTROL | META) != 0
-    }
-}
 
 /// One key as the protocol wants it.
 #[derive(Clone, Debug, PartialEq)]
@@ -253,52 +208,40 @@ impl Key {
     }
 }
 
-impl MouseInput {
-    /// A left press, which may open a select's list.
-    pub(crate) fn presses(&self) -> bool {
-        self.event == "down" && self.button.as_deref().is_none_or(|button| button == "left")
-    }
+/// The protocol's `Input.dispatchMouseEvent` parameters, or `None` for an event it has no name for.
+pub(super) fn mouse_event(mouse: &MouseInput) -> Option<Value> {
+    let kind = match mouse.event.as_str() {
+        "down" => "mousePressed",
+        "up" => "mouseReleased",
+        "move" => "mouseMoved",
+        "wheel" => "mouseWheel",
+        _ => return None,
+    };
+    let button = match mouse.event.as_str() {
+        "wheel" => "none",
+        "move" => held(mouse),
+        _ => mouse.button.as_deref().unwrap_or("left"),
+    };
 
-    /// Whether Control or Meta is held, so a wheel turn zooms rather than scrolls.
-    pub(crate) fn is_shortcut(&self) -> bool {
-        self.modifiers & (CONTROL | META) != 0
-    }
+    Some(json!({
+        "type": kind,
+        "x": mouse.x,
+        "y": mouse.y,
+        "button": button,
+        "clickCount": mouse.click_count.unwrap_or(1),
+        "deltaX": mouse.delta_x.unwrap_or(0.0),
+        "deltaY": mouse.delta_y.unwrap_or(0.0),
+        "modifiers": mouse.modifiers,
+        "buttons": mouse.buttons,
+    }))
+}
 
-    /// The protocol's `Input.dispatchMouseEvent` parameters, or `None` for an event it has no name for.
-    pub(crate) fn event(&self) -> Option<Value> {
-        let kind = match self.event.as_str() {
-            "down" => "mousePressed",
-            "up" => "mouseReleased",
-            "move" => "mouseMoved",
-            "wheel" => "mouseWheel",
-            _ => return None,
-        };
-        let button = match self.event.as_str() {
-            "wheel" => "none",
-            "move" => self.held(),
-            _ => self.button.as_deref().unwrap_or("left"),
-        };
-
-        Some(json!({
-            "type": kind,
-            "x": self.x,
-            "y": self.y,
-            "button": button,
-            "clickCount": self.click_count.unwrap_or(1),
-            "deltaX": self.delta_x.unwrap_or(0.0),
-            "deltaY": self.delta_y.unwrap_or(0.0),
-            "modifiers": self.modifiers,
-            "buttons": self.buttons,
-        }))
-    }
-
-    /// The button a move drags with, or none.
-    fn held(&self) -> &'static str {
-        [(1, "left"), (2, "right"), (4, "middle")]
-            .into_iter()
-            .find(|(bit, _)| self.buttons & bit != 0)
-            .map_or("none", |(_, name)| name)
-    }
+/// The button a move drags with, or none.
+fn held(mouse: &MouseInput) -> &'static str {
+    [(1, "left"), (2, "right"), (4, "middle")]
+        .into_iter()
+        .find(|(bit, _)| mouse.buttons & bit != 0)
+        .map_or("none", |(_, name)| name)
 }
 
 #[cfg(test)]
@@ -351,18 +294,15 @@ mod tests {
             modifiers: 0,
             buttons: 1,
         };
-        let event = click.event().unwrap();
+        let event = mouse_event(&click).unwrap();
 
         assert_eq!(event["type"], "mousePressed");
         assert_eq!(event["button"], "left");
         assert_eq!(event["clickCount"], 2);
-        assert!(
-            MouseInput {
-                event: "drag".into(),
-                ..click
-            }
-            .event()
-            .is_none()
-        );
+        let drag = MouseInput {
+            event: "drag".into(),
+            ..click
+        };
+        assert!(mouse_event(&drag).is_none());
     }
 }

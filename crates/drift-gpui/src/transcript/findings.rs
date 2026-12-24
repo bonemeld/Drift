@@ -1,7 +1,7 @@
 //! The card a code review leaves in the transcript in place of its `report_findings` call: its findings by file, what
 //! became of each by later reports, and what to do next.
 
-use drift_engine::session::types::{FindingOutcome, FindingVerdict, Part, PartRow, ReviewFinding, ToolStatus};
+use drift_types::session::{FindingOutcome, FindingVerdict, Part, PartRow, ReviewFinding, ToolStatus};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,

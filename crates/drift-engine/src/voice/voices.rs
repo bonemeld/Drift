@@ -1,37 +1,12 @@
 //! The voices a speech provider offers the account behind a key, for Settings > Voice to list.
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use utoipa::ToSchema;
 
 use super::{Provider, VoiceError, answer_json};
+pub use drift_types::voice::{SpeechVoice, VoiceGroup};
 
 /// Enough for any account's own and saved voices; the public library is not listed.
 const MAX_PAGES: usize = 10;
-
-/// Where a voice comes from, as ElevenLabs sorts its voices.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum VoiceGroup {
-    /// The provider's own premade voices.
-    Default,
-    /// Voices the account cloned, designed or trained.
-    Custom,
-    /// Voices from the public library the account saved.
-    Community,
-    /// Voices shared with the account's workspace.
-    Workspace,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct SpeechVoice {
-    pub id: String,
-    pub name: String,
-    pub group: VoiceGroup,
-    /// What its labels say of it: gender, age, accent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-}
 
 pub(super) async fn list(provider: &Provider, key: &str, base: Option<&str>) -> Result<Vec<SpeechVoice>, VoiceError> {
     if provider.id != "elevenlabs" {

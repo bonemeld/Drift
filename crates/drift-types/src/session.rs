@@ -4,7 +4,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
+pub mod backup;
+pub mod compaction;
 mod metadata;
+pub mod revert;
+pub mod review;
 
 pub use metadata::{
     CheckStatus, FileChange, FindingOutcome, FindingVerdict, HistoryChange, MetadataFile, ReviewFinding, ToolCheck,

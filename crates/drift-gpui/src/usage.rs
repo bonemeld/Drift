@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use drift_engine::llm::usage::{AccountUsage, ProviderUsage, UsageStatus, UsageWindow, WindowKind};
+use drift_types::usage::{AccountUsage, ProviderUsage, UsageStatus, UsageWindow, WindowKind};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Styled as _, div, relative,

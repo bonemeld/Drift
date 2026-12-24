@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use drift_engine::session::types::{MessageWithParts, Role};
+use drift_types::session::{MessageWithParts, Role};
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement, ListAlignment,

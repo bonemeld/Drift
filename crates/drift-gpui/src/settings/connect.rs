@@ -1,7 +1,7 @@
 //! A provider's connect panel: its sign-in methods as tabs, an API key box, a browser sign-in with a pasted code or
 //! one the engine catches itself, its accounts once it has sign-ins, and Disconnect.
 
-use drift_engine::api::providers::{OAuthMode, OAuthStarted, ProviderStatus};
+use drift_types::api::providers::{OAuthMode, OAuthStarted, ProviderStatus};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, ClipboardItem, Context, Div, ElementId, Entity, InteractiveElement as _, IntoElement,

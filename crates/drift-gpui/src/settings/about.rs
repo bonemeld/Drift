@@ -36,7 +36,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         .font_family(type_::code_font())
         .text_size(text_px(12.))
         .text_color(color::ink_muted())
-        .child(drift_engine::VERSION);
+        .child(crate::update::VERSION);
     let site = rows::button("about-website", WEBSITE.trim_start_matches("https://"))
         .on_click(cx.listener(|_, _, _, cx| cx.open_url(WEBSITE)));
     let version = rows::row(

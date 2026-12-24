@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use drift_engine::api::workspaces::WorkspacePatch;
+use drift_types::api::WorkspacePatch;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, FontWeight, Image, InteractiveElement as _, IntoElement,

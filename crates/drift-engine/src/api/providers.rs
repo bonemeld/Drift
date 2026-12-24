@@ -1,45 +1,21 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use super::error::ApiError;
-use super::provider_accounts::ProviderAccount;
+use super::provider_accounts::account_shown;
 use crate::Engine;
 use crate::llm::Credential;
 use crate::llm::anthropic::oauth;
-use crate::llm::catalog::{Model, ProviderInfo};
+use crate::llm::catalog::ProviderInfo;
 use crate::llm::credentials::Profile;
-use crate::llm::makers::{self, ProviderFamily};
+use crate::llm::makers::{self};
 use crate::llm::openai::oauth as codex;
-
-/// A catalog provider plus whether the engine can currently talk to it.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderStatus {
-    pub id: String,
-    pub name: String,
-    pub connected: bool,
-    /// `keychain`, `env` or absent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub credential: Option<String>,
-    /// Stored credentials in the order they are used; sign-ins take turns as each reaches its limit.
-    pub accounts: Vec<ProviderAccount>,
-    pub models: BTreeMap<String, Model>,
-    /// Its maker's other routes share this, so settings shows them as one provider.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub family: Option<ProviderFamily>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ApiKeyBody {
-    pub key: String,
-}
+pub use drift_types::api::providers::{
+    ApiKeyBody, OAuthFinishBody, OAuthMode, OAuthStartBody, OAuthStarted, ProviderStatus,
+};
 
 #[utoipa::path(get, path = "/providers", operation_id = "listProviders", responses((status = 200, body = Vec<ProviderStatus>)))]
 pub(super) async fn list(State(engine): State<Arc<Engine>>) -> Json<Vec<ProviderStatus>> {
@@ -66,7 +42,7 @@ fn status(engine: &Engine, info: &ProviderInfo) -> ProviderStatus {
         credential,
         accounts: accounts
             .into_iter()
-            .map(|account| ProviderAccount::of(engine, account))
+            .map(|account| account_shown(engine, account))
             .collect(),
         models: info.models.clone(),
         family: makers::family(&info.id),
@@ -115,49 +91,6 @@ pub(super) async fn remove(State(engine): State<Arc<Engine>>, Path(id): Path<Str
     }
     engine.hub.publish(crate::event::Event::CatalogUpdated {});
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum OAuthMode {
-    /// Claude Pro or Max.
-    Max,
-    /// Anthropic Console.
-    Console,
-    /// ChatGPT Plus, Pro or Team through Codex.
-    Chatgpt,
-    /// A SuperGrok subscription, signed in with a code entered in any browser.
-    Supergrok,
-    /// Google AI Pro or Ultra through Antigravity's sign-in.
-    Antigravity,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct OAuthStartBody {
-    pub mode: OAuthMode,
-}
-
-#[derive(Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthStarted {
-    /// Open this in a browser.
-    pub url: String,
-    pub state: String,
-    /// `code`: the user pastes what the callback page shows. `auto`: the engine catches the callback itself.
-    pub method: String,
-    /// For a device sign-in, what the user enters on the page `url` opens.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_code: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct OAuthFinishBody {
-    /// For `code` flows: `code#state`, the callback URL, or its query string. Empty for `auto` flows.
-    #[serde(default)]
-    pub input: String,
-    /// The `state` from `startOAuth`; required for `auto` flows.
-    #[serde(default)]
-    pub state: Option<String>,
 }
 
 #[utoipa::path(post, path = "/providers/{id}/oauth", operation_id = "startOAuth", request_body = OAuthStartBody, responses((status = 200, body = OAuthStarted), (status = 404)))]

@@ -1,7 +1,7 @@
 //! Dictation and speech: keys, the requests they make, and this computer's own speech models.
 
-use drift_engine::api::voice::{Transcript, VoiceKey, VoiceState};
-use drift_engine::voice::{LocalVoice, Speech, SpeechVoice, SpokenAudio, Transcription, VoiceProvider};
+use drift_types::api::{Transcript, VoiceKey, VoiceState};
+use drift_types::voice::{LocalVoice, Speech, SpeechVoice, SpokenAudio, Transcription, VoiceProvider};
 
 use super::{Client, Error, Method, encoded};
 
