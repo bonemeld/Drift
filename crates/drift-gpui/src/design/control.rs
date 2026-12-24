@@ -35,20 +35,20 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
         .child(label.into());
     match tone {
         Tone::Plain => button
-            .px(px(10.))
-            .py(reach(4., 8.))
-            .border_color(color::edge())
+            .px(px(11.))
+            .py(reach(5., 9.))
+            .border_color(color::edge_strong())
             .text_color(color::ink_muted())
-            .hover(|button| button.border_color(color::edge_strong()).text_color(color::ink())),
+            .hover(|button| button.bg(color::hover()).text_color(color::ink())),
         Tone::Danger => button
-            .px(px(10.))
-            .py(reach(4., 8.))
+            .px(px(11.))
+            .py(reach(5., 9.))
             .border_color(color::danger().opacity(0.4))
             .text_color(color::danger())
             .hover(|button| button.bg(color::danger().opacity(0.1))),
         Tone::Primary => button
             .px(px(12.))
-            .py(reach(6., 9.))
+            .py(reach(5., 9.))
             .border_color(color::accent().opacity(0.6))
             .bg(color::accent().opacity(0.15))
             .font_weight(FontWeight::MEDIUM)
@@ -75,21 +75,21 @@ pub fn toggle(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     let knob = div()
         .absolute()
         .top(px(2.))
-        .left(px(if on { 14. } else { 2. }))
-        .size(px(10.))
+        .left(px(if on { 16. } else { 2. }))
+        .size(px(14.))
         .rounded_full()
         .bg(if on { color::accent_ink() } else { color::ink_muted() });
     div()
         .id(id)
         .relative()
         .flex_shrink_0()
-        .w(px(28.))
-        .h(px(16.))
+        .w(px(34.))
+        .h(px(20.))
         .rounded_full()
         .border_1()
         .cursor_pointer()
         .border_color(if on { color::accent() } else { color::edge_strong() })
-        .bg(if on { color::accent() } else { color::raised() })
+        .bg(if on { color::accent() } else { color::field() })
         .child(knob)
 }
 
@@ -127,5 +127,8 @@ pub fn held(row: Stateful<Div>) -> Stateful<Div> {
 /// `element` saying `text` when the pointer rests on it.
 pub fn hinted(element: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
     let text = text.into();
-    element.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
+    element.tooltip(move |window, cx| {
+        let text = text.clone();
+        Tooltip::element(move |_, _| div().max_w(px(360.)).child(text.clone())).build(window, cx)
+    })
 }

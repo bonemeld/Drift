@@ -187,8 +187,10 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         let picked = path.clone();
         div()
             .id(("mention-row", index))
-            .px(px(12.))
+            .mx(px(4.))
+            .px(px(9.))
             .py(px(6.))
+            .rounded(corner_px(6.))
             .truncate()
             .cursor_pointer()
             .font_family(type_::code_font())
@@ -197,7 +199,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                 true => color::ink(),
                 false => color::ink_muted(),
             })
-            .when(at_cursor, |row| row.bg(color::raised()))
+            .when(at_cursor, |row| row.bg(color::selected()))
             .on_mouse_move(cx.listener(move |shell, _, _, cx| {
                 if shell.mention.cursor != index {
                     shell.mention.cursor = index;
@@ -209,9 +211,9 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     });
     let panel = div()
         .w(px(384.))
-        .rounded(corner_px(8.))
+        .rounded(corner_px(10.))
         .border_1()
-        .border_color(color::edge())
+        .border_color(color::edge_strong())
         .bg(color::overlay())
         .shadow_lg()
         .overflow_hidden()

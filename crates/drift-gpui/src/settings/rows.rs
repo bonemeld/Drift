@@ -15,8 +15,12 @@ use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, slim, text_px};
 use crate::i18n::t;
 
+/// How far what a group holds stays from its card's sides.
+pub const EDGE: f32 = 14.;
 /// The one width every dropdown takes, so a column of them lines up.
 const PICKER_WIDTH: f32 = 208.;
+/// How tall every control on a row is.
+const CONTROL: f32 = 30.;
 /// A dropdown with more options than this scrolls, this tall.
 const LONG: usize = 12;
 const LONG_HEIGHT: f32 = 320.;
@@ -56,6 +60,27 @@ pub fn badge(text: impl Into<SharedString>, ink: Hsla, tinted: bool) -> AnyEleme
         .into_any_element()
 }
 
+/// What names a block, over it.
+pub fn heading(title: impl Into<SharedString>) -> Div {
+    div()
+        .px(px(2.))
+        .text_size(text_px(12.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color::ink_muted())
+        .child(title.into())
+}
+
+/// The panel rows lie on; it cuts off the line under the last one.
+pub fn card(rows: impl IntoIterator<Item = AnyElement>) -> Div {
+    div()
+        .overflow_hidden()
+        .rounded(corner_px(10.))
+        .border_1()
+        .border_color(color::edge())
+        .bg(color::card())
+        .child(div().flex().flex_col().mb(px(-1.)).children(rows))
+}
+
 /// A titled block of rows.
 pub fn group(title: impl Into<SharedString>, rows: impl IntoIterator<Item = AnyElement>) -> AnyElement {
     group_with(title, None, rows)
@@ -67,30 +92,19 @@ pub fn group_with(
     action: Option<AnyElement>,
     rows: impl IntoIterator<Item = AnyElement>,
 ) -> AnyElement {
-    let heading = div()
-        .text_size(text_px(10.9))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::ink_faint())
-        .child(title.into().to_uppercase());
+    let heading = heading(title);
     div()
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
+                .min_h(px(28.))
                 .mb(px(6.))
                 .child(heading)
                 .children(action),
         )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .border_t_1()
-                .border_b_1()
-                .border_color(color::edge().opacity(0.8))
-                .children(rows),
-        )
+        .child(card(rows))
         .into_any_element()
 }
 
@@ -115,8 +129,8 @@ pub fn row_with(
         .items_center()
         .gap(px(16.))
         .when(slim(), |row| row.flex_wrap().gap_y(px(8.)))
-        .min_h(px(52.))
-        .px(px(4.))
+        .min_h(px(54.))
+        .px(px(EDGE))
         .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
@@ -138,7 +152,9 @@ pub fn row_with(
                     copy.child(
                         div()
                             .mt(px(2.))
-                            .text_size(text_px(11.5))
+                            .max_w(px(560.))
+                            .text_size(text_px(12.))
+                            .line_height(text_px(17.))
                             .text_color(color::ink_faint())
                             .child(description),
                     )
@@ -158,7 +174,7 @@ pub fn switch(
     row(id.to_string(), copy.0, copy.1)
         .when(enabled, |row| {
             row.cursor_pointer()
-                .hover(|row| row.bg(color::raised().opacity(0.4)))
+                .hover(|row| row.bg(color::hover()))
                 .on_click(cx.listener(move |shell, _, _, cx| change(shell, cx)))
         })
         .when(!enabled, |row| row.opacity(0.5))
@@ -215,8 +231,12 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
     let shell = cx.weak_entity();
     field(Button::new(SharedString::from(id.to_string())).outline())
         .small()
+        .h(px(CONTROL))
+        .px(px(10.))
+        .rounded(corner_px(7.))
         .w(px(width))
-        .label(shown)
+        .accessibility_label(shown.clone())
+        .child(div().min_w_0().truncate().text_size(text_px(12.5)).child(shown))
         .dropdown_caret(true)
         .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
             let menu = match options.len() > LONG {
@@ -258,7 +278,7 @@ pub fn segmented(
             .text_size(text_px(12.))
             .cursor_pointer()
             .text_color(if on { color::ink() } else { color::ink_muted() })
-            .when(on, |button| button.bg(color::raised()))
+            .when(on, |button| button.bg(color::selected()))
             .when(!on, |button| button.hover(|button| button.text_color(color::ink())))
             .on_click(cx.listener(move |shell, _, _, cx| pick(shell, &key, cx)))
             .child(label)
@@ -293,7 +313,7 @@ pub fn stepper(id: &str, now: f32, (least, most): (f32, f32), step: Step, cx: &m
             .when(usable, |button| {
                 button
                     .cursor_pointer()
-                    .hover(|button| button.bg(color::raised()).text_color(color::ink()))
+                    .hover(|button| button.bg(color::hover()).text_color(color::ink()))
                     .on_click(cx.listener(move |shell, _, _, cx| step(shell, by, cx)))
             })
     };

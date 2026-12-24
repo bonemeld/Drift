@@ -160,7 +160,7 @@ impl Colors {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .py(px(12.))
+            .p(px(rows::EDGE))
             .child(div().flex().gap(px(8.)).children(boxes))
             .child(
                 div()

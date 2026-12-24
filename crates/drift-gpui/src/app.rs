@@ -88,6 +88,7 @@ impl Loaded {
 pub struct Shell {
     pub client: Client,
     pub host: Host,
+    pub wheel: Entity<crate::wheel::Wheel>,
     pub workspaces: Vec<WorkspaceEntry>,
     /// The workspaces were read, so having none means there are none.
     pub loaded: bool,
@@ -363,6 +364,7 @@ impl Shell {
         let mut shell = Self {
             client,
             host,
+            wheel: cx.new(|_| Default::default()),
             workspaces: Vec::new(),
             loaded: false,
             shared: None,
@@ -1555,6 +1557,11 @@ impl Shell {
         Some(control::hinted(shown, t("drift.thread.renameHint")).into_any_element())
     }
 
+    /// Ends a scroll by the middle button.
+    pub fn rest_wheel(&self, cx: &mut Context<Self>) {
+        self.wheel.update(cx, |wheel, cx| wheel.stop(cx));
+    }
+
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let title = self.header_title(cx);
         let sidebar = self.prefs.sidebar_hidden.then(|| {
@@ -1701,6 +1708,7 @@ impl Render for Shell {
                 }
             }))
             .capture_action(cx.listener(Self::copy_ringed))
+            .capture_key_down(cx.listener(|shell, _, _, cx| shell.rest_wheel(cx)))
             .on_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
                 if shell.run_keybind(&event.keystroke, window, cx) {
                     cx.stop_propagation();
@@ -1717,6 +1725,7 @@ impl Render for Shell {
             .children(self.render_lightbox())
             .children(self.render_request(cx))
             .children(self.render_splash(window))
+            .child(self.wheel.clone())
     }
 }
 
@@ -1731,7 +1740,7 @@ pub fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<g
         .size(px(28.))
         .ml(px(8.))
         .rounded(corner_px(6.))
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))
 }
 

@@ -17,6 +17,7 @@ use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::search::marked;
 use crate::tools::Call;
+use crate::wheel::inner;
 
 /// The command's pane grows to this before it scrolls.
 const COMMAND_HEIGHT: f32 = 112.;
@@ -90,7 +91,7 @@ fn command_pane(scene: &Scene, row: &PartRow, command: &str, above_output: bool)
                 .border_color(color::edge())
                 .bg(color::raised().opacity(0.3))
         })
-        .child(
+        .child(inner(
             div()
                 .id(SharedString::from(format!("command-{}", row.id)))
                 .max_h(px(COMMAND_HEIGHT))
@@ -98,7 +99,8 @@ fn command_pane(scene: &Scene, row: &PartRow, command: &str, above_output: bool)
                 .p(px(12.))
                 .pr(px(40.))
                 .child(shown),
-        )
+            &scene.transcript.scroll(&format!("command-{}", row.id)),
+        ))
         .child(copy_button(
             scene,
             key,
@@ -129,17 +131,17 @@ fn output_pane(scene: &Scene, row: &PartRow, printed: &str, file: Option<&str>) 
     div()
         .relative()
         .group(OUTPUT_GROUP)
-        .child(
+        .child(inner(
             div()
                 .id(SharedString::from(format!("output-{}", row.id)))
-                .track_scroll(&scroll)
                 .max_h(px(OUTPUT_HEIGHT))
                 .overflow_y_scroll()
                 .p(px(12.))
                 .pr(px(40.))
                 .text_color(color::ink_muted())
                 .children(shown),
-        )
+            &scroll,
+        ))
         .child(copy_button(
             scene,
             key,
@@ -208,7 +210,7 @@ fn copy_button(scene: &Scene, key: String, text: String, hint: &'static str, gro
         .justify_center()
         .rounded(corner_px(4.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .when(!copied && !touch(), |button| {
             button.invisible().group_hover(group, |button| button.visible())
         })

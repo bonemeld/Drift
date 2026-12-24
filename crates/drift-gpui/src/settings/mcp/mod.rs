@@ -517,7 +517,7 @@ fn server_row(
         lines: vec![about.into_any_element()],
         actions: actions(server, mcp, workspace, cx),
     })
-    .when(on, |row| row.bg(color::raised().opacity(0.6)))
+    .when(on, |row| row.bg(color::selected()))
     .on_mouse_down(
         MouseButton::Left,
         cx.listener(move |shell, _, _, cx| {

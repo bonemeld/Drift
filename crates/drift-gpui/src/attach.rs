@@ -267,7 +267,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .rounded(corner_px(4.))
             .p(px(2.))
             .cursor_pointer()
-            .hover(|button| button.bg(color::raised()))
+            .hover(|button| button.bg(color::hover()))
             .on_click(cx.listener(move |shell, _, _, cx| shell.unstage(id, cx)))
             .child(
                 svg()

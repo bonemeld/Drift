@@ -125,7 +125,7 @@ impl Shell {
                         .size(px(28.))
                         .rounded(corner_px(6.))
                         .cursor_pointer()
-                        .hover(|button| button.bg(color::raised()))
+                        .hover(|button| button.bg(color::hover()))
                         .child(
                             svg()
                                 .path("icons/x.svg")
@@ -208,7 +208,7 @@ fn debug_row(index: usize, message: &MessageWithParts, open: bool, shell: WeakEn
         .py(px(6.))
         .cursor_pointer()
         .text_size(text_px(12.))
-        .hover(|line| line.bg(color::raised().opacity(0.6)))
+        .hover(|line| line.bg(color::hover()))
         .child(
             div()
                 .flex_shrink_0()

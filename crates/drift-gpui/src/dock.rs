@@ -603,7 +603,7 @@ impl Shell {
                 .flex_shrink_0()
                 .rounded(corner_px(4.))
                 .cursor_pointer()
-                .hover(|button| button.bg(color::overlay()))
+                .hover(|button| button.bg(color::hover()))
                 .child(
                     svg()
                         .path("icons/arrow-up-right.svg")

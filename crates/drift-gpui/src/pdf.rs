@@ -160,7 +160,7 @@ impl Render for PdfView {
                 .size(px(28.))
                 .rounded(corner_px(6.))
                 .when(enabled, |button| {
-                    button.cursor_pointer().hover(|button| button.bg(color::raised()))
+                    button.cursor_pointer().hover(|button| button.bg(color::hover()))
                 })
                 .when(!enabled, |button| button.opacity(0.4))
                 .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_muted()));

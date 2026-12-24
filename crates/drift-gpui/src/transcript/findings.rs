@@ -292,10 +292,10 @@ fn action(id: String, label: &'static str, bordered: bool) -> gpui_kit::Stateful
                 .border_1()
                 .border_color(color::edge())
                 .text_color(color::ink_muted())
-                .hover(|button| button.bg(color::raised())),
+                .hover(|button| button.bg(color::hover())),
             false => button
                 .text_color(color::ink_faint())
-                .hover(|button| button.bg(color::raised()).text_color(color::ink())),
+                .hover(|button| button.bg(color::hover()).text_color(color::ink())),
         })
         .child(t(label))
 }
@@ -330,7 +330,7 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
             std::iter::once(file_heading(file)).chain(members.into_iter().map(|at| {
                 finding_row(format!("finding-{}-{at}", row.id), &found[at], outcomes[at])
                     .cursor_pointer()
-                    .hover(|row| row.bg(color::raised().opacity(0.45)))
+                    .hover(|row| row.bg(color::hover()))
                     .on_click(walk(Some(finding_id(&row.id, at))))
                     .into_any_element()
             }))

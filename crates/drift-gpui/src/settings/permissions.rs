@@ -237,7 +237,7 @@ fn grants_group(shell: &Shell, permissions: &Permissions, window: &mut Window, c
         .items_center()
         .justify_end()
         .gap(px(12.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
@@ -265,7 +265,7 @@ fn grants_heading(label: &'static str, count: usize) -> AnyElement {
     div()
         .flex()
         .gap(px(8.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .pt(px(16.))
         .pb(px(6.))
         .border_b_1()
@@ -291,7 +291,7 @@ fn grant_line(grant: &Grant, id: String, named: bool, cx: &mut Context<Shell>) -
     let revoke = panel::line_button(format!("revoke-{id}"), "icons/trash.svg", t("drift.permissions.revoke"))
         .on_click(cx.listener(move |shell, _, _, cx| shell.revoke_grant(Some(grant.clone()), cx)));
     panel::line()
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .children(kind)
         .child(
             div()

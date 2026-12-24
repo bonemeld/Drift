@@ -358,6 +358,9 @@ impl Shell {
     }
 }
 
+/// How wide a page grows, so a control stays near what it is for.
+const PAGE: f32 = 820.;
+
 pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let body = match settings.search.query(cx) {
         Some(query) => search::results(&query, cx),
@@ -382,10 +385,17 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
-                        .px(px(16.))
-                        .py(px(16.))
-                        .children(banner(settings))
-                        .child(body),
+                        .px(px(if slim() { 16. } else { 32. }))
+                        .pt(px(8.))
+                        .pb(px(32.))
+                        .child(
+                            div()
+                                .w_full()
+                                .max_w(px(PAGE))
+                                .mx_auto()
+                                .children(banner(settings))
+                                .child(body),
+                        ),
                 )
         }))
         .into_any_element()
@@ -445,48 +455,48 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
                 .items_center()
                 .gap(px(10.))
                 .px(px(8.))
-                .py(reach(6., 12.))
+                .h(reach(30., 44.))
                 .rounded(corner_px(6.))
-                .text_size(text_px(14.))
+                .text_size(text_px(13.))
                 .cursor_pointer()
                 .text_color(if on { color::ink() } else { color::ink_muted() })
-                .when(on, |item| item.bg(color::ink().opacity(0.08)))
+                .when(on, |item| item.bg(color::selected()).font_weight(FontWeight::MEDIUM))
                 .when(!on, |item| {
-                    item.hover(|item| item.bg(color::ink().opacity(0.05)).text_color(color::ink()))
+                    item.hover(|item| item.bg(color::hover()).text_color(color::ink()))
                 })
                 .on_click(cx.listener(move |shell, _, window, cx| shell.choose_section(section, window, cx)))
-                .child(
-                    svg()
-                        .path(section.icon())
-                        .size(icon_px(16.))
-                        .text_color(color::ink_faint()),
-                )
+                .child(svg().path(section.icon()).size(icon_px(15.)).text_color(if on {
+                    color::ink()
+                } else {
+                    color::ink_faint()
+                }))
                 .child(div().truncate().child(t(section.label())))
         });
         div()
-            .mb(px(12.))
+            .mb(px(16.))
             .child(
                 div()
                     .px(px(8.))
                     .pb(px(6.))
-                    .text_size(text_px(10.9))
+                    .text_size(text_px(11.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color::ink_faint())
                     .child(t(label)),
             )
-            .child(div().flex().flex_col().gap(px(2.)).children(items))
+            .child(div().flex().flex_col().gap(px(1.)).children(items))
     });
     div()
         .id("settings-nav")
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .w(px(192.))
+        .w(px(208.))
         .overflow_y_scroll()
+        .bg(color::bg())
         .border_r_1()
-        .border_color(color::edge())
-        .px(px(12.))
-        .py(px(12.))
+        .border_color(color::edge_soft())
+        .px(px(10.))
+        .py(px(16.))
         .when(slim(), |nav| nav.w_full().border_r_0())
         .children(top)
         .children(groups)
@@ -501,7 +511,7 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(
             svg()
                 .path("icons/x.svg")
@@ -521,12 +531,13 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .flex_shrink_0()
         .items_center()
         .justify_between()
-        .px(px(20.))
-        .py(px(14.))
+        .pl(px(if slim() { 16. } else { 32. }))
+        .pr(px(16.))
+        .py(px(16.))
         .children(back)
         .child(
             div()
-                .text_size(text_px(14.))
+                .text_size(text_px(17.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .flex_1()
                 .pr(px(12.))

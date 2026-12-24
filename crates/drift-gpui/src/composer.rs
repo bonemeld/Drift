@@ -68,15 +68,19 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .items_center()
         .justify_center()
         .size(reach(28., 40.))
-        .rounded(corner_px(6.))
+        .ml(px(4.))
+        .rounded_full()
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .map(|button| match running || typed {
+            true => button.bg(color::accent()).hover(|button| button.opacity(0.9)),
+            false => button.bg(color::selected()),
+        })
         .map(|button| match running && !typed {
             true => button.on_click(cx.listener(|shell, _, _, cx| shell.stop(cx))).child(
                 svg()
                     .path("icons/square.svg")
-                    .size(icon_px(12.))
-                    .text_color(color::ink()),
+                    .size(icon_px(11.))
+                    .text_color(color::accent_ink()),
             ),
             false => button
                 .on_click(
@@ -90,7 +94,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                         .path("icons/arrow-up.svg")
                         .size(icon_px(16.))
                         .text_color(match typed {
-                            true => color::accent(),
+                            true => color::accent_ink(),
                             false => color::ink_faint(),
                         }),
                 ),
@@ -391,7 +395,7 @@ fn connect_model() -> gpui_kit::Stateful<Div> {
         .h(px(24.))
         .px(px(8.))
         .rounded(corner_px(6.))
-        .hover(|chip| chip.bg(color::raised()))
+        .hover(|chip| chip.bg(color::hover()))
         .text_size(text_px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::accent())
@@ -411,6 +415,6 @@ fn icon_button(path: &'static str) -> Div {
         .justify_center()
         .size(reach(28., 36.))
         .rounded(corner_px(6.))
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))
 }

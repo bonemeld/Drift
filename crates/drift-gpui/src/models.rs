@@ -152,7 +152,7 @@ pub fn render(shell: &Shell, models: &Models, cx: &mut Context<Shell>) -> AnyEle
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(
             svg()
                 .path("icons/x.svg")
@@ -243,7 +243,7 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
         .min_h(px(48.))
         .px(px(12.))
         .cursor_pointer()
-        .hover(|head| head.bg(color::raised().opacity(0.5)))
+        .hover(|head| head.bg(color::hover()))
         .on_drag(Dragged(moved), |dragged, _, _, cx| cx.new(|_| dragged.clone()))
         .drag_over::<Dragged>(|head, _, _, _| head.border_t_2().border_color(color::accent()))
         .on_drop(cx.listener(move |shell, dragged: &Dragged, _, cx| {
@@ -312,7 +312,7 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
         .px(px(8.))
         .py(px(8.))
         .cursor_pointer()
-        .hover(|row| row.bg(color::raised().opacity(0.6)))
+        .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, _, cx| flip_row(shell, cx)))
         .child(
             div()
@@ -357,7 +357,7 @@ fn details_button(id: &str, cx: &mut Context<Shell>) -> impl IntoElement {
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(
             svg()
                 .path("icons/sliders-horizontal.svg")

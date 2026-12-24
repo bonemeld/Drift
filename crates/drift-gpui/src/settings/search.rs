@@ -584,12 +584,12 @@ pub fn results(query: &str, cx: &mut Context<Shell>) -> AnyElement {
         let section = row.section;
         rows::row(format!("settings-found-{at}"), row.title, row.description)
             .cursor_pointer()
-            .hover(|row| row.bg(color::raised().opacity(0.4)))
+            .hover(|row| row.bg(color::hover()))
             .on_click(cx.listener(move |shell, _, window, cx| shell.choose_section(section, window, cx)))
             .child(rows::badge(t(section.label()), color::ink_muted(), false))
             .into_any_element()
     });
-    div().flex().flex_col().children(lines).into_any_element()
+    rows::card(lines).into_any_element()
 }
 
 impl Settings {

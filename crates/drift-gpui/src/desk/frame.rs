@@ -491,7 +491,7 @@ pub fn heading(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         .min_w_0()
         .ml(px(-6.))
         .text_color(color::ink_faint())
-        .child(button)
+        .child(div().min_w_0().occlude().child(button))
         .into_any_element()
 }
 
@@ -591,7 +591,7 @@ pub fn tabs(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .text_color(color::ink_muted())
             .cursor_pointer()
             .hover(|tab| tab.bg(color::hover()))
-            .when(chosen, |tab| tab.bg(color::raised()).text_color(color::ink()))
+            .when(chosen, |tab| tab.bg(color::selected()).text_color(color::ink()))
             .when(away, |tab| tab.opacity(0.5))
             .on_click(cx.listener(move |shell, _, _, cx| {
                 if !chosen {

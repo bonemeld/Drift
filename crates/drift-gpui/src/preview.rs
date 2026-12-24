@@ -248,6 +248,7 @@ impl Shell {
 
     /// Follows a link a reply wrote, a relative file from `base`, else the workspace.
     pub fn follow_link(&mut self, raw: &str, base: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.rest_wheel(cx);
         match crate::links::classify(raw) {
             Link::External(url) => cx.open_url(&url),
             Link::File { path, line } => {
@@ -475,7 +476,7 @@ impl Shell {
                 .cursor_pointer()
                 .text_size(text_px(12.))
                 .text_color(color::ink_muted())
-                .hover(|button| button.bg(color::raised()).text_color(color::ink()))
+                .hover(|button| button.bg(color::hover()).text_color(color::ink()))
                 .child(t(label))
         };
         div()
@@ -525,7 +526,7 @@ impl Shell {
                         .size(px(32.))
                         .rounded(corner_px(6.))
                         .cursor_pointer()
-                        .hover(|button| button.bg(color::raised()))
+                        .hover(|button| button.bg(color::hover()))
                         .child(
                             svg()
                                 .path("icons/x.svg")
@@ -567,7 +568,7 @@ impl Shell {
                         .py(px(6.))
                         .cursor_pointer()
                         .text_size(text_px(12.))
-                        .hover(|button| button.bg(color::raised()))
+                        .hover(|button| button.bg(color::hover()))
                         .child(t("drift.preview.retry"))
                         .on_click(cx.listener(|shell, _, window, cx| shell.load_preview(window, cx))),
                 )

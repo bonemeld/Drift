@@ -343,7 +343,7 @@ fn path_form(status: &EngineStatus, window: &mut Window, cx: &mut Context<Shell>
     });
     let form = fields::form([field, save].into_iter().chain(find), submit, cx);
     div()
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))

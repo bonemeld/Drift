@@ -120,7 +120,7 @@ pub fn render(
             .flex()
             .flex_col()
             .gap(px(14.))
-            .px(px(4.))
+            .px(px(rows::EDGE))
             .children(boxes)
             .into_any_element(),
     );

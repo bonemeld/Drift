@@ -15,7 +15,7 @@ use crate::app::{Shell, WorkspaceEntry};
 use crate::design::{color, corner_px, px, text_px, unscaled};
 use crate::i18n::t;
 
-pub const WIDTH: f32 = 256.;
+pub const WIDTH: f32 = 272.;
 const NARROWEST: f32 = 192.;
 const WIDEST: f32 = 480.;
 

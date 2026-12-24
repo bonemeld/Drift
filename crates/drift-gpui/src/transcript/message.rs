@@ -163,7 +163,7 @@ fn action(id: String, icon: &'static str, hint: String) -> Stateful<Div> {
         .rounded(corner_px(4.))
         .p(reach(2., 7.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, hint)
 }

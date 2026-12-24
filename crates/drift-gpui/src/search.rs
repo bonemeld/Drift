@@ -253,7 +253,7 @@ pub fn field(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .size(px(20.))
                 .rounded(corner_px(4.))
                 .cursor_pointer()
-                .hover(|button| button.bg(color::raised()))
+                .hover(|button| button.bg(color::hover()))
                 .on_click(cx.listener(|shell, _, window, cx| {
                     shell.search.input.update(cx, |input, cx| {
                         input.set_value("", window, cx);
@@ -377,8 +377,8 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
         .px(px(8.))
         .py(px(6.))
         .cursor_pointer()
-        .when(shell.search.active == at, |row| row.bg(color::raised().opacity(0.7)))
-        .hover(|row| row.bg(color::raised().opacity(0.45)))
+        .when(shell.search.active == at, |row| row.bg(color::selected()))
+        .hover(|row| row.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open_hit(Some(at), window, cx)))
         .child(
             div()

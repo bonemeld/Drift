@@ -255,9 +255,9 @@ impl Picker {
                 true => panel.flex().flex_col().min_h_0().w_full(),
                 false => panel
                     .w(px(WIDTH))
-                    .rounded(corner_px(8.))
+                    .rounded(corner_px(10.))
                     .border_1()
-                    .border_color(color::edge())
+                    .border_color(color::edge_strong())
                     .bg(color::overlay())
                     .shadow_lg(),
             })
@@ -302,7 +302,7 @@ impl Picker {
                             .mr(px(4.))
                             .rounded(corner_px(6.))
                             .cursor_pointer()
-                            .hover(|button| button.bg(color::raised()))
+                            .hover(|button| button.bg(color::hover()))
                             .child(
                                 svg()
                                     .path("icons/sliders-horizontal.svg")
@@ -341,12 +341,14 @@ impl Picker {
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(12.))
+            .mx(px(4.))
+            .px(px(9.))
             .py(px(6.))
-            .text_size(text_px(14.))
+            .rounded(corner_px(6.))
+            .text_size(text_px(13.))
             .text_color(ink)
             .cursor_pointer()
-            .hover(|row| row.bg(color::raised()))
+            .hover(|row| row.bg(color::hover()))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Footer)))
             .child(svg().path(footer.icon).size(icon_px(14.)).text_color(ink))
             .child(div().flex_1().min_w_0().truncate().child(footer.label.clone()))
@@ -373,16 +375,18 @@ impl Picker {
         });
         let row = div()
             .id((self.name, index + 16))
-            .px(px(12.))
+            .mx(px(4.))
+            .px(px(9.))
             .py(reach(6., 11.))
-            .text_size(text_px(14.))
+            .rounded(corner_px(6.))
+            .text_size(text_px(13.))
             .cursor_pointer()
             .text_color(match (chosen, at_cursor) {
                 (true, _) => color::accent(),
                 (false, true) => color::ink(),
                 (false, false) => color::ink_muted(),
             })
-            .when(at_cursor, |row| row.bg(color::raised()))
+            .when(at_cursor, |row| row.bg(color::selected()))
             .on_mouse_move(cx.listener(move |picker, _, _, cx| {
                 if picker.cursor != index {
                     picker.cursor = index;
@@ -440,8 +444,8 @@ impl Render for Picker {
             .text_size(text_px(12.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::ink_muted())
-            .hover(|chip| chip.bg(color::raised()).text_color(color::ink()))
-            .when(self.open, |chip| chip.bg(color::raised()).text_color(color::ink()))
+            .hover(|chip| chip.bg(color::hover()).text_color(color::ink()))
+            .when(self.open, |chip| chip.bg(color::selected()).text_color(color::ink()))
             .on_click(cx.listener(Self::toggle))
             .children(
                 self.mark

@@ -131,7 +131,7 @@ pub fn render(shell: &Shell, details: &Details, cx: &mut Context<Shell>) -> AnyE
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(
             svg()
                 .path("icons/x.svg")

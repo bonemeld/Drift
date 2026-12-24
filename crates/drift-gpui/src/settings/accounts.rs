@@ -153,9 +153,9 @@ pub fn render(accounts: &Accounts, provider: &ProviderStatus, cx: &mut Context<S
         .gap(px(6.))
         .child(
             div()
-                .text_size(text_px(10.9))
+                .text_size(text_px(11.5))
                 .text_color(color::ink_faint())
-                .child(t("drift.provider.accounts.title").to_uppercase()),
+                .child(t("drift.provider.accounts.title")),
         )
         .children(rows)
         .child(

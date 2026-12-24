@@ -125,9 +125,9 @@ pub fn render(options: &Options, provider: &str, cx: &mut Context<Shell>) -> Opt
             .child(
                 div()
                     .pt(px(8.))
-                    .text_size(text_px(10.9))
+                    .text_size(text_px(11.5))
                     .text_color(color::ink_faint())
-                    .child(t("drift.providers.options.title").to_uppercase()),
+                    .child(t("drift.providers.options.title")),
             )
             .child(row)
             .children(

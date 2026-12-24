@@ -93,7 +93,7 @@ impl Note {
             let (entity, key) = (scene.entity.clone(), self.key.clone());
             line = line
                 .cursor_pointer()
-                .hover(|line| line.bg(color::raised().opacity(0.4)))
+                .hover(|line| line.bg(color::hover()))
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |transcript, cx| transcript.toggle(&key, open, index, cx));
                 });
@@ -131,15 +131,17 @@ fn faint(text: impl Into<SharedString>) -> Div {
 }
 
 /// Text as it was written, in the code font, scrolling past a few hundred points.
-fn verbatim(id: String, text: &str) -> impl IntoElement {
-    div()
+fn verbatim(scene: &Scene, id: String, text: &str) -> impl IntoElement {
+    let scroll = scene.transcript.scroll(&id);
+    let shown = div()
         .id(SharedString::from(id))
         .max_h(px(240.))
         .overflow_y_scroll()
         .font_family(type_::code_font())
         .text_size(text_px(12.))
         .text_color(color::ink_muted())
-        .child(text.trim_end().to_string())
+        .child(text.trim_end().to_string());
+    crate::wheel::inner(shown, &scroll)
 }
 
 fn worker_state(outcome: &str) -> &'static str {
@@ -159,7 +161,7 @@ fn source(change: &InstructionChange) -> String {
     }
 }
 
-fn instructions(row: &PartRow, changes: &[InstructionChange]) -> Note {
+fn instructions(scene: &Scene, row: &PartRow, changes: &[InstructionChange]) -> Note {
     let preview: Vec<String> = changes.iter().map(source).collect();
     let body = div()
         .flex()
@@ -167,7 +169,7 @@ fn instructions(row: &PartRow, changes: &[InstructionChange]) -> Note {
         .gap(px(12.))
         .children(changes.iter().enumerate().map(|(at, change)| {
             let said = match &change.text {
-                Some(text) => verbatim(format!("{}-{at}", row.id), text).into_any_element(),
+                Some(text) => verbatim(scene, format!("{}-{at}", row.id), text).into_any_element(),
                 None => faint(t("drift.instructions.removed")).into_any_element(),
             };
             div()
@@ -221,7 +223,7 @@ fn process_exit(scene: &Scene, row: &PartRow, part: &Part) -> Option<Note> {
         .gap(px(8.))
         .child(faint(format!("$ {command}")).font_family(type_::code_font()))
         .when(!output.trim().is_empty(), |body| {
-            body.child(verbatim(format!("out-{}", row.id), output))
+            body.child(verbatim(scene, format!("out-{}", row.id), output))
         })
         .child(open);
     Some(Note::new(&row.id, "icons/code.svg", label, description.clone()).body(body))
@@ -244,7 +246,7 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
             Some(Note::new(&row.id, "icons/layers.svg", label, description.clone()).body(body))
         }
         Part::ProcessExit { .. } => process_exit(scene, row, &row.part),
-        Part::InstructionUpdate { changes, .. } => Some(instructions(row, changes)),
+        Part::InstructionUpdate { changes, .. } => Some(instructions(scene, row, changes)),
         Part::Continuation { text } => {
             let body = div().text_color(color::ink_muted()).child(text.clone());
             Some(Note::new(&row.id, "icons/info.svg", t("drift.turn.continued"), text.clone()).body(body))

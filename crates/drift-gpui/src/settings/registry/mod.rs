@@ -363,7 +363,7 @@ pub fn card(
         .text_size(text_px(11.5))
         .text_color(color::ink_faint())
         .cursor_pointer()
-        .hover(|card| card.bg(color::raised().opacity(0.4)))
+        .hover(|card| card.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, _, cx| choose(shell, cx)))
         .child(head)
         .child(

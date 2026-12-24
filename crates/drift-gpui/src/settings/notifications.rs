@@ -147,7 +147,7 @@ fn sound_row(shell: &Shell, kind: Kind, cx: &mut Context<Shell>) -> AnyElement {
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(
             svg()
                 .path("icons/plus.svg")

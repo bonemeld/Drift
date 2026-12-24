@@ -107,13 +107,15 @@ pub(super) fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_ki
         .gap(px(8.))
         .min_h(px(28.))
         .min_w_0()
-        .px(px(4.))
+        // The text lines up with the reply's; what the pointer lights reaches past it.
+        .mx(px(-6.))
+        .px(px(6.))
         .rounded(corner_px(6.))
         .overflow_hidden()
         .cursor_pointer()
         .text_size(text_px(14.))
-        .when(open, |header| header.bg(color::raised().opacity(0.35)))
-        .hover(|header| header.bg(color::raised().opacity(0.35)))
+        .when(open, |header| header.bg(color::hover()))
+        .hover(|header| header.bg(color::hover()))
 }
 
 /// What a row is: muted until the pointer is on its header, breathing while it is at work.

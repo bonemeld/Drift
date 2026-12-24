@@ -267,7 +267,7 @@ impl ImageViewer {
                 .px(px(6.))
                 .rounded(corner_px(6.))
                 .cursor_pointer()
-                .hover(|button| button.bg(color::raised()));
+                .hover(|button| button.bg(color::hover()));
             control::hinted(button, t(hint))
         };
         let icon = |path: &'static str| svg().path(path).size(icon_px(14.)).text_color(color::ink_muted());
@@ -363,6 +363,7 @@ impl Render for ImageViewer {
             .overflow_hidden()
             .cursor_grab()
             .child(picture)
+            .child(crate::wheel::taken())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|viewer, event, window, cx| viewer.pressed(event, window, cx)),

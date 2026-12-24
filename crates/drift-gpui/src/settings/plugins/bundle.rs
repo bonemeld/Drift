@@ -76,7 +76,7 @@ pub fn row(shell: &Shell, plugins: &Plugins, bundle: &Bundle, cx: &mut Context<S
         actions: actions(plugins, bundle, cx),
     })
     .cursor_pointer()
-    .hover(|row| row.bg(color::raised().opacity(0.4)))
+    .hover(|row| row.bg(color::hover()))
     .on_click(cx.listener(move |shell, _, _, cx| {
         if let Some(settings) = shell.settings() {
             settings.plugins.open = Some(id.clone());

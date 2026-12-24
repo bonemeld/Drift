@@ -516,7 +516,7 @@ impl Shell {
                     .py(px(2.))
                     .cursor_pointer()
                     .text_color(color::ink_faint())
-                    .hover(|button| button.bg(color::raised()).text_color(color::ink()))
+                    .hover(|button| button.bg(color::hover()).text_color(color::ink()))
                     .child(t(fold))
                     .on_click(cx.listener(|shell, _, _, cx| shell.fold_review(cx))),
             );
@@ -632,7 +632,7 @@ fn panel_button(
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }

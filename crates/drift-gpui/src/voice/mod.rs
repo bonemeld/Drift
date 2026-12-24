@@ -300,7 +300,7 @@ pub fn button(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .size(crate::design::reach(28., 36.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path("icons/mic.svg").size(icon_px(16.)).text_color(match on {
             true => color::danger(),
             false => color::ink_faint(),

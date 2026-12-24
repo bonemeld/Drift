@@ -38,8 +38,8 @@ pub fn boxed(input: &Entity<InputState>, look: &Look) -> AnyElement {
             Some(width) => field.w(px(width)).flex_shrink_0(),
             None => field.flex_1(),
         })
-        .rounded(corner_px(6.))
-        .text_size(text_px(12.))
+        .rounded(corner_px(7.))
+        .text_size(text_px(12.5))
         .when(look.code, |field| field.font_family(type_::code_font()))
         .child(Input::new(input).appearance(false).small())
         .into_any_element()

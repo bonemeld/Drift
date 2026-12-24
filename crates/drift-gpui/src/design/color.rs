@@ -335,11 +335,21 @@ pub fn warn() -> Hsla {
 pub fn danger() -> Hsla {
     solid(now().danger)
 }
+/// What is chosen or open, on whatever it lies: a veil of the text's colour, so it shows on every surface.
 pub fn selected() -> Hsla {
-    veiled(now().raised, 0xcc)
+    veiled(now().ink, 0x1a)
 }
+/// What the pointer is on, a thinner veil than what is chosen.
 pub fn hover() -> Hsla {
-    veiled(now().raised, 0x99)
+    veiled(now().ink, 0x10)
+}
+/// A row under the pointer: one already chosen keeps its look.
+pub fn hovered(chosen: bool) -> Hsla {
+    if chosen { selected() } else { hover() }
+}
+/// The panels a page of settings is made of.
+pub fn card() -> Hsla {
+    veiled(now().raised, 0x8c)
 }
 
 /// The named accents, each with its shade for dark bases and for light ones.
@@ -406,10 +416,15 @@ pub fn apply(base_id: &str, chosen: Option<&str>, cx: &mut App) {
         colors.background = bg();
         colors.foreground = ink();
         colors.border = edge();
-        colors.input = edge();
+        colors.input = edge_strong();
         colors.muted = raised();
         colors.muted_foreground = ink_muted();
-        colors.accent = raised();
+        colors.accent = selected();
+        colors.button_hover = hover();
+        colors.button_active = selected();
+        colors.secondary_hover = hover();
+        colors.list_hover = hover();
+        colors.list_active = selected();
         colors.accent_foreground = ink();
         colors.primary = accent();
         colors.primary_foreground = solid(tokens.accent_ink);

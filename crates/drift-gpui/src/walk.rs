@@ -237,7 +237,7 @@ impl Shell {
                 .rounded(corner_px(6.))
                 .when(!enabled, |button| button.opacity(0.4))
                 .when(enabled, |button| {
-                    button.cursor_pointer().hover(|button| button.bg(color::raised()))
+                    button.cursor_pointer().hover(|button| button.bg(color::hover()))
                 })
                 .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
                 .on_click(cx.listener(move |shell, _, _, cx| {
@@ -271,7 +271,7 @@ impl Shell {
                 .size(px(24.))
                 .rounded(corner_px(6.))
                 .cursor_pointer()
-                .hover(|button| button.bg(color::raised()))
+                .hover(|button| button.bg(color::hover()))
                 .child(
                     svg()
                         .path("icons/x.svg")
@@ -364,7 +364,7 @@ fn text_button(id: &'static str, label: &'static str) -> gpui_kit::Stateful<gpui
         .py(px(2.))
         .cursor_pointer()
         .text_color(color::ink_faint())
-        .hover(|button| button.bg(color::raised()).text_color(color::ink()))
+        .hover(|button| button.bg(color::hover()).text_color(color::ink()))
         .child(t(label))
 }
 

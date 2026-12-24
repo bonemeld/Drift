@@ -101,7 +101,7 @@ fn line(id: usize, icon: &'static str, name: &str, to: String, cx: &mut Context<
         .px(px(8.))
         .py(px(7.))
         .cursor_pointer()
-        .hover(|row| row.bg(color::raised()))
+        .hover(|row| row.bg(color::hover()))
         .child(
             svg()
                 .path(icon)

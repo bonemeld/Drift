@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, px, text_px};
+use crate::design::{color, corner_px, px, text_px};
 use crate::i18n::t;
 use crate::keybinds::{KEYBINDS, Keybind, combo_for, written};
 use crate::modal::Modal;
@@ -188,15 +188,17 @@ fn row(at: usize, item: Item, under_cursor: bool, cx: &mut Context<Shell>) -> An
         .flex_shrink_0()
         .items_center()
         .gap(px(12.))
-        .px(px(16.))
-        .py(px(6.))
-        .text_size(text_px(14.))
+        .mx(px(6.))
+        .px(px(10.))
+        .py(px(7.))
+        .rounded(corner_px(6.))
+        .text_size(text_px(13.))
         .cursor_pointer()
         .text_color(match under_cursor {
             true => color::ink(),
             false => color::ink_muted(),
         })
-        .when(under_cursor, |row| row.bg(color::raised()))
+        .when(under_cursor, |row| row.bg(color::selected()))
         .on_mouse_move(cx.listener(move |shell, _, _, cx| {
             if let Some(Modal::Palette(palette)) = &mut shell.modal.open
                 && palette.cursor != at

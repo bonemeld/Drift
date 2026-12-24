@@ -81,6 +81,7 @@ mod usage;
 mod viewer;
 mod voice;
 mod walk;
+mod wheel;
 #[cfg(windows)]
 mod winrt;
 mod work;

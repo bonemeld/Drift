@@ -513,7 +513,7 @@ fn permission_card(
                 .child(reply(
                     "permit-once",
                     t("settings.permissions.action.allow"),
-                    Tone::Plain,
+                    Tone::Primary,
                     Reply::Once,
                     cx,
                 ))
@@ -597,7 +597,7 @@ fn stack_strip(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         };
         control::hinted(button, t(hint))
             .cursor_pointer()
-            .hover(|button| button.bg(color::raised()))
+            .hover(|button| button.bg(color::hover()))
             .on_click(cx.listener(move |shell, _, _, cx| {
                 shell.attention.focused = Some(target.clone());
                 cx.notify();
@@ -1043,7 +1043,7 @@ fn choice_row(id: impl Into<SharedString>, checked: bool, multiple: bool) -> Sta
             false => row
                 .border_color(color::edge())
                 .bg(color::raised().opacity(0.3))
-                .hover(|row| row.border_color(color::edge_strong()).bg(color::raised().opacity(0.6))),
+                .hover(|row| row.border_color(color::edge_strong()).bg(color::hover())),
         })
         .child(mark)
 }

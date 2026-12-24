@@ -532,7 +532,7 @@ fn dictation_notes(chosen: &Chosen, state: &Voice) -> Vec<AnyElement> {
 
 fn said(text: impl Into<SharedString>, ink: gpui_kit::Hsla) -> AnyElement {
     div()
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .text_size(text_px(12.))
         .text_color(ink)
         .child(text.into())
@@ -554,7 +554,7 @@ fn progress(download: &ModelDownload) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(6.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .child(
             div()
                 .flex()

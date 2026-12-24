@@ -98,7 +98,14 @@ pub fn lines(id: &str, list: &RuleList, edit: &Edit, window: &mut Window, cx: &m
             };
             edit(shell, &mut |list| list.add(rule.clone()), cx);
         }));
-    lines.push(div().flex().px(px(4.)).py(px(10.)).child(add).into_any_element());
+    lines.push(
+        div()
+            .flex()
+            .px(px(rows::EDGE))
+            .py(px(10.))
+            .child(add)
+            .into_any_element(),
+    );
     lines
 }
 
@@ -194,7 +201,7 @@ fn rule_row(
         .flex()
         .items_center()
         .gap(px(8.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .py(px(8.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))

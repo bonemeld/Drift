@@ -181,7 +181,7 @@ fn restore(
         .size(px(32.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::overlay()))
+        .hover(|button| button.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| on(shell, window, cx)))
         .child(
             svg()
@@ -220,7 +220,7 @@ fn row(title: String, place: String, since: i64, tile: Option<AnyElement>, resto
         .border_color(gpui_kit::transparent_black())
         .px(px(12.))
         .py(px(10.))
-        .hover(|row| row.border_color(color::edge()).bg(color::raised().opacity(0.5)))
+        .hover(|row| row.border_color(color::edge()).bg(color::hover()))
         .children(tile)
         .child(body)
         .child(restore)
@@ -287,7 +287,7 @@ pub fn render(shell: &Shell, archive: &Archive, cx: &mut Context<Shell>) -> AnyE
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .on_click(cx.listener(|shell, _, _, cx| shell.close_modal(cx)))
         .child(
             svg()

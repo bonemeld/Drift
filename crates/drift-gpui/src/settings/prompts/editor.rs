@@ -65,7 +65,13 @@ pub fn prompt_box(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let text = fields::area(id, (given, placeholder, LINES), save, window, cx);
-    rows::group(t(title), [div().py(px(12.)).child(text).into_any_element()])
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(rows::heading(t(title)))
+        .child(text)
+        .into_any_element()
 }
 
 /// Reset, when there is something to go back from, and Save.
@@ -413,11 +419,11 @@ fn tool_row(agent: &Agent, draft: &Draft, (label, tools): (&str, Vec<String>), c
         .items_center()
         .gap(px(12.))
         .min_h(px(38.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
         .cursor_pointer()
-        .hover(|row| row.bg(color::raised().opacity(0.4)))
+        .hover(|row| row.bg(color::hover()))
         .text_size(text_px(12.5))
         .on_click(cx.listener(move |shell, _, _, cx| shell.edit_agent(&name, |draft| draft.toggle(&tools), cx)))
         .child(div().flex_1().min_w_0().truncate().child(label.to_string()))

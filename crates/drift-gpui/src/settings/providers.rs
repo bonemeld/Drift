@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use super::connect::{self, Connect};
-use super::{local, options};
+use super::{local, options, rows};
 use crate::app::Shell;
 use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::t;
@@ -217,7 +217,7 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
         false => "drift.settings.providers.more",
     };
     let nothing = connected.is_empty() && rest.is_empty() && suggested.is_empty();
-    let mut rows: Vec<AnyElement> = Vec::new();
+    let mut groups: Vec<AnyElement> = Vec::new();
     for (label, group) in [
         ("settings.providers.section.connected", &connected),
         ("drift.settings.providers.suggested", &suggested),
@@ -226,31 +226,30 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
         if group.is_empty() {
             continue;
         }
-        rows.push(heading(label));
-        rows.extend(group.iter().map(|entry| row(shell, providers, entry, cx)));
+        let entries: Vec<_> = group.iter().map(|entry| row(shell, providers, entry, cx)).collect();
+        groups.push(rows::group(t(label), entries));
     }
     div()
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(px(20.))
         .when(!any_connected, |list| {
             list.child(
                 div()
-                    .mb(px(12.))
-                    .px(px(4.))
-                    .text_size(text_px(14.))
+                    .px(px(2.))
+                    .text_size(text_px(13.))
                     .text_color(color::ink_muted())
                     .child(t("drift.settings.providers.intro")),
             )
         })
         .child(
-            div()
-                .mb(px(8.))
-                .text_size(text_px(14.))
-                .child(Input::new(&providers.query)),
+            rows::field(div())
+                .rounded(corner_px(7.))
+                .text_size(text_px(13.))
+                .child(Input::new(&providers.query).appearance(false)),
         )
         .children(providers.notice.as_ref().map(|(tone, text)| notice(*tone, text)))
-        .children(rows)
+        .children(groups)
         .when(nothing, |list| {
             list.child(
                 div()
@@ -261,17 +260,6 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
                     .child(t("dialog.provider.empty")),
             )
         })
-        .into_any_element()
-}
-
-fn heading(label: &'static str) -> AnyElement {
-    div()
-        .px(px(12.))
-        .pt(px(8.))
-        .pb(px(4.))
-        .text_size(text_px(10.9))
-        .text_color(color::ink_faint())
-        .child(t(label).to_uppercase())
         .into_any_element()
 }
 
@@ -332,19 +320,18 @@ fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<She
         .flex()
         .items_center()
         .gap(px(12.))
-        .rounded(corner_px(12.))
-        .px(px(12.))
-        .py(px(10.))
+        .px(px(rows::EDGE))
+        .py(px(9.))
         .cursor_pointer()
-        .hover(|head| head.bg(color::raised().opacity(0.6)))
+        .hover(|head| head.bg(color::hover()))
         .on_click(cx.listener(move |shell, _, window, cx| shell.fold_provider_row(id.clone(), window, cx)))
-        .child(mark_tile(entry.id, 32.))
+        .child(mark_tile(entry.id, 28.))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(text_px(14.))
+                .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(entry.name.to_string()),
         )
@@ -355,15 +342,9 @@ fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<She
     let route = shown(&entry.routes, providers.route.as_deref()).filter(|_| open);
     let panel = route.map(|route| panel(shell, providers, entry, route, cx));
     div()
-        .overflow_hidden()
-        .rounded(corner_px(12.))
-        .border_1()
-        .border_color(if open {
-            color::edge()
-        } else {
-            gpui_kit::transparent_black()
-        })
-        .when(open, |row| row.bg(color::raised().opacity(0.25)))
+        .border_b_1()
+        .border_color(color::edge().opacity(0.7))
+        .when(open, |row| row.bg(color::hover()))
         .child(head)
         .children(panel.into_iter().flatten())
         .into_any_element()

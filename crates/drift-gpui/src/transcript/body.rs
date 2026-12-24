@@ -15,6 +15,7 @@ use crate::diff;
 use crate::i18n::t;
 use crate::search::marked;
 use crate::tools::{Call, capitalized};
+use crate::wheel::inner;
 
 /// Output beyond this is cut before it is drawn; long outputs otherwise stall the view.
 const MAX_INLINE: usize = 4000;
@@ -29,7 +30,9 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         "task" | "spawn_thread" => task(scene, row, call),
         "bash" => Some(super::shell::body(scene, row, call)),
         "apply_patch" if call.file_changes().len() > 1 => Some(patch(row, call)),
-        "read" if !failed => read_picture(scene, call).or_else(|| (!call.output().is_empty()).then(|| read(row, call))),
+        "read" if !failed => {
+            read_picture(scene, call).or_else(|| (!call.output().is_empty()).then(|| read(scene, row, call)))
+        }
         _ => change(row, call).or_else(|| generic(scene, row, call)),
     };
     // A command's failure is its output; any other tool's is said in a card of its own.
@@ -70,17 +73,18 @@ fn card() -> Div {
 }
 
 /// Text in the code face in a box that scrolls past `max_height`.
-fn code(id: SharedString, text: &str, max_height: f32) -> AnyElement {
+fn code(scene: &Scene, id: String, text: &str, max_height: f32) -> AnyElement {
     let look = type_::code();
-    div()
-        .id(id)
+    let scroll = scene.transcript.scroll(&id);
+    let shown = div()
+        .id(SharedString::from(id))
         .max_h(px(max_height))
         .overflow_y_scroll()
         .font_family(type_::code_font())
         .text_size(px(look.size()))
         .line_height(px((look.size() * 1.5).round()))
-        .child(marked(look.untab(text)))
-        .into_any_element()
+        .child(marked(look.untab(text)));
+    inner(shown, &scroll).into_any_element()
 }
 
 /// `text` without terminal colour codes, and with carriage returns as line breaks.
@@ -167,9 +171,10 @@ fn patch(row: &PartRow, call: &Call) -> AnyElement {
 }
 
 /// What a read returned, as the model saw it.
-fn read(row: &PartRow, call: &Call) -> AnyElement {
+fn read(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
     let lines = code(
-        SharedString::from(format!("read-{}", row.id)),
+        scene,
+        format!("read-{}", row.id),
         &clip(call.output(), MAX_RETURNED),
         320.,
     );
@@ -247,26 +252,36 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
     }
 
     let asked = (!prompt.is_empty()).then(|| {
-        div()
-            .id(SharedString::from(format!("asked-{}", row.id)))
-            .max_h(px(160.))
-            .overflow_y_scroll()
-            .text_size(text_px(13.6))
-            .text_color(color::ink_faint())
-            .child(clip(prompt, MAX_INLINE))
+        let key = format!("asked-{}", row.id);
+        let scroll = scene.transcript.scroll(&key);
+        inner(
+            div()
+                .id(SharedString::from(key))
+                .max_h(px(160.))
+                .overflow_y_scroll()
+                .text_size(text_px(13.6))
+                .text_color(color::ink_faint())
+                .child(clip(prompt, MAX_INLINE)),
+            &scroll,
+        )
     });
     let answered = (!result.is_empty()).then(|| {
-        div()
-            .id(SharedString::from(format!("answered-{}", row.id)))
-            .max_h(px(320.))
-            .overflow_y_scroll()
-            .text_size(text_px(14.))
-            .text_color(color::ink_muted())
-            .child(
-                TextView::markdown(SharedString::from(format!("result-{}", row.id)), result.to_string())
-                    .style(scene.transcript.style.clone())
-                    .selectable(true),
-            )
+        let key = format!("answered-{}", row.id);
+        let scroll = scene.transcript.scroll(&key);
+        inner(
+            div()
+                .id(SharedString::from(key))
+                .max_h(px(320.))
+                .overflow_y_scroll()
+                .text_size(text_px(14.))
+                .text_color(color::ink_muted())
+                .child(
+                    TextView::markdown(SharedString::from(format!("result-{}", row.id)), result.to_string())
+                        .style(scene.transcript.style.clone())
+                        .selectable(true),
+                ),
+            &scroll,
+        )
     });
     Some(
         card()
@@ -411,16 +426,8 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .filter(|value| value.is_object() || value.is_array())
             .and_then(|value| serde_json::to_string_pretty(&value).ok());
         let shown = match (pretty, reads_as_markdown(&text)) {
-            (Some(json), _) => code(
-                SharedString::from(format!("out-{}", row.id)),
-                &clip(&json, MAX_RETURNED),
-                320.,
-            ),
-            (None, false) => code(
-                SharedString::from(format!("out-{}", row.id)),
-                &clip(&text, MAX_RETURNED),
-                320.,
-            ),
+            (Some(json), _) => code(scene, format!("out-{}", row.id), &clip(&json, MAX_RETURNED), 320.),
+            (None, false) => code(scene, format!("out-{}", row.id), &clip(&text, MAX_RETURNED), 320.),
             (None, true) => div()
                 .id(SharedString::from(format!("out-{}", row.id)))
                 .max_h(px(320.))

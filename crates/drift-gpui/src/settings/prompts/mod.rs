@@ -415,10 +415,10 @@ fn nav(prompts: &Prompts, cx: &mut Context<Shell>) -> AnyElement {
                 div()
                     .px(px(8.))
                     .pb(px(6.))
-                    .text_size(text_px(10.9))
+                    .text_size(text_px(11.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color::ink_faint())
-                    .child(t(title).to_uppercase())
+                    .child(t(title))
             });
             div().children(heading).children(items).into_any_element()
         })
@@ -469,9 +469,9 @@ fn nav_item(prompts: &Prompts, (item, label): (Item, String), cx: &mut Context<S
         .text_size(text_px(12.5))
         .cursor_pointer()
         .text_color(if on { color::ink() } else { color::ink_muted() })
-        .when(on, |entry| entry.bg(color::raised()))
+        .when(on, |entry| entry.bg(color::selected()))
         .when(!on, |entry| {
-            entry.hover(|entry| entry.bg(color::raised().opacity(0.6)).text_color(color::ink()))
+            entry.hover(|entry| entry.bg(color::hover()).text_color(color::ink()))
         })
         .on_click(cx.listener(move |shell, _, _, cx| {
             if let Some(settings) = shell.settings() {

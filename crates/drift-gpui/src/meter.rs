@@ -235,7 +235,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .px(px(4.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|meter| meter.bg(color::raised()))
+        .hover(|meter| meter.bg(color::hover()))
         .text_size(text_px(10.9))
         .font_weight(FontWeight::MEDIUM)
         .text_color(match percent.unwrap_or(0) {

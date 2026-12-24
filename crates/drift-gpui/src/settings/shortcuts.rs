@@ -115,7 +115,7 @@ fn line(label: &'static str) -> gpui_kit::Div {
         .items_center()
         .gap(px(8.))
         .min_h(px(36.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .child(div().flex_1().min_w_0().truncate().text_size(text_px(13.)).child(label))
 }
 
@@ -150,7 +150,7 @@ fn row(shell: &Shell, keybind: &'static Keybind, capturing: bool, cx: &mut Conte
         .size(px(24.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(
             svg()
                 .path("icons/x.svg")

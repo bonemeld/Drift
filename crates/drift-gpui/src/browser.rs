@@ -518,9 +518,7 @@ impl Shell {
                 .text_size(text_px(12.))
                 .map(|tab| match page.active {
                     true => tab.bg(color::raised()).text_color(color::ink()),
-                    false => tab
-                        .text_color(color::ink_muted())
-                        .hover(|tab| tab.bg(color::raised().opacity(0.6))),
+                    false => tab.text_color(color::ink_muted()).hover(|tab| tab.bg(color::hover())),
                 })
                 .child(control::hinted(label, page.url.clone()))
                 .child(shut)
@@ -653,7 +651,7 @@ impl Shell {
                 .py(px(4.))
                 .cursor_pointer()
                 .text_color(color::ink_muted())
-                .hover(|button| button.bg(color::raised()))
+                .hover(|button| button.bg(color::hover()))
                 .child(t("common.cancel"))
                 .on_click(cx.listener(reply(false)))
         });
@@ -788,6 +786,7 @@ impl Shell {
             .children(picture)
             .children(waiting)
             .children(switching)
+            .child(crate::wheel::taken())
             .on_mouse_down(MouseButton::Left, pressed(MouseButton::Left))
             .on_mouse_down(MouseButton::Right, pressed(MouseButton::Right))
             .on_mouse_down(MouseButton::Middle, pressed(MouseButton::Middle))
@@ -910,7 +909,7 @@ fn icon_button(id: String, icon: &'static str, hint: &'static str, size: f32) ->
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(size)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }

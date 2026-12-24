@@ -85,7 +85,7 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
         .size(px(20.))
         .rounded(corner_px(4.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::overlay()))
+        .hover(|button| button.bg(color::hover()))
         .on_click(cx.listener(|shell, _, _, cx| shell.close_aside(cx)))
         .child(
             svg()

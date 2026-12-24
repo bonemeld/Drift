@@ -196,7 +196,7 @@ fn action(id: String, icon: &'static str, hint: &'static str) -> gpui_kit::State
         .size(px(24.))
         .rounded(corner_px(4.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))
 }

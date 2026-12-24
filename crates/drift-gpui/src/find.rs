@@ -179,7 +179,7 @@ fn step(id: &'static str, icon: &'static str, hint: &'static str, usable: bool) 
         .rounded(corner_px(4.))
         .when(!usable, |button| button.opacity(0.4))
         .when(usable, |button| {
-            button.cursor_pointer().hover(|button| button.bg(color::raised()))
+            button.cursor_pointer().hover(|button| button.bg(color::hover()))
         })
         .child(svg().path(icon).size(icon_px(12.)).text_color(color::ink_faint()));
     control::hinted(button, t(hint))

@@ -57,7 +57,7 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .when(!all, |button| {
             button
                 .cursor_pointer()
-                .hover(|button| button.bg(color::raised()))
+                .hover(|button| button.bg(color::hover()))
                 .on_click(cx.listener(|shell, _, _, cx| shell.toggle_auto_accept(cx)))
         })
         .child(

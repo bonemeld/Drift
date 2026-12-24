@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
@@ -85,10 +86,9 @@ pub fn face_row(
         .child(
             rows::field(div())
                 .w(px(208.))
-                .rounded(corner_px(6.))
-                .px(px(8.))
-                .text_size(text_px(12.))
-                .child(Input::new(input).appearance(false)),
+                .rounded(corner_px(7.))
+                .text_size(text_px(12.5))
+                .child(Input::new(input).appearance(false).small()),
         )
         .into_any_element()
 }
@@ -213,7 +213,7 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
             .flex()
             .h(px(64.))
             .bg(rgb(tokens.bg))
-            .child(div().w(px(36.)).h_full().bg(rgb(tokens.sidebar)))
+            .child(div().w(px(28.)).h_full().bg(rgb(tokens.sidebar)))
             .child(
                 div()
                     .flex()
@@ -247,7 +247,7 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         let name = said(&format!("drift.theme.{}", id.trim_start_matches("drift-")));
         div()
             .id(SharedString::from(format!("theme-{id}")))
-            .w(px(148.))
+            .w(px(120.))
             .overflow_hidden()
             .rounded(corner_px(8.))
             .border_2()
@@ -267,8 +267,8 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     div()
         .flex()
         .flex_wrap()
-        .gap(px(12.))
-        .py(px(12.))
+        .gap(px(10.))
+        .p(px(rows::EDGE))
         .children(cards)
         .into_any_element()
 }
@@ -309,7 +309,7 @@ fn accents(shell: &Shell, colors: &Colors, cx: &mut Context<Shell>) -> AnyElemen
         .flex()
         .flex_col()
         .gap(px(10.))
-        .py(px(12.))
+        .p(px(rows::EDGE))
         .child(
             div()
                 .text_size(text_px(12.))

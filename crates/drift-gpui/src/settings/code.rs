@@ -79,7 +79,7 @@ pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyEleme
     ))
     .into_any_element();
     let sample = div()
-        .py(px(10.))
+        .p(px(rows::EDGE))
         .child(diff::unified("code-sample", "greet.ts", SAMPLE, 320.))
         .into_any_element();
     div()

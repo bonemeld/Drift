@@ -290,7 +290,7 @@ fn skill_row(
         true => row,
         false => row
             .cursor_pointer()
-            .hover(|row| row.bg(color::raised().opacity(0.4)))
+            .hover(|row| row.bg(color::hover()))
             .on_click(cx.listener(move |shell, _, _, cx| {
                 let switch = switch.iter().map(|one| SkillEnabled {
                     path: one.path.clone(),
@@ -387,7 +387,7 @@ fn pack_page(shell: &Shell, settings: &Settings, pack: &RegistryPlugin, cx: &mut
             });
             row.when(several, |row| {
                 row.cursor_pointer()
-                    .hover(|row| row.bg(color::raised().opacity(0.4)))
+                    .hover(|row| row.bg(color::hover()))
                     .on_click(cx.listener(move |shell, _, _, cx| {
                         shell.edit_registry(
                             |registry| {

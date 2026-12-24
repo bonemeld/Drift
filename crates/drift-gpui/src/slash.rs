@@ -597,9 +597,9 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
 
     let panel = div()
         .w(px(320.))
-        .rounded(corner_px(8.))
+        .rounded(corner_px(10.))
         .border_1()
-        .border_color(color::edge())
+        .border_color(color::edge_strong())
         .bg(color::overlay())
         .shadow_lg()
         .overflow_hidden()
@@ -621,10 +621,12 @@ fn row(index: usize, at_cursor: bool, cx: &mut Context<Shell>) -> Stateful<Div> 
         .flex()
         .items_baseline()
         .gap(px(10.))
-        .px(px(12.))
+        .mx(px(4.))
+        .px(px(9.))
         .py(px(6.))
+        .rounded(corner_px(6.))
         .cursor_pointer()
-        .when(at_cursor, |row| row.bg(color::raised()))
+        .when(at_cursor, |row| row.bg(color::selected()))
         .on_mouse_move(cx.listener(move |shell, _, _, cx| {
             if shell.slash.cursor != index {
                 shell.slash.cursor = index;

@@ -22,6 +22,9 @@ use crate::work::Background;
 /// How many more conversations "Load more" lists at a time.
 const MORE: usize = 10;
 
+/// How far in conversations start: under their workspace's name, past its tile.
+const THREADS: f32 = 36.;
+
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     let open = shell.open_session(cx);
     let list = match shell.search.showing() {
@@ -33,8 +36,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
             .collect::<Vec<_>>(),
     };
     let search = row_button("search", "icons/search.svg")
-        .ml(px(4.))
-        .when(shell.search.open, |button| button.bg(color::raised()))
+        .when(shell.search.open, |button| button.bg(color::selected()))
         .on_click(cx.listener(|shell, _, window, cx| shell.toggle_search(window, cx)));
 
     div()
@@ -54,22 +56,29 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .flex_shrink_0()
-                .h(reach(48., 56.))
+                .h(reach(44., 56.))
                 .pl(px(16.))
-                .pr(px(10.))
+                .pr(px(8.))
                 .window_control_area(WindowControlArea::Drag)
                 .child(crate::host::heading(shell, cx))
-                .child(control::hinted(search, t("drift.search.sessions.placeholder")))
-                .child(control::hinted(
-                    row_button("archive-open", "icons/archive.svg")
-                        .ml(px(4.))
-                        .on_click(cx.listener(|shell, _, window, cx| shell.open_archive(window, cx))),
-                    t("drift.sidebar.archived"),
-                ))
                 .child(
-                    row_button("add-workspace", "icons/plus.svg")
-                        .ml(px(4.))
-                        .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
+                    // Without this the window's drag area behind the buttons takes their clicks.
+                    div()
+                        .flex()
+                        .flex_shrink_0()
+                        .gap(px(2.))
+                        .occlude()
+                        .child(control::hinted(search, t("drift.search.sessions.placeholder")))
+                        .child(control::hinted(
+                            row_button("archive-open", "icons/archive.svg")
+                                .on_click(cx.listener(|shell, _, window, cx| shell.open_archive(window, cx))),
+                            t("drift.sidebar.archived"),
+                        ))
+                        .child(control::hinted(
+                            row_button("add-workspace", "icons/plus.svg")
+                                .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
+                            t("drift.sidebar.addWorkspace"),
+                        )),
                 ),
         )
         .children(crate::host::tabs(shell, cx))
@@ -95,10 +104,10 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .flex_shrink_0()
                 .items_center()
                 .gap(px(10.))
-                .h(reach(44., 52.))
+                .h(reach(32., 48.))
                 .mx(px(8.))
-                .mb(px(4.))
-                .px(px(8.))
+                .my(px(6.))
+                .px(px(9.))
                 .rounded(corner_px(6.))
                 .cursor_pointer()
                 .hover(|row| row.bg(color::hover()))
@@ -108,12 +117,12 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .child(
                     svg()
                         .path("icons/settings.svg")
-                        .size(icon_px(16.))
+                        .size(icon_px(14.))
                         .text_color(color::ink_muted()),
                 )
                 .child(
                     div()
-                        .text_size(text_px(14.))
+                        .text_size(text_px(13.))
                         .text_color(color::ink_muted())
                         .child(t("sidebar.settings")),
                 ),
@@ -151,7 +160,7 @@ fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stat
         .size(reach(26., 40.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
 }
 
@@ -173,13 +182,12 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .relative()
         .flex()
         .items_center()
-        .gap(px(10.))
-        .h(reach(40., 48.))
+        .gap(px(8.))
+        .h(reach(34., 48.))
         .pl(px(8.))
         .pr(px(6.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .when(active, |row| row.bg(color::selected()))
         .hover(|row| row.bg(color::hover()))
         .map(|row| ringed(row, shell, &Place::Workspace(id.clone())))
         .on_click({
@@ -192,7 +200,8 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(text_px(14.))
+                .text_size(text_px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(match active {
                     true => color::ink(),
                     false => color::ink_muted(),
@@ -236,7 +245,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     let empty = entry.sessions.is_empty().then(|| {
         div()
             .h(px(28.))
-            .px(px(8.))
+            .pl(px(THREADS + 1.))
             .flex()
             .items_center()
             .text_size(text_px(12.))
@@ -260,12 +269,12 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .flex()
         .flex_col()
         .gap(px(2.))
-        .mb(px(10.))
+        .mb(px(12.))
         .child(header)
         .children(rows)
         .children(empty)
         .child(div().flex().children(more).children(less));
-    crate::arrange::drop_target(block, at, 10., cx).into_any_element()
+    crate::arrange::drop_target(block, at, 12., cx).into_any_element()
 }
 
 /// "Load more" or "Show less" under a workspace's conversations.
@@ -276,7 +285,8 @@ fn paging(workspace: &str, what: &str, label: String, more: Option<usize>, cx: &
         .flex()
         .items_center()
         .h(px(28.))
-        .px(px(8.))
+        .pl(px(THREADS + 1.))
+        .pr(px(8.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .text_size(text_px(12.))
@@ -368,13 +378,13 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .flex()
         .items_center()
         .gap(px(8.))
-        .h(reach(32., 44.))
-        .pl(px(8.))
+        .h(reach(30., 44.))
+        .pl(px(THREADS))
         .pr(px(6.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .when(open, |row| row.bg(color::selected()))
-        .hover(|row| row.bg(color::hover()))
+        .hover(move |row| row.bg(color::hovered(open)))
         .map(|row| ringed(row, shell, &Place::Session(id.clone())))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
         .children(status_dot(shell, &session.id));
@@ -492,12 +502,12 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
         .items_center()
         .gap(px(6.))
         .h(reach(28., 40.))
-        .pl(px(20. + depth as f32 * 14.))
+        .pl(px(THREADS + 6. + depth as f32 * 14.))
         .pr(px(8.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .when(open, |row| row.bg(color::selected()))
-        .hover(|row| row.bg(color::hover()))
+        .hover(move |row| row.bg(color::hovered(open)))
         .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(id.clone()), window, cx)))
         .child(mark)
         .children(status_dot(shell, &child.id))

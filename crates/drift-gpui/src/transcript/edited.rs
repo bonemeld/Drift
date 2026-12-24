@@ -244,7 +244,7 @@ fn opens_review(
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     let (entity, message_id) = (scene.entity.clone(), prompt.to_string());
     row.cursor_pointer()
-        .hover(|row| row.bg(color::raised().opacity(0.45)))
+        .hover(|row| row.bg(color::hover()))
         .on_click(move |_, _, cx| {
             let event = TranscriptEvent::Review {
                 message_id: message_id.clone(),
@@ -299,11 +299,13 @@ pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
         div()
             .flex()
             .flex_col()
-            .rounded(corner_px(8.))
+            .mt(px(12.))
+            .rounded(corner_px(10.))
             .border_1()
             .border_color(color::edge().opacity(0.7))
+            .bg(color::surface().opacity(0.5))
             .p(px(6.))
-            .text_size(text_px(14.))
+            .text_size(text_px(13.))
             .child(
                 div()
                     .flex()
@@ -343,10 +345,10 @@ fn undo_button(scene: &Scene, prompt: &MessageWithParts) -> AnyElement {
         .map(|button| match confirming {
             true => button
                 .text_color(color::danger())
-                .hover(|button| button.bg(color::raised())),
+                .hover(|button| button.bg(color::hover())),
             false => button
                 .text_color(color::ink_faint())
-                .hover(|button| button.bg(color::raised()).text_color(color::ink())),
+                .hover(|button| button.bg(color::hover()).text_color(color::ink())),
         })
         .child(crate::i18n::t(label))
         .on_click(move |_, _, cx| {

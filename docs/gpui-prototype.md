@@ -293,6 +293,9 @@ composer, and nothing else.
   of them, the newest 600 stay, and scrolling up reads the others again.
 - The phone's notifications follow the app's language: changing it hands the phone its words again. Android's question
   about running in the background comes only when watching is switched on.
+- A turn of the wheel glides to its end everywhere, a box inside a page scrolls to its own end first, and a press of
+  the middle button scrolls toward the pointer until the next press; with animations off in Windows the wheel steps as
+  before.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

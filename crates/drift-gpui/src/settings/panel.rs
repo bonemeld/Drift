@@ -45,7 +45,7 @@ pub fn disclosure(head: Head, body: Option<AnyElement>, cx: &mut Context<Shell>)
         .children(head.actions)
         .when(opens, |row| {
             row.cursor_pointer()
-                .hover(|row| row.bg(color::raised().opacity(0.4)))
+                .hover(|row| row.bg(color::hover()))
                 .on_click(cx.listener(move |shell, _, _, cx| shell.fold_panel(&id, cx)))
                 .child(
                     div()
@@ -59,7 +59,7 @@ pub fn disclosure(head: Head, body: Option<AnyElement>, cx: &mut Context<Shell>)
         .child(row)
         .children(body.map(|body| {
             div()
-                .mx(px(4.))
+                .mx(px(rows::EDGE))
                 .mb(px(12.))
                 .overflow_hidden()
                 .rounded(corner_px(8.))
@@ -114,7 +114,7 @@ pub fn icon_button(id: impl Into<SharedString>, icon: &'static str, says: impl I
         .size(px(28.))
         .rounded(corner_px(6.))
         .cursor_pointer()
-        .hover(|button| button.bg(color::raised()))
+        .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()));
     control::hinted(button, says)
 }
@@ -160,7 +160,7 @@ pub fn item(item: Item) -> Stateful<Div> {
         .items_center()
         .gap(px(12.))
         .min_h(px(52.))
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
@@ -183,7 +183,7 @@ pub fn item(item: Item) -> Stateful<Div> {
 /// One line saying there is nothing to show, or what to do about it.
 pub fn plain(text: impl Into<SharedString>) -> AnyElement {
     div()
-        .px(px(4.))
+        .px(px(rows::EDGE))
         .py(px(12.))
         .text_size(text_px(12.))
         .text_color(color::ink_faint())
