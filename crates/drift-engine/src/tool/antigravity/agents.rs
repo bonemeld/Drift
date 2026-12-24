@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use super::{file_uri, saying};
 use crate::llm::antigravity::{PREFIX, conversation_id};
 use crate::llm::catalog::Catalog;
-use crate::session::tasks::TaskRecord;
 use crate::tool::task::named::reachable;
 use crate::tool::{Context, Output, Tool, ToolError};
 
@@ -43,8 +42,7 @@ pub(super) async fn invoke(tool: &dyn Tool, ctx: &Context, input: &Value, args: 
     Ok(saying(started, text))
 }
 
-/// A message to the agent Antigravity's model names. One of its own workers that has ended goes on with it, as
-/// Antigravity's agents do when messaged.
+/// A message to the agent Antigravity's model names: a worker, or the conversation that launched this one.
 pub(super) async fn message(tool: &dyn Tool, ctx: &Context, input: &Value, args: &Value) -> Result<Output, ToolError> {
     let recipient = args["Recipient"].as_str().unwrap_or_default();
     let sent = |output| saying(output, format!("Message sent to \"{recipient}\"."));
@@ -61,48 +59,8 @@ pub(super) async fn message(tool: &dyn Tool, ctx: &Context, input: &Value, args:
     let task = reachable(ctx, recipient, own.as_ref())
         .map_err(|_| ToolError(format!("no subagent with conversation id \"{recipient}\"")))?;
     drift["task_id"] = json!(task.id);
-    let refused = match task.state.is_terminal() {
-        false => match tool.run(ctx, drift).await {
-            Ok(output) => return Ok(sent(output)),
-            Err(error) => Some(error),
-        },
-        true => None,
-    };
-    // It may have ended while the message was on its way.
-    let ended = ctx
-        .engine
-        .store
-        .task(&task.id)?
-        .is_some_and(|task| task.state.is_terminal());
-    if let Some(error) = refused.filter(|_| !ended) {
-        return Err(error);
-    }
 
-    go_on(ctx, &task, args["Message"].as_str().unwrap_or_default())
-        .await
-        .map(sent)
-}
-
-/// The ended worker's conversation goes on in the background with `message`.
-async fn go_on(ctx: &Context, task: &TaskRecord, message: &str) -> Result<Output, ToolError> {
-    if task.parent_session_id != ctx.session_id {
-        return Err(ToolError(
-            "that agent has ended, and only the agent that started it can give it more".into(),
-        ));
-    }
-    let delegate = ctx
-        .engine
-        .tools
-        .get("task")
-        .ok_or_else(|| ToolError("no subagents here".into()))?;
-    let more = json!({
-        "task_id": task.id,
-        "description": task.description,
-        "prompt": message,
-        "run_in_background": true,
-    });
-
-    delegate.run(ctx, more).await
+    tool.run(ctx, drift).await.map(sent)
 }
 
 /// The Google model a size asked of `invoke_subagent` means: the newest the sign-in offers, or `None` for the

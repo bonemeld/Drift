@@ -614,7 +614,7 @@ impl Tool for TaskMessage {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "task_message".into(),
-            description: "Sends a running subagent this conversation started a message without stopping it: a correction, a fact it lacks, a change of plan. It reads the message at its next step and carries on, and one waiting on a command it started wakes for it; its result still arrives as before. To give a finished subagent more work, call `task` with its `task_id` instead. A subagent uses it too: without a `task_id` to tell whoever launched it something that cannot wait for its result, such as a blocker or a decision to make, or with the id of another subagent of the same launcher.".into(),
+            description: "Sends a subagent this conversation started a message without stopping it: a correction, a fact it lacks, a change of plan. It reads the message at its next step and carries on, and one waiting on a command it started wakes for it; its result still arrives as before. One that has finished goes on in the background with the message as its next job, as `task` with its `task_id` does. A subagent uses it too: without a `task_id` to tell whoever launched it something that cannot wait for its result, such as a blocker or a decision to make, or with the id of another subagent of the same launcher.".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -638,15 +638,8 @@ impl Tool for TaskMessage {
                 (Some(own), None) => return tell_launcher(ctx, own, message).await,
                 (own, _) => reachable(ctx, required_str(&input, "task_id")?, own.as_ref())?,
             };
-            let ended = || {
-                ToolError(format!(
-                    "{} has already ended ({}), so it did not get this. Once its result arrives, call task with its task_id to give it more.",
-                    task.id,
-                    task.state.as_str()
-                ))
-            };
             if task.state.is_terminal() {
-                return Err(ended());
+                return go_on(ctx, &task, message).await;
             }
             let told = ctx
                 .engine
@@ -656,7 +649,7 @@ impl Tool for TaskMessage {
             let when = match told {
                 Told::Steered => "it reads it at its next step",
                 Told::Kept => "it reads it as its next turn starts",
-                Told::Ended => return Err(ended()),
+                Told::Ended => return go_on(ctx, &task, message).await,
             };
             let mut output = Output::new(
                 task.description.clone(),
@@ -671,6 +664,24 @@ impl Tool for TaskMessage {
             Ok(output)
         })
     }
+}
+
+/// An ended worker's conversation goes on with `message` as its next job.
+async fn go_on(ctx: &Context, task: &TaskRecord, message: &str) -> Result<Output, ToolError> {
+    if task.parent_session_id != ctx.session_id {
+        return Err(ToolError(format!(
+            "{} has already ended, so it did not get this; only whoever launched it can give it more",
+            task.id
+        )));
+    }
+    let more = json!({
+        "task_id": task.id,
+        "description": task.description,
+        "prompt": message,
+        "run_in_background": ctx.engine.background_enabled(),
+    });
+
+    Task.run(ctx, more).await
 }
 
 /// A worker's message to whoever launched it.

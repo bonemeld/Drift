@@ -1188,7 +1188,8 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   `task_message { task_id, message }` tells a running one something without stopping it: steered into
   its running turn, else kept in its mailbox (`session/tasks/mail.rs`) and added to its next turn's
   prompt; a worker waiting on a `wake` command wakes for it, reads it and waits again. A worker that
-  ends with mail unread runs one more turn to read it; once its mailbox closes, a message is refused.
+  ends with mail unread runs one more turn to read it; once its mailbox closes, a message continues it
+  as `task` with its `task_id` would (it was refused until 3.0, and smaller models gave up there).
   `task_output` without ids lists every worker with its state, and `task_stop { all: true }` stops
   them all. A subagent has only `task_message`: without `task_id` it writes to the conversation that
   launched it, and with one to a sibling. It arrives as a `task_result` part with outcome `message`

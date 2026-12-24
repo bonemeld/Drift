@@ -43,14 +43,15 @@ fn told_prompt(h: &Harness, session_id: &str, text: &str) -> bool {
 }
 
 #[tokio::test]
-async fn a_message_steers_a_running_worker_and_one_to_an_ended_worker_is_refused() {
+async fn a_message_steers_a_running_worker_and_one_to_an_ended_worker_goes_on_with_it() {
     let h = harness().await;
     h.provider
         .push_for("PARENT", launches(&[background("Works", "CHILD works")]))
         .push_for("PARENT", text("launched"))
         .push_for("PARENT", text("result noted"))
         .push_slow_for("CHILD works", Duration::from_millis(1500), text("still guessing"))
-        .push_for("CHILD works", text("used the port"));
+        .push_for("CHILD works", text("used the port"))
+        .push_for("CHILD works", text("closed it"));
     h.engine.submit(&h.session.id, prompt("PARENT go")).await.unwrap();
 
     until("the worker runs", || {
@@ -72,8 +73,15 @@ async fn a_message_steers_a_running_worker_and_one_to_an_ended_worker_is_refused
     );
     assert!(told_prompt(&h, &task.session_id, "The port is 50657."));
 
-    let refused = tell(&h, &task, "Too late.").await.unwrap_err();
-    assert!(refused.contains("already ended"), "{refused}");
+    let sent = tell(&h, &task, "Close the port.").await.unwrap();
+    assert!(sent.contains("in the background as task_"), "{sent}");
+    until("it goes on", || {
+        tasks(&h).len() == 2 && tasks(&h)[1].state == TaskState::Replied
+    })
+    .await;
+    let more = tasks(&h).remove(1);
+    assert_eq!(more.session_id, task.session_id);
+    assert_eq!(more.result.as_deref(), Some("closed it"));
 }
 
 #[tokio::test]
