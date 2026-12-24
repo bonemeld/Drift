@@ -26,6 +26,8 @@ use drift_types::session::revert::Undone;
 use drift_types::session::{ModelRef, Part, Session, Visibility};
 use drift_types::turn::Prompt;
 use drift_types::workspace::Workspace;
+use futures_util::future::try_join_all;
+use futures_util::try_join;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
@@ -66,17 +68,21 @@ impl Loaded {
     async fn read(client: &Client) -> Result<Self, Error> {
         let mut listed = client.workspaces().await?;
         listed.sort_by_key(|workspace| std::cmp::Reverse(workspace.last_used));
-        let mut workspaces = Vec::with_capacity(listed.len());
-        for workspace in listed {
-            let sessions = client.sessions(&workspace.id, SESSIONS).await?;
-            workspaces.push((workspace, sessions));
-        }
+        // At once, as each is a round trip when the engine is on another computer.
+        let sessions = try_join_all(listed.iter().map(|workspace| client.sessions(&workspace.id, SESSIONS)));
+        let (sessions, providers, permissions, settings, questions) = try_join!(
+            sessions,
+            client.providers(),
+            client.permissions(),
+            client.settings(),
+            client.questions(),
+        )?;
         Ok(Self {
-            workspaces,
-            providers: client.providers().await?,
-            permissions: client.permissions().await?,
-            accept_all: client.settings().await?.auto_accept_all.unwrap_or_default(),
-            questions: client.questions().await?,
+            workspaces: listed.into_iter().zip(sessions).collect(),
+            providers,
+            permissions,
+            accept_all: settings.auto_accept_all.unwrap_or_default(),
+            questions,
         })
     }
 }

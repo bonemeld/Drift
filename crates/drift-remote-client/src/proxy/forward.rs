@@ -171,7 +171,7 @@ mod tests {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let path = crate::test_dir().join("drift-forward-route.json");
         let proxy = super::super::Shared::new(
-            crate::computers::Computers::load(path.clone()),
+            crate::computers::Computers::load(path.clone(), None),
             std::sync::Arc::new(NoHost),
             "secret".into(),
             0,

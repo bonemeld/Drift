@@ -259,6 +259,8 @@ composer, and nothing else.
   colour, notifications while out of sight with Allow and Deny, things shared from other apps, and a lock. What is
   worth telling the user is decided in one place, `drift-types/src/alert.rs`, for the window and the phone alike. A
   browser's own notifications work once allowed under Notifications.
+- Remote Access serves the same window to browsers: `desk/remote.rs` carries `web/dist` in the exe when it was built
+  before it, as the release workflow does; an exe built without it has no browser version.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

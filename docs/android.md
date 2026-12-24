@@ -27,8 +27,8 @@ own switch (`docs/remote.md`), for a device without the app.
   authority the QR code carried.
 - **Versions.** The PC reports a remote API version; the app refuses a different major version and
   says which side to update. The PC and the app are released together.
-- **Security on the phone.** The device token is kept in the app's private storage, not yet in the
-  Android Keystore. Opening the app after 5 minutes in the background asks for the fingerprint, face
+- **Security on the phone.** The device token is kept in the app's private storage, sealed with a key
+  that never leaves the Android Keystore (`Secrets.kt`). Opening the app after 5 minutes in the background asks for the fingerprint, face
   or PIN (on by default).
 - **Unreachable PC.** The last conversations stay readable under a reconnecting banner; nothing can
   be sent and nothing is queued.

@@ -19,6 +19,7 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.security.GeneralSecurityException
 
 @InvokeArg
 class ListenArgs {
@@ -53,6 +54,11 @@ class LockArgs {
 class LookArgs {
   lateinit var background: String
   var light: Boolean = false
+}
+
+@InvokeArg
+class SecretArgs {
+  lateinit var text: String
 }
 
 /** What Rust asks of Android. */
@@ -128,6 +134,20 @@ class DriftPlugin(private val activity: Activity) : Plugin(activity) {
   fun setLock(invoke: Invoke) {
     Lock.set(activity, invoke.parseArgs(LockArgs::class.java).on)
     invoke.resolve()
+  }
+
+  @Command
+  fun seal(invoke: Invoke) = answer(invoke, Secrets::seal)
+
+  @Command
+  fun open(invoke: Invoke) = answer(invoke, Secrets::open)
+
+  private fun answer(invoke: Invoke, act: (String) -> String) {
+    try {
+      invoke.resolve(JSObject().put("text", act(invoke.parseArgs(SecretArgs::class.java).text)))
+    } catch (error: GeneralSecurityException) {
+      invoke.reject(error.toString())
+    }
   }
 
   @Command

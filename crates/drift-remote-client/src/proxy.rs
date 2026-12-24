@@ -283,10 +283,14 @@ impl Shared {
             .unwrap_or_else(|_| "Drift".into())
     }
 
-    /// The address the WebView opens to enter with this launch's secret.
     pub fn entry(&self) -> String {
-        format!("http://127.0.0.1:{}/app/enter?secret={}", self.port, self.secret)
+        entry(self.port, &self.secret)
     }
+}
+
+/// The address the WebView opens to enter a proxy on `port` with this launch's `secret`.
+pub fn entry(port: u16, secret: &str) -> String {
+    format!("http://127.0.0.1:{port}/app/enter?secret={secret}")
 }
 
 pub fn router(proxy: Proxy) -> Router {

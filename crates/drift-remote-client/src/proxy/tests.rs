@@ -53,7 +53,7 @@ async fn proxy_of(bundle: Arc<Bundle>) -> (Proxy, SocketAddr, reqwest::Client) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let proxy = Shared::new(
-        Computers::load(path.clone()),
+        Computers::load(path.clone(), None),
         bundle,
         SECRET.into(),
         address.port(),
@@ -448,7 +448,7 @@ async fn next_launch_restores(proxy: &Proxy) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let proxy = Shared::new(
-        Computers::load(crate::test_dir().join("unused.json")),
+        Computers::load(crate::test_dir().join("unused.json"), None),
         Arc::new(Bundle::default()),
         SECRET.into(),
         address.port(),
@@ -511,7 +511,7 @@ async fn desk_proxy(desk: Arc<Desk>) -> (Proxy, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let proxy = Shared::new(
-        Computers::load(path.clone()),
+        Computers::load(path.clone(), None),
         desk,
         SECRET.into(),
         address.port(),
@@ -953,7 +953,7 @@ async fn out_of_sight_the_app_tells_of_what_was_asked_for_and_answers_it() {
     assert_eq!(replies.recv().await.unwrap(), r#"{"reply":"once"}"#);
     proxy.shown();
     let again = Shared::new(
-        Computers::load(proxy.storage.with_extension("none")),
+        Computers::load(proxy.storage.with_extension("none"), None),
         bundle,
         SECRET.into(),
         0,

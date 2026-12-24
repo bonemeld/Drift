@@ -148,6 +148,27 @@ jobs:
               if: steps.restored.outputs.ready != 'true'
               run: bun run build:whisper
 
+            # The page a browser gets from Remote Access, which the exe carries.
+            - name: Build the browser version
+              shell: pwsh
+              run: |
+                  $lock = Get-Content -Raw crates/drift-gpui/Cargo.lock
+                  $bindgen = [regex]::Match($lock, 'name = "wasm-bindgen"\r?\nversion = "([^"]+)"').Groups[1].Value
+                  $binaryen = "version_134.a"
+                  $tools = "$env:RUNNER_TEMP/web-tools"
+                  New-Item -ItemType Directory -Path $tools | Out-Null
+                  foreach ($url in @(
+                    "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$bindgen/wasm-bindgen-$bindgen-x86_64-pc-windows-msvc.tar.gz",
+                    "https://github.com/WebAssembly/binaryen/releases/download/$binaryen/binaryen-$binaryen-x86_64-windows.tar.gz"
+                  )) {
+                    Invoke-WebRequest -Uri $url -OutFile "$tools/tool.tar.gz"
+                    tar -xzf "$tools/tool.tar.gz" -C $tools
+                    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  }
+                  Get-ChildItem $tools -Recurse -Include wasm-bindgen.exe, wasm-opt.exe | Copy-Item -Destination $tools
+                  $env:DRIFT_WEB_TOOLS = $tools
+                  bun scripts/web-app.ts
+
             - name: Build installer and updater artifacts
               env:
                   TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 
-use drift_remote_client::computers::Computers;
+use drift_remote_client::computers::{Computers, Vault};
 use drift_remote_client::{Host, Notice, pc, proxy};
 use drift_types::remote::Look;
 use native::Said;
@@ -60,6 +60,19 @@ impl Host for Phone {
     }
 }
 
+/// Android's Keystore.
+struct Keystore(Arc<native::Native>);
+
+impl Vault for Keystore {
+    fn seal(&self, secret: &str) -> Option<String> {
+        self.0.seal(secret)
+    }
+
+    fn open(&self, sealed: &str) -> Option<String> {
+        self.0.open(sealed)
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -72,22 +85,26 @@ pub fn run() {
 /// Starts the proxy on a free loopback port, then opens the WebView on it with this launch's secret.
 fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data = app.path().app_data_dir()?;
-    let computers = Computers::load(data.join("computers.json"));
     let native = app.state::<Arc<native::Native>>().inner().clone();
-    let phone = Arc::new(Phone(native.clone()));
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let secret = pc::hex(&secret());
+    let url = proxy::entry(port, &secret).parse()?;
 
-    let proxy = proxy::Shared::new(computers, phone, secret, port, data.join("ui-storage.json"));
-    let url = proxy.entry().parse()?;
-    let told = proxy.clone();
-    std::thread::spawn(move || native.listen(move |said| hear(&told, said)));
-    tauri::async_runtime::spawn(async move {
-        if let Ok(listener) = tokio::net::TcpListener::from_std(listener) {
-            proxy::serve(listener, proxy).await;
-        }
+    // The Keystore answers on this thread, so what needs it waits on another; the page's first request waits for it.
+    std::thread::spawn(move || {
+        let vault = Arc::new(Keystore(native.clone()));
+        let computers = Computers::load(data.join("computers.json"), Some(vault));
+        let phone = Arc::new(Phone(native.clone()));
+        let proxy = proxy::Shared::new(computers, phone, secret, port, data.join("ui-storage.json"));
+        let told = proxy.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Ok(listener) = tokio::net::TcpListener::from_std(listener) {
+                proxy::serve(listener, proxy).await;
+            }
+        });
+        native.listen(move |said| hear(&told, said));
     });
 
     tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))

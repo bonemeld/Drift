@@ -1,7 +1,9 @@
 //! The PCs this device is linked with, kept in the app's private storage.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -70,7 +72,18 @@ impl Computer {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+/// Marks a token in the file that only the vault can read.
+const SEALED: &str = "sealed:";
+
+/// Where the device keeps secrets: what it seals only it can open again.
+pub trait Vault: Send + Sync + 'static {
+    fn seal(&self, secret: &str) -> Option<String>;
+
+    /// None when it was sealed elsewhere, or the key is gone.
+    fn open(&self, sealed: &str) -> Option<String>;
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Saved {
     computers: Vec<Computer>,
     active: Option<String>,
@@ -82,17 +95,71 @@ struct Saved {
 pub struct Computers {
     path: PathBuf,
     saved: Saved,
+    vault: Option<Arc<dyn Vault>>,
+    /// Each token as the file has it, by the token.
+    sealed: HashMap<String, String>,
 }
 
 impl Computers {
-    /// What was saved at `path`; nothing saved, or a file this build cannot read, is an empty list.
-    pub fn load(path: PathBuf) -> Self {
+    /// What was saved at `path`; nothing saved, or a file this build cannot read, is an empty list. With a `vault`
+    /// the tokens are sealed in the file, those saved before there was one too. May block on it.
+    pub fn load(path: PathBuf, vault: Option<Arc<dyn Vault>>) -> Self {
         let saved = std::fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+        let mut computers = Self {
+            path,
+            saved,
+            vault,
+            sealed: HashMap::new(),
+        };
+        if computers.unseal() {
+            let _ = computers.save();
+        }
+        computers
+    }
 
-        Self { path, saved }
+    /// Opens the tokens the file has sealed; whether it has any that should be and are not. One that cannot be opened
+    /// is left empty, and its computer asks to be linked again.
+    fn unseal(&mut self) -> bool {
+        let Some(vault) = &self.vault else {
+            return false;
+        };
+        let mut plain = false;
+        for computer in &mut self.saved.computers {
+            match computer.token.strip_prefix(SEALED) {
+                Some(sealed) => {
+                    let token = vault.open(sealed).unwrap_or_default();
+                    let sealed = std::mem::replace(&mut computer.token, token.clone());
+                    self.sealed.insert(token, sealed);
+                }
+                None => plain = true,
+            }
+        }
+        plain
+    }
+
+    /// The list as the file is to have it.
+    fn sealed(&mut self) -> std::io::Result<Saved> {
+        let mut saved = self.saved.clone();
+        let Some(vault) = &self.vault else {
+            return Ok(saved);
+        };
+        for computer in &mut saved.computers {
+            let sealed = match self.sealed.get(&computer.token) {
+                Some(sealed) => sealed.clone(),
+                None => {
+                    let sealed = vault.seal(&computer.token);
+                    let sealed = sealed.ok_or_else(|| std::io::Error::other("the session could not be sealed"))?;
+                    let sealed = format!("{SEALED}{sealed}");
+                    self.sealed.insert(computer.token.clone(), sealed.clone());
+                    sealed
+                }
+            };
+            computer.token = sealed;
+        }
+        Ok(saved)
     }
 
     pub fn list(&self) -> &[Computer] {
@@ -178,11 +245,11 @@ impl Computers {
         self.save()
     }
 
-    fn save(&self) -> std::io::Result<()> {
+    fn save(&mut self) -> std::io::Result<()> {
         if let Some(directory) = self.path.parent() {
             std::fs::create_dir_all(directory)?;
         }
-        let bytes = serde_json::to_vec_pretty(&self.saved).map_err(std::io::Error::other)?;
+        let bytes = serde_json::to_vec_pretty(&self.sealed()?).map_err(std::io::Error::other)?;
         let staged = self.path.with_extension("json.new");
         std::fs::write(&staged, bytes)?;
 
@@ -216,7 +283,7 @@ mod tests {
     #[test]
     fn linking_again_keeps_known_addresses_and_the_list_survives_a_restart() {
         let path = crate::test_dir().join(format!("drift-computers-{}.json", std::process::id()));
-        let mut computers = Computers::load(path.clone());
+        let mut computers = Computers::load(path.clone(), None);
         computers.upsert(computer("aa", &["192.168.1.20"])).unwrap();
         computers.upsert(computer("bb", &["10.0.0.5"])).unwrap();
         computers.set_active(Some("aa")).unwrap();
@@ -228,7 +295,7 @@ mod tests {
         relinked.tunnel = Some(tunnel());
         computers.upsert(relinked).unwrap();
 
-        let reloaded = Computers::load(path.clone());
+        let reloaded = Computers::load(path.clone(), None);
         assert!(reloaded.tabs());
         let active = reloaded.active().unwrap();
         assert_eq!(active.token, "fresh");
@@ -251,7 +318,7 @@ mod tests {
     #[test]
     fn what_the_pc_reports_replaces_its_addresses_and_tunnel_with_the_answering_address_first() {
         let path = crate::test_dir().join(format!("drift-refresh-{}.json", std::process::id()));
-        let mut computers = Computers::load(path.clone());
+        let mut computers = Computers::load(path.clone(), None);
         let mut known = computer("aa", &["192.168.1.20", "10.9.9.9"]);
         known.tunnel = Some(tunnel());
         computers.upsert(known).unwrap();
@@ -265,7 +332,7 @@ mod tests {
         };
         computers.refresh("aa", &answered, reach).unwrap();
 
-        let refreshed = Computers::load(path.clone()).get("aa").unwrap().clone();
+        let refreshed = Computers::load(path.clone(), None).get("aa").unwrap().clone();
         assert_eq!(
             refreshed.addresses,
             [
@@ -292,6 +359,43 @@ mod tests {
             "a report without addresses keeps the known ones"
         );
         assert_eq!(away.tunnel, Some(tunnel()));
+        std::fs::remove_file(path).ok();
+    }
+
+    /// Seals by turning a secret around, and opens only what it sealed.
+    struct Turned;
+
+    impl Vault for Turned {
+        fn seal(&self, secret: &str) -> Option<String> {
+            Some(format!("t{}", secret.chars().rev().collect::<String>()))
+        }
+
+        fn open(&self, sealed: &str) -> Option<String> {
+            Some(sealed.strip_prefix('t')?.chars().rev().collect())
+        }
+    }
+
+    #[test]
+    fn a_vault_keeps_the_tokens_out_of_the_file() {
+        let path = crate::test_dir().join(format!("drift-sealed-{}.json", std::process::id()));
+        let file = || std::fs::read_to_string(&path).unwrap();
+        let token = |computers: &Computers| computers.get("aa").unwrap().token.clone();
+        let mut open = Computers::load(path.clone(), None);
+        open.upsert(computer("aa", &["10.0.0.5"])).unwrap();
+        assert!(file().contains("token aa"));
+
+        let sealed = Computers::load(path.clone(), Some(Arc::new(Turned)));
+        assert_eq!(token(&sealed), "token aa");
+        assert!(!file().contains("token aa"));
+
+        let again = Computers::load(path.clone(), Some(Arc::new(Turned)));
+        assert_eq!(token(&again), "token aa");
+
+        std::fs::write(&path, file().replace("sealed:t", "sealed:x")).unwrap();
+        let mut elsewhere = Computers::load(path.clone(), Some(Arc::new(Turned)));
+        assert_eq!(token(&elsewhere), "", "a token this device cannot open is not used");
+        elsewhere.set_active(Some("aa")).unwrap();
+        assert!(file().contains("sealed:x"));
         std::fs::remove_file(path).ok();
     }
 

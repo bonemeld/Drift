@@ -9,8 +9,11 @@ fn main() {
     words();
 }
 
-/// The exe's icon, name and version.
+/// The exe's icon, name and version, and the page it serves to browsers.
 fn details() {
+    if std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|family| family != "wasm") {
+        println!("cargo:rerun-if-changed=web");
+    }
     const ICON: &str = "../../src-tauri/icons/icon.ico";
     println!("cargo:rerun-if-changed={ICON}");
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {

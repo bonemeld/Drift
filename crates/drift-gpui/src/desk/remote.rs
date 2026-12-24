@@ -11,9 +11,14 @@ use tokio::sync::{OnceCell, mpsc};
 
 use crate::engine::{Error, Pending};
 
-/// The browser version comes with the phone's interface; until then a browser signs in to nothing.
-fn no_assets(_: &str) -> Option<Cow<'static, [u8]>> {
-    None
+/// This window built for a browser, by `scripts/web-app.ts`; none in an exe built without it.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "web/dist"]
+#[allow_missing = true]
+struct Page;
+
+fn page(path: &str) -> Option<Cow<'static, [u8]>> {
+    Page::get(path).map(|file| file.data)
 }
 
 #[derive(Clone)]
@@ -65,12 +70,7 @@ impl Remote {
         let remote = self.clone();
         let done = self.runtime.spawn(async move {
             let load = || async {
-                RemoteAccess::load(
-                    remote.engine.clone(),
-                    drift_pairing::PORT,
-                    no_assets,
-                    remote.signals.clone(),
-                )
+                RemoteAccess::load(remote.engine.clone(), drift_pairing::PORT, page, remote.signals.clone())
             };
             let access = remote.access.get_or_try_init(load).await?.clone();
             act(access).await

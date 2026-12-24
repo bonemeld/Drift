@@ -1,5 +1,5 @@
 //! What only Android can do, in `DriftPlugin.kt`: name this phone, show notifications, stay awake out of sight, ask
-//! who is there and colour its own bars. What Android has to say comes back as [`Said`].
+//! who is there, keep a secret and colour its own bars. What Android has to say comes back as [`Said`].
 
 use std::sync::Arc;
 
@@ -99,6 +99,23 @@ impl Native {
     pub(crate) fn dress(&self, look: &Look) {
         self.call::<()>("dress", look);
     }
+
+    pub(crate) fn seal(&self, secret: &str) -> Option<String> {
+        self.kept("seal", secret)
+    }
+
+    pub(crate) fn open(&self, sealed: &str) -> Option<String> {
+        self.kept("open", sealed)
+    }
+
+    fn kept(&self, command: &str, text: &str) -> Option<String> {
+        #[derive(Deserialize)]
+        struct Kept {
+            text: Option<String>,
+        }
+
+        self.call::<Kept>(command, serde_json::json!({ "text": text }))?.text
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -125,6 +142,14 @@ impl Native {
     pub(crate) fn set_lock(&self, _: bool) {}
 
     pub(crate) fn dress(&self, _: &Look) {}
+
+    pub(crate) fn seal(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    pub(crate) fn open(&self, _: &str) -> Option<String> {
+        None
+    }
 }
 
 /// Registers the Kotlin plugin and keeps its handle as an `Arc<Native>`.
