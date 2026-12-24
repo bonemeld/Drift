@@ -21,6 +21,9 @@ pub(crate) const DISABLED_FEATURES: &str = "Translate,OptimizationHints,Optimiza
 OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel,MediaRouter,CalculateNativeWinOcclusion,\
 AutofillServerCommunication,InterestFeedContentSuggestions,PrivacySandboxSettings4";
 
+/// Edge otherwise starts itself again and ends the process it was started as, which reads as a profile in use.
+const NO_RELAUNCH: &str = "--edge-skip-compat-layer-relaunch";
+
 /// How a browser starts, beyond its engine and profile.
 pub(crate) struct Options<'a> {
     pub(crate) window: Window,
@@ -47,7 +50,7 @@ pub(crate) enum LaunchError {
 }
 
 /// The switches every browser gets: a private debugging port, a quiet profile, and nothing that marks it automated.
-fn arguments(profile: &Path, options: &Options) -> Vec<String> {
+fn arguments(kind: Kind, profile: &Path, options: &Options) -> Vec<String> {
     let mut arguments = vec![
         "--remote-debugging-port=0".to_string(),
         format!("--user-data-dir={}", profile.display()),
@@ -65,6 +68,9 @@ fn arguments(profile: &Path, options: &Options) -> Vec<String> {
         format!("--window-size={WIDTH},{HEIGHT}"),
     ];
 
+    if kind == Kind::Edge {
+        arguments.push(NO_RELAUNCH.into());
+    }
     if !options.integrated_auth.is_empty() {
         let hosts = options.integrated_auth.join(",");
         arguments.push(format!("--auth-server-allowlist={hosts}"));
@@ -104,7 +110,7 @@ pub(crate) async fn launch(
 
     let mut command = tokio::process::Command::new(program);
     command
-        .args(arguments(profile, options))
+        .args(arguments(kind, profile, options))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -167,15 +173,27 @@ mod tests {
             window,
             integrated_auth: &[],
         };
-        let hidden = arguments(Path::new("profile"), &options(Window::Hidden));
+        let hidden = arguments(Kind::Chrome, Path::new("profile"), &options(Window::Hidden));
 
         assert!(!hidden.iter().any(|argument| argument.contains("enable-automation")));
         assert!(hidden.contains(&"--disable-blink-features=AutomationControlled".to_string()));
         assert!(hidden.contains(&"--headless=new".to_string()));
         assert!(
-            !arguments(Path::new("p"), &options(Window::Offscreen))
+            !arguments(Kind::Chrome, Path::new("p"), &options(Window::Offscreen))
                 .iter()
                 .any(|a| a.starts_with("--headless"))
         );
+    }
+
+    #[test]
+    fn only_edge_is_told_not_to_start_itself_again() {
+        let options = Options {
+            window: Window::Hidden,
+            integrated_auth: &[],
+        };
+        let told = |kind| arguments(kind, Path::new("p"), &options).contains(&NO_RELAUNCH.to_string());
+
+        assert!(told(Kind::Edge));
+        assert!(!told(Kind::Chrome));
     }
 }

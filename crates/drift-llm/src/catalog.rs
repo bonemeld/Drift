@@ -108,9 +108,13 @@ impl Catalog {
         let chosen = provider
             .models
             .values()
-            // Small jobs use a plain model; modes can trade a lower price for slower replies.
+            // Small jobs use a plain model; modes can trade a lower price for slower replies. One that charges
+            // nothing for what it writes makes tool calls or embeddings, not text.
             .filter(|model| {
-                model.mode.is_none() && model.cost.input > 0.0 && model.limit.context >= SMALL_MODEL_MIN_CONTEXT
+                model.mode.is_none()
+                    && model.cost.input > 0.0
+                    && model.cost.output > 0.0
+                    && model.limit.context >= SMALL_MODEL_MIN_CONTEXT
             })
             .min_by(|a, b| {
                 price(a)

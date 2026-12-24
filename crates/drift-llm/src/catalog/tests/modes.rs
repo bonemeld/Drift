@@ -35,6 +35,25 @@ fn each_models_dev_mode_is_its_own_entry_at_its_own_price_and_survives_the_cache
 }
 
 #[test]
+fn small_jobs_never_go_to_a_model_that_writes_no_text() {
+    let mut catalog = Catalog::bundled();
+    let like = ModelRef {
+        provider: "openai".into(),
+        model: "gpt-5.5".into(),
+    };
+    let small = catalog.small_model(&like).unwrap();
+
+    let models = &mut catalog.providers.get_mut("openai").unwrap().models;
+    let mut caller = models[&small.model].clone();
+    caller.id = "toolcall-only".into();
+    caller.cost.input /= 2.0;
+    caller.cost.output = 0.0;
+    models.insert(caller.id.clone(), caller);
+
+    assert_eq!(catalog.small_model(&like), Some(small));
+}
+
+#[test]
 fn small_jobs_never_take_a_mode_and_the_snapshot_lists_fast_and_ultrafast() {
     let catalog = Catalog::bundled();
     assert_eq!(
