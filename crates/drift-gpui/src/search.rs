@@ -1,6 +1,7 @@
 //! The sidebar's one search box: titles and what was said, across every workspace, answered by the engine a
 //! moment after typing stops. Results stand in for the workspace list; Up, Down, Enter and Escape drive them.
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -193,6 +194,30 @@ pub fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
 
 pub fn holds(text: &str, query: &str) -> bool {
     each_match(text, query).next().is_some()
+}
+
+thread_local! {
+    static SOUGHT: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Marks `words` wherever tools' output, commands and diffs are drawn, until told otherwise.
+pub fn seek(words: &str) {
+    SOUGHT.with(|sought| sought.replace(words.to_string()));
+}
+
+/// The words being sought in `text`, marked.
+pub fn marks(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
+    let mark = HighlightStyle {
+        background_color: Some(color::mark(false)),
+        ..Default::default()
+    };
+    SOUGHT.with_borrow(|sought| each_match(text, sought).map(|range| (range, mark)).collect())
+}
+
+/// `text` with the words being sought in it marked.
+pub fn marked(text: String) -> StyledText {
+    let marks = marks(&text);
+    StyledText::new(text).with_highlights(marks)
 }
 
 /// `text` with every match marked, the one at `active` apart from the others.

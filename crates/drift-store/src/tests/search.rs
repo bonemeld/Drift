@@ -142,3 +142,42 @@ fn excerpts_center_the_match_on_one_line() {
         assert_eq!(excerpt(&short, "needle"), short);
     }
 }
+
+#[test]
+fn what_is_being_written_is_found_once_it_is_whole_and_what_is_deleted_is_not() {
+    let store = store();
+    let here = workspace(&store, "C:/work");
+    let thread = session(&store, &here, "Thread", 100, None);
+    let mut reply = store.create_message(&thread, Role::Assistant, None).unwrap();
+    store
+        .add_part(
+            &reply.id,
+            &thread,
+            Part::Text {
+                text: "half a zebra".into(),
+            },
+        )
+        .unwrap();
+    text(&store, &thread, "a zebra, steering it");
+    assert!(store.search("zebra", None).unwrap().is_empty());
+
+    reply.status = drift_types::session::MessageStatus::Done;
+    store.save_message(&reply).unwrap();
+    assert_eq!(
+        store.search("ZEBRA", None).unwrap()[0].message_id.as_deref(),
+        Some(reply.id.as_str())
+    );
+    assert!(!store.index_spoken().unwrap());
+
+    store
+        .lock()
+        .execute("DELETE FROM message WHERE id = ?1", [&reply.id])
+        .unwrap();
+    assert_eq!(store.search("zebra, steering", None).unwrap().len(), 1);
+    store.delete_session(&thread).unwrap();
+    let left = |table: &str| -> i64 {
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        store.lock().query_row(&sql, [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!((left("spoken"), left("spoken_upto")), (0, 0));
+}

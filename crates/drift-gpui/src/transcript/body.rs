@@ -13,6 +13,7 @@ use super::{Scene, picture};
 use crate::design::{color, corner_px, px, text_px, type_};
 use crate::diff;
 use crate::i18n::t;
+use crate::search::marked;
 use crate::tools::{Call, capitalized};
 
 /// Output beyond this is cut before it is drawn; long outputs otherwise stall the view.
@@ -78,7 +79,7 @@ fn code(id: SharedString, text: &str, max_height: f32) -> AnyElement {
         .font_family(type_::code_font())
         .text_size(px(look.size()))
         .line_height(px((look.size() * 1.5).round()))
-        .child(look.untab(text))
+        .child(marked(look.untab(text)))
         .into_any_element()
 }
 
@@ -396,7 +397,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                             .when(structured, |value| {
                                 value.font_family(type_::code_font()).text_size(text_px(12.))
                             })
-                            .child(clip(&text, MAX_INLINE)),
+                            .child(marked(clip(&text, MAX_INLINE))),
                     )
             });
         div()

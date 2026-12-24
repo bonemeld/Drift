@@ -394,6 +394,7 @@ impl Transcript {
     pub fn open(&mut self, session_id: Option<String>, cx: &mut Context<Self>) {
         if self.session_id != session_id {
             self.find = None;
+            crate::search::seek("");
             self.cursor = None;
         }
         self.session_id = session_id.clone();

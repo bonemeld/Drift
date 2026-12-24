@@ -360,7 +360,7 @@ impl Engine {
 
     /// Runs housekeeping at startup and every [`MAINTENANCE_INTERVAL`] until the engine drops.
     /// Removes conversations and workspaces put away for a week, unreferenced snapshots and images, and expired shell
-    /// output logs.
+    /// output logs, then indexes for search what is not yet.
     pub async fn maintain(self: Arc<Self>) {
         let engine = Arc::downgrade(&self);
         drop(self);
@@ -368,8 +368,26 @@ impl Engine {
         let mut every = tokio::time::interval(MAINTENANCE_INTERVAL);
         loop {
             every.tick().await;
-            let Some(engine) = engine.upgrade() else { return };
-            engine.clean_up().await;
+            let Some(running) = engine.upgrade() else { return };
+            running.clean_up().await;
+            drop(running);
+            while Self::index_next(&engine).await {
+                tokio::time::sleep(INDEX_PAUSE).await;
+            }
+        }
+    }
+
+    /// Indexes the next few messages for search; false when none are left or the engine is gone.
+    async fn index_next(engine: &std::sync::Weak<Self>) -> bool {
+        let Some(engine) = engine.upgrade() else { return false };
+        let indexed = tokio::task::spawn_blocking(move || engine.store.index_spoken()).await;
+        match indexed {
+            Ok(Ok(more)) => more,
+            Ok(Err(error)) => {
+                eprintln!("drift: conversations are not all indexed for search yet: {error}");
+                false
+            }
+            Err(_) => false,
         }
     }
 
@@ -709,6 +727,8 @@ fn with_user_providers(catalog: Catalog, credentials: &Credentials) -> Catalog {
 
 /// How often housekeeping runs while the engine is up.
 pub const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+/// Between two batches of indexing, so work in progress goes first.
+const INDEX_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 /// Spooled shell output is kept this long.
 const TOOL_OUTPUT_RETENTION: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
 

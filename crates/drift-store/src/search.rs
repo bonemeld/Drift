@@ -1,22 +1,23 @@
 //! Finds conversations by title and by what was said in them, for the one search box: titles first, ranked, then
 //! conversations whose text holds the query, newest first, each with the message that matched. Subagents' own
-//! conversations are left out; their work is reached through their parent. Scans are bounded so a query matching
-//! nothing still answers promptly.
+//! conversations are left out; their work is reached through their parent. What was said is
+//! looked up in the index of [`super::spoken`].
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::Store;
+use super::spoken::runs;
 
 /// Conversations returned for each kind of match.
 const MAX_RESULTS: usize = 40;
 /// Titles read before ranking.
 const MAX_TITLES: i64 = 400;
-/// The most recently updated conversations whose text is searched.
-const MAX_SESSIONS_SCANNED: i64 = 500;
-/// Rows examined before giving up.
-const MAX_ROWS_EXAMINED: i64 = 200_000;
+/// Parts read for a query too short for the index.
+const MAX_UNINDEXED: i64 = 3_000;
+/// How many batches a search indexes first, so what was just said is found.
+const CATCH_UP: usize = 5;
 /// Characters kept on each side of a match.
 const EXCERPT_RADIUS: usize = 70;
 const MIN_QUERY_CHARS: usize = 2;
@@ -49,14 +50,8 @@ fn escape_like(query: &str) -> String {
     escaped
 }
 
-/// `text` as it is spelled inside a JSON string, so a `LIKE` over part JSON finds quotes and line breaks.
-fn json_escaped(text: &str) -> String {
-    let quoted = serde_json::to_string(text).unwrap_or_default();
-    quoted[1..quoted.len() - 1].to_string()
-}
-
 /// The prose of a part's JSON, or `None` for a part that carries none.
-fn part_text(data: &str) -> Option<String> {
+pub(super) fn part_text(data: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(data).ok()?;
     let object = value.as_object()?;
     match object.get("type")?.as_str()? {
@@ -116,6 +111,11 @@ impl Store {
             return Ok(Vec::new());
         }
         let needle: String = trimmed.chars().take(MAX_QUERY_CHARS).collect();
+        for _ in 0..CATCH_UP {
+            if !self.index_spoken()? {
+                break;
+            }
+        }
         let conn = self.read();
         let mut hits = titles(&conn, &needle, workspace_id)?;
         let titled: Vec<String> = hits.iter().map(|hit| hit.session_id.clone()).collect();
@@ -157,28 +157,42 @@ fn titles(conn: &Connection, needle: &str, workspace_id: Option<&str>) -> rusqli
     Ok(hits)
 }
 
-fn said(conn: &Connection, needle: &str, workspace_id: Option<&str>) -> rusqlite::Result<Vec<SearchHit>> {
-    let pattern = format!("%{}%", escape_like(&json_escaped(needle)));
+/// The parts that may hold `needle`, newest conversation first and each in its own order: those with every run of
+/// characters it has, or, for one too short to have any, the newest ones.
+fn candidates(conn: &Connection, needle: &str, workspace_id: Option<&str>) -> rusqlite::Result<Vec<(String, String)>> {
+    let runs = runs(needle);
+    let (from, limit) = match runs {
+        Some(_) => ("spoken_runs(?3) JOIN spoken ON spoken.id = spoken_runs.rowid", i64::MAX),
+        None => ("spoken", MAX_UNINDEXED),
+    };
     let mut statement = conn.prepare_cached(&format!(
-        "WITH recent AS (
-             SELECT session.id, session.workspace_id, session.title, session.updated_at,
-                    session.archived_at IS NOT NULL AS archived
-             FROM session JOIN workspace ON workspace.id = session.workspace_id
-             WHERE {SCOPE}
-             ORDER BY session.updated_at DESC LIMIT ?2
-         )
-         SELECT recent.id, recent.workspace_id, recent.title, recent.updated_at, recent.archived, part.message_id,
-                part.json
-         FROM recent
-         JOIN message ON message.session_id = recent.id
-         JOIN part ON part.message_id = message.id
-         WHERE part.json LIKE ?3 ESCAPE '\\'
-         ORDER BY recent.updated_at DESC, part.id ASC
-         LIMIT ?4"
+        "SELECT session.id, spoken.part_id
+         FROM {from}
+         JOIN session ON session.id = spoken.session_id
+         JOIN workspace ON workspace.id = session.workspace_id
+         WHERE {SCOPE} AND ?3 IS ?3
+         ORDER BY session.updated_at DESC, session.id, spoken.part_id
+         LIMIT ?2"
     ))?;
-    let rows = statement.query_map(
-        rusqlite::params![workspace_id, MAX_SESSIONS_SCANNED, pattern, MAX_ROWS_EXAMINED],
-        |row| {
+    let rows = statement.query_map(rusqlite::params![workspace_id, limit, runs], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    rows.collect()
+}
+
+fn said(conn: &Connection, needle: &str, workspace_id: Option<&str>) -> rusqlite::Result<Vec<SearchHit>> {
+    let lowered = needle.to_lowercase();
+    let mut part = conn.prepare_cached(
+        "SELECT session.id, session.workspace_id, session.title, session.updated_at, session.archived_at IS NOT NULL,
+                part.message_id, part.json
+         FROM part JOIN session ON session.id = part.session_id WHERE part.id = ?1",
+    )?;
+    let mut hits: Vec<SearchHit> = Vec::new();
+    for (session, id) in candidates(conn, needle, workspace_id)? {
+        if hits.last().is_some_and(|found| found.session_id == session) {
+            continue;
+        }
+        let read = part.query_row([&id], |row| {
             let hit = SearchHit {
                 session_id: row.get(0)?,
                 workspace_id: row.get(1)?,
@@ -189,16 +203,11 @@ fn said(conn: &Connection, needle: &str, workspace_id: Option<&str>) -> rusqlite
                 excerpt: None,
             };
             Ok((hit, row.get::<_, String>(6)?))
-        },
-    )?;
-    let lowered = needle.to_lowercase();
-    let mut hits: Vec<SearchHit> = Vec::new();
-    for row in rows {
-        let (mut hit, json) = row?;
-        if hits.iter().any(|found| found.session_id == hit.session_id) {
+        });
+        let Some((mut hit, json)) = read.optional()? else {
             continue;
-        }
-        // The raw JSON can match a tool's arguments; only what was said counts.
+        };
+        // Having every run is not having them in a row.
         let Some(text) = part_text(&json).filter(|text| text.to_lowercase().contains(&lowered)) else {
             continue;
         };

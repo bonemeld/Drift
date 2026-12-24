@@ -213,14 +213,23 @@ fn opens_itself(call: &Call, now: i64, look: &Look) -> bool {
     }
 }
 
-/// A row a search's cursor is in stands out as a whole.
+/// A row a search's cursor is in has a bar beside it.
 pub fn tinted(row: AnyElement, found: bool) -> AnyElement {
     match found {
         true => div()
             .min_w_0()
-            .rounded(corner_px(8.))
-            .bg(color::mark(false))
+            .relative()
             .child(row)
+            .child(
+                div()
+                    .absolute()
+                    .left(px(-8.))
+                    .top_0()
+                    .bottom_0()
+                    .w(px(2.))
+                    .rounded_full()
+                    .bg(color::accent()),
+            )
             .into_any_element(),
         false => row,
     }

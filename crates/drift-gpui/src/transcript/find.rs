@@ -193,6 +193,7 @@ impl Transcript {
         if find.needle == needle && start_at.is_none() {
             return cx.notify();
         }
+        crate::search::seek(&needle);
         find.needle = needle;
         find.start_at = start_at;
         find.exact.clear();
@@ -208,6 +209,7 @@ impl Transcript {
 
     pub fn close_find(&mut self, cx: &mut Context<Self>) {
         if let Some(find) = self.find.take() {
+            crate::search::seek("");
             self.remeasure_units(&find.opens, cx);
             cx.notify();
         }

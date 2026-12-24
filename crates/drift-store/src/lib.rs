@@ -16,6 +16,7 @@ mod reads;
 mod search;
 mod sessions;
 mod settings;
+mod spoken;
 mod staged;
 pub(crate) mod tasks;
 mod todos;
@@ -99,6 +100,7 @@ pub fn open_in_memory() -> rusqlite::Result<Store> {
     let conn = Connection::open_in_memory()?;
     conn.pragma_update(None, "foreign_keys", true)?;
     migrations::apply(&conn)?;
+    spoken::prepare(&conn)?;
 
     Ok(Store::new(conn, Readers::none()))
 }
@@ -111,6 +113,7 @@ pub fn open_file(file: &Path) -> rusqlite::Result<Store> {
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "mmap_size", MMAP_SIZE_BYTES)?;
     migrations::apply(&conn)?;
+    spoken::prepare(&conn)?;
     let readers = Readers::open(file)?;
 
     Ok(Store::new(conn, readers))

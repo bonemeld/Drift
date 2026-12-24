@@ -5,7 +5,8 @@ use drift_engine::background::ProcessState;
 use drift_types::session::PartRow;
 use gpui_kit::{
     AnyElement, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, div, prelude::FluentBuilder as _, svg,
+    StatefulInteractiveElement as _, Styled as _, StyledText, combine_highlights, div, prelude::FluentBuilder as _,
+    svg,
 };
 
 use super::body::clean;
@@ -14,6 +15,7 @@ use crate::attach::size_label;
 use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
+use crate::search::marked;
 use crate::tools::Call;
 
 /// The command's pane grows to this before it scrolls.
@@ -75,7 +77,9 @@ fn command_pane(scene: &Scene, row: &PartRow, command: &str, above_output: bool)
         font_weight: Some(FontWeight::MEDIUM),
         ..Default::default()
     };
-    let shown = StyledText::new(text.clone()).with_highlights([(0..2, prompt), (2..text.len(), said)]);
+    let styles = [(0..2, prompt), (2..text.len(), said)];
+    let styles = combine_highlights(styles, crate::search::marks(&text));
+    let shown = StyledText::new(text.clone()).with_highlights(styles);
     let key = format!("copy-command-{}", row.id);
 
     div()
@@ -114,11 +118,11 @@ fn output_pane(scene: &Scene, row: &PartRow, printed: &str, file: Option<&str>) 
     }
     let shown = match split_omitted(printed) {
         Some((head, omitted, tail)) => vec![
-            div().child(head.to_string()).into_any_element(),
+            div().child(marked(head.to_string())).into_any_element(),
             omitted_rule(scene, row, omitted, file),
-            div().child(tail.to_string()).into_any_element(),
+            div().child(marked(tail.to_string())).into_any_element(),
         ],
-        None => vec![div().child(printed.to_string()).into_any_element()],
+        None => vec![div().child(marked(printed.to_string())).into_any_element()],
     };
     let key = format!("copy-output-{}", row.id);
 

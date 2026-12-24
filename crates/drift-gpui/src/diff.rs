@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use gpui_kit::{
     AnyElement, Div, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, div, prelude::FluentBuilder as _,
+    StatefulInteractiveElement as _, Styled as _, StyledText, combine_highlights, div, prelude::FluentBuilder as _,
 };
 
 use crate::design::{color, corner_px, px, syntax, type_};
@@ -113,7 +113,8 @@ fn colored(id: &SharedString, path: &str, rows: &[Row<'_>], code: &Code) -> Vec<
         let (names, starts) = &sides[usize::from(rows[at].kind == Kind::Removed)];
         let start = starts[at].unwrap_or_default();
         let inks = inks(names, start..start + text.len());
-        StyledText::new(text).with_highlights(inks)
+        let marks = crate::search::marks(&text);
+        StyledText::new(text).with_highlights(combine_highlights(inks, marks))
     });
     styled.collect()
 }
