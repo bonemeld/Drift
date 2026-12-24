@@ -15,10 +15,11 @@ use super::{Settings, tools};
 use crate::app::Shell;
 use crate::attach::size_label;
 use crate::design::{color, corner_px, px, text_px, type_};
+use crate::host::{microphone, sound};
 use crate::i18n::{t, t_with};
 use crate::prefs::Voice as Chosen;
-use crate::sound::{self, Speaker};
-use crate::voice::capture::{self, Device};
+use crate::sound::Speaker;
+use crate::voice::capture::Device;
 
 const LANGUAGES: [(&str, &str); 11] = [
     ("auto", ""),
@@ -106,7 +107,7 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
-                .spawn(async { (capture::devices(), sound::speakers()) })
+                .spawn(async { (microphone::devices().await, sound::speakers().await) })
                 .await;
             this.update(cx, |shell, cx| {
                 if let Some(settings) = shell.settings() {

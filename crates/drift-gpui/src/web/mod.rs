@@ -4,6 +4,8 @@
 pub mod computers;
 pub mod editor;
 pub mod files;
+pub mod microphone;
+pub mod sound;
 pub mod transport;
 
 use std::borrow::Cow;
@@ -95,6 +97,7 @@ impl Started {
     pub fn follow(self, _: &crate::Args, _: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         hear_back(window, cx);
         restyled(cx);
+        quiet(window);
     }
 }
 
@@ -155,6 +158,13 @@ fn hear_back(window: &Window, cx: &Context<Shell>) {
         }
     })
     .detach();
+}
+
+/// Keeps the keyboard down until something is typed into: a tap while the page was loading brings it up.
+fn quiet(window: &Window) {
+    if crate::design::touch() {
+        window.dismiss_virtual_keyboard();
+    }
 }
 
 /// Colours what the browser draws around the page as the theme is.

@@ -205,7 +205,7 @@ impl Shell {
             let Some((bytes, mime)) = sound else {
                 return;
             };
-            if let Err(error) = sound::play(bytes, mime).await {
+            if let Err(error) = crate::host::sound::play(bytes, mime).await {
                 eprintln!("drift: sound not played: {error}");
             }
         }));

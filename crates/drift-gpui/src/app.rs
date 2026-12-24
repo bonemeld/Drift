@@ -1565,8 +1565,11 @@ impl Render for Shell {
             cx.defer_in(window, |shell, window, cx| shell.rest(window, cx));
         }
         let slim = crate::phone::measure(window);
-        crate::host::follow_back(self.deep(cx), window, cx);
-        let edges = window.insets().effective();
+        // A menu takes the keyboard only once it is drawn.
+        cx.defer_in(window, |shell, window, cx| {
+            crate::host::follow_back(shell.deep(window, cx), window, cx);
+        });
+        let edges = crate::phone::edges(window);
         let chat = div()
             .relative()
             .flex()

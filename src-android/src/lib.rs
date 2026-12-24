@@ -12,6 +12,7 @@ use drift_remote_client::computers::Computers;
 use drift_remote_client::{Host, pc, proxy};
 use rust_embed::RustEmbed;
 use tauri::Manager;
+use tauri::window::Color;
 
 #[derive(RustEmbed)]
 #[folder = "../crates/drift-gpui/web/dist"]
@@ -57,7 +58,10 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url)).build()?;
+    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
+        // drift-dark's background, until the page draws its own.
+        .background_color(Color(24, 24, 24, 255))
+        .build()?;
     Ok(())
 }
 

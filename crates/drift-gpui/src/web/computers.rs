@@ -111,7 +111,7 @@ struct Page {
 
 impl Render for Page {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let edges = window.insets().effective();
+        let edges = crate::phone::edges(window);
         div()
             .id("computers")
             .size_full()
@@ -148,6 +148,7 @@ pub fn open(problem: Option<String>) {
         super::prepare(cx);
         crate::app::dress(&crate::prefs::Prefs::load("/".as_ref()), "", cx);
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            super::quiet(window);
             cx.new(|cx| {
                 let computers = cx.new(|cx| Computers::new(problem, window, cx));
                 let chosen = cx.subscribe(&computers, |_, _, _: &Chosen, _| go("/app"));

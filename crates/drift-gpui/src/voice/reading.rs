@@ -7,8 +7,8 @@ use gpui_kit::{AsyncApp, Context, Task};
 use super::speakable;
 use crate::app::Shell;
 use crate::engine::Client;
+use crate::host::sound;
 use crate::i18n::t;
-use crate::sound;
 
 /// Below the providers' limit, and short enough that the first piece is heard soon.
 const PIECE: usize = 2_500;

@@ -8,7 +8,9 @@ mod instance;
 mod legacy;
 mod linking;
 mod local;
+pub mod microphone;
 mod remote;
+pub mod sound;
 mod taskbar;
 mod update;
 

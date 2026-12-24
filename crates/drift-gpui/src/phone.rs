@@ -5,8 +5,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, black, div, svg,
+    AnyElement, App, Context, Div, Edges, Entity, InteractiveElement as _, IntoElement as _, Keystroke,
+    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, Window, black, div, svg,
 };
 
 use crate::app::Shell;
@@ -27,6 +27,22 @@ pub fn measure(window: &Window) -> bool {
     narrow
 }
 
+/// How far in from each edge the window is seen: past the device's bars, its camera and its keyboard.
+pub fn edges(window: &Window) -> Edges<Pixels> {
+    let mut edges = window.insets().effective();
+    let covered = window.viewport_size().height - window.visual_viewport_bounds().bottom();
+    edges.bottom = edges.bottom.max(covered);
+    edges
+}
+
+/// Whether a menu has the keyboard, as each does while it is open.
+fn menu_open(window: &Window) -> bool {
+    window
+        .context_stack()
+        .iter()
+        .any(|context| context.contains("PopupMenu"))
+}
+
 /// A panel beside the conversation, or over it where there is no room beside.
 pub fn covering(panel: Div) -> Div {
     match crate::design::slim() {
@@ -37,7 +53,7 @@ pub fn covering(panel: Div) -> Div {
 
 /// `content` drawn up from the foot of the window, everything behind it dimmed.
 pub fn sheet(id: &'static str, content: AnyElement, window: &Window) -> AnyElement {
-    let edges = window.insets().effective();
+    let edges = edges(window);
     let card = div()
         .occlude()
         .flex()
@@ -92,6 +108,12 @@ impl Shell {
     /// Undoes the last thing opened over the list of conversations; false when only the list is left.
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match () {
+            _ if menu_open(window) => {
+                let escape = Keystroke::parse("escape").expect("a key's name");
+                window.defer(cx, |window, cx| {
+                    window.dispatch_keystroke(escape, cx);
+                });
+            }
             _ if self.lightbox.is_some() => self.close_lightbox(cx),
             _ if self.preview.is_some() => self.close_preview(cx),
             _ if self.close_pickers(window, cx) => {}
@@ -111,8 +133,12 @@ impl Shell {
     }
 
     /// Whether going back would do anything.
-    pub fn deep(&self, cx: &App) -> bool {
-        !self.listing || self.modal.open.is_some() || self.preview.is_some() || self.pickers_open(cx)
+    pub fn deep(&self, window: &Window, cx: &App) -> bool {
+        !self.listing
+            || self.modal.open.is_some()
+            || self.preview.is_some()
+            || self.pickers_open(cx)
+            || menu_open(window)
     }
 
     /// The conversation's header: back to the list, what is open and where, and the rest behind one button.

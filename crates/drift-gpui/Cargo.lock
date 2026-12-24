@@ -2254,6 +2254,7 @@ dependencies = [
  "drift-pairing",
  "drift-remote",
  "drift-types",
+ "futures-util",
  "gpui-kit",
  "gpui-pre",
  "http",

@@ -1,7 +1,7 @@
 //! Voice: dictation into the composer, and replies read aloud.
 
 pub mod capture;
-mod phrases;
+pub mod phrases;
 mod reading;
 mod speakable;
 
@@ -17,6 +17,7 @@ use web_time::Instant;
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
+use crate::host::microphone;
 use crate::i18n::t;
 use crate::settings::Section;
 use capture::{Heard, Trouble};
@@ -110,7 +111,7 @@ impl Shell {
                     return;
                 }
             }
-            let (_mic, mut heard) = capture::listen(device);
+            let (_mic, mut heard) = microphone::listen(device);
             while let Some(heard) = heard.recv().await {
                 if this
                     .update_in(cx, |shell, window, cx| shell.hear(heard, window, cx))
