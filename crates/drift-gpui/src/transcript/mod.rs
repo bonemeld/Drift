@@ -58,6 +58,10 @@ const MESSAGE: &str = "message";
 /// How many of a conversation's newest messages open with it; the most one request returns.
 const PAGE: usize = 200;
 
+/// How many messages may stay while the end is in view, and how many newest ones are kept once there are more.
+const MOST: usize = 5 * PAGE;
+const KEPT: usize = 3 * PAGE;
+
 /// How long a copy button shows its check.
 const COPIED: Duration = Duration::from_millis(2000);
 
@@ -490,6 +494,34 @@ impl Transcript {
             .ok();
         })
         .detach();
+    }
+
+    /// Whether so much was read that the oldest can go: nothing looks at it while the end is in view.
+    fn overfull(&self, cx: &gpui_kit::App) -> bool {
+        self.messages.len() > MOST
+            && !self.reading_earlier
+            && self.find.is_none()
+            && self.seek.is_none()
+            && self.revert_at.is_none()
+            && self.scroller.read(cx).is_following_tail()
+    }
+
+    /// Lets the oldest messages go; scrolling up reads them again.
+    fn thin(&mut self, cx: &mut Context<Self>) {
+        if !self.overfull(cx) {
+            return;
+        }
+        let gone = self.messages.len() - KEPT;
+        self.messages.drain(..gone);
+        self.messages.shrink_to_fit();
+        self.earlier = true;
+        self.cursor
+            .take_if(|id| self.messages.iter().all(|message| message.info.id != *id));
+        self.regroup_all();
+        self.thinking_at = self.thinking().map(|(at, _)| at);
+        self.rows -= gone;
+        self.scroller.update(cx, |scroller, cx| scroller.splice(0..gone, 0, cx));
+        cx.notify();
     }
 
     /// Goes to message `at`, counted from the conversation's first, reading every older page on the way.
@@ -1194,6 +1226,10 @@ impl Render for Transcript {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.pictures.get_mut().next_frame();
         let this = cx.entity();
+        if self.overfull(cx) {
+            let this = this.clone();
+            cx.defer(move |cx| this.update(cx, Self::thin));
+        }
         let more = self.earlier && !self.reading_earlier;
         let now = crate::clock::now_ms();
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {

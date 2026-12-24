@@ -289,6 +289,8 @@ composer, and nothing else.
   in `fonts/OFL.txt`; Cascadia Code goes by Drift Code there, as its license asks of a cut copy.
 - Notifications are taken back: once the last request of a conversation is answered, or the conversation is opened,
   what Windows or the browser still lists of it goes.
+- A conversation read far back lets its oldest messages go once its end is in view and no search is open: over 1,000
+  of them, the newest 600 stay, and scrolling up reads the others again.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
