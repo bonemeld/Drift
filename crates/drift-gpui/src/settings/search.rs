@@ -548,6 +548,7 @@ fn found(query: &str) -> Vec<Found> {
         .iter()
         .flat_map(|(section, rows)| rows.iter().map(|row| (*section, *row)))
         .chain(shortcuts)
+        .filter(|(_, (title, _))| crate::host::UPDATES || *title != "drift.about.row.updates.title")
         .map(|(section, (title, description))| Found {
             section,
             title: find(title).unwrap_or_default(),

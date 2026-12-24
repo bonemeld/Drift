@@ -68,7 +68,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .child(top)
         .child(rows::group(
             t("drift.about.group.build"),
-            [version.into_any_element(), updates.into_any_element()],
+            std::iter::once(version.into_any_element()).chain(crate::host::UPDATES.then(|| updates.into_any_element())),
         ))
         .child(rows::group(
             t("drift.about.group.links"),
