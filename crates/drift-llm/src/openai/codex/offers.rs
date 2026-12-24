@@ -41,7 +41,7 @@ pub(crate) struct Offer {
 
 /// How Codex runs a model: its window, its levels and the request it takes.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Shape {
+pub(super) struct Shape {
     /// Listed for the backend's own use (`visibility: hide`), never for people to pick.
     pub hidden: bool,
     /// The largest window the model takes (`max_context_window`).

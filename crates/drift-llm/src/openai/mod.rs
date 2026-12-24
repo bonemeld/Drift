@@ -533,7 +533,7 @@ mod tests {
             );
         }
 
-        pub(in crate::llm::openai) fn request() -> Request {
+        pub(in crate::openai) fn request() -> Request {
             Request {
                 model: "gpt-5.4".into(),
                 system: "You are Drift.".into(),

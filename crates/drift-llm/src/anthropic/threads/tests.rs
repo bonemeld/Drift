@@ -1,7 +1,7 @@
 use super::*;
-use crate::llm::anthropic::{claude_code, request};
-use crate::llm::catalog::Reasoning;
-use crate::llm::{Block, ChatMessage, Request, Role, ToolSpec};
+use crate::anthropic::{claude_code, request};
+use crate::catalog::Reasoning;
+use crate::{Block, ChatMessage, Request, Role, ToolSpec};
 
 fn conversation() -> Vec<ChatMessage> {
     vec![
@@ -164,7 +164,7 @@ fn only_the_servers_thread_refusals_send_the_conversation_whole() {
     let refused = |status, code: &str| {
         let text =
             json!({ "error": { "type": "invalid_request_error", "message": "x", "details": { "error_code": code } } });
-        lost(&crate::llm::anthropic::api_error(status, &text.to_string()))
+        lost(&crate::anthropic::api_error(status, &text.to_string()))
     };
     assert!(refused(404, "thread_not_found"));
     assert!(refused(400, "thread_already_continued"));

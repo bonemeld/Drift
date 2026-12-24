@@ -212,10 +212,10 @@ fn a_plan_that_lacks_the_model_is_never_waited_on_and_is_told_apart_from_a_rate_
 
     // An organization that bars sign-ins is no expired token: renewing is skipped and the next account takes it.
     let barred = r#"{"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization.","details":{"error_code":"oauth_not_allowed_for_organization"}}}"#;
-    let barred = crate::llm::anthropic::api_error(403, barred);
+    let barred = crate::anthropic::api_error(403, barred);
     assert!(barred.plan_lacks_model() && !retryable(&barred), "{barred:?}");
     assert!(matches!(
-        crate::llm::anthropic::api_error(401, r#"{"error":{"message":"invalid token"}}"#),
+        crate::anthropic::api_error(401, r#"{"error":{"message":"invalid token"}}"#),
         Error::Unauthenticated(_)
     ));
 

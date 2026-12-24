@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::llm::{Chunk, Error};
+use crate::{Chunk, Error};
 
 pub(super) const BETA: &str = "message-threads-2026-08-12";
 /// What the server keeps with a thread, so a request continuing it leaves them out.

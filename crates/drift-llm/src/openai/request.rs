@@ -181,7 +181,7 @@ impl<'a> Loading<'a> {
             });
         }
         if self.freeform.contains(name) {
-            let text = input[crate::llm::FREEFORM_INPUT].as_str().unwrap_or_default();
+            let text = input[crate::FREEFORM_INPUT].as_str().unwrap_or_default();
             return json!({ "type": "custom_tool_call", "call_id": id, "name": name, "input": text });
         }
 

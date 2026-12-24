@@ -1,9 +1,9 @@
 //! Responses Lite and freeform calls, as captured from Codex 0.179 running GPT-6.3 Astra.
 
 use super::*;
-use crate::llm::openai::stream::StreamState;
-use crate::llm::openai::tests::requests::request;
-use crate::llm::{Chunk, FREEFORM, StopReason};
+use crate::openai::stream::StreamState;
+use crate::openai::tests::requests::request;
+use crate::{Chunk, FREEFORM, StopReason};
 
 fn exec() -> ToolSpec {
     let grammar = json!({ "type": "grammar", "syntax": "lark", "definition": "start: SOURCE\nSOURCE: /[\\s\\S]+/\n" });

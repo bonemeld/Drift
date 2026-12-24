@@ -362,7 +362,7 @@ fn whole(item: &Value) -> Option<Chunk> {
         "message" => (joined(&item["content"], "output_text", ""), Chunk::TextDelta),
         "reasoning" => (joined(&item["summary"], "summary_text", "\n\n"), Chunk::ReasoningDelta),
         "custom_tool_call" => {
-            let input = serde_json::json!({ crate::llm::FREEFORM_INPUT: item["input"].as_str()? });
+            let input = serde_json::json!({ crate::FREEFORM_INPUT: item["input"].as_str()? });
             (input.to_string(), Chunk::ToolInputDelta)
         }
         _ => (item["arguments"].as_str()?.to_string(), Chunk::ToolInputDelta),

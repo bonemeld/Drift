@@ -114,7 +114,7 @@ pub struct ToolSpec {
 impl ToolSpec {
     /// A freeform tool's input format (a grammar), when its schema names one under [`FREEFORM`]: the model writes
     /// its input as plain text, which a call stores as the string field [`FREEFORM_INPUT`].
-    pub(crate) fn freeform(&self) -> Option<&Value> {
+    pub fn freeform(&self) -> Option<&Value> {
         self.input_schema.get(FREEFORM)
     }
 

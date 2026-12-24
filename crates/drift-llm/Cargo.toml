@@ -50,6 +50,8 @@ time = { version = "0.3", features = ["parsing", "formatting", "local-offset"] }
 # Responses WebSocket framing; the shared reqwest client performs its authenticated TLS upgrade.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 utoipa = "6"
+# The Codex backend takes request bodies compressed.
+zstd = "0.14.3"
 # Antigravity's client asks for gzip and reads it itself.
 flate2 = "1"
 
