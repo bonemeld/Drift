@@ -320,7 +320,7 @@ impl Shell {
         self.reply_permission(id, reply, (!instead.is_empty()).then_some(instead), cx);
     }
 
-    /// Takes a key pressed in an empty message box while the turn waits on a question: a number chooses that
+    /// Takes a key pressed in an empty message box while a question is on show: a number chooses that
     /// answer, Enter sends what is chosen.
     pub fn answer_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let keys = &event.keystroke;
@@ -330,9 +330,7 @@ impl Shell {
         let open = self.open_session(cx);
         let waits = self.attention.question().is_some_and(|request| {
             let progress = self.attention.progress.get(&request.id);
-            !request.is_async
-                && Some(&request.session_id) == open.as_ref()
-                && progress.is_none_or(|progress| !progress.folded)
+            Some(&request.session_id) == open.as_ref() && progress.is_none_or(|progress| !progress.folded)
         });
         let Some((_, _, question)) = self.attention.shown().filter(|_| waits) else {
             return false;
