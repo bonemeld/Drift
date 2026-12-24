@@ -4,8 +4,8 @@ use crate::i18n::{t, t_with};
 
 /// Milliseconds since 1970, as the engine stamps its times.
 pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64)
 }
 
@@ -46,18 +46,51 @@ fn day(ms: i64) -> String {
     windows::local(ms).map_or_else(String::new, |local| windows::date(&local, "d MMM yyyy"))
 }
 
-#[cfg(not(windows))]
+/// `ms` in the browser's own language and zone, with the parts `options` names.
+#[cfg(target_family = "wasm")]
+fn local(ms: i64, options: &[(&str, &str)]) -> String {
+    let named = js_sys::Object::new();
+    for (name, value) in options {
+        js_sys::Reflect::set(&named, &(*name).into(), &(*value).into()).ok();
+    }
+    let date = js_sys::Date::new(&(ms as f64).into());
+    let locales = js_sys::Array::new();
+    js_sys::Intl::DateTimeFormat::new(&locales, &named)
+        .format()
+        .call1(&wasm_bindgen::JsValue::NULL, &date)
+        .ok()
+        .and_then(|said| said.as_string())
+        .unwrap_or_default()
+}
+
+#[cfg(target_family = "wasm")]
+pub fn time_of_day(ms: i64) -> String {
+    local(ms, &[("hour", "2-digit"), ("minute", "2-digit")])
+}
+
+#[cfg(target_family = "wasm")]
+pub fn date_and_time(ms: i64) -> String {
+    let date = local(ms, &[("weekday", "short"), ("month", "short"), ("day", "numeric")]);
+    format!("{date} {}", time_of_day(ms))
+}
+
+#[cfg(target_family = "wasm")]
+fn day(ms: i64) -> String {
+    local(ms, &[("day", "numeric"), ("month", "short"), ("year", "numeric")])
+}
+
+#[cfg(not(any(windows, target_family = "wasm")))]
 fn day(ms: i64) -> String {
     time_of_day(ms)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_family = "wasm")))]
 pub fn time_of_day(ms: i64) -> String {
     let minutes = ms.max(0) / 60_000;
     format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_family = "wasm")))]
 pub fn date_and_time(ms: i64) -> String {
     time_of_day(ms)
 }

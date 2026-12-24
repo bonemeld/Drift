@@ -137,9 +137,7 @@ fn removed_workspace<'a>(archive: &'a Archive, id: &str) -> Option<&'a RemovedWo
 
 /// When what was archived or removed at `since` goes for good.
 fn expiry(since: i64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64);
+    let now = crate::clock::now_ms();
     expiry_at(since, now)
 }
 

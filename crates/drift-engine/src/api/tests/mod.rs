@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use tokio_tungstenite::tungstenite::Message;
 
+mod disk;
 mod events;
 mod http;
 mod local;
@@ -25,6 +26,16 @@ struct Harness {
 
 struct TempDir(std::path::PathBuf);
 
+impl TempDir {
+    /// A path of its own, which nothing is at yet.
+    fn new() -> Self {
+        let mut bytes = [0u8; 8];
+        getrandom::fill(&mut bytes).unwrap();
+        let name = format!("drift-engine-test-{}", u64::from_le_bytes(bytes));
+        Self(crate::platform::temp::test_run().join(name))
+    }
+}
+
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -33,11 +44,9 @@ impl Drop for TempDir {
 
 async fn harness() -> Harness {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).unwrap();
-    let directory = crate::platform::temp::test_run().join(format!("drift-engine-test-{}", u64::from_le_bytes(bytes)));
+    let directory = TempDir::new();
     let engine = Engine::open_with(
-        &directory,
+        &directory.0,
         crate::Options {
             file_credentials: true,
             ..Default::default()
@@ -52,7 +61,7 @@ async fn harness() -> Harness {
         engine,
         server,
         http: reqwest::Client::new(),
-        directory: TempDir(directory),
+        directory,
     }
 }
 
@@ -63,6 +72,24 @@ impl Harness {
 
     fn get(&self, path: &str) -> reqwest::RequestBuilder {
         self.http.get(self.url(path)).bearer_auth(&self.engine.token)
+    }
+
+    /// The same request as a paired device's, forwarded by the remote gateway.
+    async fn forwarded(&self, path: &str) -> reqwest::RequestBuilder {
+        let router = crate::api::router(self.engine.clone()).layer(axum::middleware::from_fn(
+            |mut request: axum::extract::Request, next: axum::middleware::Next| {
+                request.extensions_mut().insert(crate::api::Remote);
+                next.run(request)
+            },
+        ));
+        let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        self.http
+            .get(format!("http://{address}{path}"))
+            .bearer_auth(&self.engine.token)
     }
 
     fn post(&self, path: &str) -> reqwest::RequestBuilder {

@@ -1,17 +1,18 @@
 //! Notifications: which alerts reach the desktop, and the sound each plays.
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, PathPromptOptions,
-    SharedString, StatefulInteractiveElement as _, Styled as _, div, svg,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, svg,
 };
 
 use super::rows::{self, Dropdown};
 use crate::alerts::Kind;
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px};
+use crate::host::files::{self, File};
 use crate::i18n::{find, t};
 use crate::sound;
 
@@ -27,20 +28,17 @@ fn copy(block: &str, kind: Kind) -> (SharedString, SharedString) {
     (said(&format!("{key}.title")), said(&format!("{key}.description")))
 }
 
-/// Copies `from` into `folder` as the user's own sound, saying under which name it is kept.
-fn keep(from: &PathBuf, folder: PathBuf) -> Result<String, String> {
-    if sound::mime(from).is_none() {
+/// Keeps `file` in `folder` as the user's own sound, saying under which name.
+fn keep(file: File, folder: &Path) -> Result<String, String> {
+    if sound::mime(Path::new(&file.name)).is_none() {
         return Err(t("drift.settings.sound.audioFileRequired").into());
     }
-    let size = std::fs::metadata(from).map_err(|error| error.to_string())?.len();
-    if size > sound::MAX_BYTES {
+    let bytes = file.bytes?;
+    if bytes.len() > sound::MAX_BYTES {
         return Err(t("drift.settings.sound.maxSize").into());
     }
-    let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    std::fs::create_dir_all(&folder)
-        .and_then(|()| std::fs::copy(from, folder.join(&name)))
-        .map_err(|error| error.to_string())?;
-    Ok(name)
+    files::keep(&folder.join(&file.name), &bytes)?;
+    Ok(file.name)
 }
 
 impl Shell {
@@ -53,21 +51,13 @@ impl Shell {
 
     /// Asks for a sound file, keeps a copy of it, and has `kind` play it.
     fn choose_sound(&mut self, kind: Kind, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
+        let picked = files::pick(false, cx);
         let folder = self.prefs.sounds();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else {
+            let Some(file) = picked.await.pop() else {
                 return;
             };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-            let kept = cx.background_executor().spawn(async move { keep(&path, folder) }).await;
+            let kept = cx.background_executor().spawn(async move { keep(file, &folder) }).await;
             this.update(cx, |shell, cx| {
                 let error = match kept {
                     Ok(name) => {

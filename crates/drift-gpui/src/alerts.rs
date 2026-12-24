@@ -199,7 +199,7 @@ impl Shell {
         let id = id.to_string();
         self.alerts.playing = Some(cx.background_executor().spawn(async move {
             let sound = match own {
-                Some(path) => std::fs::read(&path).ok().zip(sound::mime(&path)),
+                Some(path) => crate::host::files::kept(&path).ok().zip(sound::mime(&path)),
                 None => sound::shipped(&id).zip(Some("audio/aac")),
             };
             let Some((bytes, mime)) = sound else {

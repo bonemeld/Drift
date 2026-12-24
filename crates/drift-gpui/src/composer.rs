@@ -116,18 +116,20 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .children(crate::voice::button(shell, cx))
         .child(send);
 
-    let notice = shell.notice.as_ref().map(|notice| {
+    let said = match (shell.reached, &shell.notice) {
+        (false, _) => Some((t("drift.host.reconnecting").to_string(), color::warn())),
+        (true, Some(notice)) if notice.error => Some((notice.text.clone(), color::danger())),
+        (true, notice) => notice.as_ref().map(|notice| (notice.text.clone(), color::ink_muted())),
+    };
+    let notice = said.map(|(text, tone)| {
         let line = div()
             .w_full()
             .max_w(px(COLUMN))
             .px(px(16.))
             .pb(px(8.))
             .text_size(text_px(12.))
-            .text_color(match notice.error {
-                true => color::danger(),
-                false => color::ink_muted(),
-            })
-            .child(notice.text.clone());
+            .text_color(tone)
+            .child(text);
         motion::fade_in(line, "notice", motion::ENTER)
     });
     let undone = shell.prefs.cards.revert.then(|| undone_card(shell, cx)).flatten();

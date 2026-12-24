@@ -275,9 +275,9 @@ pub struct Frame {
     pub jpeg: Vec<u8>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Header<'a> {
-    page: &'a str,
+    page: std::borrow::Cow<'a, str>,
     width: f64,
     height: f64,
 }
@@ -286,7 +286,7 @@ impl Frame {
     /// One binary message: a 4-byte little-endian header length, the JSON header, then the JPEG.
     pub fn encode(&self) -> Vec<u8> {
         let header = Header {
-            page: &self.page,
+            page: self.page.as_str().into(),
             width: self.width,
             height: self.height,
         };
@@ -299,6 +299,20 @@ impl Frame {
         message.extend_from_slice(&self.jpeg);
 
         message
+    }
+
+    /// The picture a message of `encode`'s carries; `None` for anything else.
+    pub fn decode(message: &[u8]) -> Option<Self> {
+        let (length, rest) = message.split_first_chunk::<4>()?;
+        let (header, jpeg) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+        let header: Header = serde_json::from_slice(header).ok()?;
+
+        Some(Self {
+            page: header.page.into_owned(),
+            width: header.width,
+            height: header.height,
+            jpeg: jpeg.to_vec(),
+        })
     }
 }
 
@@ -362,7 +376,7 @@ pub enum ViewOut {
 }
 
 /// What the engine tells a pane besides frames, as JSON text.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Notice {
     /// The CSS cursor the page shows under the pane's pointer.

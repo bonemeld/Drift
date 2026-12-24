@@ -2,13 +2,14 @@
 //! from 70% and red from 90%.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use drift_types::usage::{AccountUsage, ProviderUsage, UsageStatus, UsageWindow, WindowKind};
 use gpui_kit::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Styled as _, div, relative,
 };
+use web_time::Instant;
 
 use crate::app::Shell;
 use crate::design::{color, control, px};

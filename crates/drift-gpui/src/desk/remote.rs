@@ -9,7 +9,7 @@ use drift_remote::{RemoteAccess, RemoteError, Signal};
 use tokio::runtime::Runtime;
 use tokio::sync::{OnceCell, mpsc};
 
-use super::{Error, Pending};
+use crate::engine::{Error, Pending};
 
 /// The browser version comes with the phone's interface; until then a browser signs in to nothing.
 fn no_assets(_: &str) -> Option<Cow<'static, [u8]>> {

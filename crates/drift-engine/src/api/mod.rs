@@ -7,6 +7,7 @@ pub use auth::Remote;
 pub mod browser;
 pub mod bundles;
 mod cors;
+mod disk;
 mod error;
 mod events;
 pub mod fronts;
@@ -57,6 +58,7 @@ fn documented() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::with_openapi(Api::openapi())
         .routes(routes!(health::get))
         .merge(workspace_routes())
+        .merge(disk_routes())
         .merge(session_routes())
         .merge(session_action_routes())
         .merge(settings_routes())
@@ -90,6 +92,12 @@ fn workspace_routes() -> OpenApiRouter<Arc<Engine>> {
         .routes(routes!(agents::disable))
         .routes(routes!(agents::overrides))
         .routes(routes!(agents::save_override, agents::reset_override))
+}
+
+fn disk_routes() -> OpenApiRouter<Arc<Engine>> {
+    OpenApiRouter::new()
+        .routes(routes!(disk::file))
+        .routes(routes!(disk::folders))
 }
 
 fn session_routes() -> OpenApiRouter<Arc<Engine>> {

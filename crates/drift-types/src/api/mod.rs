@@ -51,6 +51,18 @@ pub struct ProcessOutput {
     pub output: String,
 }
 
+/// A folder of the engine's computer, to pick one from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Folders {
+    pub path: String,
+    /// The folder it is in; none at a root.
+    pub parent: Option<String>,
+    /// The names of the folders in it.
+    pub folders: Vec<String>,
+    /// Where a path can start: each drive, or the one root.
+    pub roots: Vec<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct ErrorBody {
     pub code: String,

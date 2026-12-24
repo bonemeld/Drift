@@ -6,7 +6,6 @@ mod reading;
 mod speakable;
 
 use std::collections::VecDeque;
-use std::time::Instant;
 
 use base64::Engine as _;
 use drift_types::voice::{LOCAL, Transcription};
@@ -14,6 +13,7 @@ use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Task, Window, div, prelude::FluentBuilder as _, svg,
 };
+use web_time::Instant;
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};

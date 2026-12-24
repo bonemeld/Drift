@@ -4,12 +4,12 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use gpui_kit::App;
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 /// Which bytes of a text have which of the theme's names, in order and apart.
 pub type Names = Vec<(Range<usize>, &'static str)>;
@@ -97,28 +97,36 @@ struct Read {
 }
 
 struct Reader {
-    jobs: Mutex<Sender<Job>>,
+    jobs: UnboundedSender<Job>,
     read: Mutex<HashMap<String, Read>>,
 }
 
 static READER: OnceLock<Reader> = OnceLock::new();
 
-/// Starts reading, saying so on `done` each time a text has its colours.
-pub fn start(done: UnboundedSender<()>) {
-    let (jobs, taken) = channel();
+/// Starts reading, drawing the windows again each time a text has its colours.
+pub fn start(cx: &mut App) {
+    let (jobs, taken) = unbounded_channel();
     let reader = Reader {
-        jobs: Mutex::new(jobs),
+        jobs,
         read: Mutex::default(),
     };
-    if READER.set(reader).is_ok() {
-        std::thread::spawn(move || work(&taken, &done));
+    if READER.set(reader).is_err() {
+        return;
     }
+    let (done, mut read) = unbounded_channel();
+    cx.background_executor().spawn(work(taken, done)).detach();
+    cx.spawn(async move |cx| {
+        while read.recv().await.is_some() {
+            cx.update(|cx| cx.refresh_windows());
+        }
+    })
+    .detach();
 }
 
-fn work(jobs: &Receiver<Job>, done: &UnboundedSender<()>) {
+async fn work(mut jobs: UnboundedReceiver<Job>, done: UnboundedSender<()>) {
     // Takes tens of milliseconds and some megabytes, so not until something needs it.
     let mut syntaxes = None;
-    while let Ok(job) = jobs.recv() {
+    while let Some(job) = jobs.recv().await {
         let syntaxes = syntaxes.get_or_insert_with(two_face::syntax::extra_newlines);
         let names = syntax(syntaxes, &job.language).map_or_else(Vec::new, |syntax| parse(syntaxes, syntax, &job.text));
         let Some(reader) = READER.get() else { return };
@@ -156,7 +164,7 @@ pub fn names(id: String, path: &str, text: &str) -> Arc<Names> {
             language: language(path).to_string(),
             text: text.to_string(),
         };
-        reader.jobs.lock().unwrap().send(job).ok();
+        reader.jobs.send(job).ok();
     }
     known.names.clone()
 }

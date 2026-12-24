@@ -1,8 +1,6 @@
 //! The only code that talks to the engine. Requests and the event socket go through a [`Transport`]: the engine
 //! linked into this process, or one on another computer, with the same API either way.
 
-mod local;
-mod remote;
 mod settings;
 mod voice;
 
@@ -21,8 +19,8 @@ use drift_types::api::sessions::{
     RetryModelBody, RevertBody, SpawnBody, SubagentBody,
 };
 use drift_types::api::{
-    AnswerBody, AsideAnswer, AsideBody, BlobImage, ErrorBody, FrontBody, LocalServer, LocalServerInput, NewWorkspace,
-    ProcessOutput, WorkspacePatch,
+    AnswerBody, AsideAnswer, AsideBody, BlobImage, ErrorBody, Folders, FrontBody, LocalServer, LocalServerInput,
+    NewWorkspace, ProcessOutput, WorkspacePatch,
 };
 use drift_types::browser::{BrowserRecord, ViewInput};
 use drift_types::config::WorkspaceConfig;
@@ -45,8 +43,6 @@ use tokio::sync::mpsc;
 pub use drift_types::api::{Control, Frame};
 pub use drift_types::browser::ViewOut;
 pub use http::Method;
-pub use local::Local;
-pub use remote::Remote;
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -60,6 +56,16 @@ pub struct Answer {
 pub struct Socket {
     pub frames: mpsc::Receiver<Frame>,
     _open: Box<dyn Any + Send>,
+}
+
+impl Socket {
+    /// A socket that stays open until `open` is dropped.
+    pub fn new(frames: mpsc::Receiver<Frame>, open: impl Any + Send) -> Self {
+        Self {
+            frames,
+            _open: Box::new(open),
+        }
+    }
 }
 
 /// A pane's end of a browser view; dropping it stops watching.
@@ -133,13 +139,19 @@ impl Client {
             .await
     }
 
-    async fn send<T: DeserializeOwned>(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Result<T, Error> {
+    /// What a route answers with, as it is.
+    async fn bytes(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Result<Vec<u8>, Error> {
         let answer = self.0.request(method, path, body).await.map_err(Error::Unreachable)?;
-        if !(200..300).contains(&answer.status) {
-            return Err(refusal(&answer));
+        match (200..300).contains(&answer.status) {
+            true => Ok(answer.body),
+            false => Err(refusal(&answer)),
         }
+    }
+
+    async fn send<T: DeserializeOwned>(&self, method: Method, path: String, body: Option<Vec<u8>>) -> Result<T, Error> {
+        let answer = self.bytes(method, path, body).await?;
         // A route with nothing to say answers with no body, which reads as `()`.
-        let body: &[u8] = if answer.body.is_empty() { b"null" } else { &answer.body };
+        let body: &[u8] = if answer.is_empty() { b"null" } else { &answer };
 
         serde_json::from_slice(body).map_err(|error| Error::Unreadable(error.to_string()))
     }
@@ -385,6 +397,18 @@ impl Client {
     /// Conversations whose title, then whose text, holds `query`, across every workspace on the sidebar.
     pub async fn search(&self, query: &str) -> Result<Vec<SearchHit>, Error> {
         self.get(format!("/search?query={}", encoded(query))).await
+    }
+
+    /// The file at `path` on the engine's computer, refused with `too_large` past `limit` bytes.
+    pub async fn file(&self, path: &str, limit: u64) -> Result<Vec<u8>, Error> {
+        self.bytes(Method::GET, format!("/file?path={}&limit={limit}", encoded(path)), None)
+            .await
+    }
+
+    /// The folders in the one at `path`, or in the user's own.
+    pub async fn folders(&self, path: Option<&str>) -> Result<Folders, Error> {
+        self.get(format!("/folders?path={}", encoded(path.unwrap_or_default())))
+            .await
     }
 
     /// Workspace paths matching what follows an `@`, best first; folders end in `/`.

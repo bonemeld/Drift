@@ -7,12 +7,13 @@ use std::sync::Arc;
 use base64::Engine as _;
 use drift_types::session::Part;
 use gpui_kit::{
-    AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathPromptOptions, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img, svg,
+    AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, div, img, svg,
 };
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::host::files::{self, File};
 use crate::i18n::{t, t_with};
 
 const MIB: usize = 1024 * 1024;
@@ -124,51 +125,36 @@ fn prepare(id: u64, name: String, bytes: Vec<u8>) -> Result<Staged, String> {
     })
 }
 
-fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || path.to_string_lossy().into_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
 impl Shell {
     /// The paperclip: asks for files and stages them.
-    pub fn pick_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = picked.await {
-                this.update(cx, |this, cx| this.attach_paths(paths, cx)).ok();
-            }
-        })
-        .detach();
+    pub fn pick_files(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.attach(files::pick(true, cx), cx);
     }
 
-    /// Reads files off the window's thread and stages each that can go; a folder or a file that cannot is said.
+    /// Stages files dropped on the window.
     pub fn attach_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        let first = self.next_attachment;
-        self.next_attachment += paths.len() as u64;
-        let read = cx.background_executor().spawn(async move {
-            paths
-                .into_iter()
-                .zip(first..)
-                .map(|(path, id)| {
-                    let name = file_name(&path);
-                    if path.is_dir() {
-                        return Err(t("drift.composer.folderUnsupported").to_string());
-                    }
-                    let bytes = std::fs::read(&path)
-                        .map_err(|_| t_with("drift.composer.fileReadFailed", &[("filename", &name)]))?;
-                    prepare(id, name, bytes)
-                })
-                .collect::<Vec<_>>()
-        });
+        self.attach(files::read(paths, cx), cx);
+    }
+
+    /// Stages each file that can go with the prompt; one that cannot is said.
+    fn attach(&mut self, read: Task<Vec<File>>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let staged = read.await;
+            let files = read.await;
+            let Ok(first) = this.update(cx, |this, _| {
+                let first = this.next_attachment;
+                this.next_attachment += files.len() as u64;
+                first
+            }) else {
+                return;
+            };
+            let prepared = cx.background_executor().spawn(async move {
+                files
+                    .into_iter()
+                    .zip(first..)
+                    .map(|(file, id)| prepare(id, file.name, file.bytes?))
+                    .collect::<Vec<_>>()
+            });
+            let staged = prepared.await;
             this.update(cx, |this, cx| this.stage(staged, cx)).ok();
         })
         .detach();

@@ -17,6 +17,23 @@ fn drive_absolute(path: &str) -> bool {
     bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'/' | b'\\')
 }
 
+/// `path` starts at a drive, a share or the root, as the engine's computer writes it, which need not be this one.
+pub fn whole(path: &str) -> bool {
+    drive_absolute(path) || path.starts_with(['/', '\\'])
+}
+
+/// The folder a file is in, as its path is written.
+pub fn folder(path: &str) -> &str {
+    path.rfind(['/', '\\']).map_or("", |end| &path[..=end])
+}
+
+/// The last part of a path, or all of one that has no parts.
+pub fn name(path: &str) -> &str {
+    path.rsplit(['/', '\\'])
+        .find(|part| !part.is_empty() && !part.ends_with(':'))
+        .unwrap_or(path)
+}
+
 /// A scheme such as `https:` or `vscode:`, which a drive letter is not.
 fn has_scheme(link: &str) -> bool {
     let Some((scheme, _)) = link.split_once(':') else {
@@ -150,7 +167,17 @@ pub fn classify(raw: &str) -> Link {
 
 #[cfg(test)]
 mod tests {
-    use super::{Link, classify, meant};
+    use super::{Link, classify, folder, meant, name, whole};
+
+    #[test]
+    fn a_path_is_read_as_the_computer_it_is_on_writes_it() {
+        assert!(whole(r"C:\code\a.rs") && whole("/home/a.rs") && !whole("src/a.rs"));
+        assert_eq!(
+            (name(r"C:\code\drift\"), name("/home/kyle"), name("C:\\")),
+            ("drift", "kyle", "C:\\")
+        );
+        assert_eq!((folder(r"C:\code\a.md"), folder("a.md")), ("C:\\code\\", ""));
+    }
 
     #[test]
     fn a_short_citation_means_the_one_file_that_ends_so() {

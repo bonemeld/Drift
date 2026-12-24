@@ -239,6 +239,13 @@ composer, and nothing else.
 - Subagents: a worker can start as a copy of the conversation (`fork`), in its own worktree (`worktree`), or with a
   limited number of turns (`max_turns`). The model can list all its workers, stop them all, and a worker can write to
   the conversation that launched it or to a sibling; such a message shows on the prompt as "Message from a subagent".
+- **In a browser and on the phone.** The same window builds to WebAssembly: `bun scripts/web-app.ts` (needs
+  `wasm-bindgen` at the lock file's version and `wasm-opt`; `--quick` for trying a change) writes
+  `crates/drift-gpui/web/dist`. What the two hosts do differently is in `src/desk` and `src/web`, which give the
+  window the same names: how it starts, its files, its preferences, its engine. In a browser the engine is behind the
+  page's own origin at `/engine`, and events are read again from where they stopped after the way there is cut. Icons
+  and fonts are in `icons/` and `fonts/`, as a page has neither. A folder is picked from the engine's own
+  (`/folders`), and a file is previewed through it (`/file`), which shows a paired device only what is in a workspace.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

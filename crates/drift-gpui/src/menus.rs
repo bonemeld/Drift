@@ -1,17 +1,16 @@
 //! The sidebar's menus: a conversation's (rename, back up, move to another workspace, fork, archive) and a
 //! workspace's (edit, point at another folder, back up, import, remove), and what each does.
 
-use std::path::PathBuf;
-
 use drift_types::api::WorkspacePatch;
 use drift_types::session::backup::Backup;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, Sizable as _};
-use gpui_kit::{AppContext as _, Context, Entity, PathPromptOptions, SharedString, Subscription, WeakEntity, Window};
+use gpui_kit::{AppContext as _, Context, Entity, SharedString, Subscription, WeakEntity, Window};
 
 use crate::app::Shell;
+use crate::host::files::{self, File};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
 
@@ -151,9 +150,7 @@ fn backup_name(name: &str) -> String {
 
 /// Today's date as `YYYY-MM-DD`, in UTC as the web app writes it.
 fn today() -> String {
-    let days = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() / 86_400) as i64;
+    let days = crate::clock::now_ms() / 86_400_000;
     // Howard Hinnant's days-to-civil.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -169,10 +166,6 @@ fn today() -> String {
     };
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
-}
-
-fn home() -> PathBuf {
-    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
 impl Shell {
@@ -229,22 +222,19 @@ impl Shell {
 
     fn write_backup(&mut self, ids: Vec<String>, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let client = self.client.clone();
-        let place = cx.prompt_for_new_path(&home(), Some(&backup_name(&name)));
+        let place = files::place(&backup_name(&name), cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(path))) = place.await else {
+            let Some(place) = place.await else {
                 return;
             };
             let written = match client.export(ids).await {
                 Ok(backup) => serde_json::to_vec(&backup)
                     .map_err(|error| error.to_string())
-                    .and_then(|json| std::fs::write(&path, json).map_err(|error| error.to_string())),
+                    .and_then(|json| place.write(&json)),
                 Err(error) => Err(error.to_string()),
             };
             this.update(cx, |this, cx| match written {
-                Ok(()) => this.inform(
-                    t_with("drift.backup.saved", &[("path", &path.display().to_string())]),
-                    cx,
-                ),
+                Ok(path) => this.inform(t_with("drift.backup.saved", &[("path", &path)]), cx),
                 Err(why) => this.fail_with(why, cx),
             })
             .ok();
@@ -278,23 +268,21 @@ impl Shell {
     /// Restores a backup file into a workspace; conversations already there are left as they are.
     fn import_into(&mut self, workspace_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let client = self.client.clone();
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
+        let picked = files::pick(false, cx);
         let name = self
             .workspaces
             .iter()
             .find(|entry| entry.info.id == workspace_id)
             .map_or_else(String::new, |entry| entry.info.name.clone());
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else {
+            let Some(file) = picked.await.pop() else {
                 return;
             };
-            let read = paths.first().and_then(|path| std::fs::read(path).ok());
-            let Some(backup) = read.and_then(|bytes| serde_json::from_slice::<Backup>(&bytes).ok()) else {
+            let Some(backup) = file
+                .bytes
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Backup>(&bytes).ok())
+            else {
                 this.update(cx, |this, cx| this.fail_with(t("drift.backup.unreadable").into(), cx))
                     .ok();
                 return;
@@ -356,41 +344,31 @@ impl Shell {
         if busy {
             return self.fail_with(t("drift.session.moveRunning").into(), cx);
         }
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else {
-                return;
-            };
-            let Some(path) = paths.first().map(|path| path.to_string_lossy().into_owned()) else {
-                return;
-            };
-            this.update(cx, |this, cx| {
-                let fold = |path: &str| path.replace('\\', "/").trim_end_matches('/').to_lowercase();
-                let clash = this
-                    .workspaces
-                    .iter()
-                    .find(|entry| entry.info.id != workspace_id && fold(&entry.info.path) == fold(&path));
-                if let Some(clash) = clash {
-                    let said = t_with(
-                        "drift.sidebar.pathAlreadySaved",
-                        &[("path", &path), ("workspace", &clash.info.name)],
-                    );
-                    return this.fail_with(said, cx);
-                }
-                let patch = WorkspacePatch {
-                    path: Some(path),
-                    ..Default::default()
-                };
-                this.patch_workspace(workspace_id, patch, cx);
-            })
-            .ok();
-        })
-        .detach();
+        self.choose_folder(
+            move |shell, path, _, cx| shell.point_workspace_at(workspace_id, path, cx),
+            window,
+            cx,
+        );
+    }
+
+    fn point_workspace_at(&mut self, workspace_id: String, path: String, cx: &mut Context<Self>) {
+        let fold = |path: &str| path.replace('\\', "/").trim_end_matches('/').to_lowercase();
+        let clash = self
+            .workspaces
+            .iter()
+            .find(|entry| entry.info.id != workspace_id && fold(&entry.info.path) == fold(&path));
+        if let Some(clash) = clash {
+            let said = t_with(
+                "drift.sidebar.pathAlreadySaved",
+                &[("path", &path), ("workspace", &clash.info.name)],
+            );
+            return self.fail_with(said, cx);
+        }
+        let patch = WorkspacePatch {
+            path: Some(path),
+            ..Default::default()
+        };
+        self.patch_workspace(workspace_id, patch, cx);
     }
 
     pub fn patch_workspace(&mut self, workspace_id: String, patch: WorkspacePatch, cx: &mut Context<Self>) {
@@ -419,20 +397,12 @@ impl Shell {
 
     /// Asks for an image file for the workspace being edited; a file too big is said and left out.
     pub fn pick_workspace_icon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
+        let picked = files::pick(false, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else {
+            let Some(file) = picked.await.pop() else {
                 return;
             };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-            let icon = icon_url(&path);
+            let icon = icon_url(file);
             this.update(cx, |this, cx| match icon {
                 Ok(url) => this.set_modal_icon(url, cx),
                 Err(why) => this.fail_with(why, cx),
@@ -465,12 +435,10 @@ impl Shell {
 }
 
 /// An image file as a `data:` URL for a workspace icon.
-fn icon_url(path: &std::path::Path) -> Result<String, String> {
+fn icon_url(file: File) -> Result<String, String> {
     use base64::Engine as _;
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    let bytes = std::fs::read(path).map_err(|_| t_with("drift.composer.fileReadFailed", &[("filename", &name)]))?;
+    let name = file.name;
+    let bytes = file.bytes?;
     let mime = match () {
         _ if bytes.starts_with(b"\x89PNG") => "image/png",
         _ if bytes.starts_with(b"\xff\xd8\xff") => "image/jpeg",

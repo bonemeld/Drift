@@ -13,7 +13,7 @@ pub const GROUPS: [(&str, &str, usize); 5] = [
 /// The id of the user's own sound.
 pub const CUSTOM: &str = "custom";
 /// The largest file taken as a sound.
-pub const MAX_BYTES: u64 = 1024 * 1024;
+pub const MAX_BYTES: usize = 1024 * 1024;
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../src/assets/audio"]

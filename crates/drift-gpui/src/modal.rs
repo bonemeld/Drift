@@ -31,6 +31,7 @@ pub enum Modal {
     Models(crate::models::Models),
     Settings(Box<crate::settings::Settings>),
     Palette(crate::palette::Palette),
+    Folders(crate::folders::Picker),
 }
 
 pub struct ModalState {
@@ -119,7 +120,6 @@ impl Shell {
     pub fn confirm_modal(&mut self, cx: &mut Context<Self>) {
         match self.modal.open.take() {
             Some(Modal::RemoveWorkspace { id, .. }) => self.remove_workspace(id, cx),
-            Some(Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_) | Modal::Palette(_)) | None => {}
             Some(Modal::EditWorkspace { id, icon, .. }) => {
                 let name = self.modal.name.read(cx).value().trim().to_string();
                 let patch = WorkspacePatch {
@@ -129,6 +129,7 @@ impl Shell {
                 };
                 self.patch_workspace(id, patch, cx);
             }
+            _ => {}
         }
         self.modal.closed = true;
         cx.notify();
@@ -255,13 +256,14 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
         Modal::Models(models) => crate::models::render(shell, models, cx),
         Modal::Settings(settings) => within(Area::Settings, || crate::settings::render(shell, settings, window, cx)),
         Modal::Palette(palette) => crate::palette::render(shell, palette, cx),
+        Modal::Folders(picker) => crate::folders::render(picker, cx),
     };
     let palette = matches!(modal, Modal::Palette(_));
-    let listing = palette || matches!(modal, Modal::Archive(_) | Modal::Models(_) | Modal::Settings(_));
+    let listing = !matches!(modal, Modal::RemoveWorkspace { .. } | Modal::EditWorkspace { .. });
     let width = match modal {
         Modal::Models(_) => 560.,
         Modal::Palette(_) => 544.,
-        Modal::Archive(_) => 512.,
+        Modal::Archive(_) | Modal::Folders(_) => 512.,
         _ => 384.,
     };
     let card = div()

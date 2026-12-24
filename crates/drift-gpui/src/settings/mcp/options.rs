@@ -526,7 +526,7 @@ fn safe(value: &str) -> bool {
 }
 
 fn safe_url(url: &str) -> bool {
-    reqwest::Url::parse(url).is_ok_and(|url| {
+    url::Url::parse(url).is_ok_and(|url| {
         url.scheme() == "https" && url.host_str().is_some() && url.username().is_empty() && url.password().is_none()
     })
 }

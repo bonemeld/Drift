@@ -29,7 +29,7 @@ mod native {
 
     use crate::design::color;
 
-    const LOGO: &str = include_str!("../../../src/assets/logo.svg");
+    const LOGO: &str = include_str!("../../../../src/assets/logo.svg");
     /// The logo's own colour in that file, and how large it is drawn there.
     const DRAWN: (&str, f32) = ("#f3a25f", 1080.);
     const SIZE: f32 = 128.;

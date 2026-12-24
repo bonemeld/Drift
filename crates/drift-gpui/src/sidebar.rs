@@ -581,9 +581,7 @@ pub fn waiting_text(work: Background) -> String {
 }
 
 pub fn age(updated_at: i64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64);
+    let now = crate::clock::now_ms();
     let seconds = (now - updated_at).max(0) / 1000;
     let (key, count) = match seconds {
         0..60 => return t("common.time.justNow").to_string(),

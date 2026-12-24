@@ -239,6 +239,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A file's bytes as they are. A paired device reads only what is in a workspace: elsewhere are saved secrets, which
+         *     it may use but never see.
+         */
+        get: operations["readFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The folders in a folder, by name, hidden ones left out. */
+        get: operations["listFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grammars": {
         parameters: {
             query?: never;
@@ -2913,6 +2950,16 @@ export interface components {
         FindingOutcome: "fixed" | "skipped" | "no_change_needed";
         /** @enum {string} */
         FindingVerdict: "confirmed" | "plausible";
+        /** @description A folder of the engine's computer, to pick one from. */
+        Folders: {
+            /** @description The names of the folders in it. */
+            folders: string[];
+            /** @description The folder it is in; none at a root. */
+            parent?: string | null;
+            path: string;
+            /** @description Where a path can start: each drive, or the one root. */
+            roots: string[];
+        };
         ForkBody: {
             /** @description Copy through this message; default is the last finished one, leaving out a turn in flight. */
             atMessage?: string | null;
@@ -5293,6 +5340,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BlobImage"];
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readFile: {
+        parameters: {
+            query: {
+                /** @description The most bytes the client takes; a larger file is refused with `too_large`. */
+                limit: number;
+                /** @description The file's whole path. */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listFolders: {
+        parameters: {
+            query?: {
+                /** @description The folder's whole path; the user's own folder without one. */
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folders"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

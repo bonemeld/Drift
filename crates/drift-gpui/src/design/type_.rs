@@ -6,7 +6,10 @@ use gpui_kit::SharedString;
 
 use crate::prefs::Code;
 
-pub const UI_FONT: &str = "Segoe UI Variable Text";
+pub const UI_FONT: &str = match cfg!(target_family = "wasm") {
+    true => "Inter",
+    false => "Segoe UI Variable Text",
+};
 pub const CODE_FONT: &str = "Cascadia Code";
 
 thread_local! {

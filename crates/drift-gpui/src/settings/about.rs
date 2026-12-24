@@ -36,7 +36,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         .font_family(type_::code_font())
         .text_size(text_px(12.))
         .text_color(color::ink_muted())
-        .child(crate::update::VERSION);
+        .child(crate::host::VERSION);
     let site = rows::button("about-website", WEBSITE.trim_start_matches("https://"))
         .on_click(cx.listener(|_, _, _, cx| cx.open_url(WEBSITE)));
     let version = rows::row(
@@ -45,7 +45,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         t("drift.about.row.app.description"),
     )
     .child(number);
-    let (can, ability) = match shell.installed {
+    let (can, ability) = match shell.host.installed {
         true => ("drift.about.row.updates.installed", "drift.about.updates.available"),
         false => ("drift.about.row.updates.local", "drift.about.updates.unavailable"),
     };

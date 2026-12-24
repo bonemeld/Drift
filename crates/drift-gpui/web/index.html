@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Drift</title>
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+        />
+        <meta name="theme-color" content="#181818" />
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                overflow: hidden;
+                background: #181818;
+                overscroll-behavior: none;
+            }
+            #opening {
+                position: fixed;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                color: #9a9a9a;
+                font: 14px system-ui;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="opening" role="status"></div>
+        <script type="module">
+            import init from "./drift.js";
+            const opening = document.getElementById("opening");
+            try {
+                await init();
+                opening.remove();
+            } catch (error) {
+                opening.textContent = String(error);
+            }
+        </script>
+    </body>
+</html>

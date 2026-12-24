@@ -22,6 +22,7 @@ mod plugins;
 mod prompts;
 mod providers;
 mod registry;
+#[cfg_attr(target_family = "wasm", path = "../web/access.rs")]
 mod remote;
 mod rows;
 mod rules;

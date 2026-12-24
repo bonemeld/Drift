@@ -5,8 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, Context, IntoElement as _, ObjectFit, ParentElement as _, PathPromptOptions, RenderImage, Styled as _,
-    StyledImage as _, div, img,
+    AnyElement, Context, IntoElement as _, ObjectFit, ParentElement as _, RenderImage, Styled as _, StyledImage as _,
+    div, img,
 };
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, Frame, ImageReader, imageops};
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::Shell;
 use crate::design::color;
+use crate::host::files;
 use crate::i18n::t_with;
 
 const FILE: &str = "backdrop.jpg";
@@ -66,12 +67,12 @@ pub fn keep(picture: &[u8], folder: &Path) -> Result<(), String> {
         .to_rgb8()
         .write_with_encoder(JpegEncoder::new_with_quality(&mut bytes, QUALITY))
         .map_err(|error| error.to_string())?;
-    std::fs::write(folder.join(FILE), bytes).map_err(|error| error.to_string())
+    files::keep(&folder.join(FILE), &bytes)
 }
 
 /// The picture in `folder`, blurred, as the window draws it.
 fn drawn(folder: &Path, blur: f32) -> Result<Arc<RenderImage>, String> {
-    let bytes = std::fs::read(folder.join(FILE)).map_err(|error| error.to_string())?;
+    let bytes = files::kept(&folder.join(FILE))?;
     let mut picture = decode(&bytes)?;
     if blur > 0. {
         let small = picture.thumbnail(picture.width() / SHRINK, picture.height() / SHRINK);
@@ -132,26 +133,15 @@ impl Shell {
 
     /// Asks for a picture and puts it behind the conversation.
     pub fn choose_backdrop(&mut self, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
+        let picked = files::pick(false, cx);
         let folder = self.prefs.folder();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
+            let Some(file) = picked.await.pop() else {
                 return;
             };
             let kept = cx
                 .background_executor()
-                .spawn(async move {
-                    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-                    keep(&bytes, &folder)
-                })
+                .spawn(async move { keep(&file.bytes?, &folder) })
                 .await;
             this.update(cx, |shell, cx| {
                 let error = kept.err();

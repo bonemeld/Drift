@@ -2,6 +2,8 @@
 //! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// What only a desktop host calls stays beside what both do.
+#![cfg_attr(target_family = "wasm", allow(dead_code))]
 
 mod accept;
 mod account;
@@ -25,17 +27,19 @@ mod design;
 mod diff;
 mod dock;
 mod drafts;
-mod editor;
 mod engine;
 mod find;
+mod folders;
 mod highlight;
+#[cfg(not(target_family = "wasm"))]
+#[path = "desk/mod.rs"]
+mod host;
+#[cfg(target_family = "wasm")]
+#[path = "web/mod.rs"]
+mod host;
 mod i18n;
-mod install;
-mod instance;
 mod keybinds;
-mod legacy;
 mod lightbox;
-mod linking;
 mod links;
 mod logos;
 mod mention;
@@ -62,12 +66,10 @@ mod sound;
 #[cfg(feature = "snapshot")]
 mod stage;
 mod startup;
-mod taskbar;
 mod thinking;
 mod tools;
 mod transcript;
 mod ultra;
-mod update;
 mod usage;
 mod viewer;
 mod voice;
@@ -78,14 +80,8 @@ mod work;
 
 use std::path::PathBuf;
 
-use instance::Launch;
-
 pub struct Args {
     pub data_dir: PathBuf,
-    /// Who notifications come from.
-    pub identity: &'static str,
-    /// This is the installed app, which took over an earlier version's data.
-    pub installed: bool,
     /// Use the sign-ins the app stores in the keychain, which a running Drift refreshes too, not its own.
     pub app_accounts: bool,
     pub session: Option<String>,
@@ -105,13 +101,11 @@ pub struct Args {
     pub wait: u64,
 }
 
-fn parse() -> Result<Args, String> {
-    let install = install::Install::find();
+#[cfg(not(target_family = "wasm"))]
+fn parse(data_dir: PathBuf, app_accounts: bool) -> Result<Args, String> {
     let mut args = Args {
-        identity: install.identity(),
-        installed: install.installed,
-        app_accounts: install.installed,
-        data_dir: install.data_dir,
+        app_accounts,
+        data_dir,
         session: None,
         prompt: None,
         theme: String::new(),
@@ -144,44 +138,7 @@ fn parse() -> Result<Args, String> {
 
 fn main() {
     startup::mark("start");
-    // reqwest is built without a bundled TLS provider so the engine can share its host's.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let args = parse().unwrap_or_else(|message| {
-        eprintln!("drift-gpui: {message}");
-        std::process::exit(2);
-    });
-    // Two engines on one `drift.db` would both think they own it.
-    let again = match instance::launch(&args.data_dir, args.installed) {
-        Launch::First(again) => again,
-        Launch::Again => return,
-        Launch::Older => return alert("An older Drift is still running. Close it, then open Drift again."),
-    };
-    let left = match args.installed {
-        true => legacy::web_folder(args.identity).map(|web| legacy::carry_over(&args.data_dir, &web)),
-        false => None,
-    };
-    let local =
-        engine::Local::open(&args.data_dir, args.app_accounts, left.unwrap_or_default()).unwrap_or_else(|error| {
-            alert(&format!("Drift could not start: {error}"));
-            std::process::exit(1);
-        });
-    startup::mark("engine open");
-    let remote = local.remote();
-    app::run(engine::Client::new(local), remote, (args, again));
-}
-
-/// Says `text` where there is no window of Drift's to say it in.
-fn alert(text: &str) {
-    eprintln!("drift-gpui: {text}");
-    #[cfg(all(windows, not(debug_assertions)))]
-    // SAFETY: both strings outlive the call, which returns once the box is closed.
-    unsafe {
-        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MessageBoxW};
-        MessageBoxW(
-            None,
-            &windows::core::HSTRING::from(text),
-            windows::core::w!("Drift"),
-            MB_ICONWARNING,
-        );
+    if let Some((client, args, started)) = host::start() {
+        app::run(client, args, started);
     }
 }

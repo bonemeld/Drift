@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::alerts::Kind;
 use crate::design::syntax::Syntax;
+use crate::host::files;
 
 const FILE: &str = "ui.json";
 
@@ -363,7 +364,7 @@ impl Prefs {
     /// What `data_dir` holds; a file that is missing or cannot be read starts afresh.
     pub fn load(data_dir: &Path) -> Self {
         let path = data_dir.join(FILE);
-        let saved = std::fs::read(&path)
+        let saved = files::kept(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok());
         Self {
@@ -406,12 +407,8 @@ impl Prefs {
             return;
         }
         let written = serde_json::to_vec_pretty(self)
-            .map_err(std::io::Error::other)
-            .and_then(|bytes| {
-                let fresh = self.path.with_extension("json.new");
-                std::fs::write(&fresh, bytes)?;
-                std::fs::rename(&fresh, &self.path)
-            });
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| files::keep(&self.path, &bytes));
         if let Err(error) = written {
             eprintln!("drift: preferences not saved: {error}");
         }

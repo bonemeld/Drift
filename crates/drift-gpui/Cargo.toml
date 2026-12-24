@@ -21,13 +21,10 @@ hot = ["gpui/hot-reload"]
 
 [dependencies]
 base64 = "0.22"
-drift-engine = { path = "../drift-engine" }
-drift-pairing = { path = "../drift-pairing" }
-drift-remote = { path = "../drift-remote" }
 drift-types = { path = "../drift-types" }
 # Already built for the engine's API; names a request's method.
 http = "1"
-gpui-kit = { version = "0.12", features = ["syntect"] }
+gpui-kit = { version = "0.12", default-features = false, features = ["gpui-pre", "component", "assets", "syntect"] }
 # Already built for the kit, which colours only its own code blocks.
 syntect = { version = "5.3", default-features = false, features = ["parsing"] }
 two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
@@ -37,22 +34,59 @@ markdown = "1"
 gpui = { package = "gpui-pre", version = "0.3.15", optional = true }
 # Already built for GPUI; scales and blurs the picture behind the conversation.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
-# Checks a downloaded update against the key releases are signed with.
-minisign-verify = "0.3"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
-semver = { version = "1", features = ["serde"] }
 # Embeds the alert sounds. `debug-embed` for the kit's icons too: without it a debug build reads them from the
 # builder's disk, so it shows none on any other machine.
 rust-embed = { version = "8.7", features = ["debug-embed"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Already built for the engine; only to find the local day for the sidebar's day dividers.
+time = { version = "0.3", features = ["local-offset", "wasm-bindgen"] }
+tokio = { version = "1", features = ["sync"] }
+url = "2"
+# Already built for GPUI; the standard clock stops a browser build where it is read.
+web-time = "1"
+
+# What the window's host on a desktop needs (`src/desk`): the engine itself, and what 2.6 left behind.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+drift-engine = { path = "../drift-engine" }
+drift-pairing = { path = "../drift-pairing" }
+drift-remote = { path = "../drift-remote" }
+# Checks a downloaded update against the key releases are signed with.
+minisign-verify = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # Reads the settings 2.6 left, in its database and in its web view's storage.
 rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
 rusty-leveldb = "4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-# Already built for the engine; only to find the local day for the sidebar's day dividers.
-time = { version = "0.3", features = ["local-offset"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+semver = { version = "1", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+# What its host in a browser needs (`src/web`); all already built for GPUI.
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "BinaryType",
+    "Blob",
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "File",
+    "FileList",
+    "Headers",
+    "HtmlAnchorElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "Location",
+    "MessageEvent",
+    "RequestInit",
+    "Response",
+    "Storage",
+    "Url",
+    "WebSocket",
+    "Window",
+] }
 
 [target.'cfg(windows)'.dependencies]
 # Already built for GPUI; names its window to Windows, for the taskbar icon.
@@ -96,3 +130,13 @@ ttf-parser = { opt-level = 3 }
 [profile.release]
 panic = "abort"
 incremental = true
+
+# The browser build, which is downloaded: small before fast.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+incremental = false
+# The bindings are made from what stripping takes out.
+strip = "none"

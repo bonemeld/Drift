@@ -49,7 +49,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let resumed = listen.then(|| {
-            self.remote.run(|access| async move {
+            self.host.remote.run(|access| async move {
                 access.resume().await;
                 Ok(())
             })
@@ -79,7 +79,7 @@ impl Shell {
     }
 
     fn read_requests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let read = self.remote.run(|access| async move { Ok(access.requests()) });
+        let read = self.host.remote.run(|access| async move { Ok(access.requests()) });
         cx.spawn_in(window, async move |this, cx| {
             let asking = read.await.unwrap_or_default();
             let next = asking.iter().map(|asking| asking.expires_at).min();
@@ -97,18 +97,18 @@ impl Shell {
     }
 
     pub fn take_requests(&mut self, asking: Vec<Prompt>, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.linking.shown().map(|shown| shown.id.clone());
-        self.linking.asking = asking;
+        let before = self.host.linking.shown().map(|shown| shown.id.clone());
+        self.host.linking.asking = asking;
         self.show_request(before, window, cx);
     }
 
     /// Gives the keyboard to a request now shown, or back once none is.
     fn show_request(&mut self, before: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let now = self.linking.shown().map(|shown| shown.id.clone());
+        let now = self.host.linking.shown().map(|shown| shown.id.clone());
         if now != before {
-            self.linking.problem = None;
+            self.host.linking.problem = None;
             match (now, self.modal.open.is_some()) {
-                (Some(_), _) => self.linking.focus.focus(window, cx),
+                (Some(_), _) => self.host.linking.focus.focus(window, cx),
                 (None, true) => self.modal.focus_dialog(window, cx),
                 (None, false) => self.modal.closed = true,
             }
@@ -118,12 +118,13 @@ impl Shell {
 
     fn answer_request(&mut self, id: String, accept: bool, window: &mut Window, cx: &mut Context<Self>) {
         let answered = self
+            .host
             .remote
             .run(move |access| async move { Ok(access.answer(&id, accept)) });
         cx.spawn_in(window, async move |this, cx| {
             if let Err(error) = answered.await {
                 this.update(cx, |shell, cx| {
-                    shell.linking.problem = Some(error.to_string());
+                    shell.host.linking.problem = Some(error.to_string());
                     cx.notify();
                 })
                 .ok();
@@ -133,15 +134,15 @@ impl Shell {
     }
 
     fn close_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.linking.shown().map(|shown| shown.id.clone()) else {
+        let Some(id) = self.host.linking.shown().map(|shown| shown.id.clone()) else {
             return;
         };
-        self.linking.closed.insert(id.clone());
+        self.host.linking.closed.insert(id.clone());
         self.show_request(Some(id), window, cx);
     }
 
     pub fn render_request(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let asking = self.linking.shown()?;
+        let asking = self.host.linking.shown()?;
         let name = [("name", asking.name.as_str())];
         let answer = |accept: bool, cx: &mut Context<Self>| {
             let id = asking.id.clone();
@@ -196,7 +197,8 @@ impl Shell {
             )
             .child(line(t_with("drift.remote.request.compare", &name), color::ink_muted()))
             .children(
-                self.linking
+                self.host
+                    .linking
                     .problem
                     .clone()
                     .map(|problem| line(problem, color::danger()).mt(px(12.))),
@@ -211,7 +213,7 @@ impl Shell {
             );
         let overlay = div()
             .id("request")
-            .track_focus(&self.linking.focus)
+            .track_focus(&self.host.linking.focus)
             .absolute()
             .inset_0()
             .flex()

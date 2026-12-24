@@ -8,9 +8,9 @@ use drift_remote::Signal;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::legacy::Left;
-
-use super::{Answer, Method, Pending, Remote, Socket, Transport, View};
+use super::Remote;
+use super::legacy::Left;
+use crate::engine::{Answer, Method, Pending, Socket, Transport, View};
 
 pub struct Local {
     engine: Arc<Engine>,
@@ -68,10 +68,7 @@ impl Transport for Local {
     fn events(&self, cursor: Option<u64>) -> Socket {
         let _entered = self.runtime.enter();
         let socket = self.api.events(cursor);
-        Socket {
-            frames: socket.frames,
-            _open: Box::new(socket.incoming),
-        }
+        Socket::new(socket.frames, socket.incoming)
     }
 
     fn browser_view(&self, session_id: &str) -> Option<View> {

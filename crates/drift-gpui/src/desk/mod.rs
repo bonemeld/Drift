@@ -1,0 +1,201 @@
+//! The window's host on a desktop: a process of its own with the engine linked in, which opens once per data folder,
+//! lets other devices in, keeps itself up to date and has its icon on the taskbar.
+
+pub mod editor;
+pub mod files;
+mod install;
+mod instance;
+mod legacy;
+mod linking;
+mod local;
+mod remote;
+mod taskbar;
+mod update;
+
+pub use linking::Linking;
+pub use remote::Remote;
+pub use update::{Offer, VERSION};
+
+use drift_remote::Signal;
+use gpui_kit::{AnyWindowHandle, App, Bounds, Context, TitlebarOptions, Window, WindowBounds, WindowOptions, size};
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::app::Shell;
+use crate::engine::Client;
+use crate::prefs::Prefs;
+use crate::startup;
+use install::Install;
+use instance::Launch;
+use local::Local;
+
+/// The system draws no title bar, so the header has the window's buttons.
+pub const FRAMELESS: bool = true;
+/// The window's first size, whatever the zoom.
+const WINDOW: gpui_kit::Size<gpui_kit::Pixels> = gpui_kit::Size {
+    width: gpui_kit::px(1280.),
+    height: gpui_kit::px(820.),
+};
+
+/// What the window keeps of its host.
+pub struct Host {
+    pub remote: Remote,
+    pub linking: Linking,
+    /// This is the installed app, which can update itself.
+    pub installed: bool,
+    /// A newer version, once one is found.
+    pub update: Option<Offer>,
+}
+
+/// What a started process hands its window.
+pub struct Started {
+    remote: Remote,
+    signals: UnboundedReceiver<Signal>,
+    again: UnboundedReceiver<()>,
+    /// Who notifications come from.
+    identity: &'static str,
+    installed: bool,
+}
+
+/// Opens the engine on the data folder `args` names, unless a Drift already has it open.
+pub fn start() -> Option<(Client, crate::Args, Started)> {
+    // reqwest is built without a bundled TLS provider so the engine can share its host's.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let install = Install::find();
+    let (identity, installed) = (install.identity(), install.installed);
+    let args = crate::parse(install.data_dir, installed).unwrap_or_else(|message| {
+        eprintln!("drift: {message}");
+        std::process::exit(2);
+    });
+    // Two engines on one `drift.db` would both think they own it.
+    let again = match instance::launch(&args.data_dir, installed) {
+        Launch::First(again) => again,
+        Launch::Again => return None,
+        Launch::Older => {
+            alert("An older Drift is still running. Close it, then open Drift again.");
+            return None;
+        }
+    };
+    let left = match installed {
+        true => legacy::web_folder(identity).map(|web| legacy::carry_over(&args.data_dir, &web)),
+        false => None,
+    };
+    let local = Local::open(&args.data_dir, args.app_accounts, left.unwrap_or_default()).unwrap_or_else(|error| {
+        alert(&format!("Drift could not start: {error}"));
+        std::process::exit(1);
+    });
+    startup::mark("engine open");
+    let (remote, signals) = local.remote();
+    let started = Started {
+        remote,
+        signals,
+        again,
+        identity,
+        installed,
+    };
+    Some((Client::new(local), args, started))
+}
+
+/// Says `text` where there is no window of Drift's to say it in.
+fn alert(text: &str) {
+    eprintln!("drift: {text}");
+    #[cfg(all(windows, not(debug_assertions)))]
+    // SAFETY: both strings outlive the call, which returns once the box is closed.
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MessageBoxW};
+        MessageBoxW(
+            None,
+            &windows::core::HSTRING::from(text),
+            windows::core::w!("Drift"),
+            MB_ICONWARNING,
+        );
+    }
+}
+
+pub fn application() -> gpui_kit::Application {
+    gpui_kit::application()
+}
+
+impl Started {
+    /// Names the app to its system, and closes what it keeps open when it quits.
+    pub fn prepare(&self, cx: &mut App) {
+        cx.set_app_identity(self.identity, "Drift");
+        let closing = self.remote.clone();
+        cx.on_app_quit(move |_| {
+            closing.close();
+            async {}
+        })
+        .detach();
+    }
+
+    /// How the window opens: where it was left, or in the middle of the screen.
+    pub fn window(&self, args: &crate::Args, prefs: &Prefs, cx: &App) -> WindowOptions {
+        let placed = prefs
+            .window
+            .as_ref()
+            .filter(|_| args.snapshot.is_none())
+            .and_then(|saved| crate::placement::restored(saved, cx));
+        let (placed, screen) = placed.unzip();
+        WindowOptions {
+            display_id: screen,
+            titlebar: Some(TitlebarOptions {
+                title: Some("Drift".into()),
+                appears_transparent: true,
+                traffic_light_position: None,
+            }),
+            // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
+            window_bounds: placed.or_else(|| {
+                Some(WindowBounds::Windowed(match args.snapshot {
+                    Some(_) => Bounds::new(Default::default(), WINDOW),
+                    None => Bounds::centered(None, WINDOW, cx),
+                }))
+            }),
+            window_min_size: Some(size(
+                gpui_kit::px(crate::placement::LEAST.0),
+                gpui_kit::px(crate::placement::LEAST.1),
+            )),
+            // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
+            show: args.snapshot.is_none(),
+            focus: args.snapshot.is_none(),
+            ..Default::default()
+        }
+    }
+
+    pub fn host(&self, cx: &mut Context<Shell>) -> Host {
+        Host {
+            remote: self.remote.clone(),
+            linking: Linking::new(cx),
+            installed: self.installed,
+            update: None,
+        }
+    }
+
+    /// Follows what the host has to say for as long as the window lives.
+    pub fn follow(self, args: &crate::Args, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+        taskbar::start(window, cx);
+        // A snapshot never takes the port, which a running Drift may be using.
+        let shown = args.snapshot.is_none();
+        shell.follow_remote(self.signals, shown, window, cx);
+        if shown {
+            shell.follow_window(window, cx);
+        }
+        if shown && self.installed {
+            shell.follow_updates(cx);
+        }
+        come_forward(self.again, window.window_handle(), cx);
+    }
+}
+
+/// Opened a second time, Drift shows the window it has.
+fn come_forward(mut again: UnboundedReceiver<()>, window: AnyWindowHandle, cx: &Context<Shell>) {
+    cx.spawn(async move |_, cx| {
+        while again.recv().await.is_some() {
+            window.update(cx, |_, window, _| window.activate_window()).ok();
+        }
+    })
+    .detach();
+}
+
+/// Called when the look changed, for what the host draws outside the window.
+pub fn restyled(cx: &App) {
+    taskbar::paint(cx);
+}

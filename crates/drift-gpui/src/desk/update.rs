@@ -152,13 +152,14 @@ fn only_installers(folder: &Path) -> bool {
 impl Shell {
     /// Looks for a newer version now and every few hours, while the setting has it.
     pub fn follow_updates(&self, cx: &Context<Self>) {
-        let remote = self.remote.clone();
+        let remote = self.host.remote.clone();
         cx.background_executor()
             .spawn(async { clear_installers(&std::env::temp_dir()) })
             .detach();
         cx.spawn(async move |this, cx| {
             loop {
-                let Ok(wanted) = this.update(cx, |shell, _| !shell.prefs.updates_off && shell.update.is_none()) else {
+                let Ok(wanted) = this.update(cx, |shell, _| !shell.prefs.updates_off && shell.host.update.is_none())
+                else {
                     return;
                 };
                 if wanted {
@@ -178,7 +179,7 @@ impl Shell {
     }
 
     fn offer(&mut self, release: Release, cx: &mut Context<Self>) {
-        self.update = Some(Offer {
+        self.host.update = Some(Offer {
             release,
             installing: false,
         });
@@ -186,11 +187,11 @@ impl Shell {
     }
 
     fn install_update(&mut self, cx: &mut Context<Self>) {
-        let Some(offer) = self.update.as_mut().filter(|offer| !offer.installing) else {
+        let Some(offer) = self.host.update.as_mut().filter(|offer| !offer.installing) else {
             return;
         };
         offer.installing = true;
-        let fetched = self.remote.spawn(fetch(offer.release.clone()));
+        let fetched = self.host.remote.spawn(fetch(offer.release.clone()));
         cx.spawn(async move |this, cx| {
             let started = fetched
                 .await
@@ -198,7 +199,7 @@ impl Shell {
             this.update(cx, |shell, cx| match started {
                 Ok(()) => cx.quit(),
                 Err(error) => {
-                    if let Some(offer) = &mut shell.update {
+                    if let Some(offer) = &mut shell.host.update {
                         offer.installing = false;
                     }
                     shell.fail_with(error, cx);
@@ -212,7 +213,7 @@ impl Shell {
 
     /// The title bar's button for a newer version.
     pub fn render_update(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        let offer = self.update.as_ref()?;
+        let offer = self.host.update.as_ref()?;
         let label = match offer.installing {
             true => t("settings.updates.action.installing").to_string(),
             false => t_with(

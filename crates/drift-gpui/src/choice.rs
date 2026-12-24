@@ -1,8 +1,6 @@
 //! Which model, agent and level a prompt goes out with: what the conversation picked, else what it last ran
 //! with, else what this device last chose.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use drift_types::api::providers::ProviderStatus;
 use drift_types::catalog::Model;
 use drift_types::config::agent::{Agent, AgentKind};
@@ -244,10 +242,7 @@ fn recent<'a>(models: &[&'a Model], today: i64) -> Vec<&'a str> {
 }
 
 fn today() -> i64 {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    (seconds / 86_400) as i64
+    crate::clock::now_ms() / 86_400_000
 }
 
 /// Days since 1970 of a `YYYY-MM-DD` date; `None` for anything else.

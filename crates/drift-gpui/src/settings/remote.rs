@@ -35,7 +35,7 @@ impl Shell {
         if self.settings().is_none() {
             return;
         }
-        let read = self.remote.run(|access| async move { Ok(access.status().await) });
+        let read = self.host.remote.run(|access| async move { Ok(access.status().await) });
         cx.spawn(async move |this, cx| {
             let read = read.await;
             this.update(cx, |this, cx| {
@@ -59,7 +59,7 @@ impl Shell {
         if std::mem::replace(&mut settings.remote.busy, true) {
             return;
         }
-        let changed = self.remote.run(act);
+        let changed = self.host.remote.run(act);
         self.ask(
             async move { Ok(changed.await) },
             |settings, changed| {

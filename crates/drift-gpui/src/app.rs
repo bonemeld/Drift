@@ -8,14 +8,14 @@ use crate::Args;
 use crate::attention::Attention;
 use crate::choice::{self, Choice, Pick};
 use crate::design::{Area, Sizes, ZOOM, color, control, corner_px, icon_px, px, settled, text_px, type_, within};
-use crate::engine::{Client, Control, Error, Frame, Remote};
+use crate::engine::{Client, Control, Error, Frame};
+use crate::host::{Host, Started};
 use crate::i18n::{t, t_with};
 use crate::mention::MentionState;
 use crate::picker::{Picker, PickerEvent};
 use crate::prefs::Prefs;
 use crate::slash::SlashState;
 use crate::transcript::{Transcript, TranscriptEvent, Undo};
-use drift_remote::Signal;
 use drift_types::api::providers::ProviderStatus;
 use drift_types::config::agent::Agent;
 use drift_types::config::command::Command as WorkspaceCommand;
@@ -28,12 +28,14 @@ use drift_types::turn::Prompt;
 use drift_types::workspace::Workspace;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
-    Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    PathPromptOptions, Render, StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window,
-    WindowBounds, WindowControlArea, WindowOptions, div, img, size, svg,
+    AnyElement, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
+    Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
+    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, WindowControlArea, div, img, svg,
 };
-use tokio::sync::mpsc::UnboundedReceiver;
+
+/// How long after losing the engine it is looked for again, doubling up to the longest.
+const FIRST_WAIT: Duration = Duration::from_millis(500);
+const LONGEST_WAIT: Duration = Duration::from_secs(8);
 
 const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
 
@@ -80,8 +82,7 @@ impl Loaded {
 
 pub struct Shell {
     pub client: Client,
-    pub remote: Remote,
-    pub linking: crate::linking::Linking,
+    pub host: Host,
     pub workspaces: Vec<WorkspaceEntry>,
     /// Every provider with its models, as the catalog lists them now.
     pub providers: Vec<ProviderStatus>,
@@ -165,12 +166,10 @@ pub struct Shell {
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: String,
     pub settling: crate::placement::Settling,
-    /// This is the installed app, which can update itself.
-    pub installed: bool,
     /// The user's picture behind the conversation.
     pub backdrop: Option<Arc<gpui_kit::RenderImage>>,
-    /// A newer version, once one is found.
-    pub update: Option<crate::update::Offer>,
+    /// The engine answers; one on another computer can be out of reach for a while.
+    pub reached: bool,
     pub subscriptions: Vec<Subscription>,
 }
 
@@ -179,28 +178,13 @@ pub struct Notice {
     pub error: bool,
 }
 
-/// The window's first size, whatever the zoom.
-const WINDOW: gpui_kit::Size<gpui_kit::Pixels> = gpui_kit::Size {
-    width: gpui_kit::px(1280.),
-    height: gpui_kit::px(820.),
-};
-
-pub fn run(
-    client: Client,
-    (remote, signals): (Remote, UnboundedReceiver<Signal>),
-    (args, mut again): (Args, UnboundedReceiver<()>),
-) {
-    gpui_kit::application()
+/// Opens the window on `client`'s engine and runs until it closes.
+pub fn run(client: Client, args: Args, started: Started) {
+    crate::host::application()
         .with_assets(crate::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            cx.set_app_identity(args.identity, "Drift");
-            let closing = remote.clone();
-            cx.on_app_quit(move |_| {
-                closing.close();
-                async {}
-            })
-            .detach();
+            started.prepare(cx);
             let mut args = args;
             let prefs = Prefs::load(&args.data_dir);
             if args.theme.is_empty() {
@@ -211,66 +195,22 @@ pub fn run(
             crate::design::set_sizes(prefs.sizes);
             color::set_custom(&prefs.custom_theme);
             color::apply(&args.theme, prefs.accent.as_deref(), cx);
-            let placed = prefs
-                .window
-                .as_ref()
-                .filter(|_| args.snapshot.is_none())
-                .and_then(|saved| crate::placement::restored(saved, cx));
-            let (placed, screen) = placed.unzip();
-            let options = WindowOptions {
-                display_id: screen,
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Drift".into()),
-                    appears_transparent: true,
-                    traffic_light_position: None,
-                }),
-                // A snapshot keeps its size whatever the screen is, so every snapshot shows as much.
-                window_bounds: placed.or_else(|| {
-                    Some(WindowBounds::Windowed(match args.snapshot {
-                        Some(_) => Bounds::new(Default::default(), WINDOW),
-                        None => Bounds::centered(None, WINDOW, cx),
-                    }))
-                }),
-                window_min_size: Some(size(
-                    gpui_kit::px(crate::placement::LEAST.0),
-                    gpui_kit::px(crate::placement::LEAST.1),
-                )),
-                // A snapshot is drawn from a window that never shows, so taking one disturbs nobody's screen.
-                show: args.snapshot.is_none(),
-                focus: args.snapshot.is_none(),
-                ..Default::default()
-            };
-            let (window, _) = gpui_kit::open_window(options, cx, move |window, cx| {
+            let options = started.window(&args, &prefs, cx);
+            gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
-                    let shell = Shell::new((client, remote), &args, window, cx);
-                    crate::taskbar::start(window, cx);
-                    // A snapshot never takes the port, which a running Drift may be using.
-                    shell.follow_remote(signals, args.snapshot.is_none(), window, cx);
+                    let mut shell = Shell::new((client, started.host(cx)), &args, window, cx);
+                    started.follow(&args, &mut shell, window, cx);
                     shell
                 })
             })
             .expect("the window opens");
             crate::startup::mark("window open");
-            let (read, mut colored) = tokio::sync::mpsc::unbounded_channel();
-            crate::highlight::start(read);
-            cx.spawn(async move |cx| {
-                while colored.recv().await.is_some() {
-                    cx.update(|cx| cx.refresh_windows());
-                }
-            })
-            .detach();
-            // Opened a second time, Drift shows the window it has.
-            cx.spawn(async move |cx| {
-                while again.recv().await.is_some() {
-                    window.update(cx, |_, window, _| window.activate_window()).ok();
-                }
-            })
-            .detach();
+            crate::highlight::start(cx);
         });
 }
 
 impl Shell {
-    fn new((client, remote): (Client, Remote), args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new((client, host): (Client, Host), args: &Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prefs = Prefs::load(&args.data_dir);
         let transcript = cx.new(|cx| {
             let mut transcript = Transcript::new(client.clone(), cx);
@@ -391,8 +331,7 @@ impl Shell {
         let review_source = picker("review-source", "drift.review.source", Self::pick_review_source, cx);
         let mut shell = Self {
             client,
-            remote,
-            linking: crate::linking::Linking::new(cx),
+            host,
             workspaces: Vec::new(),
             providers: Vec::new(),
             agents: HashMap::new(),
@@ -453,20 +392,13 @@ impl Shell {
             logos: Default::default(),
             placeholder: t("prompt.placeholder.simple").into(),
             settling: None,
-            installed: args.installed,
             backdrop: None,
-            update: None,
+            reached: true,
             subscriptions,
         };
         shell.listen(cx);
         shell.read_backdrop(cx);
         window.on_next_frame(|_, _| crate::startup::mark("first frame"));
-        if args.snapshot.is_none() {
-            shell.follow_window(window, cx);
-            if args.installed {
-                shell.follow_updates(cx);
-            }
-        }
         Self::answer_notifications(window, cx);
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {
@@ -493,22 +425,64 @@ impl Shell {
     fn listen(&self, cx: &mut Context<Self>) {
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            let mut socket = client.events(None);
-            while let Some(frame) = socket.frames.recv().await {
-                let applied = match frame {
-                    Frame::Control(Control::Hello { .. } | Control::Resync { .. }) => {
-                        let loaded = Loaded::read(&client).await;
-                        this.update(cx, |this, cx| this.hydrate(loaded, cx))
+            let (mut heard, mut wait) = (None, FIRST_WAIT);
+            loop {
+                let mut socket = client.events(heard.as_ref().map(|(_, seq)| *seq));
+                while let Some(frame) = socket.frames.recv().await {
+                    wait = FIRST_WAIT;
+                    if Self::take_frame(&this, &client, frame, &mut heard, cx).await.is_err() {
+                        return;
                     }
-                    Frame::Control(_) => Ok(()),
-                    Frame::Event(envelope) => this.update(cx, |this, cx| this.on_event(envelope.event, cx)),
-                };
-                if applied.is_err() {
-                    break;
                 }
+                // The engine is elsewhere and the way to it was cut: what was missed comes once it is back.
+                if this.update(cx, |this, cx| this.set_reached(false, cx)).is_err() {
+                    return;
+                }
+                cx.background_executor().timer(wait).await;
+                wait = (wait * 2).min(LONGEST_WAIT);
             }
         })
         .detach();
+    }
+
+    /// Applies one frame; `heard` is the engine run it came from and the last event heard of it.
+    async fn take_frame(
+        this: &WeakEntity<Self>,
+        client: &Client,
+        frame: Frame,
+        heard: &mut Option<(String, u64)>,
+        cx: &mut AsyncApp,
+    ) -> gpui_kit::Result<()> {
+        match frame {
+            Frame::Control(Control::Hello { instance, seq, .. }) => {
+                this.update(cx, |this, cx| this.set_reached(true, cx))?;
+                if heard.as_ref().is_some_and(|(known, _)| *known == instance) {
+                    return Ok(());
+                }
+                *heard = Some((instance, seq));
+            }
+            Frame::Control(Control::Resync { seq }) => {
+                if let Some((_, last)) = heard {
+                    *last = seq;
+                }
+            }
+            Frame::Control(_) => return Ok(()),
+            Frame::Event(envelope) => {
+                if let Some((_, last)) = heard {
+                    *last = envelope.seq;
+                }
+                return this.update(cx, |this, cx| this.on_event(envelope.event, cx));
+            }
+        }
+        let loaded = Loaded::read(client).await;
+        this.update(cx, |this, cx| this.hydrate(loaded, cx))
+    }
+
+    fn set_reached(&mut self, reached: bool, cx: &mut Context<Self>) {
+        if self.reached != reached {
+            self.reached = reached;
+            cx.notify();
+        }
     }
 
     fn hydrate(&mut self, loaded: Result<Loaded, Error>, cx: &mut Context<Self>) {
@@ -686,7 +660,7 @@ impl Shell {
         crate::design::set_sizes(self.prefs.sizes);
         color::set_custom(&self.prefs.custom_theme);
         color::apply(&self.theme, self.prefs.accent.as_deref(), cx);
-        crate::taskbar::paint(cx);
+        crate::host::restyled(cx);
         let style = crate::transcript::Transcript::style_now(cx);
         self.transcript
             .update(cx, |transcript, cx| transcript.restyle(style, cx));
@@ -1187,32 +1161,23 @@ impl Shell {
 
     /// Asks for a folder and adds it as a workspace, named after the folder.
     pub fn add_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: None,
-        });
-        let client = self.client.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else {
-                return;
-            };
-            let Some(folder) = paths.into_iter().next() else {
-                return;
-            };
-            let name = folder.file_name().map_or_else(
-                || folder.to_string_lossy().into_owned(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            let added = client.add_workspace(folder.to_string_lossy().into_owned(), name).await;
-            this.update_in(cx, |this, window, cx| match added {
-                Ok(workspace) => this.new_chat(workspace.id, window, cx),
-                Err(error) => this.fail(&error, cx),
-            })
-            .ok();
-        })
-        .detach();
+        self.choose_folder(
+            |shell, folder, window, cx| {
+                let client = shell.client.clone();
+                let name = crate::links::name(&folder).to_string();
+                cx.spawn_in(window, async move |this, cx| {
+                    let added = client.add_workspace(folder, name).await;
+                    this.update_in(cx, |this, window, cx| match added {
+                        Ok(workspace) => this.new_chat(workspace.id, window, cx),
+                        Err(error) => this.fail(&error, cx),
+                    })
+                    .ok();
+                })
+                .detach();
+            },
+            window,
+            cx,
+        );
     }
 
     /// Sends what is typed to the open conversation, or to a new one in the chosen workspace.
@@ -1364,11 +1329,11 @@ impl Shell {
             .and_then(|id| self.session(&id).map(|session| session.workspace_id.clone()))
             .and_then(|workspace| self.workspaces.iter().find(|entry| entry.info.id == workspace))
             .map(|entry| std::path::PathBuf::from(&entry.info.path));
-        let resolved = match (std::path::Path::new(path).is_absolute(), root) {
+        let resolved = match (crate::links::whole(path), root) {
             (false, Some(root)) => root.join(path).to_string_lossy().into_owned(),
             _ => path.to_string(),
         };
-        if let Err(error) = crate::editor::open_file(&resolved, line, cx) {
+        if let Err(error) = crate::host::editor::open_file(&resolved, line, cx) {
             self.fail_with(error, cx);
         }
     }
@@ -1527,9 +1492,18 @@ impl Shell {
             )
             .children(crate::meter::render(self, cx))
             .child(div().w(px(8.)))
-            .child(window_button("min", "icons/minus.svg", WindowControlArea::Min, false))
-            .child(window_button("max", "icons/square.svg", WindowControlArea::Max, false))
-            .child(window_button("close", "icons/x.svg", WindowControlArea::Close, true))
+            .children(
+                crate::host::FRAMELESS
+                    .then(|| {
+                        [
+                            window_button("min", "icons/minus.svg", WindowControlArea::Min, false),
+                            window_button("max", "icons/square.svg", WindowControlArea::Max, false),
+                            window_button("close", "icons/x.svg", WindowControlArea::Close, true),
+                        ]
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
     }
 
     fn render_empty(&self) -> impl IntoElement {

@@ -2,7 +2,7 @@
 //! PDF's pages. HTML shows as source and opens in the conversation's browser; audio and video open in the system's
 //! own player.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::component::input::{Editor, EditorState, Position, TabSize};
 use gpui_kit::component::text::TextView;
@@ -14,6 +14,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::engine::{Client, Error};
 use crate::i18n::{t, t_with};
 use crate::links::Link;
 use crate::viewer::ImageViewer;
@@ -196,12 +197,11 @@ enum Read {
     Bytes(Vec<u8>),
 }
 
-fn read(path: &Path, kind: Kind) -> Result<Read, String> {
-    let size = std::fs::metadata(path).map_err(|error| error.to_string())?.len();
-    if size > limit(kind) {
-        return Err(t("drift.preview.tooLarge").into());
-    }
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+async fn read(client: &Client, path: &str, kind: Kind) -> Result<Read, String> {
+    let bytes = client.file(path, limit(kind)).await.map_err(|error| match error {
+        Error::Refused { code, .. } if code == "too_large" => t("drift.preview.tooLarge").to_string(),
+        error => error.to_string(),
+    })?;
     if matches!(kind, Kind::Image | Kind::Pdf) {
         return Ok(Read::Bytes(bytes));
     }
@@ -252,7 +252,7 @@ impl Shell {
             Link::External(url) => cx.open_url(&url),
             Link::File { path, line } => {
                 let named = PathBuf::from(&path);
-                let resolved = match named.is_absolute() {
+                let resolved = match crate::links::whole(&path) {
                     true => Some(named),
                     false => {
                         let direct = base.or_else(|| self.workspace_root(cx)).map(|root| root.join(&path));
@@ -301,12 +301,9 @@ impl Shell {
         };
         preview.body = Body::Loading;
         let (path, kind) = (preview.path.clone(), preview.kind);
-        let reading = cx.background_executor().spawn({
-            let path = path.clone();
-            async move { read(&path, kind) }
-        });
+        let client = self.client.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let read = reading.await;
+            let read = read(&client, &path.to_string_lossy(), kind).await;
             this.update_in(cx, |this, window, cx| {
                 if this.preview.as_ref().is_some_and(|preview| preview.path == path) {
                     this.show_preview(read, window, cx);
@@ -582,7 +579,7 @@ impl Shell {
     }
 
     fn preview_markdown(&self, preview: &Preview, text: SharedString, cx: &mut Context<Self>) -> AnyElement {
-        let base = preview.path.parent().map(Path::to_path_buf);
+        let base = Some(PathBuf::from(crate::links::folder(&preview.path.to_string_lossy())));
         let shell = cx.weak_entity();
         let follow = move |url: &SharedString, event: &ClickEvent, window: &mut Window, cx: &mut App| {
             if !follows(event) {

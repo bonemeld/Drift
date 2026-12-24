@@ -1,7 +1,7 @@
 //! How long each step of opening took, said to whoever launched Drift with its output captured.
 
 use std::sync::OnceLock;
-use std::time::Instant;
+use web_time::Instant;
 
 static START: OnceLock<Instant> = OnceLock::new();
 

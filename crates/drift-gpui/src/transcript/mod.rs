@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use drift_types::event::Event;
 use drift_types::process::{ProcessRecord, ProcessState};
@@ -632,9 +632,7 @@ impl Transcript {
     #[cfg(feature = "snapshot")]
     pub fn stage_retry(&mut self, cx: &mut Context<Self>) {
         self.set_running(true, cx);
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as i64);
+        let now = crate::clock::now_ms();
         self.retry = Some(retry::Retrying {
             attempt: 2,
             message: "Overloaded: the provider is busy, try again shortly.".into(),
@@ -650,9 +648,7 @@ impl Transcript {
     /// printed an address, and the first other command ran out of time.
     #[cfg(feature = "snapshot")]
     pub fn stage_shell(&mut self, cx: &mut Context<Self>) {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as i64);
+        let now = crate::clock::now_ms();
         let (mut process, mut timed) = (None, false);
         for row in self.messages.iter_mut().flat_map(|message| message.parts.iter_mut()) {
             let Part::ToolCall { name, metadata, .. } = &mut row.part else {
@@ -1196,9 +1192,7 @@ impl Render for Transcript {
         self.pictures.get_mut().next_frame();
         let this = cx.entity();
         let more = self.earlier && !self.reading_earlier;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as i64);
+        let now = crate::clock::now_ms();
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {
             if index == 0 && more {
                 let this = this.clone();
