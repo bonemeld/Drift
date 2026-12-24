@@ -266,6 +266,12 @@ composer, and nothing else.
   share one look (`docs/remote.md`).
 - In a browser, files dropped on the page and images pasted into it go with the prompt too, taken from the page's own
   events as GPUI is given neither (`web/files.rs`).
+- The splash (`splash.rs`) covers the window until the first read is in, takes no clicks, and leaves as a wave, a fade
+  or a lift; a browser's page shows the same mascot while it downloads. The mascot (`mascot.rs`) moves only in what is
+  already drawn, so it costs no redraw. The empty pane (`empty.rs`) asks a new user for a folder, then a model, and
+  otherwise shows a line picked afresh. About's jellyfish (`jellyfish/`) is 2.6's meshes and shading drawn by a small
+  rasterizer off the window's thread, as GPUI takes no shaders of an app's own; it stops while the window is behind
+  others. `--stage splash|splash-out` draws the splash.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -74,6 +74,8 @@ pub struct Prefs {
     pub code: Code,
     /// How large everything is, and how round.
     pub sizes: crate::design::Sizes,
+    /// What shows while Drift opens, and how its mascot swims.
+    pub splash: crate::splash::Splash,
     /// Which alerts reach the desktop and what each plays.
     pub alerts: Alerts,
     /// Dictation and replies read aloud.

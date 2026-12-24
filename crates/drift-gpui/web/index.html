@@ -25,10 +25,27 @@
                 color: #9a9a9a;
                 font: 14px system-ui;
             }
+            #opening svg {
+                width: 68px;
+                animation: swim 900ms ease-in-out infinite alternate;
+            }
+            @keyframes swim {
+                from {
+                    transform: translateY(2px) rotate(-1deg) scale(0.975, 1.025);
+                }
+                to {
+                    transform: translateY(-5px) rotate(1deg) scale(1.025, 0.975);
+                }
+            }
+            @media (prefers-reduced-motion) {
+                #opening svg {
+                    animation: none;
+                }
+            }
         </style>
     </head>
     <body>
-        <div id="opening" role="status"></div>
+        <div id="opening" role="status" aria-label="Drift"><!-- logo --></div>
         <script type="module">
             import init from "/assets/drift.js";
             const opening = document.getElementById("opening");

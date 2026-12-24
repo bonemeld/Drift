@@ -126,6 +126,11 @@ fn theme(kept: &Kept, prefs: &mut Prefs) {
     kept.put("drift.code.syntaxTheme", &mut prefs.code.syntax);
     kept.put("drift.backdrop.dim", &mut prefs.backdrop.dim);
     kept.put("drift.backdrop.blur", &mut prefs.backdrop.blur);
+    kept.put("drift.splash.enabled", &mut prefs.splash.on);
+    kept.put("drift.splash.mascot", &mut prefs.splash.mascot);
+    kept.put("drift.splash.exit", &mut prefs.splash.exit);
+    kept.put("drift.splash.duration", &mut prefs.splash.longest);
+    kept.put("drift.splash.font", &mut prefs.splash.font);
     kept.put("drift.code.fontSize", &mut prefs.code.font_size);
     kept.put("drift.code.tabWidth", &mut prefs.code.tab_width);
     kept.put("drift.code.wordWrap", &mut prefs.code.word_wrap);

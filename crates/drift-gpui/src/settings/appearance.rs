@@ -141,6 +141,7 @@ pub fn render(
         .child(rows::group(t("drift.personalize.title"), personal))
         .child(super::thinking::render(&shell.prefs.look, window, cx))
         .child(super::thinking::cards(&shell.prefs.cards, cx))
+        .child(super::splash::render(&shell.prefs.splash, window, cx))
         .into_any_element()
 }
 

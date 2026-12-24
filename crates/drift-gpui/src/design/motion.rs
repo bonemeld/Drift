@@ -24,6 +24,11 @@ pub fn swift(time: f32) -> f32 {
     bezier(0.2, 0.7, 0.3, 1.0, time)
 }
 
+/// Slow off the mark, quick across: how a whole pane moves away.
+pub fn sweep(time: f32) -> f32 {
+    bezier(0.52, 0.08, 0.25, 1.0, time)
+}
+
 /// The curve through `(x1, y1)` and `(x2, y2)` at `time`, found by bisection on its x.
 fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, time: f32) -> f32 {
     let at = |a: f32, b: f32, t: f32| {

@@ -29,6 +29,7 @@ mod rules;
 mod search;
 mod shortcuts;
 mod skills;
+mod splash;
 mod storage;
 mod thinking;
 mod tools;
@@ -399,7 +400,7 @@ fn section(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Con
         Section::Permissions => permissions::render(shell, settings, window, cx),
         Section::Storage => storage::render(settings, cx),
         Section::Remote => remote::render(shell, settings, window, cx),
-        Section::About => about::render(shell, cx),
+        Section::About => about::render(shell, window, cx),
     }
 }
 

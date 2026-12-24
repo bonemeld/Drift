@@ -33,14 +33,12 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
     ExternalPaths, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
-    WindowControlArea, div, img, svg,
+    WindowControlArea, div, svg,
 };
 
 /// How long after losing the engine it is looked for again, doubling up to the longest.
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
-
-const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
 
 pub struct WorkspaceEntry {
     pub info: Workspace,
@@ -172,8 +170,10 @@ pub struct Shell {
     pub aside: Option<crate::aside::Aside>,
     #[cfg(feature = "snapshot")]
     pub stage: Option<String>,
-    pub logo: Arc<Image>,
     pub logos: crate::logos::Logos,
+    /// Which line the empty pane shows.
+    pub line: i64,
+    pub splash: Option<crate::splash::Shown>,
     /// What the composer's placeholder says now, so it is set only when that changes.
     pub placeholder: String,
     pub settling: crate::placement::Settling,
@@ -413,8 +413,9 @@ impl Shell {
             aside: None,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
-            logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.to_vec())),
             logos: Default::default(),
+            line: crate::empty::line(),
+            splash: None,
             placeholder: t("prompt.placeholder.simple").into(),
             settling: None,
             backdrop: None,
@@ -425,6 +426,9 @@ impl Shell {
         };
         shell.listen(cx);
         shell.read_backdrop(cx);
+        if shell.prefs.splash.on {
+            shell.show_splash(cx);
+        }
         window.on_next_frame(|_, _| crate::startup::mark("first frame"));
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {
@@ -514,7 +518,10 @@ impl Shell {
     fn hydrate(&mut self, loaded: Result<Loaded, Error>, cx: &mut Context<Self>) {
         let loaded = match loaded {
             Ok(loaded) => loaded,
-            Err(error) => return self.fail(&error, cx),
+            Err(error) => {
+                self.leave_splash(cx);
+                return self.fail(&error, cx);
+            }
         };
         let again = !self.workspaces.is_empty();
         let shown: HashMap<String, usize> = self
@@ -569,6 +576,7 @@ impl Shell {
             crate::startup::mark("sidebar filled");
             self.drop_missing(cx);
         }
+        self.leave_splash(cx);
         let open = self.open_session(cx);
         if self.selected_workspace.is_none()
             && let Some(id) = &open
@@ -1147,6 +1155,9 @@ impl Shell {
             self.read_browser(id.clone(), cx);
         }
         self.listing &= id.is_none();
+        if id.is_none() {
+            self.line = crate::empty::line();
+        }
         let workspace = self.selected_workspace.clone();
         self.prefs.update(|prefs| {
             prefs.session.clone_from(&id);
@@ -1571,35 +1582,6 @@ impl Shell {
                     .flatten(),
             )
     }
-
-    fn render_empty(&self) -> impl IntoElement {
-        let (line, tagline) = match self.selected_workspace {
-            None if !self.loaded => ("", ""),
-            Some(_) => (t("drift.chat.empty.quote2"), t("drift.chat.empty.promptHint")),
-            None => (t("drift.chat.empty.noWorkspace"), t("drift.chat.empty.quote3")),
-        };
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(8.))
-            .child(img(self.logo.clone()).size(px(56.)))
-            .child(
-                div()
-                    .mt(px(16.))
-                    .text_size(text_px(14.))
-                    .text_color(color::ink())
-                    .child(line),
-            )
-            .child(
-                div()
-                    .text_size(text_px(12.))
-                    .text_color(color::ink_faint())
-                    .child(tagline),
-            )
-    }
 }
 
 impl Render for Shell {
@@ -1649,7 +1631,7 @@ impl Render for Shell {
                                     .min_h_0()
                                     .child(self.transcript.clone())
                                     .into_any_element(),
-                                false => self.render_empty().into_any_element(),
+                                false => crate::empty::render(self, cx),
                             })
                             .child(crate::composer::render(self, window, cx)),
                     )
@@ -1700,6 +1682,7 @@ impl Render for Shell {
             .children(self.render_preview(cx))
             .children(self.render_lightbox())
             .children(self.render_request(cx))
+            .children(self.render_splash(window))
     }
 }
 

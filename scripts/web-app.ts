@@ -64,7 +64,10 @@ const features = [
     "simd",
 ].map((feature) => `--enable-${feature}`);
 if (!quick) run(tool("wasm-opt"), ["-Os", ...features, "-o", wasm, wasm]);
-const page = readFileSync(path.join(app, "web/index.html"), "utf8").replace("drift.js", `${name}.js`);
+const logo = readFileSync(path.join(root, "src/assets/logo.svg"), "utf8");
+const page = readFileSync(path.join(app, "web/index.html"), "utf8")
+    .replace("drift.js", `${name}.js`)
+    .replace("<!-- logo -->", () => logo);
 writeFileSync(path.join(dist, "index.html"), page);
 const packed = brotliCompressSync(readFileSync(wasm), { params: { [constants.BROTLI_PARAM_QUALITY]: quick ? 1 : 9 } });
 writeFileSync(`${wasm}.br`, packed);

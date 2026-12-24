@@ -2,24 +2,31 @@
 
 use gpui_kit::{
     AnyElement, Context, FontWeight, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, div, img,
+    Styled as _, Window, div,
 };
 
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, px, text_px, type_};
+use crate::design::{color, motion, px, text_px, type_};
 use crate::i18n::t;
+use crate::jellyfish::Jellyfish;
+use crate::mascot::{Swim, mascot};
 
 const WEBSITE: &str = "https://driftagent.dev";
 
-pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let top = div()
         .flex()
         .flex_col()
         .items_center()
         .gap(px(8.))
         .py(px(16.))
-        .child(img(shell.logo.clone()).size(px(96.)))
+        .child(match motion::enabled() {
+            true => window
+                .use_keyed_state("about-jellyfish", cx, |window, cx| Jellyfish::new(window, cx))
+                .into_any_element(),
+            false => mascot(Swim::Still).into_any_element(),
+        })
         .child(
             div()
                 .text_size(text_px(16.))

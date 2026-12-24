@@ -85,6 +85,8 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
         }
         "workers" => shell.stage_workers(cx),
         "docks" => shell.stage_docks(cx),
+        "splash" => shell.show_splash(cx),
+        "splash-out" => shell.leave_splash(cx),
         "debug" => shell.toggle_debug(cx),
         "remote" => shell.stage_remote(cx),
         "request" => stage_request(shell, window, cx),

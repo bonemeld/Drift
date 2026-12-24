@@ -28,6 +28,7 @@ mod design;
 mod diff;
 mod dock;
 mod drafts;
+mod empty;
 mod engine;
 mod find;
 mod folders;
@@ -39,10 +40,12 @@ mod host;
 #[path = "web/mod.rs"]
 mod host;
 mod i18n;
+mod jellyfish;
 mod keybinds;
 mod lightbox;
 mod links;
 mod logos;
+mod mascot;
 mod mention;
 mod menus;
 mod meter;
@@ -66,6 +69,7 @@ mod sidebar;
 mod sidebar_keys;
 mod slash;
 mod sound;
+mod splash;
 #[cfg(feature = "snapshot")]
 mod stage;
 mod startup;

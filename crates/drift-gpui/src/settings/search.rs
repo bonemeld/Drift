@@ -135,6 +135,14 @@ const ROWS: [(Section, &[Row]); 18] = [
                 "drift.settings.thinking.shimmer.title",
                 "drift.settings.thinking.shimmer.description",
             ),
+            ("startup.settings.show.title", "startup.settings.show.description"),
+            ("startup.settings.mascot.title", "startup.settings.mascot.description"),
+            ("startup.settings.exit.title", "startup.settings.exit.description"),
+            (
+                "startup.settings.duration.title",
+                "startup.settings.duration.description",
+            ),
+            ("startup.settings.font.title", "startup.settings.font.description"),
         ],
     ),
     (

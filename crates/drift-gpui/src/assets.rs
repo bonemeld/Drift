@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use gpui_kit::{AssetSource, Result, SharedString};
 
 const PROVIDER_ICONS: &str = include_str!("../../../public/provider-icons.svg");
+const LOGO: &[u8] = include_bytes!("../../../src/assets/logo.svg");
 const PROVIDERS: &str = "providers/";
 /// The mark for a provider the sprite does not have.
 const UNKNOWN: &str = "opencode";
@@ -13,6 +14,9 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == crate::mascot::LOGO {
+            return Ok(Some(Cow::Borrowed(LOGO)));
+        }
         match path.strip_prefix(PROVIDERS).and_then(|file| file.strip_suffix(".svg")) {
             Some(id) => Ok(provider_icon(id).map(|svg| Cow::Owned(svg.into_bytes()))),
             None => icon(path),
