@@ -29,6 +29,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
     let shown = match call.name {
         "task" | "spawn_thread" => task(scene, row, call),
         "bash" => Some(super::shell::body(scene, row, call)),
+        "exec" | "wait" => script(scene, row, call),
         "apply_patch" if call.file_changes().len() > 1 => Some(patch(row, call)),
         "read" if !failed => {
             read_picture(scene, call).or_else(|| (!call.output().is_empty()).then(|| read(scene, row, call)))
@@ -290,6 +291,49 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .gap(px(8.))
             .children(asked)
             .children(answered)
+            .into_any_element(),
+    )
+}
+
+/// A script the model ran its tools from, then what it has put out so far or in the end.
+fn script(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
+    let source = Some(call.script()).filter(|source| !source.trim().is_empty());
+    let output = Some(clean(call.output())).filter(|output| !output.trim().is_empty() && !call.failed());
+    let pictures = picture::gallery(scene, &picture::returned(call));
+    if source.is_none() && output.is_none() && pictures.is_none() {
+        return None;
+    }
+
+    let source = source.map(|source| {
+        let key = format!("script-{}", row.id);
+        let scroll = scene.transcript.scroll(&key);
+        inner(
+            div().id(SharedString::from(key)).max_h(px(320.)).overflow_y_scroll().child(
+                TextView::markdown(
+                    SharedString::from(format!("source-{}", row.id)),
+                    format!("````js\n{source}\n````"),
+                )
+                .style(scene.transcript.style.clone())
+                .selectable(true),
+            ),
+            &scroll,
+        )
+    });
+    let output = output.map(|output| {
+        let text = clip(&output, MAX_RETURNED);
+        div()
+            .text_color(color::ink_muted())
+            .child(code(scene, format!("put-out-{}", row.id), &text, 320.))
+    });
+
+    Some(
+        card()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(source)
+            .children(output)
+            .children(pictures)
             .into_any_element(),
     )
 }

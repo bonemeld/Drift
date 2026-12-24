@@ -142,7 +142,7 @@ impl<'a> Call<'a> {
     /// The grouping setting that covers this tool; `None` for those that never group. An unknown name is an MCP tool.
     pub fn kind(&self) -> Option<Kind> {
         Some(match self.name {
-            "bash" => Kind::Commands,
+            "bash" | "exec" | "wait" => Kind::Commands,
             "edit" | "write" | "apply_patch" => Kind::Edits,
             "webfetch" | "websearch" => Kind::Fetches,
             "process" | "save_image" | "generate_image" | "skill" | "task_output" | "task_stop" | "read_thread" => {
@@ -298,6 +298,8 @@ impl<'a> Call<'a> {
             "apply_patch" => plain(self.change_title(), self.patch_subtitle()),
             "webfetch" => mono(t("drift.tool.fetch"), self.text("url").to_string()),
             "generate_image" => plain(t("drift.tool.generateImage"), self.text("prompt").to_string()),
+            "exec" => mono(t("drift.tool.script"), self.script_summary().to_string()),
+            "wait" => plain(t("drift.tool.scriptWait"), self.title.unwrap_or_default().to_string()),
             _ => return None,
         })
     }
@@ -308,6 +310,23 @@ impl<'a> Call<'a> {
             "" => (self.text("command"), true),
             described => (described, false),
         }
+    }
+
+    /// The JavaScript an `exec` call runs, without the `// @exec:` line that sets its limits.
+    pub fn script(&self) -> &'a str {
+        let source = self.text("input");
+        match source.split_once('\n') {
+            Some((first, rest)) if first.trim_start().starts_with("// @exec:") => rest,
+            _ => source,
+        }
+    }
+
+    /// The first line of a script that says something.
+    fn script_summary(&self) -> &'a str {
+        let mut lines = self.script().lines().map(str::trim);
+        lines
+            .find(|line| !line.is_empty() && !line.starts_with("//"))
+            .unwrap_or_default()
     }
 
     fn shell(&self) -> Label {

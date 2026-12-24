@@ -269,7 +269,18 @@ fn levels(shell: &Shell, draft: &Draft) -> Options {
     [first].into_iter().chain(named).collect()
 }
 
-const ORDER: [&str; 8] = ["none", "thinking", "minimal", "low", "medium", "high", "xhigh", "max"];
+const ORDER: [&str; 10] = [
+    "none",
+    "thinking",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra",
+    "persistent",
+];
 
 /// A dropdown whose first choice leaves it to the conversation or the model.
 fn picked(

@@ -304,6 +304,8 @@ pub fn level_label(name: &str) -> String {
         "high" => "drift.reasoning.level.high",
         "xhigh" => "drift.reasoning.level.xhigh",
         "max" => "drift.reasoning.level.max",
+        "ultra" => "drift.reasoning.level.ultra",
+        "persistent" => "drift.reasoning.level.persistent",
         DEFAULT_LEVEL => "common.default",
         _ => return agent_label(name),
     };
