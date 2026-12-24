@@ -6,6 +6,7 @@
 mod api;
 mod forward;
 mod storage;
+mod watch;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,7 +18,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{any, get};
-use drift_types::remote::{Nearby, Waiting};
+use drift_types::remote::{Handed, Nearby, Waiting};
 
 use crate::Host;
 use crate::computers::{Computer, Computers};
@@ -48,9 +49,14 @@ pub struct Shared {
     /// The page's saved values (`storage`), and the last snapshot written, held while writing so writes go one at a time.
     storage: PathBuf,
     storing: Mutex<storage::Storing>,
+    watcher: Mutex<watch::Watcher>,
+    /// What the phone gave the app and the page has not taken yet.
+    handed: Mutex<Option<Handed>>,
+    rang: tokio::sync::Notify,
 }
 
 pub type Proxy = Arc<Shared>;
+pub use watch::{ALLOW, DENY};
 
 /// Why a request could not be passed on.
 pub(crate) enum Unrouted {
@@ -68,8 +74,11 @@ impl Shared {
             reaching: tokio::sync::Mutex::new(()),
             secret,
             port,
+            watcher: Mutex::new(watch::Watcher::load(storage.with_extension("watch.json"))),
             storage,
             storing: Mutex::default(),
+            handed: Mutex::default(),
+            rang: tokio::sync::Notify::new(),
         })
     }
 
@@ -196,6 +205,22 @@ impl Shared {
         let linked = (computer.id.clone(), computer.name.clone());
         self.adopt(computer, pc).map_err(|error| error.to_string())?;
         Ok(linked)
+    }
+
+    /// Gives the page something from outside the app, in place of what it has not taken yet.
+    pub fn hand(&self, handed: Handed) {
+        *self.handed.lock().unwrap() = Some(handed);
+        self.rang.notify_one();
+    }
+
+    /// Waits for something from outside the app.
+    async fn taken(&self) -> Handed {
+        loop {
+            if let Some(handed) = self.handed.lock().unwrap().take() {
+                return handed;
+            }
+            self.rang.notified().await;
+        }
     }
 
     /// Stops waiting, and tells the computer so its user is no longer asked.

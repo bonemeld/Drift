@@ -80,24 +80,23 @@ impl Shell {
 
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     let alerts = &shell.prefs.alerts;
-    let desktop: Vec<_> = Kind::ALL
-        .into_iter()
-        .map(|kind| {
-            rows::switch(
-                &format!("notify-{}", kind.key()),
-                copy("notifications", kind),
-                Some(alerts.of(kind).notify),
-                Rc::new(move |shell, cx| {
-                    shell.prefs.update(|prefs| {
-                        let alert = prefs.alerts.of_mut(kind);
-                        alert.notify = !alert.notify;
-                    });
-                    cx.notify();
-                }),
-                cx,
-            )
-        })
-        .collect();
+    let mut desktop = crate::host::notice_rows(shell, cx);
+    desktop.extend(Kind::ALL.into_iter().map(|kind| {
+        rows::switch(
+            &format!("notify-{}", kind.key()),
+            copy("notifications", kind),
+            Some(alerts.of(kind).notify),
+            Rc::new(move |shell, cx| {
+                shell.prefs.update(|prefs| {
+                    let alert = prefs.alerts.of_mut(kind);
+                    alert.notify = !alert.notify;
+                });
+                shell.alerts_changed(cx);
+                cx.notify();
+            }),
+            cx,
+        )
+    }));
     let sounds: Vec<_> = Kind::ALL.into_iter().map(|kind| sound_row(shell, kind, cx)).collect();
     div()
         .flex()

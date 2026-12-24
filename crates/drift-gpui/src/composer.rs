@@ -21,9 +21,10 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let open = shell.open_session(cx);
     let running = open.as_deref().is_some_and(|id| shell.running.contains(id));
     let ready = open.is_some() || shell.selected_workspace.is_some();
-    let first_workspace = shell.workspaces.is_empty();
-    let no_model = ready && shell.needs_model(open.as_deref());
+    let first_workspace = shell.loaded && shell.workspaces.is_empty();
+    let no_model = shell.loaded && ready && shell.needs_model(open.as_deref());
     let placeholder: String = match (first_workspace, ready, no_model, running) {
+        _ if !shell.loaded => String::new(),
         (true, _, _, _) => t("drift.composer.addWorkspace").into(),
         (false, false, _, _) => t("drift.composer.selectWorkspace").into(),
         (false, true, true, _) => t("drift.composer.connectProvider").into(),

@@ -28,7 +28,7 @@ fn sign_out() {
     });
 }
 
-pub fn render(_: &Settings, _: &mut Window, _: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, _: &Settings, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let switch = in_app()
         .then(|| rows::button("remote-switch", t("drift.remote.device.switch")).on_click(|_, _, _| go(sign_in())));
     let leave = rows::button("remote-sign-out", t("drift.remote.device.signOut")).on_click(|_, _, _| sign_out());
@@ -38,5 +38,8 @@ pub fn render(_: &Settings, _: &mut Window, _: &mut Context<Shell>) -> AnyElemen
         t("drift.remote.manageOnDesktop"),
     )
     .child(div().flex().gap(px(8.)).children(switch).child(leave));
-    rows::group(t("drift.remote.title"), [line.into_any_element()]).into_any_element()
+    let lines = [line.into_any_element()]
+        .into_iter()
+        .chain(crate::host::lock_row(shell, cx));
+    rows::group(t("drift.remote.title"), lines).into_any_element()
 }

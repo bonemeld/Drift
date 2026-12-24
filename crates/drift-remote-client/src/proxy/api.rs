@@ -6,11 +6,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use drift_types::remote::{Computer, Listed};
+use drift_types::remote::{Computer, Device, Listed, Look, Watch};
 use serde::Deserialize;
 use serde_json::json;
 
 use super::Proxy;
+use crate::Host;
+
+/// What the system shows of an app that stays awake.
+const WATCHING: &str = "drift.phone.watching";
 
 pub(super) fn routes() -> Router<Proxy> {
     Router::new()
@@ -25,6 +29,11 @@ pub(super) fn routes() -> Router<Proxy> {
         .route("/forget", post(forget))
         .route("/local", post(local))
         .route("/window", post(window))
+        .route("/device", get(device))
+        .route("/watch", post(set_watch))
+        .route("/lock", post(set_lock))
+        .route("/look", post(dress))
+        .route("/handed", get(handed))
 }
 
 #[derive(Deserialize)]
@@ -139,6 +148,59 @@ async fn window(State(proxy): State<Proxy>, Json(body): Json<Id>) -> Response {
         Ok(()) => Json(json!({ "ok": true })).into_response(),
         Err(error) => refuse(&error),
     }
+}
+
+async fn device(State(proxy): State<Proxy>) -> Response {
+    let locks = tokio::task::spawn_blocking({
+        let proxy = proxy.clone();
+        move || proxy.host.locks()
+    });
+    let watches = proxy.watching().on;
+    Json(Device {
+        watches,
+        locks: locks.await.unwrap_or_default(),
+    })
+    .into_response()
+}
+
+/// The app stays awake out of sight only while there is something to watch for, and only with its user's leave.
+async fn set_watch(State(proxy): State<Proxy>, Json(mut settings): Json<Watch>) -> Response {
+    let computer = proxy
+        .computers
+        .lock()
+        .unwrap()
+        .active()
+        .map(|computer| computer.name.clone());
+    let label = settings.words.get(WATCHING).cloned().unwrap_or_default();
+    let label = label.replace("{{computer}}", &computer.unwrap_or_default());
+    let (host, on) = (proxy.host.clone(), settings.on);
+    let stays = tokio::task::spawn_blocking(move || host.stay(on.then_some(label.as_str()))).await;
+    settings.on = stays.unwrap_or_default();
+    match proxy.set_watch(settings) {
+        Ok(()) => device(State(proxy)).await,
+        Err(error) => refuse(&error.to_string()),
+    }
+}
+
+async fn set_lock(State(proxy): State<Proxy>, Json(body): Json<Switch>) -> Response {
+    act(proxy, move |host| host.set_lock(body.on)).await
+}
+
+async fn dress(State(proxy): State<Proxy>, Json(look): Json<Look>) -> Response {
+    act(proxy, move |host| host.dress(&look)).await
+}
+
+/// Has the app do something of its own, off the threads that answer.
+async fn act(proxy: Proxy, act: impl FnOnce(&dyn Host) + Send + 'static) -> Response {
+    match tokio::task::spawn_blocking(move || act(&*proxy.host)).await {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(error) => refuse(&error.to_string()),
+    }
+}
+
+/// Answers once something is given to the app from outside, so the page asks again after each answer.
+async fn handed(State(proxy): State<Proxy>) -> Response {
+    Json(proxy.taken().await).into_response()
 }
 
 fn refuse(message: &str) -> Response {

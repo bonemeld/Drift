@@ -2,6 +2,7 @@
 //! more than them, so the store, the model adapters, the engine and every client share one vocabulary, a client
 //! built for a browser included.
 
+pub mod alert;
 pub mod api;
 pub mod browser;
 pub mod catalog;

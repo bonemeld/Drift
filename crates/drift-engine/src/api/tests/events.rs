@@ -44,6 +44,26 @@ async fn reconnecting_with_a_cursor_replays_missed_events() {
 }
 
 #[tokio::test]
+async fn a_client_waiting_for_alerts_is_sent_nothing_else() {
+    let harness = harness().await;
+    let mut socket = harness.ws("&alerts=true").await;
+    assert_eq!(next_json(&mut socket).await["type"], "hello");
+    harness.engine.hub.publish(Event::WorkspaceCreated {
+        workspace: harness.workspace("a"),
+    });
+    harness.engine.hub.publish(Event::SessionStatusChanged {
+        session_id: "s".into(),
+        status: crate::event::SessionStatus::Idle,
+    });
+
+    let event = next_json(&mut socket).await;
+    assert_eq!(
+        (event["type"].as_str(), event["seq"].as_u64()),
+        (Some("session.status"), Some(2))
+    );
+}
+
+#[tokio::test]
 async fn stale_cursor_gets_resync() {
     let harness = harness().await;
     let engine = Engine::open_with(

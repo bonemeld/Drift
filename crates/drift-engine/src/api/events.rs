@@ -9,13 +9,17 @@ use tokio::sync::mpsc;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::Engine;
-use crate::event::{Envelope, Replay};
+use crate::event::{Envelope, Event, Replay};
+use drift_types::alert::Alerts;
 pub use drift_types::api::{Control, Frame};
 
 #[derive(Deserialize, IntoParams)]
 pub(super) struct EventsQuery {
     /// Last `seq` the client has applied; omit on first connect.
     pub cursor: Option<u64>,
+    /// Only the events an alert can come of, for a client that waits out of sight.
+    #[serde(default)]
+    pub alerts: bool,
 }
 
 /// Set by a host that serves the engine to others (the remote gateway): the socket closes once it is
@@ -50,8 +54,27 @@ pub(super) async fn get(
     let lease = lease.map(|axum::Extension(Lease(token))| token).unwrap_or_default();
     ws.on_upgrade(move |socket| async move {
         let _ended = lease.clone().drop_guard();
-        run(engine, socket, query.cursor, lease).await;
+        let wants = match query.alerts {
+            true => Alerts::follows,
+            false => |_: &Event| true,
+        };
+        run(
+            engine,
+            socket,
+            Asked {
+                cursor: query.cursor,
+                wants,
+            },
+            lease,
+        )
+        .await;
     })
+}
+
+/// What a client connects for: where it got to, and the events it wants.
+struct Asked {
+    cursor: Option<u64>,
+    wants: fn(&Event) -> bool,
 }
 
 /// What carries a socket's frames: a WebSocket to a client elsewhere, or channels to one in this process.
@@ -113,7 +136,11 @@ pub(super) fn attach(engine: Arc<Engine>, cursor: Option<u64>) -> LocalSocket {
     let (frames, client_frames) = mpsc::channel(LOCAL_BUFFER);
     let (client_incoming, incoming) = mpsc::unbounded_channel();
     let wire = Channels { frames, incoming };
-    tokio::spawn(run(engine, wire, cursor, tokio_util::sync::CancellationToken::new()));
+    let asked = Asked {
+        cursor,
+        wants: |_| true,
+    };
+    tokio::spawn(run(engine, wire, asked, tokio_util::sync::CancellationToken::new()));
 
     LocalSocket {
         frames: client_frames,
@@ -124,6 +151,7 @@ pub(super) fn attach(engine: Arc<Engine>, cursor: Option<u64>) -> LocalSocket {
 struct Client<W> {
     wire: W,
     last: u64,
+    wants: fn(&Event) -> bool,
 }
 
 impl<W: Wire> Client<W> {
@@ -133,6 +161,9 @@ impl<W: Wire> Client<W> {
 
     async fn send_event(&mut self, envelope: Envelope) -> bool {
         self.last = envelope.seq;
+        if !(self.wants)(&envelope.event) {
+            return true;
+        }
         self.send(Frame::Event(Box::new(envelope))).await
     }
 
@@ -172,18 +203,19 @@ impl Drop for Opened {
     }
 }
 
-async fn run<W: Wire>(engine: Arc<Engine>, wire: W, cursor: Option<u64>, lease: tokio_util::sync::CancellationToken) {
+async fn run<W: Wire>(engine: Arc<Engine>, wire: W, asked: Asked, lease: tokio_util::sync::CancellationToken) {
     let opened = Opened {
         engine: engine.clone(),
         socket: SOCKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
     };
 
     // Hello first, then whatever the cursor missed.
-    let attached = engine.hub.attach(cursor);
+    let attached = engine.hub.attach(asked.cursor);
     let mut rx = attached.rx;
     let mut client = Client {
         wire,
-        last: cursor.unwrap_or(attached.seq),
+        last: asked.cursor.unwrap_or(attached.seq),
+        wants: asked.wants,
     };
     let hello = Control::Hello {
         version: crate::VERSION.into(),

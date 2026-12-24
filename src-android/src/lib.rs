@@ -9,7 +9,9 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 
 use drift_remote_client::computers::Computers;
-use drift_remote_client::{Host, pc, proxy};
+use drift_remote_client::{Host, Notice, pc, proxy};
+use drift_types::remote::Look;
+use native::Said;
 use rust_embed::RustEmbed;
 use tauri::Manager;
 use tauri::window::Color;
@@ -29,6 +31,33 @@ impl Host for Phone {
     fn device_name(&self) -> String {
         self.0.device_name()
     }
+
+    // Android answers on its main thread, which must not hold up the one that watches.
+    fn notify(&self, notice: Notice) {
+        let native = self.0.clone();
+        tauri::async_runtime::spawn_blocking(move || native.notify(&notice));
+    }
+
+    fn withdraw(&self, tag: &str) {
+        let (native, tag) = (self.0.clone(), tag.to_string());
+        tauri::async_runtime::spawn_blocking(move || native.withdraw(&tag));
+    }
+
+    fn stay(&self, label: Option<&str>) -> bool {
+        self.0.stay(label)
+    }
+
+    fn locks(&self) -> Option<bool> {
+        self.0.locks()
+    }
+
+    fn set_lock(&self, on: bool) {
+        self.0.set_lock(on);
+    }
+
+    fn dress(&self, look: &Look) {
+        self.0.dress(look);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -44,7 +73,8 @@ pub fn run() {
 fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data = app.path().app_data_dir()?;
     let computers = Computers::load(data.join("computers.json"));
-    let phone = Arc::new(Phone(app.state::<Arc<native::Native>>().inner().clone()));
+    let native = app.state::<Arc<native::Native>>().inner().clone();
+    let phone = Arc::new(Phone(native.clone()));
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
@@ -52,6 +82,8 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let proxy = proxy::Shared::new(computers, phone, secret, port, data.join("ui-storage.json"));
     let url = proxy.entry().parse()?;
+    let told = proxy.clone();
+    std::thread::spawn(move || native.listen(move |said| hear(&told, said)));
     tauri::async_runtime::spawn(async move {
         if let Ok(listener) = tokio::net::TcpListener::from_std(listener) {
             proxy::serve(listener, proxy).await;
@@ -63,6 +95,24 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .background_color(Color(24, 24, 24, 255))
         .build()?;
     Ok(())
+}
+
+fn hear(proxy: &proxy::Proxy, said: Said) {
+    // The watch runs on Tauri's runtime, which the phone's own threads are not on.
+    let _runtime = tauri::async_runtime::handle().inner().enter();
+    match said {
+        Said::Hidden => proxy.hidden(),
+        Said::Shown => proxy.shown(),
+        Said::Handed(handed) => proxy.hand(handed),
+        Said::Answered { tag, allow } => {
+            let proxy = proxy.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = proxy.reply(&tag, allow).await {
+                    eprintln!("drift: a permission was not answered: {error}");
+                }
+            });
+        }
+    }
 }
 
 fn secret() -> [u8; 32] {

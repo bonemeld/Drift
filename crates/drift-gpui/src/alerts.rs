@@ -1,123 +1,22 @@
 //! Alerts: a sound, and a system notification while the window is not in front, when a conversation finishes,
 //! fails, or waits on the user.
 
-use std::collections::HashMap;
-
-use drift_types::event::{Event, SessionStatus};
-use drift_types::session::{Message, MessageStatus, Role};
-use gpui_kit::{Context, SystemNotification, Task, Window};
+pub use drift_types::alert::Kind;
+use drift_types::alert::{self, Raised};
+use drift_types::event::Event;
+use drift_types::permission::Reply;
+use gpui_kit::{Context, SystemNotification, SystemNotificationAction, Task, Window};
 
 use crate::app::Shell;
-use crate::i18n::{t, t_with};
+use crate::i18n::{find, t};
 use crate::prefs::Alert;
 use crate::sound;
 
-/// What an alert is about; each has its own switch and sound.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Agent,
-    Permissions,
-    Errors,
-}
-
-impl Kind {
-    pub const ALL: [Self; 3] = [Self::Agent, Self::Permissions, Self::Errors];
-
-    /// Its part of the settings' keys.
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Agent => "agent",
-            Self::Permissions => "permissions",
-            Self::Errors => "errors",
-        }
-    }
-}
-
-/// How a turn's last reply ended, when not well.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Ending {
-    /// The user stopped it, so there is nothing to tell them.
-    Stopped,
-    Failed(String),
-}
-
 #[derive(Default)]
 pub struct Alerts {
-    endings: HashMap<String, Ending>,
+    follows: alert::Alerts,
     /// The sound playing now; the next one cuts it off.
     playing: Option<Task<()>>,
-}
-
-/// Something to tell the user about a conversation.
-#[derive(Debug, PartialEq, Eq)]
-struct Raised {
-    kind: Kind,
-    session: String,
-    title: &'static str,
-    /// What to say under the title; the conversation's own title when `None`.
-    body: Option<String>,
-}
-
-impl Alerts {
-    fn note(&mut self, message: &Message) {
-        if message.role != Role::Assistant {
-            return;
-        }
-        let ending = match message.status {
-            MessageStatus::Streaming | MessageStatus::Done => None,
-            MessageStatus::Aborted => Some(Ending::Stopped),
-            MessageStatus::Error | MessageStatus::Paused => {
-                Some(Ending::Failed(message.error.clone().unwrap_or_default()))
-            }
-        };
-        match ending {
-            Some(ending) => self.endings.insert(message.session_id.clone(), ending),
-            None => self.endings.remove(&message.session_id),
-        };
-    }
-
-    /// What `event` gives the user to hear about; `running` says whether its conversation ran until now.
-    fn raise(&mut self, event: &Event, running: bool) -> Option<Raised> {
-        match event {
-            Event::MessageCreated { message } | Event::MessageUpdated { message } => {
-                self.note(message);
-                None
-            }
-            Event::SessionDeleted { session_id } => {
-                self.endings.remove(session_id);
-                None
-            }
-            Event::SessionStatusChanged {
-                session_id,
-                status: SessionStatus::Idle,
-            } if running => {
-                let (kind, title, body) = match self.endings.remove(session_id) {
-                    Some(Ending::Stopped) => return None,
-                    Some(Ending::Failed(why)) => (Kind::Errors, "notification.session.error.title", Some(why)),
-                    None => (Kind::Agent, "notification.session.responseReady.title", None),
-                };
-                Some(Raised {
-                    kind,
-                    session: session_id.clone(),
-                    title,
-                    body,
-                })
-            }
-            Event::PermissionAsked { request } => Some(Raised {
-                kind: Kind::Permissions,
-                session: request.session_id.clone(),
-                title: "notification.permission.title",
-                body: Some(request.ask.title.clone()),
-            }),
-            Event::QuestionAsked { request } => Some(Raised {
-                kind: Kind::Agent,
-                session: request.session_id.clone(),
-                title: "notification.question.title",
-                body: request.questions.first().map(|question| question.header.clone()),
-            }),
-            _ => None,
-        }
-    }
 }
 
 impl Shell {
@@ -125,46 +24,46 @@ impl Shell {
     pub fn answer_notifications(window: &Window, cx: &mut Context<Self>) {
         let (window, shell) = (window.window_handle(), cx.weak_entity());
         cx.on_system_notification_response(move |response, cx| {
+            if let Some((answer, request)) = response.action_id.as_deref().and_then(|id| id.split_once(' ')) {
+                let allow = answer == "allow";
+                shell
+                    .update(cx, |shell, cx| shell.answer_from_notification(request, allow, cx))
+                    .ok();
+                return;
+            }
             window
                 .update(cx, |_, window, cx| {
                     window.activate_window();
                     shell
-                        .update(cx, |shell, cx| shell.open(Some(response.tag.to_string()), window, cx))
+                        .update(cx, |shell, cx| {
+                            shell.uncover(cx);
+                            shell.open(Some(response.tag.to_string()), window, cx);
+                        })
                         .ok();
                 })
                 .ok();
         });
     }
 
+    /// Allows or denies a permission from its notification's own buttons.
+    fn answer_from_notification(&mut self, request: &str, allow: bool, cx: &mut Context<Self>) {
+        let reply = if allow { Reply::Once } else { Reply::Deny };
+        self.reply_permission(request.to_string(), reply, cx);
+    }
+
     /// Alerts the user to what `event` says; called before the event changes anything.
     pub fn alert_to(&mut self, event: &Event, cx: &mut Context<Self>) {
         let running =
             matches!(event, Event::SessionStatusChanged { session_id, .. } if self.running.contains(session_id));
-        let Some(raised) = self.alerts.raise(event, running) else {
+        let Some(raised) = self.alerts.follows.raise(event, running) else {
             return;
         };
         let session = self.session(&raised.session);
-        let ended = matches!(event, Event::SessionStatusChanged { .. });
-        // A subagent's end is its parent's to act on.
-        if ended && session.is_some_and(|session| session.parent_id.is_some()) {
+        if raised.ended && session.is_some_and(|session| session.parent_id.is_some()) {
             return;
         }
-        let thread = session
-            .map(|session| session.title.clone())
-            .filter(|title| !title.is_empty());
-        let body = match (raised.kind, raised.body.clone(), thread) {
-            (Kind::Errors, Some(error), Some(title)) => t_with(
-                "drift.notification.threadError",
-                &[("title", &title), ("error", &error)],
-            ),
-            (Kind::Permissions, Some(what), title) => {
-                let title = title.unwrap_or_else(|| t("drift.thread.untitled").into());
-                format!("{what} · {title}")
-            }
-            (_, Some(body), _) => body,
-            (_, None, Some(title)) => title,
-            (_, None, None) => t("drift.notification.threadFinished").into(),
-        };
+        let thread = session.map(|session| session.title.as_str());
+        let body = raised.says(thread, |key| find(key).unwrap_or_default().to_string());
         self.alert(&raised, body, cx);
     }
 
@@ -173,8 +72,10 @@ impl Shell {
         let raised = Raised {
             kind: Kind::Errors,
             session: session.to_string(),
-            title: "notification.session.error.title",
+            title: alert::FAILED,
             body: None,
+            ended: false,
+            request: None,
         };
         self.alert(&raised, error, cx);
     }
@@ -185,12 +86,24 @@ impl Shell {
             self.play_sound(&sound, cx);
         }
         if notify && cx.active_window().is_none() {
-            cx.show_system_notification(SystemNotification {
-                tag: raised.session.clone().into(),
-                title: t(raised.title).into(),
-                body: body.into(),
-                actions: Vec::new(),
+            let answers = [
+                ("allow", "drift.permissions.decision.allow"),
+                ("deny", "drift.permissions.decision.deny"),
+            ];
+            let request = raised.request.as_ref().filter(|_| raised.kind == Kind::Permissions);
+            let actions = request.into_iter().flat_map(|request| {
+                answers.map(|(answer, label)| SystemNotificationAction {
+                    id: format!("{answer} {request}").into(),
+                    label: t(label).into(),
+                })
             });
+            let notification = SystemNotification {
+                tag: raised.session.clone().into(),
+                title: find(raised.title).unwrap_or_default().into(),
+                body: body.into(),
+                actions: actions.collect(),
+            };
+            crate::host::notify(notification, cx);
         }
     }
 
@@ -209,60 +122,5 @@ impl Shell {
                 eprintln!("drift: sound not played: {error}");
             }
         }));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    fn reply(status: &str, error: Option<&str>) -> Event {
-        let message = json!({
-            "id": "m", "sessionId": "s", "role": "assistant", "status": status, "error": error, "cost": 0.0,
-            "createdAt": 0, "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
-        });
-        Event::MessageUpdated {
-            message: serde_json::from_value(message).expect("a message"),
-        }
-    }
-
-    fn idle() -> Event {
-        Event::SessionStatusChanged {
-            session_id: "s".into(),
-            status: SessionStatus::Idle,
-        }
-    }
-
-    fn after(events: &[Event]) -> Option<(Kind, Option<String>)> {
-        let mut alerts = Alerts::default();
-        for event in events {
-            assert_eq!(alerts.raise(event, true), None);
-        }
-        alerts.raise(&idle(), true).map(|raised| (raised.kind, raised.body))
-    }
-
-    #[test]
-    fn a_turn_says_how_it_ended() {
-        assert_eq!(after(&[reply("done", None)]), Some((Kind::Agent, None)));
-        assert_eq!(
-            after(&[reply("error", Some("overloaded"))]),
-            Some((Kind::Errors, Some("overloaded".into())))
-        );
-        assert_eq!(after(&[reply("aborted", None)]), None);
-    }
-
-    #[test]
-    fn a_retry_that_went_well_is_no_error() {
-        assert_eq!(
-            after(&[reply("error", Some("overloaded")), reply("done", None)]),
-            Some((Kind::Agent, None))
-        );
-    }
-
-    #[test]
-    fn a_conversation_that_was_not_running_ends_nothing() {
-        assert_eq!(Alerts::default().raise(&idle(), false), None);
     }
 }

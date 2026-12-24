@@ -9,8 +9,8 @@ own switch (`docs/remote.md`), for a device without the app.
 
 - **Platform.** Android 8 (API 26) and up. Name "Drift", package `dev.drift.remote`, the desktop's
   icon. iOS is out until there is a Mac to build it on.
-- **Shape.** A Tauri app in `src-android/` that bundles Drift's own SolidJS UI and none of the
-  engine. Every request to a PC goes through Rust, which pins that PC's Remote Access certificate
+- **Shape.** A Tauri app in `src-android/` that bundles Drift's own GPUI window, built for the
+  browser (`docs/gpui-prototype.md`), and none of the engine. Every request to a PC goes through Rust, which pins that PC's Remote Access certificate
   authority, so the WebView never makes a TLS connection and can never show a warning.
 - **Shared code.** `crates/drift-pairing` holds what the PC and the app must agree on: discovery,
   the matching code and the remote API version. It has no engine in it.
@@ -27,12 +27,12 @@ own switch (`docs/remote.md`), for a device without the app.
   authority the QR code carried.
 - **Versions.** The PC reports a remote API version; the app refuses a different major version and
   says which side to update. The PC and the app are released together.
-- **Security on the phone.** The device token is kept with the Android Keystore. Opening the app
-  after 5 minutes in the background asks for the fingerprint, face or PIN (on by default).
+- **Security on the phone.** The device token is kept in the app's private storage, not yet in the
+  Android Keystore. Opening the app after 5 minutes in the background asks for the fingerprint, face
+  or PIN (on by default).
 - **Unreachable PC.** The last conversations stay readable under a reconnecting banner; nothing can
   be sent and nothing is queued.
-- **Layout.** The existing responsive UI, fixed for the Android back gesture, safe areas, the
-  keyboard over the composer, and a PC switcher.
+- **Layout.** The desktop's own views, one screen at a time (`crates/drift-gpui/src/phone.rs`).
 - **Phone extras.** Dictation (recorded on the phone, transcribed by the PC's local model), a share
   target into a chosen conversation, camera and gallery attachments, cues when a turn ends or asks
   something, and Wake-on-LAN on the same network.
@@ -68,8 +68,8 @@ MAC the PC reports. The protocol is in `docs/remote.md`.
 ```text
 WebView  --http-->  proxy on 127.0.0.1:<random>  --https, PC's authority pinned-->  PC gateway :41718
                                                   \--https, tunnel key pinned-->  OpenTunnel  -->  PC gateway
-         /app, /app/computers, /assets/*   served from the bundled Vite build
-         /app/api/*                        the app's own: PCs, nearby, asking, choosing, forgetting
+         /app, /app/computers, /assets/*   the bundled page
+         /app/api/*                        the app's own: PCs, linking, storage, and the phone's duties
          /engine/*, /api/*, /auth/me|logout  passed to the chosen PC with this phone's session
 ```
 
@@ -80,27 +80,16 @@ WebView  --http-->  proxy on 127.0.0.1:<random>  --https, PC's authority pinned-
   `SameSite=Strict` cookie. Every other request needs that cookie and the exact `Host`, so other
   apps on the phone and web pages that resolve a name to 127.0.0.1 cannot use the proxy. Loopback
   is a secure context, so the microphone and clipboard work without TLS.
-- The UI is the companion: `src/runtime.ts` treats `/app` as a remote runtime whose engine is at
-  `/engine` on the same origin, so the WebView needs nothing the browser companion does not. A
-  signed-out device goes to `/app/computers` instead of the companion's sign-in page, and the
-  device settings offer **Switch computer**.
-- The page's saved values (settings, folded workspaces, prompt history) live in `ui-storage.json` in the app's
-  private storage. The WebView keeps `localStorage` per origin, and the proxy's port, part of that
-  origin, changes every launch, so on its own every launch started from defaults. `/app` is served
-  with `/app/api/storage.js` first in `<head>`, which puts the saved values back before any script
-  reads them, and `src/app-storage.ts` sends the whole set to `PUT /app/api/storage` after each
-  burst of changes and when the app is left, numbered per page so a slow earlier snapshot never
-  replaces a later one, and once a reloaded page has written, the page it replaced is refused. A set
-  past the 64 KB a request may carry while the page closes goes as its changes since the last
-  snapshot the app kept (`base`), refused with 409 unless that is still the one kept. Both need the
-  launch cookie, like every route. The page keeps its own copy of the set, updated by each write it
-  makes and by `storage` events from other pages, so a send never reads every value back out of
-  `localStorage`, and a set whose raw text is already past the limit is never encoded just to size it.
+- `/app` is Drift's window and `/app/computers` the page that finds, links and forgets PCs
+  (`src/computers.rs`, `src/web/computers.rs`); both are the one WebAssembly page, which reads its
+  path. A signed-out device goes to `/app/computers`, and Remote Access in the settings offers
+  **Switch computer**.
+- The page's preferences live in `ui-storage.json` in the app's private storage. The WebView keeps
+  `localStorage` per origin, and the proxy's port, part of that origin, changes every launch, so
+  `/app` is served with `/app/api/storage.js` first in `<head>`, which puts the saved values back
+  before the page reads them, and the page sends its changes to `PUT /app/api/storage`.
 - The manifest declares `RECORD_AUDIO`: the WebView's microphone prompt is only granted for a
   permission the app itself has, so dictation could not start without it.
-- `/app/computers` is `app.html`, a second Vite entry (`src/app/`): linked PCs (open, forget), each
-  marked when it can be reached from anywhere, then the PCs nearby and an address field. On a
-  desktop it lists **This PC** first.
 - Each request to a PC goes through `tls::client`, which trusts one thing. On a network that is the
   authority met when the PC was linked, and the leaf must be issued by it for the address connected to. Through
   the tunnel it is a certificate that chains to Mozilla's roots (`webpki-root-certs`), is valid for
@@ -114,36 +103,33 @@ WebView  --http-->  proxy on 127.0.0.1:<random>  --https, PC's authority pinned-
   answers, or the PC signed the phone out, the computers page says why, and tells a PC without a
   tunnel how to reach it from anywhere. A request that cannot reach the PC drops the connection, and
   the next one looks for the PC again, so a page left open while the phone slept or moved from
-  Wi-Fi to mobile data recovers by itself, through the tunnel. Moving the token into the Android
-  Keystore comes with the biometric lock (phase 3).
-- `MainActivity.kt` draws edge to edge with light bar icons over drift-dark's background, and pads
-  the WebView by the status bar, navigation bar, cutout and keyboard insets, so the page, its
-  drawers and dialogs, and the composer while typing all sit in the space left; `env(safe-area-*)`
-  is then 0 inside the page.
-- Below 720 CSS pixels, or on touch screens at most 500 pixels tall, settings use a full-screen labeled section list with Back navigation and
-  search. The desktop keeps its sidebar and dialog. Every row follows one rule: a switch stays beside
-  its text, any other control (field, picker, slider, segmented choice, buttons) takes the full line
-  below it. Touch controls have 44-pixel targets with their content centred, and hover-only buttons
-  are always shown.
-- The phone composer keeps its pickers and buttons on one row under the text, as on the desktop, with
-  36-pixel buttons, and dock cards tuck under it. Pickers open as dismissible sheets without
-  opening the keyboard. Touch Enter inserts a newline; Send or Ctrl+Enter submits. Textarea height
-  follows the available viewport, and approval cards scroll above it instead of hiding Send.
-- A reply's footer stays on one line on a phone: the model name truncates before Copy or Fork can wrap.
-- The drawer follows horizontal drags from anywhere, thread and workspace rows included, except from
-  fields, sliders, dialogs, menus or horizontally scrollable content; a thumb's curved swipe still
-  counts, and the row a swipe ends on is not opened. Its first 24 pixels are left to Android Back.
-  Multiple fingers cancel a drawer drag. Threads expose a visible menu, shown as a bottom sheet, rather
-  than requiring hover or long-press.
-- Dialogs and picker sheets consume Android Back before the conversation route changes. File
-  previews fill the phone screen, image controls wrap, transcript search fits the header, and
-  notices stay above the composer. In the review panel a line's number is its comment target on
-  touch, instead of a "+" over every line. Settings wrap text at word boundaries (only a word
-  longer than its line, such as a path, breaks inside), tab labels never wrap, and an installed
-  plugin's actions sit under its name. These layout changes do not apply to the desktop breakpoint.
-- The computers page scrolls with the keyboard open, shows loading and retry states, and confirms
-  Forget before unlinking a PC.
-- `DriftPlugin.kt` is the only other Kotlin: the phone's name for the PC's device list. Cleartext is allowed only to 127.0.0.1 (`network_security_config.xml`).
+  Wi-Fi to mobile data recovers by itself, through the tunnel.
+
+## What the phone gives the page
+
+The page and the phone's own side meet in `/app/api` (`drift-remote-client/src/proxy/api.rs`), and `src-android/src/native.rs`
+passes both ways between it and the Kotlin in `gen/android/app/src/main/java/dev/drift/remote/`.
+
+- **Edges.** `MainActivity.kt` draws edge to edge and pads the WebView by the bars, a cutout and the
+  keyboard. The page says what colour is at its own edge whenever that changes (`/look`), and
+  `Look.kt` paints the bars in it and keeps it, so the next start opens in the right colour.
+- **Back.** The activity asks the page (`window.driftBack`), which closes the last thing opened over
+  the list of conversations, a menu included. With nothing left to close the app goes to the back.
+- **The keyboard.** It stays down until something is typed into: at the start, on return to the app,
+  and after a menu closes. Once the user puts it away, the box typed into lets go of the focus.
+- **Notifications.** Off until **Notify me when Drift is in the background** is turned on, which also
+  turns on every kind when none was. While the app is out of sight `proxy/watch.rs` holds the PC's
+  event socket, asking for only the events an alert can come from (`/events?alerts=true`), and
+  `Watching.kt` keeps the app alive as a foreground service. What is worth telling is decided by the
+  desktop's own rules (`drift-types/src/alert.rs`), in words the page hands over, as only it has the
+  translations. A permission's notification has **Allow** and **Deny**; one answered elsewhere goes
+  away; tapping one opens its conversation. The watch reconnects by itself, waiting longer after each
+  failure, up to five minutes.
+- **Sharing.** Text and files another app shares wait over the list of conversations until one is
+  chosen (`Handed.kt`, `src/shared.rs`), up to 32 MB together.
+- **The lock.** After five minutes away `Lock.kt` covers the window and hides the page until the user
+  shows a fingerprint, a face or the PIN. It is on wherever the phone has one of them, with a switch
+  under Remote Access, and keeps the app out of the recent apps' previews.
 
 ## Building
 
@@ -157,7 +143,7 @@ bunx tauri android build --debug --apk --target aarch64
 adb install -r gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
 
-The build runs `bun run build` first; the proxy embeds `dist/` in debug builds too.
+The build runs `bun scripts/web-app.ts` first and embeds its result, `crates/drift-gpui/web/dist`.
 
 `bun run phone` installs that APK on a phone over USB or wireless debugging, opens it and exits (`--build`
 builds it first; `--replace` uninstalls an app signed with another key first, which loses its data).

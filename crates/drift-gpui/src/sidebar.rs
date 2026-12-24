@@ -79,6 +79,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
                 ),
         )
+        .children(shell.render_shared(cx))
         .children(crate::search::field(shell, cx))
         .child(
             div()

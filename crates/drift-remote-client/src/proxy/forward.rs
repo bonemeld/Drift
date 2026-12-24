@@ -23,7 +23,7 @@ const HOP: [&str; 8] = [
 ];
 /// What the WebView sends that is this proxy's, not the PC's: the PC gets the device's session instead.
 const LOCAL: [&str; 5] = ["host", "cookie", "origin", "authorization", "content-length"];
-const UNREACHABLE: &str = "the computer could not be reached";
+pub(super) const UNREACHABLE: &str = "the computer could not be reached";
 
 pub(super) async fn forward(State(proxy): State<Proxy>, request: Request) -> Response {
     let route = match proxy.destination().await {
@@ -71,7 +71,7 @@ fn forget(proxy: &Proxy, id: &str) {
 }
 
 /// Clears the route a failed request went by, unless another computer or address was chosen meanwhile.
-fn drop_route(proxy: &Proxy, used: &Route) {
+pub(super) fn drop_route(proxy: &Proxy, used: &Route) {
     proxy
         .route
         .lock()

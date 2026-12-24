@@ -5,21 +5,24 @@ pub mod computers;
 pub mod editor;
 pub mod files;
 pub mod microphone;
+mod phone;
 pub mod sound;
 pub mod transport;
 
 use std::borrow::Cow;
 use std::cell::Cell;
 
-use gpui_kit::{AnyElement, App, Context, Rgba, Window, WindowOptions};
+use drift_types::remote::Device;
+use gpui_kit::{AnyElement, App, Context, Hsla, Rgba, Window, WindowOptions};
 use tokio::sync::mpsc::unbounded_channel;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 
 use crate::app::Shell;
-use crate::design::color;
 use crate::engine::Client;
 use crate::prefs::Prefs;
+
+pub use phone::{lock_row, notice_rows, notify};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -40,6 +43,8 @@ const FONTS: [&[u8]; 8] = [
 pub struct Host {
     /// Whoever serves the page keeps it up to date.
     pub installed: bool,
+    /// What the phone app does of its own, once it said.
+    pub device: Option<Device>,
 }
 
 pub struct Started;
@@ -91,13 +96,16 @@ impl Started {
     }
 
     pub fn host(&self, _: &mut Context<Shell>) -> Host {
-        Host { installed: false }
+        Host {
+            installed: false,
+            device: None,
+        }
     }
 
-    pub fn follow(self, _: &crate::Args, _: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+    pub fn follow(self, _: &crate::Args, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         hear_back(window, cx);
-        restyled(cx);
         quiet(window);
+        phone::follow(shell, window, cx);
     }
 }
 
@@ -113,7 +121,10 @@ impl Shell {
 }
 
 thread_local! {
+    static SURROUND: Cell<Option<Hsla>> = const { Cell::new(None) };
     static WAY_BACK: Cell<WayBack> = const { Cell::new(WayBack::None) };
+    /// Whether there is something to go back from, for the phone app, which asks.
+    static DEEP: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The page's history has one entry of Drift's own while there is something to go back from, which the browser's
@@ -127,6 +138,10 @@ enum WayBack {
 }
 
 pub fn follow_back(deep: bool, _: &Window, _: &App) {
+    DEEP.set(deep);
+    if transport::in_app() {
+        return;
+    }
     let Some(history) = web_sys::window().and_then(|window| window.history().ok()) else {
         return;
     };
@@ -140,21 +155,32 @@ pub fn follow_back(deep: bool, _: &Window, _: &App) {
 /// Goes back in the window each time the device does.
 fn hear_back(window: &Window, cx: &Context<Shell>) {
     let (said, mut heard) = unbounded_channel();
-    let listen = Closure::<dyn FnMut()>::new(move || {
-        said.send(()).ok();
-    });
-    if let Some(page) = web_sys::window() {
-        page.add_event_listener_with_callback("popstate", listen.as_ref().unchecked_ref())
+    // The page keeps either for as long as it is open.
+    if transport::in_app() {
+        let asked = Closure::<dyn FnMut() -> bool>::new(move || {
+            let deep = DEEP.get();
+            if deep {
+                said.send(()).ok();
+            }
+            deep
+        });
+        js_sys::Reflect::set(&js_sys::global(), &"driftBack".into(), &asked.into_js_value()).ok();
+    } else if let Some(page) = web_sys::window() {
+        let popped = Closure::<dyn FnMut()>::new(move || {
+            if WAY_BACK.replace(WayBack::None) == WayBack::Kept {
+                said.send(()).ok();
+            }
+        });
+        page.add_event_listener_with_callback("popstate", popped.into_js_value().unchecked_ref())
             .ok();
     }
-    // The page keeps it for as long as it is open.
-    listen.into_js_value();
     cx.spawn_in(window, async move |this, cx| {
         while heard.recv().await.is_some() {
-            if WAY_BACK.replace(WayBack::None) == WayBack::Kept {
-                this.update_in(cx, |shell, window, cx| shell.back(window, cx)).ok();
-            }
-            this.update(cx, |_, cx| cx.notify()).ok();
+            this.update_in(cx, |shell, window, cx| {
+                shell.back(window, cx);
+                cx.notify();
+            })
+            .ok();
         }
     })
     .detach();
@@ -167,14 +193,20 @@ fn quiet(window: &Window) {
     }
 }
 
-/// Colours what the browser draws around the page as the theme is.
-pub fn restyled(_: &App) {
-    let tone = Rgba::from(color::bg());
+pub fn restyled(_: &App) {}
+
+/// Colours what is drawn around the page as its own edge is.
+pub fn surround(tone: Hsla) {
+    if SURROUND.replace(Some(tone)) == Some(tone) {
+        return;
+    }
+    let tone = Rgba::from(tone);
     let part = |part: f32| (part * 255.).round() as u8;
     let shade = format!("#{:02x}{:02x}{:02x}", part(tone.r), part(tone.g), part(tone.b));
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };
+    phone::dress(&shade, tone.r + tone.g + tone.b > 1.5);
     if let Some(body) = document.body() {
         body.style().set_property("background", &shade).ok();
     }

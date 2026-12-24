@@ -254,6 +254,11 @@ composer, and nothing else.
   forgets a linked one, finds those nearby, and asks one by its address with the code both screens show. The page is
   one `index.html` whose script and module are named by their contents, the module kept only brotli-packed; the
   phone's proxy and the gateway send it packed.
+- Runs in a browser with its sounds, read aloud and dictation from the browser's own microphone (`src/web/sound.rs`),
+  and in the phone app with the phone's own duties (`src/web/phone.rs`, `docs/android.md`): Back, bars in the page's
+  colour, notifications while out of sight with Allow and Deny, things shared from other apps, and a lock. What is
+  worth telling the user is decided in one place, `drift-types/src/alert.rs`, for the window and the phone alike. A
+  browser's own notifications work once allowed under Notifications.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

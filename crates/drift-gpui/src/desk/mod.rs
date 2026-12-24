@@ -19,7 +19,10 @@ pub use remote::Remote;
 pub use update::{Offer, VERSION};
 
 use drift_remote::Signal;
-use gpui_kit::{AnyWindowHandle, App, Bounds, Context, TitlebarOptions, Window, WindowBounds, WindowOptions, size};
+use gpui_kit::{
+    AnyElement, AnyWindowHandle, App, Bounds, Context, SystemNotification, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, size,
+};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::app::Shell;
@@ -206,7 +209,26 @@ fn come_forward(mut again: UnboundedReceiver<()>, window: AnyWindowHandle, cx: &
 /// Follows the device's own way back, which a desktop has none of.
 pub fn follow_back(_: bool, _: &Window, _: &App) {}
 
+/// Tells the user through the system.
+pub fn notify(notification: SystemNotification, cx: &Context<Shell>) {
+    cx.show_system_notification(notification);
+}
+
+/// The system tells the user of anything without being asked first.
+pub fn notice_rows(_: &Shell, _: &mut Context<Shell>) -> Vec<AnyElement> {
+    Vec::new()
+}
+
+impl Shell {
+    /// What the user wants to hear of changed, which only the window itself has to know.
+    #[expect(clippy::unused_self, reason = "a phone tells its app")]
+    pub fn alerts_changed(&mut self, _: &mut Context<Self>) {}
+}
+
 /// Called when the look changed, for what the host draws outside the window.
 pub fn restyled(cx: &App) {
     taskbar::paint(cx);
 }
+
+/// Nothing is drawn around a window of its own.
+pub fn surround(_: gpui_kit::Hsla) {}

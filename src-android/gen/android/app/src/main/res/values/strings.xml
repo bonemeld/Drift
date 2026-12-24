@@ -1,4 +1,9 @@
 <resources>
     <string name="app_name">"Drift"</string>
     <string name="main_activity_title">"Drift"</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_drift">Unlock Drift</string>
+    <string name="channel_watching">Watching your computer</string>
+    <string name="channel_alerts">Conversations</string>
+    <string name="not_shared">A file was too large to share or could not be read</string>
 </resources>

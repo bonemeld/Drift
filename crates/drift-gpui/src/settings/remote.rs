@@ -132,7 +132,7 @@ impl Shell {
     }
 }
 
-pub fn render(settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(_: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let page = div().flex().flex_col().gap(px(24.));
     let Some(now) = &settings.remote.now else {
         return page.child(panel::plain(t("common.loading"))).into_any_element();

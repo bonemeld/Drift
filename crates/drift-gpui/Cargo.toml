@@ -102,6 +102,9 @@ web-sys = { version = "0.3", features = [
     "MessageEvent",
     "MessagePort",
     "Navigator",
+    "Notification",
+    "NotificationOptions",
+    "NotificationPermission",
     "RequestInit",
     "Response",
     "SpeechSynthesis",
@@ -112,6 +115,7 @@ web-sys = { version = "0.3", features = [
     "Url",
     "WebSocket",
     "Window",
+    "console",
 ] }
 
 [target.'cfg(windows)'.dependencies]

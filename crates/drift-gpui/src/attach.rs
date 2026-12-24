@@ -7,8 +7,8 @@ use std::sync::Arc;
 use base64::Engine as _;
 use drift_types::session::Part;
 use gpui_kit::{
-    AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Task, Window, div, img, svg,
+    AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task, Window, div, img, svg,
 };
 
 use crate::app::Shell;
@@ -137,7 +137,7 @@ impl Shell {
     }
 
     /// Stages each file that can go with the prompt; one that cannot is said.
-    fn attach(&mut self, read: Task<Vec<File>>, cx: &mut Context<Self>) {
+    pub fn attach(&mut self, read: Task<Vec<File>>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let files = read.await;
             let Ok(first) = this.update(cx, |this, _| {
@@ -248,7 +248,12 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                     .id(SharedString::from(format!("staged-{id}")))
                     .cursor_pointer()
                     .on_click(cx.listener(move |shell, _, window, cx| shell.open_lightbox(shown.clone(), window, cx)))
-                    .child(img(image.clone()).size(px(28.)).rounded(corner_px(4.)))
+                    .child(
+                        img(image.clone())
+                            .size(px(28.))
+                            .rounded(corner_px(4.))
+                            .object_fit(ObjectFit::Cover),
+                    )
                     .into_any_element()
             }
             None => svg()

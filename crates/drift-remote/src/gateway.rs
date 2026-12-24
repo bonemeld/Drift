@@ -137,7 +137,9 @@ fn secure(mut response: Response) -> Response {
         HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(), geolocation=()"),
     );
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
 
     response
 }
@@ -170,6 +172,11 @@ async fn static_asset(State(access): State<Arc<RemoteAccess>>, uri: Uri) -> Resp
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(mime.as_ref()).unwrap());
     if packed {
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("br"));
+    }
+    // Named by what is in them, so one never changes.
+    if path.starts_with("assets/") {
+        let kept = HeaderValue::from_static("private, max-age=31536000, immutable");
+        headers.insert(header::CACHE_CONTROL, kept);
     }
 
     response

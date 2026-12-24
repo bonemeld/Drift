@@ -7,47 +7,16 @@ use gpui_kit::{
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tokio::sync::oneshot;
-use wasm_bindgen_futures::spawn_local;
 
-use super::transport::{fetch, go, said};
+use super::transport::{call, go};
 use crate::computers::{Chosen, Computers};
 use crate::design::{color, px, text_px, type_};
 use crate::engine::{Method, Pending};
 use crate::i18n::t;
 
-#[derive(Deserialize)]
-struct Refused {
-    error: String,
-}
-
 #[derive(Serialize)]
 struct Id {
     id: String,
-}
-
-fn call<T: DeserializeOwned + Send + 'static>(
-    method: Method,
-    path: &'static str,
-    body: Option<Vec<u8>>,
-) -> Pending<Result<T, String>> {
-    let (done, answered) = oneshot::channel();
-    spawn_local(async move {
-        let answer = fetch(&method, &format!("/app/api{path}"), body.as_deref()).await;
-        done.send(
-            answer
-                .map_err(|error| said(&error))
-                .and_then(|answer| match (200..300).contains(&answer.status) {
-                    true => serde_json::from_slice(&answer.body).map_err(|error| error.to_string()),
-                    false => Err(serde_json::from_slice::<Refused>(&answer.body).map_or_else(
-                        |_| format!("the app answered {}", answer.status),
-                        |refused| refused.error,
-                    )),
-                }),
-        )
-        .ok();
-    });
-    Box::pin(async move { answered.await.map_err(|error| error.to_string())? })
 }
 
 fn post<T: DeserializeOwned + Send + 'static>(path: &'static str, body: &impl Serialize) -> Pending<Result<T, String>> {
@@ -159,6 +128,6 @@ pub fn open(problem: Option<String>) {
             })
         })
         .expect("the window opens");
-        super::restyled(cx);
+        super::surround(crate::design::color::bg());
     });
 }

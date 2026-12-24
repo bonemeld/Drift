@@ -236,7 +236,7 @@ impl Attention {
 }
 
 impl Shell {
-    fn reply_permission(&mut self, request_id: String, reply: Reply, cx: &mut Context<Self>) {
+    pub fn reply_permission(&mut self, request_id: String, reply: Reply, cx: &mut Context<Self>) {
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             if let Err(error) = client.reply_permission(&request_id, reply).await {
@@ -961,13 +961,16 @@ fn question_body(
                 .flex_col()
                 .gap(px(8.))
                 .mt(px(12.))
-                .max_h(px(416.))
+                .max_h(shell.room.left(px(AROUND), px(96.), px(416.)))
                 .overflow_y_scroll()
                 .children(options)
                 .children(custom),
         )
         .into_any_element()
 }
+
+/// The height of everything on screen with a question's choices: the header, the composer and the card's own rows.
+const AROUND: f32 = 360.;
 
 /// Chooses `label`: the only choice of a question with one answer, one more or one fewer of a question with many.
 fn pick(draft: &mut Draft, label: &str, multiple: bool) {

@@ -24,7 +24,7 @@ mod providers;
 mod registry;
 #[cfg_attr(target_family = "wasm", path = "../web/access.rs")]
 mod remote;
-mod rows;
+pub mod rows;
 mod rules;
 mod search;
 mod shortcuts;
@@ -398,7 +398,7 @@ fn section(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Con
         Section::Prompts => prompts::render(shell, settings, window, cx),
         Section::Permissions => permissions::render(shell, settings, window, cx),
         Section::Storage => storage::render(settings, cx),
-        Section::Remote => remote::render(settings, window, cx),
+        Section::Remote => remote::render(shell, settings, window, cx),
         Section::About => about::render(shell, cx),
     }
 }

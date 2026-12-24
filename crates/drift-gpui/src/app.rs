@@ -85,6 +85,10 @@ pub struct Shell {
     pub client: Client,
     pub host: Host,
     pub workspaces: Vec<WorkspaceEntry>,
+    /// The workspaces were read, so having none means there are none.
+    pub loaded: bool,
+    /// What another app shared, until a conversation is chosen for it.
+    pub shared: Option<crate::shared::Shared>,
     /// Every provider with its models, as the catalog lists them now.
     pub providers: Vec<ProviderStatus>,
     /// The agents each workspace defines, read when it is first chosen.
@@ -173,6 +177,7 @@ pub struct Shell {
     pub reached: bool,
     /// A phone shows the list of conversations, not the open one.
     pub listing: bool,
+    pub room: crate::phone::Room,
     pub subscriptions: Vec<Subscription>,
 }
 
@@ -343,6 +348,8 @@ impl Shell {
             client,
             host,
             workspaces: Vec::new(),
+            loaded: false,
+            shared: None,
             providers: Vec::new(),
             agents: HashMap::new(),
             commands: HashMap::new(),
@@ -405,6 +412,7 @@ impl Shell {
             backdrop: None,
             reached: true,
             listing: true,
+            room: crate::phone::Room::default(),
             subscriptions,
         };
         shell.listen(cx);
@@ -530,6 +538,7 @@ impl Shell {
                 info,
             })
             .collect();
+        self.loaded = true;
         self.arrange();
         for parent in parents {
             self.read_work(parent, cx);
@@ -1127,6 +1136,9 @@ impl Shell {
             self.read_agents(cx);
         }
         self.refresh_pickers(cx);
+        if !self.listing {
+            self.put_shared(window, cx);
+        }
         cx.notify();
     }
 
@@ -1144,6 +1156,7 @@ impl Shell {
         self.selected_workspace = Some(workspace_id);
         self.open(None, window, cx);
         self.listing = false;
+        self.put_shared(window, cx);
         if changed {
             self.read_agents(cx);
         }
@@ -1529,6 +1542,7 @@ impl Shell {
 
     fn render_empty(&self) -> impl IntoElement {
         let (line, tagline) = match self.selected_workspace {
+            None if !self.loaded => ("", ""),
             Some(_) => (t("drift.chat.empty.quote2"), t("drift.chat.empty.promptHint")),
             None => (t("drift.chat.empty.noWorkspace"), t("drift.chat.empty.quote3")),
         };
@@ -1569,6 +1583,9 @@ impl Render for Shell {
         cx.defer_in(window, |shell, window, cx| {
             crate::host::follow_back(shell.deep(window, cx), window, cx);
         });
+        let behind = self.behind(slim);
+        crate::host::surround(behind);
+        self.follow_keyboard(window, cx);
         let edges = crate::phone::edges(window);
         let chat = div()
             .relative()
@@ -1619,7 +1636,7 @@ impl Render for Shell {
             .pl(edges.left)
             .font_family(type_::ui_font())
             .text_color(color::ink())
-            .bg(color::bg())
+            .bg(behind)
             .on_drag_move(cx.listener(|shell, _: &DragMoveEvent<ExternalPaths>, _, cx| {
                 if !shell.dropping {
                     shell.dropping = true;

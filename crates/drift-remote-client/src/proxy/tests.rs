@@ -14,7 +14,11 @@ use crate::tls::tests::Authority;
 const SECRET: &str = "launch-secret";
 
 /// A host whose bundled UI is a page and one packed file, and which names itself as the phone did.
-struct Bundle;
+#[derive(Default)]
+struct Bundle {
+    told: Mutex<Vec<crate::Notice>>,
+    taken_back: Mutex<Vec<String>>,
+}
 
 impl crate::Host for Bundle {
     fn asset(&self, path: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
@@ -28,17 +32,29 @@ impl crate::Host for Bundle {
     fn device_name(&self) -> String {
         "Android".into()
     }
+
+    fn notify(&self, notice: crate::Notice) {
+        self.told.lock().unwrap().push(notice);
+    }
+
+    fn withdraw(&self, tag: &str) {
+        self.taken_back.lock().unwrap().push(tag.into());
+    }
 }
 
 /// The proxy on a free port, with no PC linked, and a client that does not follow redirects.
 async fn proxy() -> (Proxy, SocketAddr, reqwest::Client) {
+    proxy_of(Arc::new(Bundle::default())).await
+}
+
+async fn proxy_of(bundle: Arc<Bundle>) -> (Proxy, SocketAddr, reqwest::Client) {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let path = crate::test_dir().join(format!("drift-proxy-{}.json", pc::hex(&rand_bytes())));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let proxy = Shared::new(
         Computers::load(path.clone()),
-        Arc::new(Bundle),
+        bundle,
         SECRET.into(),
         address.port(),
         path.with_extension("storage.json"),
@@ -433,7 +449,7 @@ async fn next_launch_restores(proxy: &Proxy) -> String {
     let address = listener.local_addr().unwrap();
     let proxy = Shared::new(
         Computers::load(crate::test_dir().join("unused.json")),
-        Arc::new(Bundle),
+        Arc::new(Bundle::default()),
         SECRET.into(),
         address.port(),
         proxy.storage.clone(),
@@ -462,7 +478,7 @@ struct Desk {
 
 impl crate::Host for Desk {
     fn asset(&self, path: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
-        Bundle.asset(path)
+        Bundle::default().asset(path)
     }
 
     fn device_name(&self) -> String {
@@ -836,4 +852,131 @@ async fn a_pc_moved_to_its_own_window_stays_chosen_when_this_pc_is_shown() {
         Some(id),
         "its window still shows it, and reloads on it"
     );
+}
+
+/// A stand-in PC whose event socket says `frames`, then waits; what is posted to it goes to `posted`.
+fn eventful(frames: Vec<serde_json::Value>, posted: tokio::sync::mpsc::UnboundedSender<String>) -> Router {
+    let events = get(move |ws: axum::extract::WebSocketUpgrade| async move {
+        ws.on_upgrade(move |mut socket| async move {
+            for frame in frames {
+                socket.send(frame.to_string().into()).await.unwrap();
+            }
+            std::future::pending::<()>().await;
+        })
+    });
+    let session = |axum::extract::Path(id): axum::extract::Path<String>| async move {
+        axum::Json(json!({
+            "id": id, "workspaceId": "w", "title": "Fix the build", "visibility": "sibling", "agent": "build",
+            "createdAt": 0, "updatedAt": 0,
+            "parentId": (id == "worker").then_some("s"),
+        }))
+    };
+    Router::new()
+        .route("/engine/events", events)
+        .route("/engine/sessions/{id}", get(session))
+        .route(
+            "/engine/permissions/{id}/reply",
+            axum::routing::post(move |body: String| async move {
+                posted.send(body).unwrap();
+                StatusCode::NO_CONTENT
+            }),
+        )
+}
+
+#[tokio::test]
+async fn out_of_sight_the_app_tells_of_what_was_asked_for_and_answers_it() {
+    use drift_types::alert::{Kind, WORDS};
+
+    let status = |seq: u64, id: &str, status: &str| json!({ "seq": seq, "type": "session.status", "sessionId": id, "status": status });
+    let asked = json!({ "seq": 5, "type": "permission.asked", "request": {
+        "id": "p1", "sessionId": "s", "messageId": "m", "callId": "c", "tool": "bash", "createdAt": 0,
+        "kind": "bash", "pattern": "cargo test", "title": "Run the tests",
+    }});
+    let replied =
+        json!({ "seq": 6, "type": "permission.replied", "requestId": "p1", "sessionId": "s", "decision": "allow" });
+    let frames = vec![
+        json!({ "type": "hello", "version": "3", "instance": "i", "seq": 1 }),
+        status(2, "worker", "idle"),
+        status(3, "s", "idle"),
+        status(4, "s", "idle"),
+        asked,
+        replied,
+    ];
+    let (posted, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let bundle = Arc::new(Bundle::default());
+    let (proxy, ..) = proxy_of(bundle.clone()).await;
+    let authority = Authority::new();
+    let address = authority.serve(eventful(frames, posted)).await;
+    *proxy.route.lock().unwrap() = Some(Route {
+        id: "pc".into(),
+        pc: Pc::new(Endpoint::Lan(address), Trust::Authority(authority.fingerprint())),
+        token: "phone-session".into(),
+    });
+
+    proxy.hidden();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(bundle.told.lock().unwrap().is_empty(), "it was not asked to watch");
+
+    let words = WORDS
+        .into_iter()
+        .chain([ALLOW, DENY])
+        .map(|key| (key.to_string(), format!("<{key}>")));
+    let watch = drift_types::remote::Watch {
+        on: true,
+        kinds: vec![Kind::Agent, Kind::Permissions],
+        words: words.collect(),
+    };
+    proxy.set_watch(watch.clone()).unwrap();
+    proxy.hidden();
+    for _ in 0..100 {
+        if !bundle.taken_back.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    let told = bundle.told.lock().unwrap().clone();
+    let told: Vec<_> = told
+        .iter()
+        .map(|notice| (notice.tag.as_str(), notice.body.as_str(), notice.answers.is_some()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("s", "Fix the build", false),
+            ("p1", "Run the tests \u{b7} Fix the build", true)
+        ]
+    );
+    assert_eq!(*bundle.taken_back.lock().unwrap(), ["p1"]);
+
+    proxy.reply("p1", true).await.unwrap();
+    assert_eq!(replies.recv().await.unwrap(), r#"{"reply":"once"}"#);
+    proxy.shown();
+    let again = Shared::new(
+        Computers::load(proxy.storage.with_extension("none")),
+        bundle,
+        SECRET.into(),
+        0,
+        proxy.storage.clone(),
+    );
+    assert_eq!(again.watching(), watch, "kept for the next launch");
+}
+
+#[tokio::test]
+async fn the_page_waits_for_what_the_phone_hands_the_app() {
+    let (proxy, address, client) = proxy().await;
+    let asked = client
+        .get(format!("http://{address}/app/api/handed"))
+        .header("cookie", signed_in())
+        .send();
+    let handing = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        proxy.hand(Handed {
+            session: Some("s".into()),
+            ..Handed::default()
+        });
+    };
+    let (answer, ()) = tokio::join!(asked, handing);
+    let handed: Handed = answer.unwrap().json().await.unwrap();
+    assert_eq!(handed.session.as_deref(), Some("s"));
 }

@@ -17,6 +17,8 @@ use crate::picker::Picker;
 
 /// Under this the window shows one thing at a time.
 const NARROW: f32 = 640.;
+/// The least a keyboard takes of the window's height.
+const KEYBOARD: Pixels = gpui_kit::px(120.);
 /// How much of the window a sheet leaves uncovered.
 const LEFT: f32 = 0.88;
 
@@ -27,6 +29,41 @@ pub fn measure(window: &Window) -> bool {
     narrow
 }
 
+/// How much of the window is seen, to tell when the phone's keyboard goes away: it covers the page in a browser, and
+/// shrinks it in the app.
+#[derive(Default)]
+pub struct Room {
+    width: Pixels,
+    height: Pixels,
+    tallest: Pixels,
+    typing: bool,
+}
+
+impl Room {
+    /// Whether the keyboard just went away.
+    fn regained(&mut self, window: &Window) -> bool {
+        self.seen(window.viewport_size().width, window.visual_viewport_bounds().bottom())
+    }
+
+    /// What is left once `rest` is on screen too, within `least` and `most`.
+    pub fn left(&self, rest: Pixels, least: Pixels, most: Pixels) -> Pixels {
+        (self.height - rest).clamp(least, most)
+    }
+
+    fn seen(&mut self, width: Pixels, height: Pixels) -> bool {
+        if width != self.width {
+            *self = Self {
+                width,
+                ..Self::default()
+            };
+        }
+        self.height = height;
+        self.tallest = self.tallest.max(height);
+        let typing = self.tallest - height > KEYBOARD;
+        std::mem::replace(&mut self.typing, typing) && !typing
+    }
+}
+
 /// How far in from each edge the window is seen: past the device's bars, its camera and its keyboard.
 pub fn edges(window: &Window) -> Edges<Pixels> {
     let mut edges = window.insets().effective();
@@ -35,12 +72,14 @@ pub fn edges(window: &Window) -> Edges<Pixels> {
     edges
 }
 
+/// Whether what has the keyboard is in a part named `context`.
+fn focus_in(window: &Window, context: &str) -> bool {
+    window.context_stack().iter().any(|part| part.contains(context))
+}
+
 /// Whether a menu has the keyboard, as each does while it is open.
 fn menu_open(window: &Window) -> bool {
-    window
-        .context_stack()
-        .iter()
-        .any(|context| context.contains("PopupMenu"))
+    focus_in(window, "PopupMenu")
 }
 
 /// A panel beside the conversation, or over it where there is no room beside.
@@ -105,6 +144,17 @@ fn thumb(id: &'static str, icon: &'static str) -> gpui_kit::Stateful<gpui_kit::D
 }
 
 impl Shell {
+    /// Lets go of the box typed into once the user puts the keyboard away, or closing a menu would bring it back.
+    pub fn follow_keyboard(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.room.regained(window) {
+            cx.defer_in(window, |_, window, cx| {
+                if focus_in(window, "Input") {
+                    window.blur(cx);
+                }
+            });
+        }
+    }
+
     /// Undoes the last thing opened over the list of conversations; false when only the list is left.
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match () {
@@ -130,6 +180,16 @@ impl Shell {
             _ => return false,
         }
         true
+    }
+
+    /// Closes whatever covers the conversation, for one opened from outside the window.
+    pub fn uncover(&mut self, cx: &mut Context<Self>) {
+        self.close_lightbox(cx);
+        self.close_preview(cx);
+        self.close_modal(cx);
+        if crate::design::slim() {
+            self.close_review(cx);
+        }
     }
 
     /// Whether going back would do anything.
@@ -251,8 +311,38 @@ impl Shell {
         open
     }
 
+    /// The window's own colour, seen behind a phone's bars: that of what fills it.
+    pub fn behind(&self, slim: bool) -> gpui_kit::Hsla {
+        match &self.modal.open {
+            Some(modal) if slim && Self::fills_window(modal) => color::overlay(),
+            _ if slim && self.listing => color::sidebar(),
+            _ => color::bg(),
+        }
+    }
+
     /// Settings fill a phone's window; any other dialog is a sheet.
     pub fn fills_window(modal: &Modal) -> bool {
         matches!(modal, Modal::Settings(_))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::px;
+
+    use super::Room;
+
+    #[test]
+    fn a_keyboard_going_away_is_told_once() {
+        let mut room = Room::default();
+        let told: Vec<bool> = [800., 500., 800., 800., 760., 800.]
+            .into_iter()
+            .map(|height| room.seen(px(360.), px(height)))
+            .collect();
+
+        assert_eq!(told, [false, false, true, false, false, false]);
+        // Turned on its side.
+        assert!(!room.seen(px(800.), px(360.)));
+        assert!(!room.seen(px(360.), px(800.)));
     }
 }

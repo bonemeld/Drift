@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use drift_types::browser::{self, ViewInput};
 use js_sys::{ArrayBuffer, Uint8Array};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 use wasm_bindgen::closure::Closure;
@@ -281,3 +283,33 @@ pub fn save_storage() {
 
 static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+#[derive(Deserialize)]
+struct Refused {
+    error: String,
+}
+
+/// Asks the phone app itself, rather than the engine.
+pub fn call<T: DeserializeOwned + Send + 'static>(
+    method: Method,
+    path: &'static str,
+    body: Option<Vec<u8>>,
+) -> Pending<Result<T, String>> {
+    let (done, answered) = oneshot::channel();
+    spawn_local(async move {
+        let answer = fetch(&method, &format!("/app/api{path}"), body.as_deref()).await;
+        done.send(
+            answer
+                .map_err(|error| said(&error))
+                .and_then(|answer| match (200..300).contains(&answer.status) {
+                    true => serde_json::from_slice(&answer.body).map_err(|error| error.to_string()),
+                    false => Err(serde_json::from_slice::<Refused>(&answer.body).map_or_else(
+                        |_| format!("the app answered {}", answer.status),
+                        |refused| refused.error,
+                    )),
+                }),
+        )
+        .ok();
+    });
+    Box::pin(async move { answered.await.map_err(|error| error.to_string())? })
+}

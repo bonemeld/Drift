@@ -62,6 +62,7 @@ mod queue;
 mod review;
 mod search;
 mod settings;
+mod shared;
 mod sidebar;
 mod sidebar_keys;
 mod slash;

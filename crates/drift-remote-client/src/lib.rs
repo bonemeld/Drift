@@ -12,6 +12,21 @@ pub mod tls;
 use std::borrow::Cow;
 use std::net::Ipv4Addr;
 
+use drift_types::remote::Look;
+
+/// Something to tell the user while the app is out of sight.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Notice {
+    /// What it is taken back by, and replaced by when it comes again.
+    pub tag: String,
+    pub title: String,
+    pub body: String,
+    /// The conversation it opens.
+    pub session: String,
+    /// The words for allowing and denying, when `tag` is a permission waited for.
+    pub answers: Option<[String; 2]>,
+}
+
 /// What the app running the proxy provides: the UI it serves, how computers list this device, where to look for
 /// computers nearby, and its own Drift if it has one to go back to.
 pub trait Host: Send + Sync + 'static {
@@ -20,6 +35,28 @@ pub trait Host: Send + Sync + 'static {
 
     /// How a computer lists this device once linked. May block, so it is called off the async threads.
     fn device_name(&self) -> String;
+
+    /// Shows `notice` outside the app.
+    fn notify(&self, _: Notice) {}
+
+    /// Takes back the notice with this tag, as what it was about is over.
+    fn withdraw(&self, _: &str) {}
+
+    /// Keeps the app running out of sight from now on, saying `label` where the system wants it said, or stops.
+    /// False when its user would not have it.
+    fn stay(&self, _: Option<&str>) -> bool {
+        false
+    }
+
+    /// Whether the app asks who is there after a while away; none where there is nothing to ask for.
+    fn locks(&self) -> Option<bool> {
+        None
+    }
+
+    fn set_lock(&self, _: bool) {}
+
+    /// Colours what the system draws around the page.
+    fn dress(&self, _: &Look) {}
 
     /// The broadcast address of each network this device is on, besides the one the system broadcasts to.
     fn broadcasts(&self) -> Vec<Ipv4Addr> {
