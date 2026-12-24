@@ -330,10 +330,14 @@ struct CallTrace {
     images: Vec<String>,
 }
 
-/// A turn whose last steps repeated the same calls with the same results, this many times in a row,
-/// makes one last request with tools off before it stops.
+/// Why a turn makes one last request with tools off before it stops: its last steps repeated the same calls with the
+/// same results, this many times in a row, or it has none left.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct WrapUp(u32);
+enum WrapUp {
+    Repeated(u32),
+    /// The call that launched this worker allows it no more turns.
+    OutOfTurns,
+}
 
 /// Consecutive steps whose calls and results were all the same.
 /// Changing results are progress, and a deliberate wait gets the larger `polls` allowance.

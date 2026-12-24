@@ -291,6 +291,15 @@ fn user_block(part: &Part) -> Option<Block> {
             outcome,
             text,
             ..
+        } if outcome == super::tasks::MESSAGE => {
+            Some(Block::Text(super::tasks::message_text(task_id, description, text)))
+        }
+        Part::TaskResult {
+            task_id,
+            description,
+            outcome,
+            text,
+            ..
         } => Some(Block::Text(format!(
             "<task-result id=\"{task_id}\" description=\"{description}\" outcome=\"{outcome}\">\n{text}\n</task-result>"
         ))),

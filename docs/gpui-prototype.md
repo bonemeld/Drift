@@ -236,6 +236,9 @@ composer, and nothing else.
   citation such as `mod.rs:12` opens the one file the conversation touched that ends so; cards over the composer tuck
   behind it or stand apart; the taskbar icon is the logo in the accent, in the shade the taskbar's own colour needs.
 - Marks the words being found inside tools' output, commands and diffs, with a bar beside the call the cursor is in.
+- Subagents: a worker can start as a copy of the conversation (`fork`), in its own worktree (`worktree`), or with a
+  limited number of turns (`max_turns`). The model can list all its workers, stop them all, and a worker can write to
+  the conversation that launched it or to a sibling; such a message shows on the prompt as "Message from a subagent".
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -81,6 +81,8 @@ pub struct Workers {
     /// Messages each worker was sent that no turn of its own has read; absent once it can read no more.
     mail: Mutex<HashMap<String, Vec<String>>>,
     mail_came: tokio::sync::Notify,
+    /// How many turns each worker told to stop at a number of them has left, by its conversation.
+    turns: Mutex<HashMap<String, u32>>,
 }
 
 /// A worker's hold on its tags, given back when it is dropped.
@@ -178,6 +180,7 @@ impl Workers {
             busy_told: Mutex::default(),
             mail: Mutex::default(),
             mail_came: tokio::sync::Notify::new(),
+            turns: Mutex::default(),
         }
     }
 
@@ -675,8 +678,13 @@ impl Engine {
         if self.owed_workers(&task.session_id) {
             self.stop_workers(&mut self.workers.fence(), &task.session_id);
         }
+        let text = match self.settle_copy(&task.session_id).await {
+            Some(place) => format!("{text}\n\n{place}"),
+            None => text,
+        };
         self.end_task(&task.id, state, &text);
         self.workers.forget(&task.id);
+        self.workers.allow_turns(&task.session_id, None);
 
         outcome
     }
@@ -692,20 +700,27 @@ impl Engine {
         };
 
         match attempt {
-            Attempt::Replied(reply) => (TaskState::Replied, clip(&reply, RESULT_CHARS), "replied"),
+            Attempt::Replied(reply) => (
+                TaskState::Replied,
+                reports::plain(&clip(&reply, RESULT_CHARS)),
+                "replied",
+            ),
             Attempt::Incomplete(partial) => {
                 let text = format!(
                     "The subagent stopped at its output limit before finishing; this is not a complete answer. \
                      What it had written:\n\n{}",
-                    clip(&partial, RESULT_CHARS)
+                    reports::plain(&clip(&partial, RESULT_CHARS))
                 );
                 (TaskState::Failed, text, "incomplete")
             }
             Attempt::Limited(write_up) => {
+                let why = match self.workers.on_last_turn(session_id) {
+                    true => "used every turn it was given; continue it with its task_id if it should go on",
+                    false => "kept repeating the same calls with the same results",
+                };
                 let text = format!(
-                    "The subagent kept repeating the same calls with the same results; \
-                     this is its account of where it got to, not a complete answer:\n\n{}",
-                    clip(&write_up, RESULT_CHARS)
+                    "The subagent {why}; this is its account of where it got to, not a complete answer:\n\n{}",
+                    reports::plain(&clip(&write_up, RESULT_CHARS))
                 );
                 (TaskState::Failed, text, "incomplete")
             }
@@ -1044,9 +1059,14 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
     format!("{kept}\n\n(truncated)")
 }
 
+mod copies;
 mod edits;
 mod mail;
+mod reports;
+mod turns;
 pub use mail::Told;
+pub use reports::{MESSAGE, message_text};
+pub use turns::MAX_TURNS;
 mod waiting;
 pub use drift_types::task::{Mode, TaskRecord, TaskState, WorkerEdit};
 

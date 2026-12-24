@@ -15,6 +15,8 @@ const EDIT_CALLS: &str = "SELECT COALESCE(json_extract(json, '$.input.path'), js
      CASE WHEN json_extract(json, '$.metadata.fileChanges') IS NULL THEN json_extract(json, '$.metadata.diff') END
      FROM part WHERE session_id = ?1 AND json_extract(json, '$.type') = 'tool_call'
      AND json_extract(json, '$.name') IN ('edit', 'write', 'apply_patch') AND json_extract(json, '$.status') = 'done'
+     AND (SELECT message.created_at >= session.created_at FROM message JOIN session ON session.id = message.session_id
+          WHERE message.id = part.message_id)
      ORDER BY message_id, id";
 
 /// What a finished file-tool call says it changed, as stored: arrays stay JSON text.

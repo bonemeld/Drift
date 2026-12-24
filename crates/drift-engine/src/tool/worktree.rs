@@ -139,7 +139,12 @@ impl Tool for Create {
 
 impl Create {
     /// Runs `worktree.setup` in the new worktree in order, stopping at the first that fails.
-    async fn set_up(&self, context: &Context, workspace: &Workspace, directory: &Path) -> Result<String, ToolError> {
+    pub(super) async fn set_up(
+        &self,
+        context: &Context,
+        workspace: &Workspace,
+        directory: &Path,
+    ) -> Result<String, ToolError> {
         let root = crate::tool::canonical(Path::new(&workspace.path));
         let env = [("DRIFT_WORKSPACE", root.as_path()), ("DRIFT_WORKTREE", directory)];
         let mut text = String::new();

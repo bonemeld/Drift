@@ -1,10 +1,11 @@
-Hands a self-contained job to a subagent and returns its final reply. The subagent works in the same workspace with its own fresh conversation and its agent's tools minus `task_output`, `task_message`, `task_stop` and `read_thread`, and minus `task` unless Settings allows another level of subagents; it does not see this chat.
+Hands a self-contained job to a subagent and returns its final reply. The subagent works in the same workspace with its own fresh conversation and its agent's tools minus `task_output`, `task_stop` and `read_thread`, and minus `task` unless Settings allows another level of subagents; it does not see this chat.
 
 - Use it for work you can describe completely up front and whose result you can use without watching it happen: a broad search, a review of a diff, a change in a part of the codebase you do not need to keep in your own context.
 - Put everything it needs in `prompt`: the goal, constraints, and exactly what to return. Ask for a compact result; you only get its last message back.
 - Say whether it should change code or only research and report, and how it should check its work (the tests or command to run).
 - Once you have handed a job off, do not do the same work yourself; wait for its result and build on it.
-- Issue several `task` calls together when the jobs are independent.
+- Issue several `task` calls together when the jobs are independent; give each `worktree: true` when they change files that overlap.
+- When the job needs what this conversation already knows, pass `fork: true` instead of explaining it all again.
 - To ask a finished subagent a follow-up, pass its `task_id`: it continues with everything it already found, so you need not repeat the context.
 - The user sees a subtask row while it runs but not its transcript.
 - A subagent can launch its own subagents in the background too: their results reach it in its running turn, or wake it once that turn has ended, and it does not finish until every one of them has reported.

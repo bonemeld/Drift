@@ -8,19 +8,23 @@ use serde_json::{Value, json};
 use super::ToolMetadata;
 use super::{Ask, Context, Output, RunFuture, Tool, ToolError, required_str};
 use crate::config::AgentKind;
-use crate::event::Event;
 use crate::llm::ToolSpec;
 use crate::session::front::MOVED;
 use crate::session::tasks::{
-    Attempt, Claimant, InFront, Mode, TaskRecord, TaskState, Told, clip, last_attempt, resolve_mode,
+    Attempt, Claimant, InFront, MAX_TURNS, Mode, TaskRecord, TaskState, Told, clip, last_attempt, resolve_mode,
 };
 use crate::session::turn::Prompt;
 use crate::session::types::{Part, Visibility};
-use crate::store::{Launch, NewSession, NewTask};
+use crate::store::Launch;
 
 /// Tools a subagent is not offered: `task` only while the depth setting allows nesting, the rest never, as its own
-/// workers' results reach it by themselves and branches belong to conversations.
-pub const DELEGATION: [&str; 5] = ["task", "task_output", "task_message", "task_stop", "read_thread"];
+/// workers' results reach it by themselves and branches belong to conversations. A copy of the conversation is offered
+/// them all the same, so that its requests begin as the conversation's do and read its cache; they refuse it.
+pub const DELEGATION: [&str; 4] = ["task", "task_output", "task_stop", "read_thread"];
+/// How many workers a list of them names.
+const LISTED: usize = 50;
+
+mod start;
 
 const SUMMARY_CHARS: usize = 4_000;
 const TAGS: &str = "What it uses that may be limited, such as gpu: Settings can cap how many subagents with a tag run at once, and past that cap this one waits for a slot by itself, so never sleep or poll for one. Default: none.";
@@ -47,6 +51,9 @@ impl Tool for Task {
                     "workdir": { "type": "string", "description": "A folder inside the workspace for it to work in: its commands, relative paths and searches start there, and that folder's AGENTS.md applies. Default: this conversation's working directory." },
                     "model": { "type": "string", "description": "`provider/model` to run it on, such as a cheaper one for a read-only search. Default: the subagent's own model, else this conversation's." },
                     "effort": { "type": "string", "description": "Its reasoning level, as the model names them (such as low, medium, high). Default: the subagent's own, else this conversation's; a level the model lacks runs at its default." },
+                    "fork": { "type": "boolean", "description": "Start it as a copy of this conversation, with everything said and read so far, instead of with only the prompt: for a side job that needs what you already know. It costs less than it seems, as the copy is read from the prompt cache. It keeps this conversation's agent and model. Default false." },
+                    "worktree": { "type": "boolean", "description": "Give it its own git worktree and branch, from the commit this conversation is on, so subagents that change the same files do not meet. Uncommitted changes are not copied. Its result says where the work is; merging it is up to you. Default false." },
+                    "max_turns": { "type": "integer", "description": "The most model turns it may take before it must write up what it has, 1 to 1000; its result then says it is unfinished, and `task_id` continues it. Default: no limit." },
                     "tags": { "type": "array", "items": { "type": "string" }, "description": TAGS }
                 },
                 "required": ["description", "prompt"]
@@ -101,69 +108,39 @@ impl Tool for Task {
         matches!(launch_mode(ctx, input, &agent), Ok((Mode::Background, _)))
     }
 
+    /// A worktree of its own is made as `worktree_create` would, setup commands and all.
+    fn asks(&self, ctx: &Context, input: &Value) -> Vec<Ask> {
+        let copy = start::asks_own_copy(input).then(|| {
+            let named = json!({ "name": "for a subagent" });
+            super::worktree::Create::new(super::bash::Bash::detect()).asks(ctx, &named)
+        });
+        self.ask(ctx, input)
+            .into_iter()
+            .chain(copy.into_iter().flatten())
+            .collect()
+    }
+
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
-            let description = required_str(&input, "description")?;
             let text = required_str(&input, "prompt")?;
             let parent = delegating(ctx)?;
+            if let Some(task) = ctx.engine.store.task_for_call(&ctx.session_id, &ctx.call_id)? {
+                return replay(ctx, task).await;
+            }
             let resumed = resumable(ctx, &input)?;
-            // A resumed subagent stays the agent it was, whatever this call names.
-            let agent = resumed.as_ref().map_or_else(
-                || input["subagent_type"].as_str().unwrap_or("general"),
-                |earlier| earlier.agent.as_str(),
-            );
-            let config = &ctx.config;
-            let (mode, reason) = launch_mode(ctx, &input, agent)?;
-            let model = worker_model(ctx, &input, agent, &parent)?;
-            let workdir = asked_workdir(ctx, &input)?;
-            let tags = asked_tags(&input);
-            let title = format!("{description} (@{agent} subagent)");
+            let job = start::job(ctx, &input, &parent, resumed.as_ref())?;
+            let copy = start::own_copy(ctx, &input, &parent).await?;
             let (scope, generation) = ctx.engine.worker_scope(&parent.id);
-            let new = NewTask {
-                parent_session_id: &parent.id,
-                call_id: &ctx.call_id,
-                description,
-                agent,
-                mode,
-                reason,
-                generation,
-                tags: &tags,
-            };
-            let Launch {
-                task,
-                mut child,
-                created,
-            } = match &resumed {
-                Some(earlier) => ctx.engine.store.resume_task(new, &earlier.session_id, &title)?,
-                None => {
-                    let child = NewSession {
-                        workspace_id: &parent.workspace_id,
-                        parent_id: Some(&parent.id),
-                        visibility: Visibility::Hidden,
-                        title: &title,
-                        agent,
-                        model: model.as_ref(),
-                    };
-                    ctx.engine.store.launch_task(new, child)?
-                }
-            };
+            let Launch { task, child, created } = start::launch(ctx, &job, resumed.as_ref(), generation)?;
             if !created {
                 return replay(ctx, task).await;
             }
-            if let Some(workdir) = workdir {
-                ctx.engine.store.set_session_workdir(&child.id, &workdir)?;
-                child.workdir = Some(workdir);
-            }
-            ctx.engine.hub.publish(match resumed {
-                None => Event::SessionCreated { session: child.clone() },
-                Some(_) => Event::SessionUpdated { session: child.clone() },
-            });
+            start::place(ctx, &job, child, copy.as_ref(), resumed.is_none())?;
             ctx.engine.publish_task(&task.id);
-            ctx.engine.permissions.inherit(&child.id, &parent.id);
             let prompt = Prompt {
                 parts: vec![Part::Text { text: text.into() }],
-                model,
-                variant: effort(config, agent, &input, &parent.variant),
+                model: job.model,
+                variant: job.variant,
                 agent: None,
                 submission_id: None,
                 worktree: false,
@@ -171,14 +148,20 @@ impl Tool for Task {
             // Its own stop descends from its owner's scope; one in front also stops with this call while it is there.
             let token = scope.child_token();
             // Only a conversation's own subagents may go on in the background; a subagent's run in front of it.
-            let movable = (mode == Mode::Foreground && parent.visibility == Visibility::Sibling)
+            let movable = (job.mode == Mode::Foreground && parent.visibility == Visibility::Sibling)
                 .then(|| ctx.engine.fronts.movable(&ctx.session_id, &ctx.call_id, Some(&task.id)));
             let front = InFront {
                 stop: &ctx.abort,
                 moved: movable.as_ref().map(|movable| &movable.moved),
             };
             match ctx.engine.admit_worker(&task, prompt, token, Some(front)).await {
-                Ok(None) => Ok(receipt(&task)),
+                Ok(None) => {
+                    let mut receipt = receipt(&task);
+                    if let Some(copy) = &copy {
+                        let _ = write!(receipt.output, "\n{}", copy.said);
+                    }
+                    Ok(receipt)
+                }
                 Ok(Some(MOVED)) => Ok(moved_receipt(ctx, &task.id)?),
                 Ok(Some(outcome)) => own_result(ctx, &task.id, outcome),
                 // It could not start: this call's failed result is how the parent hears of it.
@@ -229,6 +212,23 @@ fn task_mode(ctx: &Context, input: &Value, agent: &str) -> Result<(Mode, &'stati
         ctx.engine.background_enabled(),
     )
     .map_err(|error| ToolError(error.to_string()))
+}
+
+/// How many turns this call allows its worker.
+fn asked_turns(input: &Value) -> Result<Option<u32>, ToolError> {
+    let Some(asked) = input.get("max_turns").filter(|asked| !asked.is_null()) else {
+        return Ok(None);
+    };
+    asked
+        .as_u64()
+        .and_then(|turns| u32::try_from(turns).ok())
+        .filter(|turns| (1..=MAX_TURNS).contains(turns))
+        .map(Some)
+        .ok_or_else(|| {
+            ToolError(format!(
+                "`max_turns` is a whole number from 1 to {MAX_TURNS}, not {asked}"
+            ))
+        })
 }
 
 /// The tags this call gives its worker, each once, as Settings names them.
@@ -485,8 +485,8 @@ fn owned_background(ctx: &Context, id: &str) -> Result<TaskRecord, ToolError> {
     Ok(task)
 }
 
-/// The tasks a `task_output` call asks about: `task_ids`, else `task_id`.
-fn asked_ids(input: &Value) -> Result<Vec<String>, ToolError> {
+/// The tasks a `task_output` call asks about: `task_ids`, else `task_id`; none asks for a list of them all.
+fn asked_ids(input: &Value) -> Vec<String> {
     let listed: Vec<String> = input["task_ids"]
         .as_array()
         .into_iter()
@@ -495,10 +495,36 @@ fn asked_ids(input: &Value) -> Result<Vec<String>, ToolError> {
         .map(str::to_string)
         .collect();
     if !listed.is_empty() {
-        return Ok(listed);
+        return listed;
     }
 
-    Ok(vec![required_str(input, "task_id")?.to_string()])
+    input["task_id"].as_str().map(str::to_string).into_iter().collect()
+}
+
+/// Every worker this conversation launched, newest first, and how each stands.
+fn list(ctx: &Context) -> Result<Output, ToolError> {
+    let tasks = ctx.engine.store.tasks_of(&ctx.session_id)?;
+    let working = tasks.iter().filter(|task| !task.state.is_terminal()).count();
+    let mut lines: Vec<String> = tasks
+        .iter()
+        .rev()
+        .take(LISTED)
+        .map(|task| {
+            let unread = match task.state.is_terminal() && !task.delivered {
+                true => ", its result not handed over yet",
+                false => "",
+            };
+            let (id, agent, job, state) = (&task.id, &task.agent, &task.description, task.state.as_str());
+            format!("{id} (@{agent}, {job}): {state}{unread}")
+        })
+        .collect();
+    if tasks.is_empty() {
+        lines.push("This conversation has launched no subagents.".into());
+    } else if tasks.len() > LISTED {
+        lines.push(format!("And {} older.", tasks.len() - LISTED));
+    }
+
+    Ok(Output::new(format!("{working} subagents working"), lines.join("\n")))
 }
 
 /// The task's state, and its result only when this call is the one handing it over.
@@ -524,7 +550,7 @@ impl Tool for TaskOutput {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "task_output".into(),
-            description: "Checks on background tasks this conversation started: whether they are still running, and a result once one has it. Results arrive by themselves when a task finishes, even after your turn ends, so if you have nothing else to do, end your turn instead of waiting. When you cannot go on without a result, wait once with a long `wait_seconds`; to wait for the first of several tasks, pass their ids as `task_ids`. Never poll in a loop.".into(),
+            description: "Checks on background tasks this conversation started: whether they are still running, and a result once one has it. Results arrive by themselves when a task finishes, even after your turn ends, so if you have nothing else to do, end your turn instead of waiting. When you cannot go on without a result, wait once with a long `wait_seconds`; to wait for the first of several tasks, pass their ids as `task_ids`. Without any id it lists every subagent this conversation launched and how each stands, for when you no longer have their ids. Never poll in a loop.".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -542,7 +568,11 @@ impl Tool for TaskOutput {
 
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
-            let mut tasks = asked_ids(&input)?
+            let asked = asked_ids(&input);
+            if asked.is_empty() {
+                return list(ctx);
+            }
+            let mut tasks = asked
                 .iter()
                 .map(|id| owned_background(ctx, id))
                 .collect::<Result<Vec<_>, _>>()?;
@@ -628,14 +658,14 @@ impl Tool for TaskMessage {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "task_message".into(),
-            description: "Sends a running subagent this conversation started a message without stopping it: a correction, a fact it lacks, a change of plan. It reads the message at its next step and carries on, and one waiting on a command it started wakes for it; its result still arrives as before. To give a finished subagent more work, call `task` with its `task_id` instead.".into(),
+            description: "Sends a running subagent this conversation started a message without stopping it: a correction, a fact it lacks, a change of plan. It reads the message at its next step and carries on, and one waiting on a command it started wakes for it; its result still arrives as before. To give a finished subagent more work, call `task` with its `task_id` instead. A subagent uses it too: without a `task_id` to tell whoever launched it something that cannot wait for its result, such as a blocker or a decision to make, or with the id of another subagent of the same launcher.".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "task_id": { "type": "string", "description": "The id the task call returned." },
+                    "task_id": { "type": "string", "description": "The id the task call returned. Left out by a subagent, the message goes to whoever launched it." },
                     "message": { "type": "string", "description": "What to tell it, complete in itself: it sees none of this conversation." }
                 },
-                "required": ["task_id", "message"]
+                "required": ["message"]
             }),
         }
     }
@@ -647,7 +677,11 @@ impl Tool for TaskMessage {
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
             let message = required_str(&input, "message")?;
-            let task = owned(ctx, &input)?;
+            let own = ctx.engine.store.task_for_session(&ctx.session_id)?;
+            let task = match (&own, input["task_id"].as_str()) {
+                (Some(own), None) => return tell_launcher(ctx, own, message).await,
+                (own, _) => reachable(ctx, &input, own.as_ref())?,
+            };
             let ended = || {
                 ToolError(format!(
                     "{} has already ended ({}), so it did not get this. Once its result arrives, call task with its task_id to give it more.",
@@ -683,17 +717,52 @@ impl Tool for TaskMessage {
     }
 }
 
+/// A worker's message to whoever launched it.
+async fn tell_launcher(ctx: &Context, own: &TaskRecord, message: &str) -> Result<Output, ToolError> {
+    let told = ctx
+        .engine
+        .tell_launcher(own, message)
+        .await
+        .map_err(|error| ToolError(format!("Whoever launched you did not get this: {error}")))?;
+    let when = match told {
+        Told::Steered => "it reads it at its next step",
+        Told::Kept => "it reads it as its next turn starts",
+        Told::Ended => {
+            return Err(ToolError(
+                "Whoever launched you has ended, so it did not get this.".into(),
+            ));
+        }
+    };
+
+    Ok(Output::new(
+        own.description.clone(),
+        format!("Sent to whoever launched you: {when}. An answer, if there is one, comes to you by itself; carry on."),
+    ))
+}
+
+/// A worker the caller may write to: one it launched, or one launched beside it.
+fn reachable(ctx: &Context, input: &Value, own: Option<&TaskRecord>) -> Result<TaskRecord, ToolError> {
+    let id = required_str(input, "task_id")?;
+    let beside = |task: &TaskRecord| own.is_some_and(|own| own.parent_session_id == task.parent_session_id);
+    match ctx.engine.store.task(id)?.filter(beside) {
+        Some(task) => Ok(task),
+        None => owned_id(ctx, id),
+    }
+}
+
 pub struct TaskStop;
 
 impl Tool for TaskStop {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "task_stop".into(),
-            description: "Stops a background task this conversation started, and only that one.".into(),
+            description: "Stops a background task this conversation started, and only that one, or with `all` every one still going.".into(),
             input_schema: json!({
                 "type": "object",
-                "properties": { "task_id": { "type": "string", "description": "The id the task call returned." } },
-                "required": ["task_id"]
+                "properties": {
+                    "task_id": { "type": "string", "description": "The id the task call returned." },
+                    "all": { "type": "boolean", "description": "Stop every subagent of this conversation instead of one." }
+                }
             }),
         }
     }
@@ -704,6 +773,9 @@ impl Tool for TaskStop {
 
     fn run<'a>(&'a self, ctx: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
+            if input["all"].as_bool().unwrap_or(false) {
+                return stop_all(ctx);
+            }
             let task = owned(ctx, &input)?;
             if task.state.is_terminal() {
                 return Ok(Output::new(
@@ -718,6 +790,24 @@ impl Tool for TaskStop {
             Ok(Output::new(task.description.clone(), format!("Stopping {}.", task.id)))
         })
     }
+}
+
+fn stop_all(ctx: &Context) -> Result<Output, ToolError> {
+    let mut stopping = Vec::new();
+    for task in ctx.engine.store.tasks_of(&ctx.session_id)? {
+        if !task.state.is_terminal() {
+            ctx.engine
+                .stop_task(&task.id)
+                .map_err(|error| ToolError(error.to_string()))?;
+            stopping.push(format!("{} ({})", task.id, task.description));
+        }
+    }
+    let said = match stopping.is_empty() {
+        true => "No subagent was going.".to_string(),
+        false => format!("Stopping {}.", stopping.join(", ")),
+    };
+
+    Ok(Output::new("All subagents", said))
 }
 
 pub struct ReadThread;

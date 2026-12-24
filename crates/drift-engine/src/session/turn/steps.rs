@@ -99,7 +99,7 @@ impl Engine {
         let mut recovered = Recovered::default();
         let mut repeats = Repeats::default();
         let mut answered = None;
-        let mut wrapping = None;
+        let mut wrapping = self.last_turn(&plan.session.id);
         let mut lengths = 0;
 
         loop {
@@ -144,13 +144,13 @@ impl Engine {
                     };
                     lengths += 1;
                     attempts = 0;
+                    wrapping = self.spend_turn(plan, None);
                 }
                 Step::Continue => {
                     lengths = 0;
                     attempts = 0;
-                    wrapping = repeats
-                        .record(self.last_calls(&plan.session.id), &plan.config.limits)
-                        .map(WrapUp);
+                    let times = repeats.record(self.last_calls(&plan.session.id), &plan.config.limits);
+                    wrapping = self.spend_turn(plan, times);
                 }
                 Step::Retry(retry) if retry.allowed(attempts) => {
                     attempts += 1;
@@ -180,6 +180,18 @@ impl Engine {
         }
 
         answered
+    }
+
+    fn last_turn(&self, session_id: &str) -> Option<WrapUp> {
+        self.workers.on_last_turn(session_id).then_some(WrapUp::OutOfTurns)
+    }
+
+    /// Counts a turn taken; why the next is the last, if it is, `repeated` being how often the same step has come back.
+    fn spend_turn(&self, plan: &Plan, repeated: Option<u32>) -> Option<WrapUp> {
+        self.workers.spend_turn(&plan.session.id);
+        repeated
+            .map(WrapUp::Repeated)
+            .or_else(|| self.last_turn(&plan.session.id))
     }
 
     /// Leaves a note under a reply cut off at its output limit, which the next step reads after it.

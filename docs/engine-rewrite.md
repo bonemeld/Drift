@@ -271,7 +271,7 @@ Product rationale: `docs/research/m3-conversations-and-subagents.md`.
   (`tasks/waiting.rs`), so it reports only after all of them have; when it ends any other way, those
   still running are stopped. Foreground calls in one message still run at once, Stop reaches them
   through the call's own token, and they
-  take no background slot. `task_output`, `task_stop` and `read_thread` stay with conversations,
+  take no background slot. `task_output`, `task_stop` and `read_thread` stay with conversations (`task_message` does not),
   and a subagent cannot be branched from. Explore lists its tools without `task`, so it never
   delegates (Claude's Explore is denied its Agent tool the same way).
 - Ultra (Claude Code's Ultracode, without its Workflow script engine): a toggle under the composer's
@@ -1169,7 +1169,15 @@ What is built (`session::tasks`, `store::tasks`, `tool::task`):
   its running turn, else kept in its mailbox (`session/tasks/mail.rs`) and added to its next turn's
   prompt; a worker waiting on a `wake` command wakes for it, reads it and waits again. A worker that
   ends with mail unread runs one more turn to read it; once its mailbox closes, a message is refused.
-  None of these is offered to subagents.
+  `task_output` without ids lists every worker with its state, and `task_stop { all: true }` stops
+  them all. A subagent has only `task_message`: without `task_id` it writes to the conversation that
+  launched it, and with one to a sibling. It arrives as a `task_result` part with outcome `message`
+  (`session/tasks/reports.rs`), so 2.6 still reads the transcript, and engine tags inside a worker's
+  words are defused before the parent model sees them.
+- `task` also takes `fork` (the worker starts as a copy of the conversation up to the open reply, with
+  its model, tools, system prompt and cache key), `worktree` (its own git worktree, removed when it
+  ends with nothing changed and named in the result otherwise, `session/tasks/copies.rs`) and
+  `max_turns` (its last turn is told to report instead of calling tools, `session/tasks/turns.rs`).
 - UI: the engine store keeps `tasks[parentSessionId]`, loaded with the transcript
   (`GET /sessions/{id}/tasks`) and folded from `task.updated`. A task only moves forward, so a
   snapshot that raced an event never replaces the newer record. The transcript's `task` row takes

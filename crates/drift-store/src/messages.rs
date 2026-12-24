@@ -281,6 +281,14 @@ impl Store {
             .optional()
     }
 
+    /// The message just before `message_id`, by id.
+    pub fn message_before(&self, session_id: &str, message_id: &str) -> rusqlite::Result<Option<String>> {
+        self.read()
+            .prepare_cached("SELECT id FROM message WHERE session_id = ?1 AND id < ?2 ORDER BY id DESC LIMIT 1")?
+            .query_row(params![session_id, message_id], |row| row.get(0))
+            .optional()
+    }
+
     /// The user's prompt the turn holding `message_id` answers: the newest user message before it that is not a compaction boundary.
     pub fn prompt_before(&self, session_id: &str, message_id: &str) -> rusqlite::Result<Option<MessageWithParts>> {
         let connection = self.read();

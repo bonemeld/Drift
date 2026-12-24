@@ -1183,6 +1183,7 @@ export const drift = {
     "drift.message.interrupted": "Interrupted",
     "drift.task.title": "Background tasks",
     "drift.task.background": "background",
+    "drift.task.message": "Message from a subagent",
     "drift.task.byYou": "started by you",
     "drift.task.progress": "{{done}} of {{total}} finished",
     "drift.task.finished": "Finished tasks",

@@ -234,7 +234,10 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
             text,
             ..
         } => {
-            let label = t_with("drift.task.result", &[("state", worker_state(outcome))]);
+            let label = match outcome.as_str() {
+                "message" => t("drift.task.message").to_string(),
+                ended => t_with("drift.task.result", &[("state", worker_state(ended))]),
+            };
             let body = message::markdown(scene, &row.id, text);
             Some(Note::new(&row.id, "icons/layers.svg", label, description.clone()).body(body))
         }

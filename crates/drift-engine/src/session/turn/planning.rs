@@ -391,8 +391,10 @@ impl Engine {
         let subagent = plan.session.visibility == Visibility::Hidden;
         // A subagent may hand work on, in the foreground, while the depth setting allows; it never manages workers or branches.
         let nests = subagent && self.may_delegate(&plan.session);
+        // A copy of its conversation keeps the conversation's tools, as it was cut off from one (`tool::task`).
+        let managed = subagent && plan.session.branch_cutoff.is_none();
         let withheld =
-            |name: &str| subagent && crate::tool::task::DELEGATION.contains(&name) && !(nests && name == "task");
+            |name: &str| managed && crate::tool::task::DELEGATION.contains(&name) && !(nests && name == "task");
         let rules = self
             .permissions
             .compiled(&plan.config.policy(), &plan.config.agent_policy(&plan.session.agent));

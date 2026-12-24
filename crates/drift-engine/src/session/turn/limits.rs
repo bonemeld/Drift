@@ -7,10 +7,13 @@ const STILL_IMAGES: [&str; 2] = ["read", "webfetch"];
 
 impl WrapUp {
     pub(super) fn instruction(self) -> String {
-        let WrapUp(times) = self;
+        let why = match self {
+            Self::Repeated(times) => format!("Your last {times} steps made the same calls and got the same results"),
+            Self::OutOfTurns => "This is the last turn you were given".to_string(),
+        };
 
         format!(
-            "<system-reminder>\nYour last {times} steps made the same calls and got the same results, so tools \
+            "<system-reminder>\n{why}, so tools \
              are off for this reply. Answer with text only, no tool calls: say that the turn stops here, \
              summarise what you found and did, list what is still undone, and say what should happen \
              next.\n</system-reminder>"
@@ -18,12 +21,12 @@ impl WrapUp {
     }
 
     pub(super) fn pause_reason(self) -> String {
-        let WrapUp(times) = self;
+        let why = match self {
+            Self::Repeated(times) => format!("the last {times} steps made the same calls and got the same results"),
+            Self::OutOfTurns => "it took every turn it was given".to_string(),
+        };
 
-        format!(
-            "Paused: the last {times} steps made the same calls and got the same results. \
-             Send a message to carry on or change course."
-        )
+        format!("Paused: {why}. Send a message to carry on or change course.")
     }
 }
 

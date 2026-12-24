@@ -12,6 +12,9 @@ use crate::store::NewSession;
 const TITLE_WORDS: usize = 6;
 const FRAMING: &str = "This is a new thread spawned from the conversation above. \
     Work only on what follows, using whatever of that conversation it needs.";
+const FRAMING_FORK: &str = "You are now a subagent: a copy of the conversation above, started for the job that follows. \
+    Do only that job and end with the reply asked for; whoever launched you is going on with the rest. You launch and \
+    manage no subagents.";
 
 #[derive(Debug)]
 pub enum BranchError {
@@ -107,7 +110,12 @@ pub(super) fn frame_spawned(session: &Session, transcript: &mut [MessageWithPart
         message_id: first.info.id.clone(),
         session_id: session.id.clone(),
         provider_signature: None,
-        part: Part::Text { text: FRAMING.into() },
+        part: Part::Text {
+            text: match session.visibility {
+                Visibility::Hidden => FRAMING_FORK.into(),
+                Visibility::Sibling => FRAMING.into(),
+            },
+        },
     };
     first.parts.insert(0, framing);
 }
