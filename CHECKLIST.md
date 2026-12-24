@@ -562,6 +562,7 @@ From a whole-system review and two weeks of `drift.db` (162,000 tool calls).
 - [x] `/btw <question>`: a side question on the conversation's context, answered in a panel above the composer while the agent keeps working; nothing joins the conversation
 - [x] A linked computer opens in a window of its own (the window button beside it in the computer menu): the main window stays on this PC, choosing the computer anywhere shows its window, and This PC there brings the main window forward
 - [x] GPT-6.3 Astra as Codex runs it on a ChatGPT sign-in: the Codex list's window, Ultra and Persistent levels, zstd bodies and Codex's thread headers, Responses Lite with freeform tools and replayed encrypted content and phase, and code mode (tools reached from JavaScript in one `exec` call, run in QuickJS, with `wait` for scripts that yield; a script runs on by itself, so a yield hands back on time while its calls run)
+- [x] A conversation that changes model keeps its subagents: each model's id for one names it everywhere (stop, read, message, continue), a message to an ended one continues it, and a model named a little differently is found
 - [x] Claude subscription requests as Claude Code 2.1.354 sends them: its version and `sdk-cli` agent, eager tool input streaming, and message threads that continue a conversation with only its new messages; an organization that bars sign-ins passes the request to the next account
 
 ## Readability and tooling pass

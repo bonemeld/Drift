@@ -304,6 +304,8 @@ composer, and nothing else.
 - Movement comes from design/motion.rs: switches, segmented choices, fold arrows and the sidebar spring between their
   two looks and stay still when first drawn; menus, cards and settings pages rise a few pixels into place, dialogs
   settle down. None of it runs when Windows has animations off.
+- Shows a Codex script as its first line of work, opening to the highlighted source and what it put out, and names the
+  Ultra and Persistent levels.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.
