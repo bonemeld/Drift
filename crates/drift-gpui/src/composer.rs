@@ -76,7 +76,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .cursor_pointer()
         .map(|button| match running || typed {
             true => button.bg(color::accent()).hover(|button| button.opacity(0.9)),
-            false => button.bg(color::selected()),
+            false => button,
         })
         .map(|button| match running && !typed {
             true => button.on_click(cx.listener(|shell, _, _, cx| shell.stop(cx))).child(
