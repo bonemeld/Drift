@@ -111,8 +111,8 @@ class DriftPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun staying(invoke: Invoke) {
+    if (!Watching.isOn(activity)) outlastDoze()
     Watching.set(activity, invoke.parseArgs(StayArgs::class.java).label)
-    outlastDoze()
     invoke.resolve(JSObject().put("on", true))
   }
 

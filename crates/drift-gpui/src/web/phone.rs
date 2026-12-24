@@ -275,7 +275,7 @@ impl Shell {
         self.keep_device(call(Method::POST, "/watch", serde_json::to_vec(&watch).ok()), cx);
     }
 
-    /// What the user wants to hear of changed.
+    /// What the user wants to hear of changed, or the language it is said in.
     pub fn alerts_changed(&mut self, cx: &mut Context<Self>) {
         if self.host.device.as_ref().is_some_and(|device| device.watches) {
             self.watch_out_of_sight(true, cx);

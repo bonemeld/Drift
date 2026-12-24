@@ -41,7 +41,7 @@ class Watching : Service() {
     private var started = false
 
     fun start(context: Context) {
-      if (context.kept().getString(LABEL, null) == null) return
+      if (!isOn(context)) return
       ContextCompat.startForegroundService(context, Intent(context, Watching::class.java))
       started = true
     }
@@ -51,6 +51,8 @@ class Watching : Service() {
       ContextCompat.startForegroundService(context, Intent(context, Watching::class.java).setAction(STOP))
       started = false
     }
+
+    fun isOn(context: Context) = context.kept().contains(LABEL)
 
     fun set(context: Context, label: String?) = context.kept().edit { putString(LABEL, label) }
   }

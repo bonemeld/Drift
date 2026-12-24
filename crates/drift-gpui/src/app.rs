@@ -916,6 +916,7 @@ impl Shell {
             picker.update(cx, |picker, cx| picker.reword(window, cx));
         }
         self.refresh_pickers(cx);
+        self.alerts_changed(cx);
         self.reopen_settings(window, cx);
         cx.refresh_windows();
     }
