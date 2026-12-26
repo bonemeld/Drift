@@ -45,6 +45,9 @@ pub enum Event {
     /// A workspace left the sidebar; its conversations are purged seven days on unless it is added again.
     #[serde(rename = "workspace.removed", rename_all = "camelCase")]
     WorkspaceRemoved { workspace_id: String },
+    /// The user put the workspaces in another order: every id, the top one first.
+    #[serde(rename = "workspace.reordered")]
+    WorkspacesReordered { order: Vec<String> },
     #[serde(rename = "session.created")]
     SessionCreated { session: Session },
     #[serde(rename = "session.updated")]

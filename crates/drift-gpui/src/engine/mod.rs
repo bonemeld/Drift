@@ -20,7 +20,7 @@ use drift_types::api::sessions::{
 };
 use drift_types::api::{
     AnswerBody, AsideAnswer, AsideBody, BlobImage, ErrorBody, Folders, FrontBody, LocalServer, LocalServerInput,
-    NewWorkspace, ProcessOutput, WorkspacePatch,
+    NewWorkspace, ProcessOutput, WorkspaceOrderBody, WorkspacePatch,
 };
 use drift_types::browser::{BrowserRecord, ViewInput};
 use drift_types::config::WorkspaceConfig;
@@ -257,6 +257,11 @@ impl Client {
     /// Takes a workspace off the sidebar; its conversations are purged seven days on unless it is added again.
     pub async fn remove_workspace(&self, workspace_id: &str) -> Result<(), Error> {
         self.send(Method::DELETE, format!("/workspaces/{}", encoded(workspace_id)), None)
+            .await
+    }
+
+    pub async fn reorder_workspaces(&self, order: Vec<String>) -> Result<(), Error> {
+        self.put("/workspaces/order".into(), &WorkspaceOrderBody { order })
             .await
     }
 

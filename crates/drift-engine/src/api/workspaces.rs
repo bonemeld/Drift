@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 use crate::Engine;
 use crate::event::Event;
 use crate::store::{RemovedWorkspace, Workspace};
-pub use drift_types::api::{NewWorkspace, WorkspacePatch};
+pub use drift_types::api::{NewWorkspace, WorkspaceOrderBody, WorkspacePatch};
 
 /// Renames a workspace, sets its icon, or points it at another folder: a folder another workspace holds brings
 /// that one's conversations along and drops it.
@@ -54,6 +54,17 @@ pub(super) async fn list(State(engine): State<Arc<Engine>>) -> Result<Json<Vec<W
         .workspaces()
         .map(Json)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// Puts the workspaces in the user's order, which every client then shows.
+#[utoipa::path(put, path = "/workspaces/order", operation_id = "reorderWorkspaces", request_body = WorkspaceOrderBody, responses((status = 204)))]
+pub(super) async fn reorder(
+    State(engine): State<Arc<Engine>>,
+    Json(body): Json<WorkspaceOrderBody>,
+) -> Result<StatusCode, crate::api::error::ApiError> {
+    engine.store.order_workspaces(&body.order)?;
+    engine.hub.publish(Event::WorkspacesReordered { order: body.order });
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Workspaces taken off the sidebar whose conversations are not yet purged, most recently removed first; adding

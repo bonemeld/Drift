@@ -52,6 +52,8 @@ const MMAP_SIZE_BYTES: i64 = 134_217_728;
 /// How long a write waits on another connection before failing.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 const WORKSPACE_COLUMNS: &str = "id, path, name, icon, last_used";
+/// The setting holding the workspaces' ids in the order the user put them in.
+const WORKSPACE_ORDER: &str = "workspace_order";
 
 pub struct Store {
     conn: Mutex<Connection>,
@@ -118,14 +120,23 @@ impl Store {
             .optional()
     }
 
+    /// The sidebar's workspaces in the order the user put them in; those it does not name come first, last used first.
     pub fn workspaces(&self) -> rusqlite::Result<Vec<Workspace>> {
+        let order: Vec<String> = self.setting(WORKSPACE_ORDER)?.unwrap_or_default();
         let conn = self.read();
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {WORKSPACE_COLUMNS} FROM workspace WHERE removed_at IS NULL ORDER BY last_used DESC"
         ))?;
-        let rows = stmt.query_map([], map_workspace)?;
+        let mut listed = stmt
+            .query_map([], map_workspace)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        listed.sort_by_key(|workspace| order.iter().position(|id| *id == workspace.id).map_or(0, |at| at + 1));
 
-        rows.collect()
+        Ok(listed)
+    }
+
+    pub fn order_workspaces(&self, order: &[String]) -> rusqlite::Result<()> {
+        self.set_setting(WORKSPACE_ORDER, &order)
     }
 
     /// Workspaces taken off the sidebar and not yet purged, most recently removed first.
@@ -398,6 +409,18 @@ pub(crate) mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn workspaces_keep_the_users_order_with_new_ones_above() {
+        let store = store();
+        let add = |name: &str| store.add_workspace(&format!("C:/{name}"), name, "").unwrap().id;
+        let (a, b, c) = (add("a"), add("b"), add("c"));
+        store.order_workspaces(&[c.clone(), a.clone(), b.clone()]).unwrap();
+        let new = add("new");
+        store.add_workspace("C:/b", "b", "").unwrap();
+        let listed: Vec<String> = store.workspaces().unwrap().into_iter().map(|one| one.id).collect();
+        assert_eq!(listed, [new, c, a, b], "using one again does not move it");
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub struct Prefs {
     pub workspace: Option<String>,
     /// Workspaces whose conversations are folded away in the sidebar.
     pub collapsed: BTreeSet<String>,
-    /// Workspaces in the order the user dragged them into; one this does not name sits above them.
+    /// The workspaces' order from when each device kept its own, until the engine has it.
     pub order: Vec<String>,
     /// Where the window was last.
     pub window: Option<crate::placement::Placement>,

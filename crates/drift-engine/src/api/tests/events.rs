@@ -24,6 +24,30 @@ async fn creating_a_workspace_lists_it_and_publishes_an_event() {
 }
 
 #[tokio::test]
+async fn a_new_workspace_order_is_listed_and_told_to_every_client() {
+    let harness = harness().await;
+    let mut ids = Vec::new();
+    for name in ["one", "two"] {
+        let body = json!({ "path": format!("C:/{name}"), "name": name });
+        let created = json_response(harness.post("/workspaces").json(&body)).await;
+        ids.push(created["id"].as_str().unwrap().to_string());
+    }
+    for order in [[&ids[0], &ids[1]], [&ids[1], &ids[0]]] {
+        let mut socket = harness.ws("").await;
+        next_json(&mut socket).await;
+        let put = harness.put("/workspaces/order").json(&json!({ "order": order }));
+        assert_eq!(response_status(put).await, 204);
+        let event = next_json(&mut socket).await;
+        assert_eq!(
+            (&event["type"], &event["order"]),
+            (&json!("workspace.reordered"), &json!(order))
+        );
+        let listed = json_response(harness.get("/workspaces")).await;
+        assert_eq!([&listed[0]["id"], &listed[1]["id"]], order.map(String::as_str));
+    }
+}
+
+#[tokio::test]
 async fn reconnecting_with_a_cursor_replays_missed_events() {
     let harness = harness().await;
     for name in ["a", "b", "c"] {

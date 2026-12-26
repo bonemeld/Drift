@@ -81,7 +81,8 @@ composer, and nothing else.
 - Lets the sidebar be arranged (`arrange.rs`): drag its edge between 192 and 480 points (double-click for 256),
   drag a workspace by its header to another place (a line shows the side it lands on; ones the saved order does not
   name sit above it), and, with the `dayDividers` preference, head each day's conversations Today, Yesterday, a
-  weekday, or the date. Width, order and folds are kept in `ui.json`. A running turn whose open calls only wait on
+  weekday, or the date. Width and folds are kept in `ui.json`; the order is the engine's (`PUT /workspaces/order`, the
+  `workspace.reordered` event), so a phone shows the PC's. A running turn whose open calls only wait on
   background work (a `process` wait, a waiting `task_output`) shows the hourglass, not the working dot. Stages:
   `dividers`, `drag=X,Y,X2,Y2` (held) and `drop=X,Y,X2,Y2`.
 - Folds what rides on a prompt into notes (`transcript/note.rs`): a worker's result (open for its reply), a

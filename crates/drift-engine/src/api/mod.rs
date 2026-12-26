@@ -58,6 +58,7 @@ fn documented() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::with_openapi(Api::openapi())
         .routes(routes!(health::get))
         .merge(workspace_routes())
+        .merge(agent_routes())
         .merge(disk_routes())
         .merge(session_routes())
         .merge(session_action_routes())
@@ -83,10 +84,15 @@ fn workspace_routes() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::new()
         .routes(routes!(workspaces::list, workspaces::create))
         .routes(routes!(workspaces::removed))
+        .routes(routes!(workspaces::reorder))
         .routes(routes!(workspaces::edit, workspaces::remove))
         .routes(routes!(workspaces::config))
         .routes(routes!(workspaces::files))
         .routes(routes!(workspaces::purge))
+}
+
+fn agent_routes() -> OpenApiRouter<Arc<Engine>> {
+    OpenApiRouter::new()
         .routes(routes!(agents::create))
         .routes(routes!(agents::delete))
         .routes(routes!(agents::disable))

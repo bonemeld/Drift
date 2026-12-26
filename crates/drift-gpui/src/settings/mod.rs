@@ -501,7 +501,7 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
         .w(px(208.))
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
-        .bg(color::bg())
+        .when(!slim(), |nav| nav.bg(color::bg()))
         .border_r_1()
         .border_color(color::edge_soft())
         .px(px(10.))

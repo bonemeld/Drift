@@ -43,9 +43,8 @@ impl Shell {
         cx.notify();
     }
 
-    /// Puts the workspaces in the user's order; those it does not name keep their own order above it.
-    pub fn arrange(&mut self) {
-        let order = &self.prefs.order;
+    /// Puts the workspaces in the order the engine keeps; those it does not name stay above it.
+    pub fn arrange(&mut self, order: &[String]) {
         self.workspaces
             .sort_by_key(|entry| order.iter().position(|id| *id == entry.info.id).map_or(0, |at| at + 1));
     }
@@ -57,9 +56,32 @@ impl Shell {
         }
         let entry = self.workspaces.remove(from);
         self.workspaces.insert(to.min(self.workspaces.len()), entry);
-        let order = self.workspaces.iter().map(|entry| entry.info.id.clone()).collect();
-        self.prefs.update(|prefs| prefs.order = order);
+        self.keep_order(cx);
         cx.notify();
+    }
+
+    /// Gives the engine the order this computer kept itself before every device shared one.
+    pub fn hand_over_order(&mut self, cx: &mut Context<Self>) {
+        if self.prefs.order.is_empty() || cfg!(target_family = "wasm") {
+            return;
+        }
+        let order = self.prefs.order.clone();
+        self.arrange(&order);
+        self.keep_order(cx);
+    }
+
+    fn keep_order(&mut self, cx: &mut Context<Self>) {
+        let order = self.workspaces.iter().map(|entry| entry.info.id.clone()).collect();
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let kept = client.reorder_workspaces(order).await;
+            this.update(cx, |this, cx| match kept {
+                Ok(()) => this.prefs.update(|prefs| prefs.order.clear()),
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        })
+        .detach();
     }
 
     #[cfg(feature = "snapshot")]

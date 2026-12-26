@@ -163,6 +163,12 @@ pub struct NewWorkspace {
     pub icon: String,
 }
 
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct WorkspaceOrderBody {
+    /// Every workspace id, the top one first.
+    pub order: Vec<String>,
+}
+
 /// What a workspace edit changes; a field left out stays as it is.
 #[derive(Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

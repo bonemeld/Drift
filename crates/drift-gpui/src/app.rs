@@ -74,8 +74,7 @@ struct Loaded {
 
 impl Loaded {
     async fn read(client: &Client) -> Result<Self, Error> {
-        let mut listed = client.workspaces().await?;
-        listed.sort_by_key(|workspace| std::cmp::Reverse(workspace.last_used));
+        let listed = client.workspaces().await?;
         // At once, as each is a round trip when the engine is on another computer.
         let sessions = try_join_all(listed.iter().map(|workspace| client.sessions(&workspace.id, SESSIONS)));
         let (sessions, providers, permissions, settings, questions) = try_join!(
@@ -583,7 +582,7 @@ impl Shell {
             })
             .collect();
         self.loaded = true;
-        self.arrange();
+        self.hand_over_order(cx);
         for parent in parents {
             self.read_work(parent, cx);
         }
@@ -1100,6 +1099,7 @@ impl Shell {
                     self.transcript.update(cx, |transcript, cx| transcript.open(None, cx));
                 }
             }
+            Event::WorkspacesReordered { order } => self.arrange(order),
             Event::WorkspaceCreated { workspace } => self.put_workspace(workspace),
             Event::McpUpdated { server } => self.mcp_changed(&server.server.name, Some(server)),
             Event::McpRemoved { name } => self.mcp_changed(name, None),

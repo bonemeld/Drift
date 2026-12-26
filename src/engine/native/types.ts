@@ -2113,6 +2113,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Puts the workspaces in the user's order, which every client then shows. */
+        put: operations["reorderWorkspaces"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/removed": {
         parameters: {
             query?: never;
@@ -2792,6 +2809,10 @@ export interface components {
             /** @enum {string} */
             type: "workspace.removed";
             workspaceId: string;
+        } | {
+            order: string[];
+            /** @enum {string} */
+            type: "workspace.reordered";
         } | {
             session: components["schemas"]["Session"];
             /** @enum {string} */
@@ -4874,6 +4895,10 @@ export interface components {
         WorkspaceChoice: {
             enabled: boolean;
             workspaceId: string;
+        };
+        WorkspaceOrderBody: {
+            /** @description Every workspace id, the top one first. */
+            order: string[];
         };
         /** @description What a workspace edit changes; a field left out stays as it is. */
         WorkspacePatch: {
@@ -9011,6 +9036,27 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reorderWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceOrderBody"];
+            };
+        };
+        responses: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

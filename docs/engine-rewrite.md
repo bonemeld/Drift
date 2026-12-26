@@ -95,7 +95,8 @@ The vendored opencode tree, its overlays, plugins and build scripts were deleted
 ```
 GET    /health                              version, uptime
 GET    /openapi.json
-GET    /workspaces          POST /workspaces
+GET    /workspaces          POST /workspaces   listed in the user's order, new ones first
+PUT    /workspaces/order                    {order}: every id, the top one first
 GET    /workspaces/{id}/config              merged drift.json, agents, commands, skills
 GET    /providers           GET  /models     catalog with auth state
 POST   /providers/{id}/auth/{method}        key, oauth start, oauth callback
