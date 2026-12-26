@@ -1299,6 +1299,12 @@ impl Render for Transcript {
         } else {
             20.
         };
+        // A search ends the list clear of the header and the composer, so a match is never shown behind one.
+        let finding = self.finding();
+        let (over, under) = match finding {
+            true => (px(above - 20.), self.covered),
+            false => (px(0.), px(0.)),
+        };
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {
             if index == 0 && more {
                 let this = this.clone();
@@ -1319,7 +1325,11 @@ impl Render for Transcript {
         })
         .jump_button(false)
         .with_row_style(StyleRefinement::default().pb(px(0.)))
-        .with_list_style(StyleRefinement::default().pt(px(above)).pb(self.covered + px(24.)));
+        .with_list_style(
+            StyleRefinement::default()
+                .pt(px(above) - over)
+                .pb(self.covered + px(24.) - under),
+        );
 
         let bounds = self.bounds.clone();
         let measure = canvas(move |now, _, _| bounds.set(now), |_, (), _, _| {});
@@ -1328,8 +1338,8 @@ impl Render for Transcript {
             .size_full()
             .min_h_0()
             .child(measure.absolute().size_full())
-            .child(rows)
-            .child(self.fade())
+            .child(div().size_full().pt(over).pb(under).child(rows))
+            .when(!finding, |chat| chat.child(self.fade()))
             .child(self.jump_button(cx))
     }
 }

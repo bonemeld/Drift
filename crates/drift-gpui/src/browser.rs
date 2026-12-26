@@ -567,7 +567,7 @@ impl Shell {
                     .on_click(cx.listener(|shell, _, _, _| shell.browser_send(ViewInput::NewPage {}))),
             )
             .child(
-                icon_button("browser-stop".into(), "icons/square.svg", "drift.browser.stop", 12.)
+                icon_button("browser-stop".into(), "icons/power.svg", "drift.browser.stop", 14.)
                     .on_click(cx.listener(move |shell, _, _, cx| shell.stop_browser(session.clone(), cx))),
             )
             .child(

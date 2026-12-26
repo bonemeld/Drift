@@ -41,7 +41,8 @@ const cheap = {
 // GPUI's browser half turns on compiler features still being tried out, which only this lets a stable compiler do.
 run("cargo", ["build", "--profile", "web", "--target", "wasm32-unknown-unknown"], {
     RUSTC_BOOTSTRAP: "1",
-    ...(quick ? cheap : {}),
+    // What the caller set for itself stays.
+    ...(quick ? { ...cheap, ...process.env } : {}),
 });
 rmSync(dist, { recursive: true, force: true });
 const assets = path.join(dist, "assets");

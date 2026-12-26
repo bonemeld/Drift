@@ -163,10 +163,13 @@ impl Shell {
                 step("find-next", "icons/arrow-down.svg", "drift.search.next", any)
                     .on_click(cx.listener(|shell, _, _, cx| shell.step_find(true, cx))),
             )
-            .child(
-                step("find-close", "icons/x.svg", "drift.search.close", true)
-                    .on_click(cx.listener(|shell, _, window, cx| shell.close_find(window, cx))),
-            );
+            // A phone's header has its back arrow for this.
+            .when(!slim(), |bar| {
+                bar.child(
+                    step("find-close", "icons/x.svg", "drift.search.close", true)
+                        .on_click(cx.listener(|shell, _, window, cx| shell.close_find(window, cx))),
+                )
+            });
         Some(bar.into_any_element())
     }
 }

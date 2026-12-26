@@ -446,7 +446,7 @@ fn banner(settings: &Settings) -> Option<AnyElement> {
     Some(banner.into_any_element())
 }
 
-fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
+fn nav(settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
     let current = settings.section;
     let top = slim().then(|| header(settings, cx).into_any_element());
     let groups = GROUPS.iter().enumerate().map(|(at, (label, sections))| {
@@ -493,7 +493,7 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
             }))
             .child(div().flex().flex_col().gap(px(1.)).children(items))
     });
-    div()
+    let list = div()
         .id("settings-nav")
         .flex()
         .flex_col()
@@ -506,9 +506,19 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .border_color(color::edge_soft())
         .px(px(10.))
         .py(px(16.))
-        .when(slim(), |nav| nav.w_full().border_r_0().pt(px(4.)))
-        .children(top)
-        .children(groups)
+        .when(slim(), |nav| nav.w_full().flex_1().min_h_0().border_r_0().pt(px(8.)))
+        .children(groups);
+    match top {
+        // The title, the search and the way out stay while the list scrolls.
+        Some(top) => div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(top)
+            .child(list)
+            .into_any_element(),
+        None => list.into_any_element(),
+    }
 }
 
 fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -562,7 +572,7 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .flex_shrink_0()
         .gap(px(8.))
         .map(|header| match (slim(), listing) {
-            (true, true) => header.px(px(8.)).pb(px(16.)),
+            (true, true) => header.px(px(18.)).pt(px(4.)).pb(px(8.)),
             (true, false) => header.px(px(12.)).pt(px(4.)).pb(px(8.)),
             (false, _) => header.pl(px(32.)).pr(px(16.)).py(px(16.)),
         })
