@@ -137,7 +137,7 @@ composer, and nothing else.
   (`question+click=X,Y`).
 - Manages models from the model picker's sliders button: every connected provider's models, each or a whole provider turned on or off for the picker, providers dragged into the order the picker lists them; kept in `ui.json`.
 - Shows a model's details from its row in the model manager: abilities, window and longest reply, prices by tier, and its own compaction point, saved to the engine's settings; Escape steps back to the list.
-- Puts the provider's mark on the model chip, cut from the web app's sprite (`providers/<id>.svg`), and Ultra below the levels: on for the open conversation, or held for the next one until its first prompt; the level chip shows Ultra's mark while it is on.
+- Puts the provider's mark on the model chip, cut from the web app's sprite (`providers/<id>.svg`), and two switches below the levels (`modes.rs`): Ultra, at any level, and Persistent where the model lists it. Each is on for the open conversation, or held for the next one until its first prompt; the level chip shows their marks while they are on. Neither is listed as a level.
 - Shortcuts by the web app's actions and default combos, the user's own kept in `ui.json`: Ctrl+/ and Ctrl+. open the model and level lists, and the composer, search, attach, rename, archive and Ultra ones run where their features exist.
 - Settings (sidebar button, `settings` shortcut) as a dialog with its sections down the left; sections join as they are built. Providers: makers' routes under one row as tabs, connected first, then suggestions until anything is; API keys, browser sign-ins (pasted code, device code, or caught by the engine), Disconnect, and accounts (rename, reorder, Cyber Verification, Fast mode only, sign out, last reported limits). Usage limits: each linked provider's plan windows, one block per account, from the engine's `GET /providers/{id}/usage`; the context meter's card shows the account the next turn would use.
 - Providers also shows LM Studio's models (ready, not loaded, or loaded under 32K) with Refresh and an API token, Ollama's address, models and context limit, and a connected provider's options (Cache for an hour on the routes that take it). `--stage provider=id` opens a row.
@@ -309,6 +309,14 @@ composer, and nothing else.
 - Draws tables with columns as wide as they need, wrapping only down to a width that can be read and then scrolling
   sideways. On a phone a table with a long text in it is written a row at a time, each cell after its column's name
   (`stacked.rs`).
+- The composer lies over the foot of the chat: messages fade out behind it, the chat's scrollbar runs the window's
+  full height, and the wheel turned over the composer scrolls the chat. The transcript keeps room for it
+  (`transcript::cover`), and the composer's own scrolling boxes keep the wheel to themselves (`wheel::nested`).
+- A side panel narrows before the chat gets under 360 px, and in a narrow composer the model's name gives way first,
+  so its buttons stay in view.
+- Workspaces are dragged into order in the sidebar (`reorder.rs`): the group follows the pointer and the others make
+  room. Font pickers list the installed fonts, each in its own face and without symbol fonts (`desk/fonts.rs`), and
+  the window buttons are drawn as Windows' own, with restore while maximised (`caption.rs`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

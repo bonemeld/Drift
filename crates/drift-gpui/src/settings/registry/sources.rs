@@ -385,7 +385,7 @@ fn hinted(field: AnyElement, hint: &'static str, wrong: bool) -> AnyElement {
         .flex_col()
         .gap(px(4.))
         .child(field)
-        .child(div().text_size(text_px(11.5)).text_color(ink).child(t(hint)))
+        .child(div().text_size(text_px(12.)).text_color(ink).child(t(hint)))
         .into_any_element()
 }
 

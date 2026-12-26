@@ -7,12 +7,13 @@ use std::sync::Arc;
 use base64::Engine as _;
 use drift_types::session::Part;
 use gpui_kit::{
-    AnyElement, Context, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task, Window, div, img, svg,
+    AnyElement, Context, Div, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task, Window, div, img,
+    prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, px, text_px, touch};
 use crate::host::files::{self, File};
 use crate::i18n::{t, t_with};
 
@@ -236,95 +237,150 @@ pub fn size_label(bytes: usize) -> String {
     }
 }
 
-/// The staged files over the text box, each with its kind and size and a way to take it out.
+/// How large a staged picture is shown.
+const PICTURE: f32 = 72.;
+
+/// Takes the staged file `id` out.
+fn unstage(id: u64, cx: &mut Context<Shell>) -> Stateful<Div> {
+    let button = div()
+        .id(SharedString::from(format!("unstage-{id}")))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .size(px(20.))
+        .cursor_pointer()
+        .on_click(cx.listener(move |shell, _, _, cx| {
+            cx.stop_propagation();
+            shell.unstage(id, cx);
+        }))
+        .child(
+            svg()
+                .path("icons/x.svg")
+                .size(icon_px(12.))
+                .text_color(color::ink_muted()),
+        );
+    control::hinted(button, t("prompt.attachment.remove"))
+}
+
+/// A staged picture: itself, its size along the bottom and a way to take it out on its corner.
+fn picture(file: &Staged, image: &Arc<Image>, cx: &mut Context<Shell>) -> AnyElement {
+    let group = SharedString::from(format!("staged-{}", file.id));
+    let shown = crate::lightbox::Shown {
+        source: crate::lightbox::Source::Encoded(image.clone()),
+        name: Some(file.name.clone()),
+        mime: Some(file.mime.clone()),
+    };
+    let size = div()
+        .absolute()
+        .bottom_0()
+        .left_0()
+        .right_0()
+        .py(px(1.))
+        .rounded_b(corner_px(7.))
+        .bg(gpui_kit::black().opacity(0.55))
+        .text_center()
+        .text_size(text_px(11.))
+        .text_color(gpui_kit::white().opacity(0.9))
+        .child(size_label(file.size));
+    let tile = div()
+        .id(group.clone())
+        .relative()
+        .size(px(PICTURE))
+        .rounded(corner_px(8.))
+        .border_1()
+        .border_color(color::edge())
+        .hover(|tile| tile.border_color(color::edge_strong()))
+        .cursor_pointer()
+        .on_click(cx.listener(move |shell, _, window, cx| shell.open_lightbox(shown.clone(), window, cx)))
+        .child(
+            img(image.clone())
+                .size_full()
+                .rounded(corner_px(7.))
+                .object_fit(ObjectFit::Cover),
+        )
+        .child(size);
+    let remove = unstage(file.id, cx)
+        .absolute()
+        .top(px(-7.))
+        .right(px(-7.))
+        .rounded_full()
+        .border_1()
+        .border_color(color::edge_strong())
+        .bg(color::overlay())
+        .when(!touch(), |button| {
+            button.invisible().group_hover(group.clone(), |button| button.visible())
+        });
+    div()
+        .group(group)
+        .relative()
+        .child(control::hinted(tile, file.name.clone()))
+        .child(remove)
+        .into_any_element()
+}
+
+/// Any other staged file: its icon, name and size, and a way to take it out.
+fn chip(file: &Staged, cx: &mut Context<Shell>) -> AnyElement {
+    let about = div()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .truncate()
+                .text_size(text_px(12.))
+                .text_color(color::ink())
+                .child(file.name.clone()),
+        )
+        .child(
+            div()
+                .text_size(text_px(11.))
+                .text_color(color::ink_faint())
+                .child(size_label(file.size)),
+        );
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .max_w(px(240.))
+        .rounded(corner_px(8.))
+        .border_1()
+        .border_color(color::edge())
+        .bg(color::raised().opacity(0.5))
+        .pl(px(8.))
+        .pr(px(4.))
+        .py(px(4.))
+        .child(crate::filetype::icon(&file.name, 18.))
+        .child(about)
+        .child(
+            unstage(file.id, cx)
+                .rounded(corner_px(4.))
+                .hover(|button| button.bg(color::hover())),
+        )
+        .into_any_element()
+}
+
+/// The staged files over the text box, pictures as themselves and the rest by name.
 pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     if shell.attachments.is_empty() && shell.comments.is_empty() {
         return None;
     }
     let comments = crate::comments::chips(shell, cx);
-    let chips = shell.attachments.iter().map(|file| {
-        let id = file.id;
-        let preview = match &file.thumbnail {
-            Some(image) => {
-                let shown = crate::lightbox::Shown {
-                    source: crate::lightbox::Source::Encoded(image.clone()),
-                    name: Some(file.name.clone()),
-                    mime: Some(file.mime.clone()),
-                };
-                div()
-                    .id(SharedString::from(format!("staged-{id}")))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |shell, _, window, cx| shell.open_lightbox(shown.clone(), window, cx)))
-                    .child(
-                        img(image.clone())
-                            .size(px(28.))
-                            .rounded(corner_px(4.))
-                            .object_fit(ObjectFit::Cover),
-                    )
-                    .into_any_element()
-            }
-            None => svg()
-                .path("icons/file-text.svg")
-                .size(icon_px(16.))
-                .text_color(color::ink_faint())
-                .into_any_element(),
-        };
-        let remove = div()
-            .id(SharedString::from(format!("unstage-{id}")))
-            .rounded(corner_px(4.))
-            .p(px(2.))
-            .cursor_pointer()
-            .hover(|button| button.bg(color::hover()))
-            .on_click(cx.listener(move |shell, _, _, cx| shell.unstage(id, cx)))
-            .child(
-                svg()
-                    .path("icons/x.svg")
-                    .size(icon_px(12.))
-                    .text_color(color::ink_faint()),
-            );
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .max_w(px(240.))
-            .rounded(corner_px(8.))
-            .border_1()
-            .border_color(color::edge())
-            .bg(color::raised().opacity(0.5))
-            .pl(px(6.))
-            .pr(px(4.))
-            .py(px(4.))
-            .child(preview)
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(text_px(12.))
-                            .text_color(color::ink())
-                            .child(file.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(text_px(10.4))
-                            .text_color(color::ink_faint())
-                            .child(size_label(file.size)),
-                    ),
-            )
-            .child(control::hinted(remove, t("prompt.attachment.remove")))
+    let files = shell.attachments.iter().map(|file| match &file.thumbnail {
+        Some(image) => picture(file, image, cx),
+        None => chip(file, cx),
     });
+    let files: Vec<_> = files.collect();
     Some(
         div()
             .flex()
             .flex_wrap()
-            .gap(px(6.))
+            .items_end()
+            .gap(px(8.))
             .px(px(12.))
-            .pt(px(10.))
+            .pt(px(12.))
             .children(comments)
-            .children(chips)
+            .children(files)
             .into_any_element(),
     )
 }

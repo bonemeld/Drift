@@ -37,6 +37,7 @@ use event::Hub;
 use llm::catalog::Catalog;
 use llm::credentials::Credentials;
 use permission::{Permissions, Policy};
+use session::compaction::Billing;
 use session::snapshot::Snapshots;
 use session::turn::Turns;
 use store::Store;
@@ -482,21 +483,17 @@ impl Engine {
             self.codex_offers.apply(openai, &sign_ins);
         }
         if let Some(google) = catalog.providers.get_mut("google")
-            && let Some(alone) = self.antigravity_alone()
+            && let Some(alone) = self.sign_ins_alone("google", &google.env)
         {
             self.antigravity_models.apply(google, alone);
         }
 
-        let compact_at = self.compact_at();
-        let chosen = self.model_compact();
+        let points = self.compaction_points();
         for (provider, info) in &mut catalog.providers {
+            let billing = self.billing(provider, &info.env);
             for (key, model) in &mut info.models {
-                let own = chosen
-                    .get(&format!("{provider}/{key}"))
-                    .and_then(|tokens| session::compaction::chosen_cap(model, *tokens));
-                model.limit.compact = own.unwrap_or_else(|| session::compaction::cap(compact_at, model));
                 // Resolved here so every reader, the UI's meters included, sees the point itself.
-                model.limit.compact = model.compaction_point();
+                model.limit.compact = points.of(provider, key, billing, model);
             }
         }
 
@@ -513,11 +510,19 @@ impl Engine {
             .collect()
     }
 
-    /// `None` without a Google sign-in; else whether sign-ins are all Google has, with no API key stored or set.
-    fn antigravity_alone(&self) -> Option<bool> {
+    /// How a request to `provider` is paid for. OpenAI with any ChatGPT sign-in lists only what the plan runs.
+    pub(crate) fn billing(&self, provider: &str, env: &[String]) -> Billing {
+        match self.sign_ins_alone(provider, env) {
+            Some(alone) if alone || provider == "openai" => Billing::Plan,
+            _ => Billing::Tokens,
+        }
+    }
+
+    /// `None` without a sign-in; else whether sign-ins are all the provider has, with no API key stored or set.
+    fn sign_ins_alone(&self, provider: &str, env: &[String]) -> Option<bool> {
         let credentials: Vec<_> = self
             .credentials
-            .accounts("google")
+            .accounts(provider)
             .into_iter()
             .filter_map(|account| self.credentials.account(&account.key))
             .collect();
@@ -528,18 +533,10 @@ impl Engine {
             return None;
         }
 
-        let env = self
-            .catalog
-            .read()
-            .unwrap()
-            .providers
-            .get("google")
-            .map(|google| google.env.clone())
-            .unwrap_or_default();
         let keyed = credentials
             .iter()
             .any(|credential| matches!(credential, llm::Credential::ApiKey { .. }));
-        Some(!keyed && self.credentials.api_key("google", &env).is_none())
+        Some(!keyed && self.credentials.api_key(provider, env).is_none())
     }
 
     /// A Google sign-in or sign-out: the model list is fetched again with the first sign-in, or forgotten with none.

@@ -145,7 +145,7 @@ fn subtitle(text: String, mono: bool) -> AnyElement {
         .text_color(color::ink_faint())
         .map(|subtitle| match mono {
             true => subtitle.font_family(type_::code_font()).text_size(text_px(12.)),
-            false => subtitle.text_size(text_px(12.8)),
+            false => subtitle.text_size(text_px(13.)),
         })
         .child(text)
         .into_any_element()

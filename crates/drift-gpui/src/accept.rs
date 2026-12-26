@@ -1,4 +1,4 @@
-//! Auto-accept for the open conversation: the shield in the composer, lit while calls run without asking.
+//! Auto-accept for the open conversation: the shield the composer has while calls run without asking.
 
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -36,15 +36,16 @@ impl Shell {
     }
 }
 
-/// The shield, once there is a conversation for it to switch.
+/// The shield, while requests are accepted unasked; a click ends that for this conversation.
 pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let open = shell.open_session(cx)?;
     let all = shell.accept_all;
-    let on = all || shell.accepts(&open);
-    let hint = match (all, on) {
-        (true, _) => "drift.permissions.autoGlobal",
-        (false, true) => "drift.permissions.autoThread",
-        (false, false) => "command.permissions.autoaccept.enable",
+    if !all && !shell.accepts(&open) {
+        return None;
+    }
+    let hint = match all {
+        true => "drift.permissions.autoGlobal",
+        false => "drift.permissions.autoThread",
     };
     let button = div()
         .id("auto-accept")
@@ -53,7 +54,6 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .justify_center()
         .size(crate::design::reach(28., 36.))
         .rounded(corner_px(6.))
-        .when(on, |button| button.bg(color::accent().opacity(0.12)))
         .when(!all, |button| {
             button
                 .cursor_pointer()
@@ -64,7 +64,7 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             svg()
                 .path("icons/shield-check.svg")
                 .size(icon_px(14.))
-                .text_color(if on { color::accent() } else { color::ink_faint() }),
+                .text_color(color::ink_faint()),
         );
     Some(control::hinted(button, t(hint)).into_any_element())
 }

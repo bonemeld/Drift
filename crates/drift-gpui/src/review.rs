@@ -5,11 +5,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use drift_types::session::review::{FileStatus, GitSource, Preview, Review, ReviewFile, ReviewRefs};
-use gpui_kit::component::diff::{Diff, DiffAnnotation, DiffFile, DiffHunkSeparator, DiffState};
+use gpui_kit::component::diff::{Diff, DiffAnnotation, DiffFile, DiffFileStatus, DiffHunkSeparator, DiffState};
 use gpui_kit::{
-    AnyElement, AppContext as _, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div,
-    prelude::FluentBuilder as _, svg,
+    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, WeakEntity,
+    Window, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
@@ -437,7 +437,8 @@ impl Shell {
                 .relative()
                 .flex()
                 .flex_col()
-                .flex_shrink_0()
+                .flex_shrink_1()
+                .min_w_0()
                 .w(px(self.review_width))
                 .h_full()
                 .border_l_1()
@@ -550,6 +551,9 @@ impl Shell {
         let diff = Diff::new(&panel.diff)
             // Each file is one hunk over all its lines, so its `@@` header says nothing worth reading.
             .hunk_separator(DiffHunkSeparator::Simple)
+            // Given outright: the kit's own measure takes the window's zoom twice. A size under the conversation's code.
+            .text_size(text_px(type_::code().size() - 1.))
+            .render_header(file_header(shell.clone(), locations))
             .annotations(annotations)
             .render_annotation(move |annotation, _, _| {
                 if let Some(note) = crate::walk::note(&findings, annotation.id(), &noting) {
@@ -572,7 +576,6 @@ impl Shell {
                     .update(cx, |shell, cx| shell.start_comment(range, window, cx))
                     .ok();
             })
-            .render_header_suffix(move |file, _, _| open_file_button(&shell, &locations, file.path()))
             .flex_1()
             .min_h_0();
         let omitted = (review.omitted > 0).then(|| {
@@ -600,6 +603,47 @@ impl Shell {
     }
 }
 
+/// What a file's header says: its icon, its name after its folder, what became of it, and how much changed.
+fn file_header(
+    shell: WeakEntity<Shell>,
+    locations: Rc<HashMap<String, String>>,
+) -> impl Fn(&DiffFile, &mut Window, &mut App) -> AnyElement {
+    move |file, _, _| {
+        let path = file.path();
+        let named = path.rfind('/').map_or(0, |slash| slash + 1);
+        let became = match file.status() {
+            DiffFileStatus::Added => Some("drift.file.created"),
+            DiffFileStatus::Deleted => Some("drift.file.deleted"),
+            _ => None,
+        };
+        let count = |sign: char, count: usize, ink| div().text_color(ink).child(format!("{sign}{count}"));
+        let counts = file.has_changes().then(|| {
+            div()
+                .flex()
+                .flex_shrink_0()
+                .gap(px(4.))
+                .font_family(type_::code_font())
+                .child(count('+', file.additions(), color::ok()))
+                .child(count('-', file.deletions(), color::danger()))
+        });
+        let name = StyledText::new(path.clone()).with_highlights([(0..named, color::ink_faint().into())]);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .w_full()
+            .min_w_0()
+            .text_size(text_px(12.))
+            .child(crate::filetype::icon(path, 16.))
+            .child(div().min_w_0().truncate().text_size(text_px(13.)).child(name))
+            .children(became.map(|key| div().flex_shrink_0().text_color(color::ink_faint()).child(t(key))))
+            .child(div().flex_1())
+            .children(counts)
+            .child(open_file_button(&shell, &locations, path))
+            .into_any_element()
+    }
+}
+
 /// Opens the file on this computer, when where it lives is known and it was not deleted.
 fn open_file_button(shell: &WeakEntity<Shell>, locations: &HashMap<String, String>, path: &str) -> AnyElement {
     let Some(location) = locations.get(path).cloned() else {
@@ -608,7 +652,7 @@ fn open_file_button(shell: &WeakEntity<Shell>, locations: &HashMap<String, Strin
     let shell = shell.clone();
     panel_button(
         SharedString::from(format!("review-open-{path}")),
-        "icons/arrow-up-right.svg",
+        "icons/external-link.svg",
         "drift.review.openFile",
     )
     .on_click(move |_, _, cx| {

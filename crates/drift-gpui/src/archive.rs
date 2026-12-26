@@ -158,7 +158,7 @@ fn section(title: &str, rows: Vec<AnyElement>) -> AnyElement {
         .child(
             div()
                 .mb(px(2.))
-                .text_size(text_px(10.9))
+                .text_size(text_px(11.))
                 .text_color(color::ink_faint())
                 .child(title.to_uppercase()),
         )

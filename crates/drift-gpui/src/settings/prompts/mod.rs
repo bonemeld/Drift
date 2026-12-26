@@ -416,7 +416,7 @@ fn nav(prompts: &Prompts, cx: &mut Context<Shell>) -> AnyElement {
                 div()
                     .px(px(8.))
                     .pb(px(6.))
-                    .text_size(text_px(11.5))
+                    .text_size(text_px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color::ink_faint())
                     .child(t(title))
@@ -450,7 +450,7 @@ fn nav_item(prompts: &Prompts, (item, label): (Item, String), cx: &mut Context<S
         () if prompts.unsaved(&item) => Some(
             div()
                 .flex_shrink_0()
-                .text_size(text_px(10.))
+                .text_size(text_px(11.))
                 .text_color(color::warn())
                 .child(t("drift.settings.prompts.unsavedShort"))
                 .into_any_element(),
@@ -467,7 +467,7 @@ fn nav_item(prompts: &Prompts, (item, label): (Item, String), cx: &mut Context<S
         .px(px(8.))
         .py(px(5.))
         .rounded(corner_px(6.))
-        .text_size(text_px(12.5))
+        .text_size(text_px(13.))
         .cursor_pointer()
         .text_color(if on { color::ink() } else { color::ink_muted() })
         .when(on, |entry| entry.bg(color::selected()))

@@ -20,20 +20,22 @@ use crate::sidebar_keys::{Place, show_row};
 use crate::work::Background;
 
 /// How many more conversations "Load more" lists at a time.
-const MORE: usize = 10;
+const MORE: usize = 5;
 
-/// How far in conversations start: under their workspace's name, past its tile.
-const THREADS: f32 = 36.;
+/// How far in every row starts, a workspace's and its conversations' alike.
+const INSET: f32 = 8.;
 
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     let open = shell.open_session(cx);
     let list = match shell.search.showing() {
         true => crate::search::results(shell, cx),
-        false => shell
-            .workspaces
-            .iter()
-            .map(|entry| workspace(shell, entry, open.as_deref(), cx))
-            .collect::<Vec<_>>(),
+        false => {
+            let blocks = shell.workspaces.iter().map(|entry| {
+                let block = workspace(shell, entry, open.as_deref(), cx);
+                (entry.info.id.clone(), block)
+            });
+            shell.reorder.arrange(blocks.collect(), &shell.sidebar_keys.list)
+        }
     };
     let search = row_button("search", "icons/search.svg")
         .when(shell.search.open, |button| button.bg(color::selected()))
@@ -97,6 +99,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .pb(px(8.))
                 .children(list),
         )
+        .children(crate::reorder::follow(shell, cx))
         .child(
             div()
                 .id("sidebar-settings")
@@ -157,14 +160,14 @@ fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stat
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .size(reach(26., 40.))
+        .size(reach(28., 40.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::hover()))
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
 }
 
-fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> AnyElement {
+fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> Div {
     let id = entry.info.id.clone();
     let active = shell.selected_workspace.as_deref() == Some(id.as_str());
     let collapsed = shell.prefs.collapsed.contains(&id);
@@ -182,17 +185,22 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
         .relative()
         .flex()
         .items_center()
-        .gap(px(8.))
-        .h(reach(34., 48.))
-        .pl(px(8.))
+        .gap(px(10.))
+        .h(reach(40., 48.))
+        .pl(px(INSET))
         .pr(px(6.))
         .rounded(corner_px(6.))
         .cursor_pointer()
+        .when(active, |row| row.bg(color::hover()))
         .hover(|row| row.bg(color::hover()))
         .map(|row| ringed(row, shell, &Place::Workspace(id.clone())))
         .on_click({
             let id = id.clone();
-            cx.listener(move |shell, _, _, cx| shell.toggle_collapsed(&id, cx))
+            cx.listener(move |shell, _, _, cx| {
+                if !shell.reorder.dragged() {
+                    shell.toggle_collapsed(&id, cx);
+                }
+            })
         })
         .child(workspace_tile(entry))
         .child(
@@ -200,8 +208,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(text_px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(text_px(14.))
                 .text_color(match active {
                     true => color::ink(),
                     false => color::ink_muted(),
@@ -218,20 +225,15 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .child(crate::menus::workspace_more(&id, cx))
                 .child(new_thread),
         );
-    let at = shell
-        .workspaces
-        .iter()
-        .position(|known| known.info.id == id)
-        .unwrap_or_default();
     let header = {
         let shell = cx.entity().downgrade();
         let id = id.clone();
-        crate::arrange::draggable(header, entry, at)
+        crate::reorder::handle(header, &id, cx)
             .map(control::held)
             .context_menu(move |menu, _, _| crate::menus::workspace_menu(menu, &shell, &id))
     };
     if collapsed {
-        return crate::arrange::drop_target(div().mb(px(4.)).child(header), at, 4., cx).into_any_element();
+        return div().child(header);
     }
 
     let hidden = entry.sessions.len().saturating_sub(entry.shown);
@@ -245,7 +247,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     let empty = entry.sessions.is_empty().then(|| {
         div()
             .h(px(28.))
-            .pl(px(THREADS + 1.))
+            .pl(px(INSET + 1.))
             .flex()
             .items_center()
             .text_size(text_px(12.))
@@ -265,16 +267,14 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     let less = (entry.shown > crate::app::SHOWN && entry.sessions.len() > crate::app::SHOWN)
         .then(|| paging(&id, "less", t("drift.thread.showLess").to_string(), None, cx));
 
-    let block = div()
+    div()
         .flex()
         .flex_col()
         .gap(px(2.))
-        .mb(px(12.))
         .child(header)
         .children(rows)
         .children(empty)
-        .child(div().flex().children(more).children(less));
-    crate::arrange::drop_target(block, at, 12., cx).into_any_element()
+        .child(div().flex().children(more).children(less))
 }
 
 /// "Load more" or "Show less" under a workspace's conversations.
@@ -285,7 +285,7 @@ fn paging(workspace: &str, what: &str, label: String, more: Option<usize>, cx: &
         .flex()
         .items_center()
         .h(px(28.))
-        .pl(px(THREADS + 1.))
+        .pl(px(INSET + 1.))
         .pr(px(8.))
         .rounded(corner_px(6.))
         .cursor_pointer()
@@ -378,8 +378,8 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         .flex()
         .items_center()
         .gap(px(8.))
-        .h(reach(30., 44.))
-        .pl(px(THREADS))
+        .h(reach(32., 44.))
+        .pl(px(INSET))
         .pr(px(6.))
         .rounded(corner_px(6.))
         .cursor_pointer()
@@ -399,7 +399,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
         let field = div()
             .flex_1()
             .min_w_0()
-            .text_size(text_px(13.44))
+            .text_size(text_px(13.))
             .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
                 cx.stop_propagation();
                 shell.finish_rename(false, cx);
@@ -414,7 +414,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(text_px(13.44))
+            .text_size(text_px(13.))
             .text_color(match open {
                 true => color::ink(),
                 false => color::ink_muted(),
@@ -424,7 +424,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
     .child(
         div()
             .flex_shrink_0()
-            .text_size(text_px(10.4))
+            .text_size(text_px(11.))
             .text_color(color::ink_faint().opacity(0.75))
             .when(!touch(), |age| age.group_hover(group.clone(), |age| age.invisible()))
             .child(age(session.updated_at)),
@@ -493,7 +493,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
             .w(px(12.))
             .flex_shrink_0()
             .text_center()
-            .text_size(text_px(11.2))
+            .text_size(text_px(11.))
             .text_color(color::ink_faint())
             .child("\u{21b3}")
             .into_any_element(),
@@ -504,7 +504,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
         .items_center()
         .gap(px(6.))
         .h(reach(28., 40.))
-        .pl(px(THREADS + 6. + depth as f32 * 14.))
+        .pl(px(20. + depth as f32 * 14.))
         .pr(px(8.))
         .rounded(corner_px(6.))
         .cursor_pointer()

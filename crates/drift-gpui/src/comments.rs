@@ -442,7 +442,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
                         .bg(color::overlay())
                         .px(px(4.))
                         .font_family(type_::code_font())
-                        .text_size(text_px(9.6))
+                        .text_size(text_px(10.))
                         .text_color(color::accent())
                         .child(t("drift.review.comment.chip").to_uppercase()),
                 )
@@ -453,7 +453,7 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(text_px(10.4))
+                                .text_size(text_px(11.))
                                 .text_color(color::ink_faint())
                                 .child(format!("{name}:{}", comment.line)),
                         ),

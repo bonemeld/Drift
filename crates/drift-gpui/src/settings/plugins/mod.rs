@@ -518,7 +518,7 @@ fn edit_page(
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(text_px(15.))
+                        .text_size(text_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(plugin.name.clone()),
                 )

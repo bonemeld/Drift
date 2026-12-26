@@ -12,6 +12,7 @@ use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
 use crate::dock::stacked;
 use crate::i18n::t;
 use crate::transcript::COLUMN;
+use crate::wheel;
 
 pub struct Aside {
     session_id: String,
@@ -152,7 +153,7 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
         .border_color(color::accent().opacity(0.4))
         .bg(color::surface())
         .child(head)
-        .child(
+        .child(wheel::nested(
             div()
                 .id("aside-answer")
                 .max_h(px(320.))
@@ -161,6 +162,6 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
                 .pt(px(4.))
                 .pb(px(10.))
                 .child(said),
-        );
+        ));
     Some(motion::rise_in(card, "aside-in", motion::ENTER).into_any_element())
 }

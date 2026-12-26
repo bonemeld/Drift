@@ -167,7 +167,7 @@ pub fn item(item: Item) -> Stateful<Div> {
                 .flex_1()
                 .min_w_0()
                 .gap(px(2.))
-                .text_size(text_px(11.5))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(name)
                 .children(item.lines),

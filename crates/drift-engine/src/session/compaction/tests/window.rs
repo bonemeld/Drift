@@ -51,7 +51,7 @@ fn used(input: u64) -> Vec<MessageWithParts> {
 fn the_compaction_setting_caps_a_large_window_and_never_raises_a_small_one() {
     let mut large = model(1_000_000, 128_000);
     let point = |setting: CompactAt, model: &mut Model| {
-        model.limit.compact = cap(setting, model);
+        model.limit.compact = cap(setting, Billing::Tokens, model);
         model.compaction_point()
     };
 
@@ -92,6 +92,58 @@ fn the_compaction_setting_caps_a_large_window_and_never_raises_a_small_one() {
         cache_write: 0.0,
     }];
     assert_eq!(point(CompactAt::Auto, &mut large), 252_000);
+}
+
+#[tokio::test]
+async fn a_price_tier_brings_compaction_forward_only_for_requests_paid_by_the_token() {
+    let h = harness().await;
+    let mut tiered = model(1_000_000, 128_000);
+    tiered.cost.tiers = vec![crate::llm::catalog::CostTier {
+        above: 200_000,
+        input: 0.0,
+        output: 0.0,
+        cache_read: 0.0,
+        cache_write: 0.0,
+    }];
+    for provider in ["openai", "anthropic"] {
+        let mut catalog = h.engine.catalog.write().unwrap();
+        let info = catalog.providers.get_mut(provider).unwrap();
+        info.env.clear();
+        info.models.insert("gpt-6.3-astra".into(), tiered.clone());
+    }
+    let point = |provider: &str| {
+        let catalog = h.engine.catalog_view();
+        catalog.model(provider, "gpt-6.3-astra").unwrap().limit.compact
+    };
+    h.engine.credentials.remove("anthropic").unwrap();
+    assert_eq!((point("openai"), point("anthropic")), (180_000, 180_000));
+
+    for provider in ["openai", "anthropic"] {
+        let signed_in = crate::llm::Credential::OAuth {
+            access: "a".into(),
+            refresh: "r".into(),
+            expires_at: i64::MAX,
+            account: None,
+        };
+        h.engine.credentials.set(provider, &signed_in).unwrap();
+    }
+    assert_eq!((point("openai"), point("anthropic")), (400_000, 400_000));
+}
+
+#[tokio::test]
+async fn a_running_turn_follows_the_compaction_setting_as_it_changes() {
+    let h = harness().await;
+    let mut plan = h.engine.plan(&h.session.id, &prompt("go")).await.unwrap();
+    plan.model = model(1_000_000, 128_000);
+    plan.model.limit.compact = 400_000;
+    let transcript = used(450_000);
+    assert!(h.engine.wants_compaction(&plan, &transcript));
+
+    h.engine.store.set_setting(COMPACT_AT_KEY, &CompactAt::Later).unwrap();
+    assert!(!h.engine.wants_compaction(&plan, &transcript));
+
+    h.engine.store.set_setting(COMPACT_AT_KEY, &CompactAt::Earlier).unwrap();
+    assert!(h.engine.wants_compaction(&plan, &used(210_000)));
 }
 
 #[test]

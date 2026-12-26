@@ -173,12 +173,12 @@ fn usage(kept: &Storage, busy: bool, cx: &mut Context<Shell>) -> AnyElement {
             .flex()
             .items_center()
             .gap(px(10.))
-            .text_size(text_px(12.5))
+            .text_size(text_px(13.))
             .child(div().size(px(10.)).flex_shrink_0().rounded_full().bg(*ink))
             .child(div().flex_1().min_w_0().truncate().child(*name))
             .child(
                 div()
-                    .text_size(text_px(11.5))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(*hint),
             )
@@ -186,7 +186,7 @@ fn usage(kept: &Storage, busy: bool, cx: &mut Context<Shell>) -> AnyElement {
     });
     let small = |text: String| {
         div()
-            .text_size(text_px(11.5))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .truncate()
             .child(text)

@@ -360,7 +360,7 @@ pub fn card(
         .border_1()
         .border_color(color::edge_strong())
         .p(px(12.))
-        .text_size(text_px(11.5))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .cursor_pointer()
         .hover(|card| card.bg(color::hover()))
@@ -452,7 +452,7 @@ pub fn heading_of(shell: &Shell, heading: Heading, cx: &mut Context<Shell>) -> A
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(text_px(15.))
+                        .text_size(text_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(color::ink())
                         .child(heading.name.to_string()),

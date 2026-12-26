@@ -4,7 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, Window};
 
-use super::{fields, rows};
+use super::fields::Save;
+use super::{fonts, rows};
 use crate::app::Shell;
 use crate::design::type_;
 use crate::i18n::{find, t};
@@ -82,13 +83,12 @@ pub fn render(splash: &Splash, window: &mut Window, cx: &mut Context<Shell>) -> 
             |splash, longest| splash.longest = longest,
             cx,
         ));
-        let look = fields::Look {
-            width: Some(208.),
-            placeholder: type_::ui_font(),
-            ..fields::Look::default()
+        let save: Save = Rc::new(|shell, font, cx| change(shell, |splash| splash.font = font, cx));
+        let kind = fonts::Use {
+            default: type_::ui_font(),
+            code: false,
         };
-        let save: fields::Save = Rc::new(|shell, font, cx| change(shell, |splash| splash.font = font, cx));
-        let font = fields::saved("splash-font", (&splash.font, look), save, window, cx);
+        let font = fonts::pick("splash-font", (&splash.font, kind), save, window, cx);
         let row = rows::row(
             "splash-font-row",
             t("startup.settings.font.title"),

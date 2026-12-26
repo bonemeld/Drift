@@ -327,7 +327,7 @@ fn draw(form: &Form, (at, field): (usize, &Field), window: &mut Window, cx: &mut
             .collect(),
     };
     let label = div()
-        .text_size(text_px(12.5))
+        .text_size(text_px(13.))
         .font_weight(FontWeight::MEDIUM)
         .child(field.label.clone());
     div()
@@ -344,7 +344,7 @@ fn draw(form: &Form, (at, field): (usize, &Field), window: &mut Window, cx: &mut
 
 fn small(text: impl Into<SharedString>) -> AnyElement {
     div()
-        .text_size(text_px(11.5))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(text.into())
         .into_any_element()

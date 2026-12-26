@@ -148,7 +148,7 @@ impl Shell {
             .children(found.map(|(at, total)| {
                 div()
                     .flex_shrink_0()
-                    .text_size(text_px(10.4))
+                    .text_size(text_px(11.))
                     .text_color(color::ink_faint())
                     .child(format!("{at}/{total}"))
             }))

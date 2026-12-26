@@ -359,20 +359,26 @@ fn workspace_group(shell: &Shell, settings: &Settings, window: &mut Window, cx: 
             [panel::plain(t("drift.settings.browser.noWorkspace"))],
         );
     };
-    let reload = rows::button("browser-reload", t("drift.settings.browser.reload"))
-        .on_click(cx.listener(|shell, _, _, cx| shell.read_workspace_browser(cx)))
-        .into_any_element();
-    let mut lines = Vec::new();
+    let reload = panel::icon_button(
+        "browser-reload",
+        "icons/rotate-ccw.svg",
+        t("drift.settings.browser.reload"),
+    )
+    .on_click(cx.listener(|shell, _, _, cx| shell.read_workspace_browser(cx)))
+    .into_any_element();
+    let (mut lines, mut unset) = (Vec::new(), false);
     if let Some(workspace) = &settings.browser.workspace {
         lines = project_rows(&workspace.project);
-        if lines.is_empty() {
-            lines.push(panel::plain(t("drift.settings.browser.noProject")));
-        }
+        unset = lines.is_empty();
         let open = settings.unfolded.contains(SIGN_INS);
         lines.push(sign_ins(&workspace.credentials, open, window, cx));
     }
     let title = t_with("drift.settings.browser.workspaceNamed", &[("name", &name)]);
-    rows::group_with(title, Some(reload), lines)
+    let group = rows::group_with(title, Some(reload), lines);
+    match unset {
+        true => rows::noted(group, t("drift.settings.browser.noProject")),
+        false => group,
+    }
 }
 
 /// What the project's drift.json sets, one row each; the file itself is where it is changed.

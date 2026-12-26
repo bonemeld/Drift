@@ -736,6 +736,8 @@ export const drift = {
         "Ultra jest włączone: ta rozmowa koordynuje podagentów przy każdym istotnym zadaniu i sprawdza ich pracę, bez względu na koszt. Kliknij, aby wyłączyć.",
     "drift.ultra.off":
         "Ultra: koordynuj podagentów przy każdym istotnym zadaniu i sprawdzaj ich pracę. Znacznie dokładniej, kilka razy więcej tokenów.",
+    "drift.persistent.hint":
+        "Wytrwały: praca trwa godzinami, także po pierwszym dobrym wyniku, aż cel zostanie osiągnięty. Zużywa znacznie więcej tokenów.",
     "drift.task.queued": "W kolejce",
     "drift.task.queued.description":
         "Czeka na wolne miejsce w tle. Ustawienia > Wykonywanie określają, ilu podagentów działa jednocześnie.",

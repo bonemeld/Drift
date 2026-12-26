@@ -286,7 +286,7 @@ fn pill(text: String, ink: Hsla, tinted: bool) -> impl IntoElement {
         })
         .px(px(6.))
         .py(px(2.))
-        .text_size(text_px(10.))
+        .text_size(text_px(11.))
         .text_color(ink)
         .child(text)
 }
@@ -324,7 +324,7 @@ fn model_row(name: String, detail: Option<String>, beside: Vec<AnyElement>) -> A
                 .children(detail.map(|detail| {
                     div()
                         .truncate()
-                        .text_size(text_px(10.4))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child(detail)
                 })),
@@ -358,7 +358,7 @@ pub fn lm_studio(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEl
                     };
                     let beside = vec![
                         div()
-                            .text_size(text_px(10.4))
+                            .text_size(text_px(11.))
                             .text_color(color::ink_faint())
                             .child(context_size(context))
                             .into_any_element(),
@@ -421,7 +421,7 @@ pub fn lm_studio(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEl
                         .px(px(8.))
                         .py(px(6.))
                         .font_family(crate::design::type_::code_font())
-                        .text_size(text_px(10.9))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child("http://127.0.0.1:1234"),
                 ),
@@ -465,7 +465,7 @@ pub fn ollama(shell: &Shell, local: &Local, cx: &mut Context<Shell>) -> AnyEleme
                     };
                     let beside = vec![
                         div()
-                            .text_size(text_px(10.4))
+                            .text_size(text_px(11.))
                             .text_color(color::ink_faint())
                             .child(window)
                             .into_any_element(),
@@ -572,7 +572,7 @@ fn limit_row(local: &Local, cx: &mut Context<Shell>) -> impl IntoElement {
                 .child(div().text_color(color::ink()).child(t("drift.ollama.limit.title")))
                 .child(
                     div()
-                        .text_size(text_px(10.9))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child(t("drift.ollama.limit.description")),
                 ),

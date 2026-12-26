@@ -2,131 +2,53 @@
 
 use std::rc::Rc;
 
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, rgb,
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, rgb,
 };
 
 use super::colors::{Colors, customised};
-use super::rows;
+use super::fields::Save;
+use super::{fonts, rows};
 use crate::app::Shell;
 use crate::design::color::{self, ACCENTS, BASES};
 use crate::design::{Corners, ICONS, Sizes, TEXT, ZOOM, control, corner_px, px, settled, text_px, type_};
 use crate::i18n::{find, t};
-use crate::prefs::Prefs;
 
-/// Which face a box names.
-type Slot = fn(&mut Prefs) -> &mut Option<String>;
-
-/// The faces being typed, each saved on Enter or when its box loses focus.
-pub struct Faces {
-    ui: Entity<InputState>,
-    code: Entity<InputState>,
-    _saving: [Subscription; 2],
-}
-
-impl Faces {
-    pub fn new(prefs: &Prefs, window: &mut Window, cx: &mut Context<Shell>) -> Self {
-        let (ui, ui_saving) = face(
-            prefs.ui_font.as_deref(),
-            type_::UI_FONT,
-            |prefs| &mut prefs.ui_font,
-            window,
-            cx,
-        );
-        let (code, code_saving) = face(
-            prefs.code_font.as_deref(),
-            type_::CODE_FONT,
-            |prefs| &mut prefs.code_font,
-            window,
-            cx,
-        );
-        Self {
-            ui,
-            code,
-            _saving: [ui_saving, code_saving],
-        }
-    }
-}
-
-fn face(
-    current: Option<&str>,
-    default: &'static str,
-    slot: Slot,
-    window: &mut Window,
-    cx: &mut Context<Shell>,
-) -> (Entity<InputState>, Subscription) {
-    let input = cx.new(|cx| {
-        let mut input = InputState::new(window, cx).placeholder(default);
-        input.set_value(current.unwrap_or_default().to_string(), window, cx);
-        input
+/// The row choosing the font of the interface, or of code.
+pub fn face_row(shell: &Shell, code: bool, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let (id, named, now, default) = match code {
+        true => ("code-font", "font", &shell.prefs.code_font, type_::CODE_FONT),
+        false => ("ui-font", "uiFont", &shell.prefs.ui_font, type_::UI_FONT),
+    };
+    let save: Save = Rc::new(move |shell, font, cx| {
+        let font = (!font.is_empty()).then_some(font);
+        shell.prefs.update(|prefs| match code {
+            true => prefs.code_font = font,
+            false => prefs.ui_font = font,
+        });
+        shell.restyle(cx);
     });
-    let saving = cx.subscribe(&input, move |shell, input, event: &InputEvent, cx| {
-        if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-            let face = input.read(cx).value().trim().to_string();
-            shell
-                .prefs
-                .update(|prefs| *slot(prefs) = (!face.is_empty()).then_some(face));
-            shell.restyle(cx);
-        }
-    });
-    (input, saving)
-}
-
-/// A row whose control is a box the face's name is typed into.
-pub fn face_row(
-    id: &'static str,
-    (title, description): (&'static str, &'static str),
-    input: &Entity<InputState>,
-) -> AnyElement {
-    rows::row(id, t(title), t(description))
-        .child(
-            rows::field(div())
-                .w(px(208.))
-                .rounded(corner_px(7.))
-                .text_size(text_px(12.5))
-                .child(Input::new(input).appearance(false).small()),
-        )
+    let kind = fonts::Use {
+        default: default.into(),
+        code,
+    };
+    let control = fonts::pick(id, (now.as_deref().unwrap_or_default(), kind), save, window, cx);
+    let copy = |part: &str| said(&format!("settings.general.row.{named}.{part}"));
+    rows::row(format!("{id}-row"), copy("title"), copy("description"))
+        .child(control)
         .into_any_element()
-}
-
-impl Faces {
-    pub fn code_row(&self) -> AnyElement {
-        face_row(
-            "code-font",
-            (
-                "settings.general.row.font.title",
-                "settings.general.row.font.description",
-            ),
-            &self.code,
-        )
-    }
 }
 
 fn said(key: &str) -> SharedString {
     find(key).map_or_else(|| key.to_string().into(), Into::into)
 }
 
-pub fn render(
-    shell: &Shell,
-    (faces, colors): (&Faces, &Colors),
-    window: &mut Window,
-    cx: &mut Context<Shell>,
-) -> AnyElement {
+pub fn render(shell: &Shell, colors: &Colors, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let own = customised(shell).then(|| colors.palette(shell, cx));
     let mut personal = colors.backdrop(shell, cx);
     personal.push(corners(shell, cx));
-    let face = face_row(
-        "ui-font",
-        (
-            "settings.general.row.uiFont.title",
-            "settings.general.row.uiFont.description",
-        ),
-        &faces.ui,
-    );
+    let face = face_row(shell, false, window, cx);
     div()
         .flex()
         .flex_col()

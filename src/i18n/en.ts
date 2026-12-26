@@ -736,6 +736,8 @@ export const drift = {
         "Ultra is on: this chat orchestrates subagents on every substantive task and checks their work, cost no object. Click to turn it off.",
     "drift.ultra.off":
         "Ultra: orchestrate subagents on every substantive task and check their work. Much more thorough, several times the tokens.",
+    "drift.persistent.hint":
+        "Persistent: keep working for hours, past a first good result, until the goal is met. Uses far more tokens.",
     "drift.task.queued": "Queued",
     "drift.task.queued.description":
         "Waiting for a free background slot. Settings > Execution sets how many subagents run at once.",

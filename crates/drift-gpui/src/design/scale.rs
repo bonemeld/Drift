@@ -161,6 +161,34 @@ pub fn corner_px(radius: f32) -> Pixels {
 mod tests {
     use super::*;
 
+    /// Every size of text the sources under `folder` ask for.
+    fn asked(folder: &std::path::Path, sizes: &mut Vec<(String, f32)>) {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                asked(&path, sizes);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let named = text.split(".text_size(text_px(").skip(1);
+            let named = named.filter_map(|rest| rest.split(')').next()?.parse().ok());
+            sizes.extend(named.map(|size| (path.display().to_string(), size)));
+        }
+    }
+
+    #[test]
+    fn text_is_set_in_a_few_sizes() {
+        const SIZES: [f32; 9] = [10., 11., 12., 13., 14., 16., 18., 24., 32.];
+        let mut sizes = Vec::new();
+        asked(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut sizes,
+        );
+        assert!(sizes.len() > 100);
+        sizes.retain(|(_, size)| !SIZES.contains(size));
+        assert!(sizes.is_empty(), "{sizes:?}");
+    }
+
     #[test]
     fn sizes_follow_the_zoom_and_the_area_drawn() {
         set_sizes(Sizes {

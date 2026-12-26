@@ -3,9 +3,9 @@
 use gpui_kit::base::Popup;
 use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MovePageDown, MovePageUp, MoveUp, Paste, Textarea};
 use gpui_kit::{
-    Anchor, AnyElement, ClickEvent, Context, Div, Focusable as _, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, svg,
+    Anchor, AnyElement, App, Bounds, Canvas, ClickEvent, Context, Div, Focusable as _, FontWeight,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
@@ -13,7 +13,7 @@ use crate::design::control::{self, Tone};
 use crate::design::{Area, color, corner_px, icon_px, motion, px, reach, slim, text_in, text_px};
 use crate::dock::stacked;
 use crate::i18n::{t, t_with};
-use crate::transcript::COLUMN;
+use crate::transcript::{COLUMN, SCROLLBAR};
 use crate::{mention, slash};
 
 pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> impl IntoElement {
@@ -105,16 +105,11 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .map(IntoElement::into_any_element)
         .chain([send.into_any_element()])
         .partition(|_| slim);
-    let toolbar = div()
+    let tools = div()
         .flex()
+        .flex_shrink_0()
         .items_center()
         .gap(px(2.))
-        .px(px(if slim { 6. } else { 10. }))
-        .pb(px(if slim { 4. } else { 8. }))
-        .child(shell.agent_picker.clone())
-        .child(model)
-        .child(div().flex_shrink_0().child(shell.level_picker.clone()))
-        .child(div().flex_1())
         .children(crate::accept::shield(shell, cx))
         .children(writable.then(|| {
             control::hinted(
@@ -126,6 +121,17 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
             )
         }))
         .children(below);
+    let toolbar = div()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .px(px(if slim { 6. } else { 10. }))
+        .pb(px(if slim { 4. } else { 8. }))
+        .child(div().flex_shrink_0().child(shell.agent_picker.clone()))
+        .child(div().min_w_0().child(model))
+        .child(div().flex_shrink_0().child(shell.level_picker.clone()))
+        .child(div().flex_1())
+        .child(tools);
 
     let said = match (shell.reached, &shell.notice) {
         (false, _) => Some((t("drift.host.reconnecting").to_string(), color::warn())),
@@ -242,6 +248,10 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     };
 
     div()
+        .relative()
+        .children(open.is_some().then(|| cover(shell)))
+        .child(measured(shell).absolute().inset_0())
+        .pt(px(16.))
         .flex_shrink_0()
         .px(px(if slim { 8. } else { 16. }))
         .pb(px(if slim { 8. } else { 16. }))
@@ -262,6 +272,37 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                     .when_some(panel, |popup, panel| popup.content(panel)),
             ),
         )
+}
+
+/// Over the messages the composer hides what passes under it and takes the presses; the wheel still scrolls them.
+fn cover(shell: &Shell) -> impl IntoElement + use<> {
+    div()
+        .absolute()
+        .inset_0()
+        .right(gpui_kit::px(SCROLLBAR))
+        .bg(match shell.backdrop {
+            Some(_) => color::bg().opacity(0.85),
+            None => color::bg(),
+        })
+        .block_mouse_except_scroll()
+}
+
+/// Tells the messages how much of them the composer lies over.
+fn measured(shell: &Shell) -> Canvas<()> {
+    let transcript = shell.transcript.downgrade();
+    let measure = move |bounds: Bounds<Pixels>, _: &mut Window, cx: &mut App| {
+        let height = bounds.size.height;
+        let changed = transcript.read_with(cx, |transcript, _| transcript.covered() != height);
+        if changed.unwrap_or(false) {
+            let transcript = transcript.clone();
+            cx.defer(move |cx| {
+                transcript
+                    .update(cx, |transcript, cx| transcript.cover(height, cx))
+                    .ok();
+            });
+        }
+    };
+    canvas(measure, |_, (), _, _| {})
 }
 
 impl Shell {

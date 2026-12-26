@@ -241,7 +241,7 @@ impl ImageViewer {
     fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = match event.delta {
             ScrollDelta::Pixels(delta) => f32::from(delta.y),
-            ScrollDelta::Lines(lines) => lines.y * 16.,
+            ScrollDelta::Lines(lines) | ScrollDelta::Pages(lines) => lines.y * 16.,
         };
         let factor = (delta.clamp(-500., 500.) * 0.002).exp();
         if let Some(scale) = self.scale() {
@@ -395,7 +395,7 @@ impl Render for ImageViewer {
                     .px(px(12.))
                     .py(px(6.))
                     .text_center()
-                    .text_size(text_px(10.4))
+                    .text_size(text_px(11.))
                     .text_color(color::ink_muted())
                     .child(t("drift.lightbox.controls")),
             )

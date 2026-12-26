@@ -72,7 +72,10 @@ pub fn render(look: &Look, window: &mut Window, cx: &mut Context<Shell>) -> AnyE
             "drift.settings.thinking.style.description",
             rows::dropdown(
                 "thinking-style-picker",
-                Dropdown::one(figures, figure),
+                Dropdown {
+                    picture: Some(samples(now)),
+                    ..Dropdown::one(figures, figure)
+                },
                 pick(&FIGURES, |thinking, figure| thinking.figure = figure),
                 cx,
             ),
@@ -124,6 +127,16 @@ pub fn render(look: &Look, window: &mut Window, cx: &mut Context<Shell>) -> AnyE
         ),
     ];
     rows::group(t("drift.settings.thinking"), lines)
+}
+
+/// Each figure moving beside its name.
+fn samples(now: &Thinking) -> rows::Picture {
+    let now = now.clone();
+    Rc::new(move |key, place| {
+        let figure = FIGURES.iter().find(|(known, _)| *known == key);
+        let figure = figure.map_or(now.figure, |(_, figure)| *figure);
+        crate::thinking::sample(format!("figure-{place}-{key}"), figure, &now)
+    })
 }
 
 /// Whether text follows the figure, and the user's own.

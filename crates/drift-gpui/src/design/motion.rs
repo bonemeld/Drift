@@ -35,22 +35,47 @@ pub fn sweep(time: f32) -> f32 {
     bezier(0.52, 0.08, 0.25, 1.0, time)
 }
 
-/// The curve through `(x1, y1)` and `(x2, y2)` at `time`, found by bisection on its x.
+/// The curve through `(x1, y1)` and `(x2, y2)` at `time`.
 fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, time: f32) -> f32 {
-    let at = |a: f32, b: f32, t: f32| {
+    along(y1, y2, bezier_at(x1, x2, time))
+}
+
+/// How steep that curve is at `time`: its speed, as a share of going at one pace.
+pub fn steepness((x1, y1): (f32, f32), (x2, y2): (f32, f32), time: f32) -> f32 {
+    let t = bezier_at(x1, x2, time);
+    let slope = |a: f32, b: f32| {
         let u = 1.0 - t;
-        3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+        3.0 * u * u * a + 6.0 * u * t * (b - a) + 3.0 * t * t * (1.0 - b)
     };
+    slope(y1, y2) / slope(x1, x2).max(1e-4)
+}
+
+/// Slow at both ends, but starting as steep as `slope` says: how a browser glides, and goes on gliding when turned more.
+pub fn glide(slope: f32) -> ((f32, f32), (f32, f32)) {
+    ((0.42, 0.42 * slope), (0.58, 1.0))
+}
+
+pub fn on_curve((x1, y1): (f32, f32), (x2, y2): (f32, f32), time: f32) -> f32 {
+    bezier(x1, y1, x2, y2, time)
+}
+
+fn along(a: f32, b: f32, t: f32) -> f32 {
+    let u = 1.0 - t;
+    3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+}
+
+/// Where along the curve `time` is, found by bisection on its x.
+fn bezier_at(x1: f32, x2: f32, time: f32) -> f32 {
     let (mut low, mut high) = (0.0_f32, 1.0_f32);
     for _ in 0..16 {
         let middle = (low + high) / 2.0;
-        if at(x1, x2, middle) < time {
+        if along(x1, x2, middle) < time {
             low = middle;
         } else {
             high = middle;
         }
     }
-    at(y1, y2, (low + high) / 2.0)
+    (low + high) / 2.0
 }
 
 /// Whether Windows is set to show animations; without them everything lands at once.

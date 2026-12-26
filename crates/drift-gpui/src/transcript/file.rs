@@ -77,7 +77,7 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
         .px(px(4.))
         .py(px(1.))
         .font_family(type_::code_font())
-        .text_size(text_px(9.6))
+        .text_size(text_px(10.))
         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .text_color(color::accent())
         .child(kind(file.mime).to_uppercase());

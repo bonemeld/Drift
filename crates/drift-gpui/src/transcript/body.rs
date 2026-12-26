@@ -44,7 +44,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         };
         card()
             .bg(color::danger().opacity(0.08))
-            .text_size(text_px(13.6))
+            .text_size(text_px(13.))
             .text_color(color::ink_muted())
             .child(said)
     });
@@ -260,7 +260,7 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                 .id(SharedString::from(key))
                 .max_h(px(160.))
                 .overflow_y_scroll()
-                .text_size(text_px(13.6))
+                .text_size(text_px(13.))
                 .text_color(color::ink_faint())
                 .child(clip(prompt, MAX_INLINE)),
             &scroll,
@@ -514,7 +514,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .text_size(text_px(13.6))
+            .text_size(text_px(13.))
             .children(given)
             .children(result)
             .into_any_element(),

@@ -11,10 +11,10 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, Global, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    SystemNotificationResponse, Task, WeakEntity, Window, WindowBounds, WindowOptions, div, point,
-    prelude::FluentBuilder as _,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, FontWeight, Global,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, SystemNotificationResponse, Task, WeakEntity, Window, WindowBounds, WindowOptions, div,
+    point, prelude::FluentBuilder as _, svg,
 };
 
 use super::linking::Linking;
@@ -22,7 +22,7 @@ use super::remote::Remote;
 use super::{Host, computers};
 use crate::app::Shell;
 use crate::computers::{Computers, Said};
-use crate::design::{color, control, corner_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, px, text_px};
 use crate::engine::Client;
 use crate::i18n::t;
 use crate::modal::Modal;
@@ -481,7 +481,24 @@ pub fn heading(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     let button = Button::new("computers")
         .ghost()
         .xsmall()
-        .label(name)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .min_w_0()
+                .text_size(text_px(12.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color::ink_faint())
+                .child(
+                    svg()
+                        .path(crate::mascot::LOGO)
+                        .size(icon_px(16.))
+                        .flex_shrink_0()
+                        .text_color(color::ink_faint()),
+                )
+                .child(div().min_w_0().truncate().child(name)),
+        )
         .dropdown_caret(true)
         .tooltip(t("drift.computers.switch"))
         .dropdown_menu(move |menu, window, cx| choices(menu, &shell, here.as_deref(), window, cx));

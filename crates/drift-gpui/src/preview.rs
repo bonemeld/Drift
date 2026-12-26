@@ -501,7 +501,7 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(text_px(10.4))
+                            .text_size(text_px(11.))
                             .text_color(color::ink_faint())
                             .child(path.clone()),
                     ),
@@ -608,7 +608,7 @@ impl Shell {
             .px(px(32.))
             .py(px(20.))
             .child(
-                div().mx_auto().max_w(px(896.)).text_size(text_px(15.)).child(
+                div().mx_auto().max_w(px(896.)).text_size(text_px(14.)).child(
                     TextView::markdown("preview-markdown-text", crate::stacked::fitted(&text).into_owned())
                         .style(self.transcript.read(cx).style.clone())
                         .selectable(true)

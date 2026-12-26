@@ -739,6 +739,8 @@ export const drift = {
         "Ultra está activado: esta conversación orquesta subagentes en cada tarea importante y verifica su trabajo, sin reparar en el coste. Haz clic para desactivarlo.",
     "drift.ultra.off":
         "Ultra: orquestar subagentes en cada tarea importante y verificar su trabajo. Mucho más minucioso, varias veces los tokens.",
+    "drift.persistent.hint":
+        "Persistente: seguir trabajando durante horas, más allá de un primer buen resultado, hasta cumplir el objetivo. Usa muchos más tokens.",
     "drift.task.queued": "En cola",
     "drift.task.queued.description":
         "Esperando un hueco libre en segundo plano. Ajustes > Ejecución define cuántos subagentes se ejecutan a la vez.",

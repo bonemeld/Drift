@@ -36,7 +36,7 @@ pub fn heading(title: String, about: String, buttons: Vec<AnyElement>) -> AnyEle
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(text_px(15.))
+                        .text_size(text_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
@@ -176,7 +176,7 @@ pub fn agent(
     parts.extend(defined(agent).map(|place| {
         div()
             .font_family(type_::code_font())
-            .text_size(text_px(11.5))
+            .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .child(place)
             .into_any_element()
@@ -439,12 +439,12 @@ fn tool_row(agent: &Agent, draft: &Draft, (label, tools): (&str, Vec<String>), c
         .border_color(color::edge().opacity(0.7))
         .cursor_pointer()
         .hover(|row| row.bg(color::hover()))
-        .text_size(text_px(12.5))
+        .text_size(text_px(13.))
         .on_click(cx.listener(move |shell, _, _, cx| shell.edit_agent(&name, |draft| draft.toggle(&tools), cx)))
         .child(div().flex_1().min_w_0().truncate().child(label.to_string()))
         .children(count.map(|count| {
             div()
-                .text_size(text_px(11.5))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(count)
         }))

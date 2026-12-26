@@ -735,6 +735,8 @@ export const drift = {
         "Ultra açık: bu konuşma her önemli görevde alt ajanları yönetir ve işlerini doğrular, maliyete bakmadan. Kapatmak için tıklayın.",
     "drift.ultra.off":
         "Ultra: her önemli görevde alt ajanları yönet ve işlerini doğrula. Çok daha kapsamlı, birkaç kat token.",
+    "drift.persistent.hint":
+        "Kalıcı: ilk iyi sonuçla yetinmeden, hedefe ulaşana kadar saatlerce çalışmaya devam eder. Çok daha fazla token kullanır.",
     "drift.task.queued": "Sırada",
     "drift.task.queued.description":
         "Boş bir arka plan yeri bekliyor. Ayarlar > Çalıştırma aynı anda kaç alt ajanın çalışacağını belirler.",

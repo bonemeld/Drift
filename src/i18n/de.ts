@@ -744,6 +744,8 @@ export const drift = {
         "Ultra ist an: Diese Unterhaltung orchestriert bei jeder ernsthaften Aufgabe Subagenten und prüft deren Arbeit, ohne auf die Kosten zu achten. Klicken zum Ausschalten.",
     "drift.ultra.off":
         "Ultra: bei jeder ernsthaften Aufgabe Subagenten orchestrieren und ihre Arbeit prüfen. Viel gründlicher, ein Vielfaches an Tokens.",
+    "drift.persistent.hint":
+        "Ausdauernd: stundenlang weiterarbeiten, auch nach einem ersten guten Ergebnis, bis das Ziel erreicht ist. Verbraucht weit mehr Tokens.",
     "drift.task.queued": "In der Warteschlange",
     "drift.task.queued.description":
         "Wartet auf einen freien Hintergrundplatz. Einstellungen > Ausführung legt fest, wie viele Subagenten gleichzeitig laufen.",

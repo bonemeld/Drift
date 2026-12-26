@@ -55,8 +55,8 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
             .text_color(color::ink())
             .hover(|button| button.bg(color::accent().opacity(0.25))),
         Tone::Solid => button
-            .px(px(14.))
-            .py(reach(8., 10.))
+            .px(px(12.))
+            .py(reach(5., 9.))
             .border_color(color::accent())
             .bg(color::accent())
             .font_weight(FontWeight::MEDIUM)

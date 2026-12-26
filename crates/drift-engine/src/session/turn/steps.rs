@@ -283,7 +283,7 @@ impl Engine {
         abort: &CancellationToken,
     ) -> Option<Vec<MessageWithParts>> {
         let transcript = self.request_window(&plan.session.id)?;
-        if !self.wants_compaction(&plan.session.id, &plan.model, &transcript) {
+        if !self.wants_compaction(plan, &transcript) {
             return Some(transcript);
         }
 

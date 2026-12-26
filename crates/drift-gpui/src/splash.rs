@@ -159,7 +159,7 @@ fn scene(look: &Splash, solid: f32, status: &'static str) -> Div {
                     div()
                         .flex()
                         .gap(px(5.))
-                        .text_size(text_px(10.9))
+                        .text_size(text_px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(color::ink_muted())
                         .children(name),

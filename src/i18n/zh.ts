@@ -699,6 +699,7 @@ export const drift = {
     "drift.settings.tagLimits.add": "添加限制",
     "drift.ultra.on": "Ultra 已开启：此对话会在每项实质任务中编排子代理并核查其工作，不计成本。点击关闭。",
     "drift.ultra.off": "Ultra：在每项实质任务中编排子代理并核查其工作。更加彻底，令牌用量会成倍增加。",
+    "drift.persistent.hint": "持续：得到首个良好结果后仍继续工作数小时，直到达成目标。消耗的令牌多得多。",
     "drift.task.queued": "排队中",
     "drift.task.queued.description": "正在等待空闲的后台位置。设置 > 执行 决定同时运行的子代理数量。",
     "drift.settings.shellTimeout.title": "Shell 超时",

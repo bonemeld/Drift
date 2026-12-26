@@ -17,6 +17,7 @@ use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
+use crate::wheel;
 
 /// How often an open process row reads its output again while the process runs.
 const OUTPUT_POLL: Duration = Duration::from_secs(1);
@@ -466,7 +467,7 @@ impl Shell {
         let body = div()
             .border_t_1()
             .border_color(color::edge())
-            .child(
+            .child(wheel::nested(
                 div()
                     .id("work-dock-rows")
                     .max_h(px(192.))
@@ -476,7 +477,7 @@ impl Shell {
                     .flex_col()
                     .gap(px(2.))
                     .children(rows),
-            )
+            ))
             .when(!past.is_empty(), |body| body.child(self.history(past, cx)));
         Some(card(separate).child(header).child(body).into_any_element())
     }
@@ -498,7 +499,7 @@ impl Shell {
             .border_color(color::edge())
             .child(header)
             .when(open, |history| {
-                history.child(
+                history.child(wheel::nested(
                     div()
                         .id("work-dock-history-rows")
                         .max_h(px(128.))
@@ -509,7 +510,7 @@ impl Shell {
                         .flex_col()
                         .gap(px(2.))
                         .children(rows),
-                )
+                ))
             })
             .into_any_element()
     }
@@ -756,7 +757,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(
+            .child(wheel::nested(
                 div()
                     .id(SharedString::from(format!("process-output-{}", process.id)))
                     .max_h(px(OUTPUT_HEIGHT))
@@ -774,7 +775,7 @@ impl Shell {
                             .child(format!("$ {}", process.command)),
                     )
                     .when(!printed.is_empty(), |pane| pane.child(printed)),
-            )
+            ))
             .children(full)
             .into_any_element()
     }

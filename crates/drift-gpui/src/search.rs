@@ -357,14 +357,14 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
             .border_1()
             .border_color(color::edge())
             .px(px(6.))
-            .text_size(text_px(9.6))
+            .text_size(text_px(10.))
             .text_color(color::ink_faint())
             .child(t("drift.search.archived"))
     });
     let excerpt = hit.excerpt.as_ref().map(|excerpt| {
         div()
             .mt(px(2.))
-            .text_size(text_px(10.9))
+            .text_size(text_px(11.))
             .line_height(text_px(15.))
             .text_color(color::ink_muted())
             .line_clamp(2)
@@ -400,7 +400,7 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
             div()
                 .flex()
                 .gap(px(6.))
-                .text_size(text_px(10.4))
+                .text_size(text_px(11.))
                 .text_color(color::ink_faint())
                 .child(div().min_w_0().truncate().child(workspace))
                 .child(div().flex_shrink_0().child(crate::sidebar::age(hit.updated_at))),

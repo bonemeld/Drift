@@ -463,7 +463,8 @@ impl Shell {
                 .relative()
                 .flex()
                 .flex_col()
-                .flex_shrink_0()
+                .flex_shrink_1()
+                .min_w_0()
                 .w(px(self.browser_width))
                 .h_full()
                 .border_l_1()
@@ -813,7 +814,7 @@ impl Shell {
                 if let Some(pane) = &shell.browsers.pane {
                     let delta = match event.delta {
                         ScrollDelta::Pixels(delta) => (f32::from(delta.x), f32::from(delta.y)),
-                        ScrollDelta::Lines(lines) => (lines.x * 40., lines.y * 40.),
+                        ScrollDelta::Lines(lines) | ScrollDelta::Pages(lines) => (lines.x * 40., lines.y * 40.),
                     };
                     let details = MouseDetails {
                         // The page scrolls down for a positive delta, the window's wheel up.

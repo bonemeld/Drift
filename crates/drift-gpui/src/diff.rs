@@ -209,20 +209,22 @@ pub fn unified(id: impl Into<SharedString>, path: &str, diff: &str, max_height: 
     let shown = &rows[..rows.len().min(MAX_LINES)];
     let texts = colored(&id, path, shown, &code);
 
-    div()
-        .id(id)
-        .max_h(px(max_height))
-        .overflow_scroll()
-        .rounded(corner_px(8.))
-        .border_1()
-        .border_color(color::edge())
-        .py(px(6.))
-        .font_family(type_::code_font())
-        .text_size(px(size))
-        .line_height(px((size * 1.5).round()))
-        .children(shown.iter().zip(texts).map(|(line, text)| row(line, text, &code)))
-        .children(cut)
-        .into_any_element()
+    crate::wheel::nested(
+        div()
+            .id(id)
+            .max_h(px(max_height))
+            .overflow_scroll()
+            .rounded(corner_px(8.))
+            .border_1()
+            .border_color(color::edge())
+            .py(px(6.))
+            .font_family(type_::code_font())
+            .text_size(px(size))
+            .line_height(px((size * 1.5).round()))
+            .children(shown.iter().zip(texts).map(|(line, text)| row(line, text, &code)))
+            .children(cut),
+    )
+    .into_any_element()
 }
 
 #[cfg(test)]

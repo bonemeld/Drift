@@ -360,13 +360,13 @@ async fn automatic_compaction_can_be_switched_off_and_stops_after_repeated_failu
     h.provider.push(reply_using(980_000, "long"));
     turn(&h, "first").await;
 
-    let model = h.engine.catalog.read().unwrap().providers["anthropic"].models["claude-sonnet-4-5"].clone();
+    let plan = h.engine.plan(&h.session.id, &prompt("go")).await.unwrap();
     let transcript = h.engine.store.transcript(&h.session.id).unwrap();
-    assert!(h.engine.wants_compaction(&h.session.id, &model, &transcript));
+    assert!(h.engine.wants_compaction(&plan, &transcript));
 
     h.engine.store.set_setting(AUTO_COMPACT_KEY, &false).unwrap();
 
-    assert!(!h.engine.wants_compaction(&h.session.id, &model, &transcript));
+    assert!(!h.engine.wants_compaction(&plan, &transcript));
 
     h.engine.store.set_setting(AUTO_COMPACT_KEY, &true).unwrap();
     h.provider
@@ -395,7 +395,7 @@ async fn automatic_compaction_can_be_switched_off_and_stops_after_repeated_failu
         .lock()
         .unwrap()
         .insert(h.session.id.clone(), MAX_AUTO_FAILURES);
-    assert!(!h.engine.wants_compaction(&h.session.id, &model, &transcript));
+    assert!(!h.engine.wants_compaction(&plan, &transcript));
 }
 
 #[tokio::test]

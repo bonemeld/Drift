@@ -1,6 +1,8 @@
 //! The window: sidebar, chat header, transcript and composer, kept in step with the engine's events.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,10 +34,10 @@ use futures_util::future::try_join_all;
 use futures_util::try_join;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
+    AnyElement, App, AppContext as _, AsyncApp, Bounds, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
     ExternalPaths, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
-    WindowControlArea, div, prelude::FluentBuilder as _, svg,
+    ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity,
+    Window, WindowControlArea, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
 /// How long after losing the engine it is looked for again, doubling up to the longest.
@@ -54,6 +56,12 @@ pub struct WorkspaceEntry {
 pub const SESSIONS: usize = 60;
 /// How many of a workspace's conversations the sidebar lists before "Load more".
 pub const SHOWN: usize = 5;
+/// How tall the header is.
+pub const HEADER: f32 = 44.;
+/// How far its title and tools stay from the column of messages for these to scroll up between them.
+const HEADER_AWAY: f32 = 16.;
+/// The width the chat keeps before the panels beside it give way.
+const CHAT: f32 = 360.;
 
 /// What the engine holds that the window shows, read in one go: at start, and again after falling too far behind.
 struct Loaded {
@@ -91,6 +99,8 @@ pub struct Shell {
     pub client: Client,
     pub host: Host,
     pub wheel: Entity<crate::wheel::Wheel>,
+    /// How wide the header's title, its tools and the header itself were drawn last.
+    header_widths: Rc<Cell<[Pixels; 3]>>,
     pub workspaces: Vec<WorkspaceEntry>,
     /// The workspaces were read, so having none means there are none.
     pub loaded: bool,
@@ -169,6 +179,7 @@ pub struct Shell {
     pub search: crate::search::Search,
     pub find_bar: crate::find::FindBar,
     pub sidebar_keys: crate::sidebar_keys::SidebarKeys,
+    pub reorder: crate::reorder::Reorder,
     /// The newest `/btw` question and its answer.
     pub aside: Option<crate::aside::Aside>,
     #[cfg(feature = "snapshot")]
@@ -356,7 +367,7 @@ impl Shell {
                     PickerEvent::Picked(id) => picked(this, id, cx),
                     PickerEvent::Closed => this.rest(window, cx),
                     PickerEvent::Manage => this.open_models(window, cx),
-                    PickerEvent::Footer => this.toggle_ultra(cx),
+                    PickerEvent::Footer(mode) => this.toggle_mode(mode, cx),
                 }
             };
             subscriptions.push(cx.subscribe_in(&picker, window, chosen));
@@ -370,6 +381,7 @@ impl Shell {
             client,
             host,
             wheel: cx.new(|_| Default::default()),
+            header_widths: Rc::default(),
             workspaces: Vec::new(),
             loaded: false,
             shared: None,
@@ -425,6 +437,7 @@ impl Shell {
             search,
             find_bar,
             sidebar_keys: crate::sidebar_keys::SidebarKeys::new(window, cx),
+            reorder: Default::default(),
             aside: None,
             #[cfg(feature = "snapshot")]
             stage: args.stage.clone(),
@@ -954,16 +967,17 @@ impl Shell {
         let mark = model.map(|model| (crate::assets::provider_mark(&model.provider), color::ink_muted()));
         self.model_picker.update(cx, |picker, cx| {
             picker.set(models, chosen, name.unwrap_or_default(), cx);
-            picker.set_extras(mark, None, cx);
+            picker.set_extras(mark, Vec::new(), cx);
         });
 
-        let levels = choice::level_items(model.and_then(|model| choice::find(&self.providers, model)));
+        let model = model.and_then(|model| choice::find(&self.providers, model));
+        let levels = choice::level_items(model);
         let level = now.level(&self.providers);
         let label = choice::level_label(&level);
-        let (mark, footer) = crate::ultra::level_extras(self.ultra_on(open.as_deref()));
+        let (mark, modes) = crate::modes::level_extras(self.ultra_on(open.as_deref()), &level, model);
         self.level_picker.update(cx, |picker, cx| {
             picker.set(levels, Some(level), label, cx);
-            picker.set_extras(mark, Some(footer), cx);
+            picker.set_extras(mark, modes, cx);
         });
     }
 
@@ -1013,7 +1027,7 @@ impl Shell {
         .detach();
     }
 
-    fn pick_level(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub fn pick_level(&mut self, id: &str, cx: &mut Context<Self>) {
         let level = Some(id.to_string()).filter(|id| id != choice::DEFAULT_LEVEL);
         self.picked(|pick| pick.variant = Some(level.clone()), cx);
     }
@@ -1596,7 +1610,34 @@ impl Shell {
         self.wheel.update(cx, |wheel, cx| wheel.stop(cx));
     }
 
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Whether the header leaves the column of messages free between its title and its tools, so that they can scroll
+    /// up under it.
+    fn header_clear(&self) -> bool {
+        let [title, tools, whole] = self.header_widths.get();
+        let beside = (whole - px(crate::transcript::COLUMN)) / 2. - px(HEADER_AWAY);
+        let panels = self.review.is_some() || self.browser_open() || self.debug.is_some();
+        !panels && beside > title && beside > tools
+    }
+
+    /// Notes how wide a part of the header is, and draws again when that changes what the header leaves free.
+    fn header_measure(&self, part: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let shell = cx.weak_entity();
+        let measure = move |bounds: Bounds<Pixels>, _: &mut Window, cx: &mut App| {
+            let changed = shell.read_with(cx, |shell, _| {
+                let (before, mut widths) = (shell.header_clear(), shell.header_widths.get());
+                widths[part] = bounds.size.width;
+                shell.header_widths.set(widths);
+                shell.header_clear() != before
+            });
+            if changed.unwrap_or(false) {
+                let shell = shell.clone();
+                cx.defer(move |cx| shell.update(cx, |_, cx| cx.notify()).unwrap_or(()));
+            }
+        };
+        canvas(measure, |_, (), _, _| {}).absolute().size_full()
+    }
+
+    fn render_header(&self, clear: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let title = self.header_title(cx);
         let sidebar = self.prefs.sidebar_hidden.then(|| {
             control::hinted(
@@ -1605,23 +1646,13 @@ impl Shell {
             )
             .on_click(cx.listener(|shell, _, _, cx| shell.toggle_sidebar(cx)))
         });
-        div()
+        let tools = div()
+            .relative()
             .flex()
             .flex_shrink_0()
             .items_center()
-            .h(px(44.))
-            .pl(px(16.))
-            .border_b_1()
-            .border_color(color::edge_soft())
-            .children(sidebar)
-            .children(title)
-            .child(
-                div()
-                    .id("header-drag")
-                    .flex_1()
-                    .h_full()
-                    .window_control_area(WindowControlArea::Drag),
-            )
+            .h_full()
+            .child(self.header_measure(1, cx))
             .children(self.render_find(cx))
             .children(self.render_update(cx))
             .child(
@@ -1642,16 +1673,42 @@ impl Shell {
             .child(div().w(px(8.)))
             .children(
                 crate::host::FRAMELESS
-                    .then(|| {
-                        [
-                            window_button("min", "icons/minus.svg", WindowControlArea::Min, false),
-                            window_button("max", "icons/square.svg", WindowControlArea::Max, false),
-                            window_button("close", "icons/x.svg", WindowControlArea::Close, true),
-                        ]
-                    })
+                    .then(|| crate::caption::buttons(window))
                     .into_iter()
                     .flatten(),
+            );
+        let header = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .flex()
+            .items_center()
+            .h(px(HEADER))
+            .border_b_1()
+            .child(self.header_measure(2, cx))
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .min_w_0()
+                    .items_center()
+                    .pl(px(16.))
+                    .child(self.header_measure(0, cx))
+                    .children(sidebar)
+                    .children(title),
             )
+            .child(
+                div()
+                    .id("header-drag")
+                    .flex_1()
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag),
+            )
+            .child(tools);
+        motion::switch(header, "header-line", (None, !clear), |header, at| {
+            header.border_color(color::edge_soft().opacity(at))
+        })
     }
 }
 
@@ -1676,6 +1733,11 @@ impl Render for Shell {
         crate::host::surround(behind);
         self.follow_keyboard(window, cx);
         let edges = crate::phone::edges(window);
+        let clear = !slim && self.header_clear();
+        if self.transcript.read(cx).under_header != (clear && open) {
+            self.transcript
+                .update(cx, |transcript, cx| transcript.reach_up(clear && open, cx));
+        }
         let chat = div()
             .relative()
             .flex()
@@ -1685,35 +1747,37 @@ impl Render for Shell {
             .h_full()
             .bg(color::bg())
             .children(self.render_backdrop())
-            .child(match slim {
-                true => self.render_phone_header(cx),
-                false => self.render_header(cx).into_any_element(),
-            })
+            .children(slim.then(|| self.render_phone_header(cx)))
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .when(!slim && !(clear && open), |body| body.pt(px(HEADER)))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
+                            .flex_basis(px(CHAT))
                             .min_w_0()
+                            .relative()
                             .child(match open {
                                 true => div()
-                                    .flex_1()
-                                    .min_h_0()
+                                    .absolute()
+                                    .inset_0()
                                     .child(self.transcript.clone())
                                     .into_any_element(),
                                 false => crate::empty::render(self, cx),
                             })
+                            .children(open.then(|| div().flex_1()))
                             .child(crate::composer::render(self, window, cx)),
                     )
                     .children(self.render_debug(cx))
                     .children(self.render_browser(window, cx))
                     .children(self.render_review(cx)),
-            );
+            )
+            .children((!slim).then(|| self.render_header(clear, window, cx)));
 
         let root = div()
             .relative()
@@ -1778,23 +1842,6 @@ pub fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<g
         .rounded(corner_px(6.))
         .hover(|button| button.bg(color::hover()))
         .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))
-}
-
-fn window_button(id: &'static str, path: &'static str, area: WindowControlArea, danger: bool) -> impl IntoElement {
-    div()
-        .id(id)
-        .flex()
-        .flex_shrink_0()
-        .items_center()
-        .justify_center()
-        .w(px(44.))
-        .h_full()
-        .window_control_area(area)
-        .hover(move |button| match danger {
-            true => button.bg(color::danger()),
-            false => button.bg(color::raised()),
-        })
-        .child(svg().path(path).size(icon_px(13.)).text_color(color::ink_faint()))
 }
 
 /// The first few file names of a list, and how many more there are.

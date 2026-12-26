@@ -17,6 +17,7 @@ use crate::design::control::{self, Tone};
 use crate::design::{color, corner_px, icon_px, motion, px, reach, text_px};
 use crate::dock::stacked;
 use crate::i18n::{t, t_with};
+use crate::wheel;
 
 /// The height of everything on screen with a question's choices: the header, the composer and the card's own rows.
 const AROUND: f32 = 320.;
@@ -236,7 +237,7 @@ fn options(shell: &Shell, question: &Question, draft: &Draft, locked: bool, cx: 
         .overflow_y_scroll()
         .children(rows);
     motion::fade_in(
-        list,
+        div().child(wheel::nested(list)),
         SharedString::from(format!("ask-{}", question.question)),
         motion::ENTER,
     )

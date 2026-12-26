@@ -229,7 +229,7 @@ impl Shell {
             .map(|entry| {
                 div()
                     .truncate()
-                    .text_size(text_px(11.5))
+                    .text_size(text_px(12.))
                     .text_color(color::ink_faint())
                     .child(entry.info.name.clone())
             });

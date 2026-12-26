@@ -152,7 +152,7 @@ pub fn render(form: &Form, busy: bool, window: &mut Window, cx: &mut Context<She
             .flex()
             .items_center()
             .gap(px(10.))
-            .text_size(text_px(12.5))
+            .text_size(text_px(13.))
             .child(trusted)
             .child(t("drift.mcp.readOnlyTrusted"))
             .into_any_element(),
@@ -307,7 +307,7 @@ fn app(form: &Form, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement 
         cx,
     );
     let hint = div()
-        .text_size(text_px(11.5))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(t("drift.mcp.form.appHint"));
     let body = div()

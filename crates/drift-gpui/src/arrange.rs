@@ -1,18 +1,14 @@
-//! How the user arranges the sidebar: its width by dragging its edge, the workspaces' order by dragging them, and
-//! day headings between conversations.
-
-use std::cmp::Ordering;
-use std::sync::Arc;
+//! How the user arranges the sidebar: its width by dragging its edge, the workspaces' order, and day headings
+//! between conversations.
 
 use gpui_kit::{
-    AnyElement, AppContext as _, ClickEvent, Context, Div, DragMoveEvent, FontWeight, Image, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    div,
+    AnyElement, AppContext as _, ClickEvent, Context, Div, DragMoveEvent, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 
-use crate::app::{Shell, WorkspaceEntry};
-use crate::design::{color, corner_px, px, text_px, unscaled};
+use crate::app::Shell;
+use crate::design::{color, px, text_px, unscaled};
 use crate::i18n::t;
 
 pub const WIDTH: f32 = 272.;
@@ -25,44 +21,6 @@ pub struct ResizeSidebar;
 impl Render for ResizeSidebar {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         gpui_kit::Empty
-    }
-}
-
-/// A workspace being dragged to another place in the list, drawn under the pointer as its row.
-#[derive(Clone)]
-pub struct DraggedWorkspace {
-    at: usize,
-    name: String,
-    path: String,
-    icon: Option<Arc<Image>>,
-}
-
-impl Render for DraggedWorkspace {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .h(px(40.))
-            .w(px(224.))
-            .pl(px(8.))
-            .pr(px(12.))
-            .rounded(corner_px(6.))
-            .border_1()
-            .border_color(color::edge())
-            .bg(color::overlay())
-            .shadow_lg()
-            .opacity(0.95)
-            .child(crate::sidebar::tile(&self.name, &self.path, self.icon.as_ref(), 20.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(text_px(14.))
-                    .text_color(color::ink())
-                    .child(self.name.clone()),
-            )
     }
 }
 
@@ -93,7 +51,7 @@ impl Shell {
     }
 
     /// Moves the workspace at `from` to `to`, and keeps the order the list now has.
-    fn move_workspace(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+    pub fn move_workspace(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         if from == to || from >= self.workspaces.len() {
             return;
         }
@@ -173,29 +131,6 @@ pub fn resize_handle(cx: &mut Context<Shell>) -> impl IntoElement {
         }))
 }
 
-/// Lets a workspace's header be dragged to another place in the list.
-pub fn draggable(header: Stateful<Div>, entry: &WorkspaceEntry, at: usize) -> Stateful<Div> {
-    let dragged = DraggedWorkspace {
-        at,
-        name: entry.info.name.clone(),
-        path: entry.info.path.clone(),
-        icon: entry.icon.clone(),
-    };
-    header.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-}
-
-/// Lets a workspace dragged onto the block at `at` take its place; a line shows the side it goes to. `below` is the
-/// block's own bottom margin, which the line's width comes out of so nothing shifts.
-pub fn drop_target(block: Div, at: usize, below: f32, cx: &mut Context<Shell>) -> Div {
-    block
-        .drag_over::<DraggedWorkspace>(move |style, dragged, _, _| match dragged.at.cmp(&at) {
-            Ordering::Greater => style.border_t_2().mt(px(-2.)).border_color(color::accent()),
-            Ordering::Less => style.border_b_2().mb(px(below - 2.)).border_color(color::accent()),
-            Ordering::Equal => style,
-        })
-        .on_drop(cx.listener(move |shell, dragged: &DraggedWorkspace, _, cx| shell.move_workspace(dragged.at, at, cx)))
-}
-
 const WEEKDAYS: [&str; 7] = [
     "common.weekday.sunday",
     "common.weekday.monday",
@@ -256,7 +191,7 @@ impl Days {
             .px(px(8.))
             .pt(px(8.))
             .pb(px(2.))
-            .text_size(text_px(10.4))
+            .text_size(text_px(11.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(color::ink_faint())
             .child(div().flex_shrink_0().child(day_label(day, self.today)))

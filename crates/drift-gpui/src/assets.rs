@@ -1,4 +1,4 @@
-//! The kit's icons, and each provider's mark as `providers/<id>.svg`, cut from the web app's sprite.
+//! The kit's icons, the file icons, and each provider's mark as `providers/<id>.svg`, cut from the web app's sprite.
 
 use std::borrow::Cow;
 
@@ -16,6 +16,9 @@ impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if path == crate::mascot::LOGO {
             return Ok(Some(Cow::Borrowed(LOGO)));
+        }
+        if let Some(icon) = crate::filetype::load(path).or_else(|| crate::caption::load(path)) {
+            return Ok(Some(icon));
         }
         match path.strip_prefix(PROVIDERS).and_then(|file| file.strip_suffix(".svg")) {
             Some(id) => Ok(provider_icon(id).map(|svg| Cow::Owned(svg.into_bytes()))),

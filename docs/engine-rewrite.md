@@ -290,7 +290,8 @@ Product rationale: `docs/research/m3-conversations-and-subagents.md`.
   per phase, refute findings with independent subagents through different lenses, judge
   independent designs, search until a round finds nothing new, finish with a completeness check,
   cost no object. Switched mid-conversation it reaches the model as an `instruction_update` like
-  any other source, so the cached prefix holds. Its subagents do not inherit it.
+  any other source, so the cached prefix holds. Its subagents do not inherit it. Codex models are told to do
+  the work themselves only while it is off, and code-mode models to make calls at once in one `exec` script.
 - The model cannot create branches; there is no `spawn_thread` tool. It may suggest one in prose.
   `read_thread` lets a conversation check on a branch taken from it when the user asks.
 - The user can start a subagent themselves: `/subagent [seq|async] [model] <prompt>`
@@ -537,7 +538,8 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
     `min(reply room, 20k)` is the point instead (`Model::compaction_point`), so a long Codex session
     compacts before the provider refuses it. The user's compaction policy (`compactAt`, Settings >
     General) lowers that further and never raises it: `auto` (the default) stops at 400k, and below
-    the first price tier a provider charges more past, less 20k; `later` keeps the window's own
+    the first price tier a provider charges more past, less 20k, unless the requests run on a
+    subscription, which has no price per token (`compaction::Billing`); `later` keeps the window's own
     point; `earlier` takes half of `auto`'s point, at least 100k. A model's details sheet (from the
     model manager's sliders button, left of the visibility toggle) can set a size for that one
     model (`modelCompact`, by `provider/model`), offered
@@ -2628,12 +2630,14 @@ code until he picks.
   - Each model the list describes runs as Codex runs it (`offers::catalog::shape_models`). Its window
     is `max_context_window` (872k for GPT-6.3 Astra; Codex uses 272k unless configured higher), with
     `effective_context_window_percent` of it as the input cap, so Auto, Earlier and Later compaction
-    work from the real window. Its levels are the list's `supported_reasoning_levels`. Ultra
+    work from the real window. A running turn reads the compaction settings again before every request. Its levels are the list's `supported_reasoning_levels`. Ultra
     sends `multi_agent_reasoning_effort` (xhigh) when that is one of its levels, else `max`, as
     Codex's `resolve_reasoning_effort` does (the backend answers `ultra` with 400), and puts the
-    conversation in Drift's Ultra while it runs. Persistent sends `disabled` and is offered only when
+    conversation in Drift's Ultra while it runs, so the native app lists it only as the Ultra switch below
+    the levels, and Persistent as a switch beside it. Persistent sends `disabled` and is offered only when
     the list gives its `persistent_instructions` and `persistent_turn_budget`. The instructions
-    join the system prompt in `<persistent_mode>`, and the budget with its deadline (24 hours from the
+    join the system prompt in `<persistent_mode>`, followed by what Drift does in place of the Codex tools they
+    name (`prompt::PERSISTENT_HERE`), and the budget with its deadline (24 hours from the
     turn's start, `YYYY-MM-DD HH:MM:SS UTC`) goes last, so a new turn's deadline is an instruction
     update and the cached prefix stays. The deadline moves on every 12 hours (`refresh_interval_seconds`)
     while a turn keeps working. `use_responses_lite` and `tool_mode: code_mode_only` set

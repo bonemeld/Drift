@@ -732,6 +732,8 @@ export const drift = {
         "Ultra er på: denne samtalen orkestrerer underagenter på hver vesentlig oppgave og sjekker arbeidet deres, uansett kostnad. Klikk for å slå av.",
     "drift.ultra.off":
         "Ultra: orkestrer underagenter på hver vesentlig oppgave og sjekk arbeidet deres. Langt grundigere, flere ganger så mange tokens.",
+    "drift.persistent.hint":
+        "Utholdende: fortsett å jobbe i timevis, også etter et første godt resultat, til målet er nådd. Bruker langt flere tokens.",
     "drift.task.queued": "I kø",
     "drift.task.queued.description":
         "Venter på en ledig bakgrunnsplass. Innstillinger > Kjøring bestemmer hvor mange underagenter som kjører samtidig.",

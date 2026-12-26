@@ -153,7 +153,7 @@ pub fn render(accounts: &Accounts, provider: &ProviderStatus, cx: &mut Context<S
         .gap(px(6.))
         .child(
             div()
-                .text_size(text_px(11.5))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t("drift.provider.accounts.title")),
         )

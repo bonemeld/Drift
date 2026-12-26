@@ -40,6 +40,13 @@ fn live(messages: &[MessageWithParts]) -> &[MessageWithParts] {
     &messages[start..]
 }
 
+/// What filled the context when it was counted last, for so many messages and tokens.
+pub struct Counted {
+    messages: usize,
+    total: u64,
+    shares: Vec<(Share, u64)>,
+}
+
 impl Transcript {
     /// `None` until a reply since the last summary reports its usage, or when no window is known.
     pub fn fill<'a>(&self, model: impl Fn(&ModelRef) -> Option<&'a Model>) -> Option<Fill> {
@@ -82,8 +89,22 @@ impl Transcript {
     }
 
     /// What fills `total` tokens: the transcript's own share estimated from its characters, the rest the system
-    /// prompt and tool schemas.
+    /// prompt and tool schemas. Counted again only for a new total or message: it reads the whole conversation.
     pub fn shares(&self, total: u64) -> Vec<(Share, u64)> {
+        let messages = self.messages.len();
+        let mut kept = self.shares.borrow_mut();
+        let counted = kept
+            .take()
+            .filter(|counted| (counted.messages, counted.total) == (messages, total))
+            .unwrap_or_else(|| Counted {
+                messages,
+                total,
+                shares: self.count_shares(total),
+            });
+        kept.insert(counted).shares.clone()
+    }
+
+    fn count_shares(&self, total: u64) -> Vec<(Share, u64)> {
         let (mut user, mut assistant, mut tool) = (0, 0, 0);
         for message in live(&self.messages) {
             for row in &message.parts {

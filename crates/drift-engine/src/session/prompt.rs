@@ -9,6 +9,18 @@ use crate::llm::catalog::PromptFamily;
 /// Shared tool, system-reminder, worktree and answer rules retained by every prompt family.
 const SHARED: &str = include_str!("prompts/shared.txt");
 
+/// What the shared rules say about calls at once, and the same for a model whose requests hold one `exec` script.
+const CALLS_AT_ONCE: &str = "Issue independent tool calls together in one turn;";
+const SCRIPTED_CALLS: &str = "Make independent tool calls in one `exec` script and await them with `Promise.all`;";
+
+/// Codex models delegate too readily unless told not to; Ultra asks them to.
+const OWN_WORK: &str = "Do the work yourself. Start subagents only when the user, AGENTS.md or a skill asks for them.";
+
+/// What OpenAI's Persistent instructions name that Drift does otherwise.
+const PERSISTENT_HERE: &str = "In Drift there is no `sleep`, clock, `update_up_next` or `send_message_to_user_async` \
+    tool. To wait, run a command that ends when the event does, or after a time you choose. Give answers and milestones \
+    as ordinary messages between tool calls, which do not end the turn.";
+
 const LEFT_ORCHESTRATOR: &str = "<system-reminder>\n\
     The conversation has switched from the orchestrator agent to the {agent} agent. \
     The orchestrator's protocol no longer applies: do not end replies with an <orchestrator_status> block, \
@@ -72,6 +84,8 @@ pub struct Setting<'a> {
     pub loads_skills: bool,
     /// The conversation is in Ultra; it is told so only while it can delegate.
     pub ultra: bool,
+    /// The model reaches its tools from scripts of its one `exec` tool.
+    pub code_mode: bool,
     /// Persistent's instructions, while the conversation runs at that level.
     pub persistent: Option<&'a str>,
     /// Persistent's turn budget and deadline, which change with every turn.
@@ -187,12 +201,17 @@ pub fn sources(setting: &Setting) -> Vec<Source> {
         scratch,
         deferred,
         deadline,
+        code_mode,
         ..
     } = *setting;
+    let shared = match code_mode {
+        true => SHARED.trim().replace(CALLS_AT_ONCE, SCRIPTED_CALLS),
+        false => SHARED.trim().to_string(),
+    };
     let mut found = vec![Source::new(
         format!("base:{}", family.as_str()),
         "the base prompt",
-        format!("{}\n\n{}", base.trim(), SHARED.trim()),
+        format!("{}\n\n{}", base.trim(), shared),
     )];
 
     // Primary-agent reminders belong on user prompts, keeping the system prompt cache stable across switches.
@@ -318,6 +337,7 @@ fn listings(setting: &Setting) -> Vec<Source> {
         denied,
         ultra,
         persistent,
+        family,
         ..
     } = *setting;
     let mut found = Vec::new();
@@ -344,8 +364,12 @@ fn listings(setting: &Setting) -> Vec<Source> {
         .map(|agent| format!("- {}: {}", agent.name, agent.description))
         .collect();
     if delegates && !subagents.is_empty() {
+        let restraint = match family == PromptFamily::Codex && !ultra {
+            true => format!("{OWN_WORK} "),
+            false => String::new(),
+        };
         let text = format!(
-            "# Subagents\n\nPass one as `subagent_type` to the `task` tool.\n\n{}",
+            "# Subagents\n\n{restraint}Pass one as `subagent_type` to the `task` tool.\n\n{}",
             subagents.join("\n")
         );
         found.push(Source::new("subagents", "the subagents list", text));
@@ -358,7 +382,10 @@ fn listings(setting: &Setting) -> Vec<Source> {
         ));
     }
     if let Some(instructions) = persistent {
-        let text = format!("<persistent_mode>\n{}\n</persistent_mode>", instructions.trim());
+        let text = format!(
+            "<persistent_mode>\n{}\n\n{PERSISTENT_HERE}\n</persistent_mode>",
+            instructions.trim()
+        );
         found.push(Source::new("persistent", "Persistent", text));
     }
 
@@ -501,6 +528,7 @@ mod tests {
             delegates,
             loads_skills: true,
             ultra: false,
+            code_mode: false,
             persistent: None,
             deadline: None,
             denied: &NONE_DENIED,
@@ -585,6 +613,7 @@ mod tests {
             delegates: false,
             loads_skills: false,
             ultra: false,
+            code_mode: false,
             persistent: Some(&persistent.instructions),
             deadline: Some(&persistent.deadline),
             denied: &NONE_DENIED,
@@ -598,7 +627,10 @@ mod tests {
 
         let found = sources(&setting);
         let mode = found.iter().find(|source| source.key == "persistent").unwrap();
-        assert_eq!(mode.text, "<persistent_mode>\nKeep going.\n</persistent_mode>");
+        assert_eq!(
+            mode.text,
+            format!("<persistent_mode>\nKeep going.\n\n{PERSISTENT_HERE}\n</persistent_mode>")
+        );
         let last = found.last().unwrap();
         assert_eq!(last.key, "deadline", "it changes every turn, so it goes last");
         assert_eq!(
@@ -638,6 +670,7 @@ mod tests {
                 delegates: true,
                 loads_skills,
                 ultra: false,
+                code_mode: false,
                 persistent: None,
                 deadline: None,
                 denied,
@@ -673,6 +706,42 @@ mod tests {
     }
 
     #[test]
+    fn what_a_codex_model_is_told_fits_its_mode() {
+        let workspace = crate::platform::temp::test_run();
+        let config = Config::load_with_home(&workspace, None);
+        let built = |ultra, code_mode, persistent| {
+            system(&Setting {
+                base: family_prompt(PromptFamily::Codex),
+                family: PromptFamily::Codex,
+                workspace: &workspace,
+                workdir: None,
+                config: &config,
+                agent: None,
+                delegates: true,
+                loads_skills: true,
+                ultra,
+                code_mode,
+                persistent,
+                deadline: None,
+                denied: &NONE_DENIED,
+                model: "m",
+                servers: &[],
+                references: &[],
+                plans: None,
+                scratch: Path::new("scratch"),
+                deferred: &[],
+            })
+        };
+
+        let plain = built(false, false, None);
+        assert!(plain.contains(OWN_WORK) && plain.contains(CALLS_AT_ONCE));
+        let ultra = built(true, true, Some("Call `update_up_next` before sleep."));
+        assert!(!ultra.contains("Do the work yourself") && ultra.contains("# Ultra"));
+        assert!(ultra.contains(SCRIPTED_CALLS) && !ultra.contains(CALLS_AT_ONCE));
+        assert!(ultra.contains("In Drift there is no `sleep`"));
+    }
+
+    #[test]
     fn every_family_has_its_own_prompt_and_all_keep_the_shared_rules() {
         let config = Config::default();
         let workspace = crate::platform::temp::test_run();
@@ -687,6 +756,7 @@ mod tests {
                 delegates: false,
                 loads_skills: true,
                 ultra: false,
+                code_mode: false,
                 persistent: None,
                 deadline: None,
                 denied: &NONE_DENIED,
@@ -732,6 +802,7 @@ mod tests {
             delegates: false,
             loads_skills: true,
             ultra: false,
+            code_mode: false,
             persistent: None,
             deadline: None,
             denied: &NONE_DENIED,

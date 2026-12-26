@@ -14,6 +14,7 @@ use crate::design::{color, corner_px, icon_px, motion, px, text_px, type_};
 use crate::diff;
 use crate::dock::{TUCK, stacked};
 use crate::i18n::{t, t_with};
+use crate::wheel;
 
 fn grant_label(grant: &drift_types::permission::Grant) -> String {
     let (kind, what) = grant_parts(grant);
@@ -96,19 +97,21 @@ fn asked(request: &Request, thread: Option<AnyElement>) -> Div {
             .child(reason(why))
     });
     let target = (!ask.pattern.is_empty()).then(|| {
-        div()
-            .id("permit-target")
-            .mt(px(8.))
-            .max_h(px(128.))
-            .overflow_y_scroll()
-            .rounded(corner_px(6.))
-            .bg(color::raised())
-            .px(px(10.))
-            .py(px(6.))
-            .font_family(type_::code_font())
-            .text_size(text_px(12.))
-            .text_color(color::ink())
-            .child(ask.pattern.clone())
+        wheel::nested(
+            div()
+                .id("permit-target")
+                .mt(px(8.))
+                .max_h(px(128.))
+                .overflow_y_scroll()
+                .rounded(corner_px(6.))
+                .bg(color::raised())
+                .px(px(10.))
+                .py(px(6.))
+                .font_family(type_::code_font())
+                .text_size(text_px(12.))
+                .text_color(color::ink())
+                .child(ask.pattern.clone()),
+        )
     });
 
     div().px(px(14.)).child(header).children(why).children(target)

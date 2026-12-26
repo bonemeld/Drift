@@ -265,7 +265,7 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
                 .bg(color::raised())
                 .px(px(8.))
                 .py(px(2.))
-                .text_size(text_px(10.4))
+                .text_size(text_px(11.))
                 .text_color(color::ink_faint())
                 .child(count),
         )
@@ -325,7 +325,7 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
                 .children(offered.item.detail.clone().map(|detail| {
                     div()
                         .truncate()
-                        .text_size(text_px(10.9))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child(detail)
                 })),

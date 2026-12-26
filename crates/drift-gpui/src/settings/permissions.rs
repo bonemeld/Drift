@@ -272,7 +272,7 @@ fn grants_heading(label: &'static str, count: usize) -> AnyElement {
         .pb(px(6.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
-        .text_size(text_px(12.5))
+        .text_size(text_px(13.))
         .font_weight(FontWeight::MEDIUM)
         .child(t(label))
         .child(div().text_color(color::ink_faint()).child(count.to_string()))

@@ -59,7 +59,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
                 .gap(px(16.))
                 .child(
                     div()
-                        .text_size(text_px(11.5))
+                        .text_size(text_px(12.))
                         .text_color(color::ink_faint())
                         .child(t("drift.usage.settingsDescription")),
                 )
@@ -175,7 +175,7 @@ fn plan_badge(account: Option<&Account>) -> Option<impl IntoElement> {
             .border_color(color::edge())
             .px(px(8.))
             .py(px(2.))
-            .text_size(text_px(10.9))
+            .text_size(text_px(11.))
             .text_color(color::ink_muted())
             .child(usage::plan_label(plan)),
     )

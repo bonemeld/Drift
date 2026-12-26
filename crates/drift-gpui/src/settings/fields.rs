@@ -39,7 +39,7 @@ pub fn boxed(input: &Entity<InputState>, look: &Look) -> AnyElement {
             None => field.flex_1(),
         })
         .rounded(corner_px(7.))
-        .text_size(text_px(12.5))
+        .text_size(text_px(12.))
         .when(look.code, |field| field.font_family(type_::code_font()))
         .child(Input::new(input).appearance(false).small())
         .into_any_element()
@@ -165,7 +165,7 @@ pub fn labelled(label: &'static str, required: bool, child: AnyElement) -> AnyEl
             div()
                 .flex()
                 .gap(px(4.))
-                .text_size(text_px(12.5))
+                .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(t(label))
                 .children(star),

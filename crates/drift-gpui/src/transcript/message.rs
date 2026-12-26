@@ -175,7 +175,7 @@ fn footer(scene: &Scene) -> Div {
         .when(touch(), |footer| footer.flex_wrap())
         .items_center()
         .gap(px(8.))
-        .text_size(text_px(11.2))
+        .text_size(text_px(11.))
         .text_color(color::ink_faint())
         .when(!scene.transcript.reveals_all() && !touch(), |footer| {
             footer.invisible().group_hover(MESSAGE, |footer| footer.visible())
@@ -583,7 +583,7 @@ fn code_corner(language: Option<SharedString>, code: SharedString) -> Div {
         .flex()
         .items_center()
         .gap(px(6.))
-        .text_size(text_px(11.2))
+        .text_size(text_px(11.))
         .line_height(px(16.))
         .font_family(type_::ui_font())
         .text_color(color::ink_faint())

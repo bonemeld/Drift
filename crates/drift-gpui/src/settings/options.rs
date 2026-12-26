@@ -1,14 +1,14 @@
 //! A connected provider's own options the engine keeps: for now, caching Claude for an hour on the routes that can.
 
+use std::rc::Rc;
+
 use drift_types::api::EngineSettings;
 use drift_types::turn::{HOUR_CACHE_PROVIDERS, ProviderOptions};
-use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, div,
-};
+use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, div};
 
+use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, px, text_px};
+use crate::design::{color, px, text_px};
 use crate::i18n::t;
 
 /// The options shown, once the engine said, and what went wrong saving them.
@@ -87,55 +87,25 @@ pub fn render(options: &Options, provider: &str, cx: &mut Context<Shell>) -> Opt
         hour_cache: !current.hour_cache,
     };
     let provider = provider.to_string();
-    let row = div()
-        .id("provider-hour-cache")
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .py(px(8.))
-        .cursor_pointer()
-        .on_click(cx.listener(move |shell, _, _, cx| shell.change_provider_options(provider.clone(), next.clone(), cx)))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .text_size(text_px(14.))
-                        .text_color(color::ink())
-                        .child(t("drift.providers.options.hourCache.title")),
-                )
-                .child(
-                    div()
-                        .text_size(text_px(12.))
-                        .text_color(color::ink_faint())
-                        .child(description),
-                ),
-        )
-        .child(control::toggle("provider-hour-cache-switch", current.hour_cache));
+    let copy = (t("drift.providers.options.hourCache.title").into(), description.into());
+    let change: rows::Change =
+        Rc::new(move |shell, cx| shell.change_provider_options(provider.clone(), next.clone(), cx));
+    let row = rows::switch("provider-hour-cache", copy, Some(current.hour_cache), change, cx);
+    let error = options.error.clone().map(|error| {
+        div()
+            .px(px(rows::EDGE))
+            .pb(px(10.))
+            .text_size(text_px(12.))
+            .text_color(color::danger())
+            .child(error)
+    });
+    let line = color::edge().opacity(0.7);
     Some(
         div()
             .border_t_1()
-            .border_color(color::edge().opacity(0.7))
-            .px(px(12.))
-            .pt(px(4.))
-            .pb(px(8.))
-            .child(
-                div()
-                    .pt(px(8.))
-                    .text_size(text_px(11.5))
-                    .text_color(color::ink_faint())
-                    .child(t("drift.providers.options.title")),
-            )
+            .border_color(line)
             .child(row)
-            .children(
-                options
-                    .error
-                    .clone()
-                    .map(|error| div().text_size(text_px(12.)).text_color(color::danger()).child(error)),
-            )
+            .children(error)
             .into_any_element(),
     )
 }

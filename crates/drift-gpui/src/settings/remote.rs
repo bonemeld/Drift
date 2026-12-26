@@ -168,7 +168,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
 fn small(text: impl Into<SharedString>, ink: Hsla) -> Div {
     div()
         .min_w_0()
-        .text_size(text_px(11.5))
+        .text_size(text_px(12.))
         .text_color(ink)
         .child(text.into())
 }

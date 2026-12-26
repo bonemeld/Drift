@@ -12,7 +12,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::choice;
-use crate::design::{color, corner_px, icon_px, px, text_px};
+use crate::design::{color, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::t;
 use crate::transcript::Transcript;
 use crate::transcript::context::{Fill, Share};
@@ -236,7 +236,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|meter| meter.bg(color::hover()))
-        .text_size(text_px(10.9))
+        .text_size(text_px(11.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(match percent.unwrap_or(0) {
             70.. => tone(percent.unwrap_or(0)),
@@ -252,11 +252,11 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let card = HoverCard::new("context-meter")
         .anchor(Anchor::TopRight)
         .appearance(false)
-        .open_delay(Duration::from_millis(150))
+        .open_delay(Duration::ZERO)
+        .close_delay(Duration::ZERO)
         .trigger(trigger)
         .content(move |_, _, cx| {
-            div()
-                .mt(px(6.))
+            let card = div()
                 .w(px(WIDTH))
                 .rounded(corner_px(8.))
                 .border_1()
@@ -265,7 +265,11 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .shadow_lg()
                 .px(px(12.))
                 .py(px(10.))
-                .child(details(entity.read(cx), &session, cx))
+                .child(details(entity.read(cx), &session, cx));
+            // The gap is part of the card, so crossing it does not close it.
+            div()
+                .pt(px(6.))
+                .child(motion::rise_in(card, "context-card", motion::POP))
         });
     Some(card.into_any_element())
 }

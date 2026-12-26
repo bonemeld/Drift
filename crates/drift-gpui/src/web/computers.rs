@@ -101,7 +101,7 @@ impl Render for Page {
                     .gap(px(20.))
                     .child(
                         div()
-                            .text_size(text_px(20.))
+                            .text_size(text_px(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(t("drift.app.title")),
                     )

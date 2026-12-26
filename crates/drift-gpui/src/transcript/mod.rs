@@ -38,12 +38,14 @@ use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FontWeight, HighlightStyle,
     InteractiveElement as _, IntoElement, Overflow, ParentElement as _, Pixels, PlatformInput, Render, RenderImage,
-    ScrollDelta, ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled as _, Task, Window, canvas, div,
-    point,
+    ScrollDelta, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled as _, Task, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _,
+    svg,
 };
 
-use crate::design::{Area, color, corner_px, px, text_in, type_};
+use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, type_};
 use crate::engine::Client;
+use crate::i18n::t;
 use crate::tools::Call;
 use crate::work::Activity;
 use drift_types::task::TaskRecord;
@@ -51,6 +53,10 @@ use groups::{At, Group};
 
 /// The transcript's column, as Drift's `max-w-3xl`.
 pub const COLUMN: f32 = 768.;
+/// How wide the kit's scrollbar is, which nothing over the messages may cover.
+pub const SCROLLBAR: f32 = 16.;
+/// How tall the fade over the composer is.
+const FADE: f32 = 44.;
 
 /// The hover group a message's row is, so its footer shows while the pointer is on it.
 const MESSAGE: &str = "message";
@@ -104,6 +110,11 @@ pub struct Transcript {
     fold: groups::Fold,
     /// How calls, summaries and edited files show, as the user set.
     look: crate::prefs::Look,
+    /// The messages scroll up under the window's header, so the first one starts below it.
+    pub under_header: bool,
+    /// How much of the bottom the composer lies over; the last message ends above it.
+    covered: Pixels,
+    shares: RefCell<Option<context::Counted>>,
     /// Where the transcript was drawn last.
     bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Findings the user dismissed in the review panel, by id, which no longer count as open.
@@ -227,6 +238,9 @@ pub struct Scene<'a> {
 
 impl Transcript {
     pub fn new(client: Client, cx: &mut Context<Self>) -> Self {
+        let scroller = cx.new(|cx| MessageScrollerState::new(0, cx));
+        // It speaks up only when the end comes into view or leaves it, which the button to it follows.
+        cx.observe(&scroller, |_, _, cx| cx.notify()).detach();
         Self {
             client,
             session_id: None,
@@ -234,7 +248,7 @@ impl Transcript {
             earlier: false,
             reading_earlier: false,
             seek: None,
-            scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
+            scroller,
             running: false,
             style: Self::style_now(cx),
             groups: Vec::new(),
@@ -252,6 +266,9 @@ impl Transcript {
             fold: groups::Fold::new(false),
             look: crate::prefs::Look::default(),
             bounds: Rc::default(),
+            under_header: false,
+            covered: px(120.),
+            shares: RefCell::default(),
             dismissed: HashSet::new(),
             retry: None,
             spawned: false,
@@ -426,6 +443,7 @@ impl Transcript {
         self.session_id = session_id.clone();
         self.seek = None;
         self.messages.clear();
+        *self.shares.get_mut() = None;
         self.images.get_mut().clear();
         self.scrolls.get_mut().clear();
         self.groups.clear();
@@ -610,6 +628,30 @@ impl Transcript {
             ..self.fold.clone()
         };
         self.refold(fold, cx);
+    }
+
+    /// Lets the messages scroll up under the header, or keeps them below it.
+    pub fn reach_up(&mut self, under_header: bool, cx: &mut Context<Self>) {
+        self.under_header = under_header;
+        if self.rows > 0 {
+            self.scroller
+                .update(cx, |scroller, cx| scroller.remeasure_items(0..1, cx));
+        }
+        cx.notify();
+    }
+
+    pub fn covered(&self) -> Pixels {
+        self.covered
+    }
+
+    /// Ends the messages above a composer this tall.
+    pub fn cover(&mut self, height: Pixels, cx: &mut Context<Self>) {
+        self.covered = height;
+        if let Some(last) = self.rows.checked_sub(1) {
+            self.scroller
+                .update(cx, |scroller, cx| scroller.remeasure_items(last..last + 1, cx));
+        }
+        cx.notify();
     }
 
     /// Draws every row again in `style`, measured anew since sizes may have changed.
@@ -1252,6 +1294,11 @@ impl Render for Transcript {
         }
         let more = self.earlier && !self.reading_earlier;
         let now = crate::clock::now_ms();
+        let above = if self.under_header {
+            20. + crate::app::HEADER
+        } else {
+            20.
+        };
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {
             if index == 0 && more {
                 let this = this.clone();
@@ -1270,9 +1317,9 @@ impl Render for Transcript {
             }
             row
         })
-        .with_bottom_fade(color::bg())
+        .jump_button(false)
         .with_row_style(StyleRefinement::default().pb(px(0.)))
-        .with_content_style(StyleRefinement::default().pt(px(20.)).pb(px(24.)));
+        .with_list_style(StyleRefinement::default().pt(px(above)).pb(self.covered + px(24.)));
 
         let bounds = self.bounds.clone();
         let measure = canvas(move |now, _, _| bounds.set(now), |_, (), _, _| {});
@@ -1282,5 +1329,67 @@ impl Render for Transcript {
             .min_h_0()
             .child(measure.absolute().size_full())
             .child(rows)
+            .child(self.fade())
+            .child(self.jump_button(cx))
+    }
+}
+
+impl Transcript {
+    /// The messages fading out just above the composer.
+    fn fade(&self) -> impl IntoElement + use<> {
+        div()
+            .absolute()
+            .left_0()
+            .right(gpui_kit::px(SCROLLBAR))
+            .bottom(self.covered)
+            .h(px(FADE))
+            .bg(linear_gradient(
+                0.,
+                linear_color_stop(color::bg().opacity(0.96), 0.),
+                linear_color_stop(color::bg().opacity(0.), 1.),
+            ))
+    }
+
+    /// The round button over the composer that goes to the newest message, there while the end is out of view.
+    fn jump_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let away = self.scroller.read(cx).is_scrolled_up();
+        let button = div()
+            .id("jump-to-latest")
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(36.))
+            .rounded_full()
+            .border_1()
+            .border_color(color::edge_strong())
+            .bg(color::overlay().opacity(0.95))
+            .shadow_lg()
+            .child(
+                svg()
+                    .path("icons/arrow-down.svg")
+                    .size(icon_px(16.))
+                    .text_color(color::ink_muted()),
+            )
+            .when(away, |button| {
+                let button = button
+                    .block_mouse_except_scroll()
+                    .cursor_pointer()
+                    .hover(|button| button.bg(color::raised()).border_color(color::accent().opacity(0.5)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx));
+                    }));
+                control::hinted(button, t("drift.chat.scrollToLatest"))
+            });
+        let place = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(self.covered + px(8.))
+            .flex()
+            .justify_center()
+            .child(button);
+        motion::switch(place, "jump-button", (None, away), |place, at| {
+            place.opacity(at).mb(px(-8. * (1. - at)))
+        })
     }
 }

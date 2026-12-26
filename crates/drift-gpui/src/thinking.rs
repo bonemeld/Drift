@@ -30,6 +30,12 @@ pub fn indicator(id: impl Into<SharedString>, prefs: &Thinking) -> AnyElement {
     })
 }
 
+/// `shape` alone, in `prefs`' colour and at its pace.
+pub fn sample(id: impl Into<SharedString>, shape: Figure, prefs: &Thinking) -> AnyElement {
+    let colour = prefs.tint;
+    animated(id, prefs.speed, move |time| figure(shape, tint(colour, time), time))
+}
+
 /// An hourglass and `text`, laid out as the indicator is.
 pub fn waiting(id: impl Into<SharedString>, prefs: &Thinking, text: String) -> AnyElement {
     let prefs = prefs.clone();
@@ -148,7 +154,7 @@ fn line(figure: Div, text: Option<&str>, prefs: &Thinking, time: f32) -> Div {
         .items_center()
         .gap(px(8.))
         .min_h(px(BOX))
-        .text_size(text_px(12.5))
+        .text_size(text_px(13.))
         .child(figure);
     let Some(text) = text else { return line };
     let tinted = tint(prefs.tint, time);

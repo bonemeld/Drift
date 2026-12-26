@@ -1,12 +1,14 @@
 //! A chip that opens a list to choose one thing from: a search box, groups, and the keyboard all the way.
 
+use std::ops::Range;
+
 use gpui_kit::base::Popup;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::{
-    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FontWeight, Hsla,
+    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, anchored, deferred, div,
-    prelude::FluentBuilder as _, svg,
+    ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription,
+    UniformListScrollHandle, Window, anchored, deferred, div, prelude::FluentBuilder as _, svg, uniform_list,
 };
 
 use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
@@ -16,6 +18,9 @@ use crate::i18n::{reword, t};
 const WIDTH: f32 = 288.;
 /// How far a click may land from the press that closed the list and still be that same press.
 const SAME_PRESS: f32 = 12.;
+/// How tall the list gets, and one line of a box's.
+const TALLEST: f32 = 288.;
+const LINE: f32 = 32.;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Item {
@@ -27,6 +32,8 @@ pub struct Item {
     pub group: Option<String>,
     /// Said when the pointer rests on the item.
     pub hint: Option<String>,
+    /// The font the label is set in, when it names one.
+    pub face: Option<SharedString>,
 }
 
 pub enum PickerEvent {
@@ -34,13 +41,14 @@ pub enum PickerEvent {
     Closed,
     /// The button beside the search box: manage what the list offers.
     Manage,
-    /// The switch below the list.
-    Footer,
+    /// The switch of this id below the list.
+    Footer(&'static str),
 }
 
 /// A switch below the list that belongs with the choice, such as Ultra beside the level.
 #[derive(Clone, PartialEq)]
 pub struct Footer {
+    pub id: &'static str,
     pub label: SharedString,
     pub icon: &'static str,
     pub hint: SharedString,
@@ -65,7 +73,10 @@ pub struct Picker {
     manage: Option<&'static str>,
     /// An icon before the chip's text, in its own colour: the provider's mark, or Ultra's.
     mark: Option<(SharedString, Hsla)>,
-    footer: Option<Footer>,
+    footers: Vec<Footer>,
+    /// How wide the box is it is chosen in, on a page of settings; none for a chip.
+    boxed: Option<f32>,
+    long: UniformListScrollHandle,
     _typing: Subscription,
 }
 
@@ -104,7 +115,9 @@ impl Picker {
             closed_by: None,
             manage: None,
             mark: None,
-            footer: None,
+            footers: Vec::new(),
+            boxed: None,
+            long: UniformListScrollHandle::new(),
             _typing: typing,
         }
     }
@@ -112,6 +125,12 @@ impl Picker {
     /// Puts a button beside the search box, saying `hint`, that asks to manage what the list offers.
     pub fn managed(mut self, hint: &'static str) -> Self {
         self.manage = Some(hint);
+        self
+    }
+
+    /// Draws it as a box of a settings row, `width` wide.
+    pub fn boxed(mut self, width: f32) -> Self {
+        self.boxed = Some(width);
         self
     }
 
@@ -125,11 +144,11 @@ impl Picker {
         }
     }
 
-    /// The chip's icon and the switch below the list.
-    pub fn set_extras(&mut self, mark: Option<(SharedString, Hsla)>, footer: Option<Footer>, cx: &mut Context<Self>) {
-        if self.mark != mark || self.footer != footer {
+    /// The chip's icon and the switches below the list.
+    pub fn set_extras(&mut self, mark: Option<(SharedString, Hsla)>, footers: Vec<Footer>, cx: &mut Context<Self>) {
+        if self.mark != mark || self.footers != footers {
             self.mark = mark;
-            self.footer = footer;
+            self.footers = footers;
             cx.notify();
         }
     }
@@ -226,10 +245,30 @@ impl Picker {
             .filter(|&index| heads_group(&shown, index))
             .count();
         self.list.scroll_to_item(self.cursor + headings);
+        self.long.scroll_to_item(self.cursor, ScrollStrategy::Nearest);
     }
 
-    fn panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The items, or as many as show of a box's, which can be hundreds of one line each.
+    fn rows(&self, cx: &mut Context<Self>) -> AnyElement {
         let shown = self.filtered(cx);
+        if self.boxed.is_some() && !shown.is_empty() {
+            let draw = cx.processor(|picker: &mut Self, range: Range<usize>, _, cx| {
+                let picker = &*picker;
+                let shown = picker.filtered(cx);
+                let within = range.filter_map(|index| Some((index, *shown.get(index)?)));
+                within
+                    .map(|(index, item)| div().h(px(LINE)).child(picker.row(index, item, cx)))
+                    .collect::<Vec<_>>()
+            });
+            return div()
+                .py(px(4.))
+                .child(
+                    uniform_list((self.name, 1usize), shown.len(), draw)
+                        .track_scroll(&self.long)
+                        .h(px((LINE * shown.len() as f32).min(TALLEST))),
+                )
+                .into_any_element();
+        }
         let mut rows = Vec::with_capacity(shown.len() + 4);
         for (index, item) in shown.iter().enumerate() {
             if let (true, Some(group)) = (heads_group(&shown, index), &item.group) {
@@ -242,13 +281,24 @@ impl Picker {
                 div()
                     .px(px(12.))
                     .py(px(8.))
-                    .text_size(text_px(14.))
+                    .text_size(text_px(13.))
                     .text_color(color::ink_faint())
                     .child(t("prompt.popover.emptyResults"))
                     .into_any_element(),
             );
         }
+        div()
+            .id((self.name, 1usize))
+            .when(!slim(), |list| list.max_h(px(TALLEST)))
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.list)
+            .py(px(4.))
+            .children(rows)
+            .into_any_element()
+    }
 
+    fn panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let panel = div()
             .overflow_hidden()
             .map(|panel| match slim() {
@@ -316,28 +366,59 @@ impl Picker {
                         control::hinted(button, t(hint))
                     })),
             )
-            .child(
+            .child(self.rows(cx))
+            .children((!self.footers.is_empty()).then(|| {
                 div()
-                    .id((self.name, 1usize))
-                    .when(!slim(), |list| list.max_h(px(288.)))
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.list)
+                    .border_t_1()
+                    .border_color(color::edge())
                     .py(px(4.))
-                    .children(rows),
-            )
-            .children(self.footer.as_ref().map(|footer| self.footer_row(footer, cx)));
+                    .children(self.footers.iter().map(|footer| self.footer_row(footer, cx)))
+            }));
 
         motion::rise_in(panel, (self.name, 2usize), motion::POP).into_any_element()
     }
 
-    fn footer_row(&self, footer: &Footer, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The box it is chosen in, saying what is.
+    fn field(&self, width: f32, said: String, cx: &mut Context<Self>) -> Stateful<Div> {
+        let chosen = self.selected.as_deref();
+        let item = self.items.iter().find(|item| Some(item.id.as_str()) == chosen);
+        crate::settings::rows::boxed(div())
+            .id(self.name)
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .w(px(width))
+            .px(px(10.))
+            .cursor_pointer()
+            .text_size(text_px(12.))
+            .text_color(color::ink())
+            .hover(|field| field.bg(color::hover()))
+            .on_click(cx.listener(Self::toggle))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when_some(item.and_then(|item| item.face.clone()), |label, face| {
+                        label.font_family(face)
+                    })
+                    .child(said),
+            )
+            .child(
+                svg()
+                    .path("icons/chevron-down.svg")
+                    .size(icon_px(12.))
+                    .text_color(color::ink_faint()),
+            )
+    }
+
+    fn footer_row(&self, footer: &Footer, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ink = match footer.on {
             true => color::accent(),
             false => color::ink_muted(),
         };
         let row = div()
-            .id((self.name, 5usize))
+            .id(footer.id)
             .flex()
             .items_center()
             .gap(px(8.))
@@ -349,17 +430,16 @@ impl Picker {
             .text_color(ink)
             .cursor_pointer()
             .hover(|row| row.bg(color::hover()))
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Footer)))
+            .on_click(cx.listener({
+                let id = footer.id;
+                move |_, _, _, cx| cx.emit(PickerEvent::Footer(id))
+            }))
             .child(svg().path(footer.icon).size(icon_px(14.)).text_color(ink))
             .child(div().flex_1().min_w_0().truncate().child(footer.label.clone()))
             .when(footer.on, |row| {
                 row.child(svg().path("icons/check.svg").size(icon_px(14.)).text_color(ink))
             });
-        div()
-            .border_t_1()
-            .border_color(color::edge())
-            .py(px(4.))
-            .child(control::hinted(row, footer.hint.clone()))
+        control::hinted(row, footer.hint.clone())
     }
 
     fn row(&self, index: usize, item: &Item, cx: &mut Context<Self>) -> AnyElement {
@@ -369,7 +449,7 @@ impl Picker {
         let detail = item.detail.clone().map(|detail| {
             div()
                 .truncate()
-                .text_size(text_px(10.9))
+                .text_size(text_px(11.))
                 .text_color(color::ink_faint())
                 .child(detail)
         });
@@ -394,7 +474,12 @@ impl Picker {
                 }
             }))
             .on_click(cx.listener(move |picker, _, window, cx| picker.pick(id.clone(), window, cx)))
-            .child(div().truncate().child(item.label.clone()))
+            .child(
+                div()
+                    .truncate()
+                    .when_some(item.face.clone(), |label, face| label.font_family(face))
+                    .child(item.label.clone()),
+            )
             .children(detail);
 
         match item.hint.clone() {
@@ -452,13 +537,17 @@ impl Render for Picker {
                     .clone()
                     .map(|(icon, ink)| svg().path(icon).size(icon_px(14.)).flex_shrink_0().text_color(ink)),
             )
-            .child(div().max_w(px(160.)).truncate().child(said))
+            .child(div().max_w(px(160.)).truncate().child(said.clone()))
             .child(
                 svg()
                     .path("icons/chevron-down.svg")
                     .size(icon_px(12.))
                     .text_color(color::ink_faint()),
             );
+        let chip = match self.boxed {
+            Some(width) => self.field(width, said, cx),
+            None => chip,
+        };
         let chip = match self.open {
             true => chip,
             false => control::hinted(chip, SharedString::from(t(self.label))),
@@ -472,7 +561,10 @@ impl Render for Picker {
             return div().min_w_0().child(chip).children(panel).into_any_element();
         }
         Popup::new((self.name, 3usize), chip)
-            .anchor(Anchor::BottomLeft)
+            .anchor(match self.boxed {
+                Some(_) => Anchor::BottomRight,
+                None => Anchor::BottomLeft,
+            })
             .offset(px(8.))
             .when(self.open, |popup| popup.content(self.panel(cx)))
             .into_any_element()

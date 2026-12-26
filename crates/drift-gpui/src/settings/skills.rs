@@ -420,7 +420,7 @@ fn pack_page(shell: &Shell, settings: &Settings, pack: &RegistryPlugin, cx: &mut
         .child(rows::group_with(title, every, lines))
         .child(
             div()
-                .text_size(text_px(11.5))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t_with("drift.plugins.packNote", &[("folder", &folder)])),
         )

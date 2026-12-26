@@ -193,7 +193,7 @@ impl Shell {
                 div()
                     .my(px(16.))
                     .font_family(type_::code_font())
-                    .text_size(text_px(30.))
+                    .text_size(text_px(32.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(asking.code.clone()),
             )

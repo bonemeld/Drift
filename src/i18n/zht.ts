@@ -701,6 +701,7 @@ export const drift = {
     "drift.settings.tagLimits.add": "新增限制",
     "drift.ultra.on": "Ultra 已開啟：此對話會在每項實質任務中編排子代理並核對其工作，不計成本。點擊關閉。",
     "drift.ultra.off": "Ultra：在每項實質任務中編排子代理並核對其工作。更加徹底，權杖用量會成倍增加。",
+    "drift.persistent.hint": "持續：得到首個良好結果後仍繼續工作數小時，直到達成目標。消耗的權杖多得多。",
     "drift.task.queued": "排隊中",
     "drift.task.queued.description": "正在等待空閒的背景位置。設定 > 執行 決定同時執行的子代理數量。",
     "drift.settings.shellTimeout.title": "Shell 逾時",

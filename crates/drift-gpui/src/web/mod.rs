@@ -120,6 +120,11 @@ pub fn framed(shell: Entity<Shell>, _: &crate::Args, _: &mut Window, _: &mut App
     shell
 }
 
+/// A page may not ask which fonts there are.
+pub fn fonts() -> Vec<crate::settings::fonts::Font> {
+    Vec::new()
+}
+
 /// The sidebar's heading.
 pub fn heading(_: &Shell, _: &mut Context<Shell>) -> AnyElement {
     div()

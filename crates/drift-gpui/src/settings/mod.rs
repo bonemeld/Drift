@@ -9,6 +9,7 @@ mod code;
 mod colors;
 mod connect;
 mod fields;
+pub mod fonts;
 mod general;
 mod images;
 mod languages;
@@ -172,7 +173,6 @@ pub struct Settings {
     pub error: Option<String>,
     /// What just went right.
     notice: Option<String>,
-    faces: appearance::Faces,
     colors: colors::Colors,
     /// The shortcut being changed.
     capture: Option<shortcuts::Capture>,
@@ -227,6 +227,7 @@ impl Settings {
 
 impl Shell {
     pub fn open_settings(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+        fonts::read(cx);
         let settings = Settings {
             section,
             listing: section == Section::General,
@@ -235,7 +236,6 @@ impl Shell {
             engine: None,
             error: None,
             notice: None,
-            faces: appearance::Faces::new(&self.prefs, window, cx),
             colors: colors::Colors::new(&self.prefs, window, cx),
             capture: None,
             unfolded: HashSet::new(),
@@ -406,8 +406,8 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
 fn section(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     match settings.section {
         Section::General => general::render(shell, settings.engine.as_ref(), cx),
-        Section::Appearance => appearance::render(shell, (&settings.faces, &settings.colors), window, cx),
-        Section::Code => code::render(shell, &settings.faces, cx),
+        Section::Appearance => appearance::render(shell, &settings.colors, window, cx),
+        Section::Code => code::render(shell, window, cx),
         Section::Notifications => notifications::render(shell, cx),
         Section::Voice => voice::render(shell, settings, window, cx),
         Section::Shortcuts => shortcuts::render(shell, settings.capture.as_ref(), cx),
@@ -480,7 +480,7 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
                 div()
                     .px(px(8.))
                     .pb(px(6.))
-                    .text_size(text_px(11.5))
+                    .text_size(text_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color::ink_faint())
                     .child(t(label)),
@@ -539,7 +539,7 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .children(back)
         .child(
             div()
-                .text_size(text_px(17.))
+                .text_size(text_px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .flex_1()
                 .pr(px(12.))

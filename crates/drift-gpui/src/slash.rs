@@ -553,7 +553,7 @@ pub fn render(shell: &Shell, menu: &Menu, cx: &mut Context<Shell>) -> AnyElement
                         .ml_auto()
                         .flex_shrink_0()
                         .font_family(type_::code_font())
-                        .text_size(text_px(10.4))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child(usage)
                 });

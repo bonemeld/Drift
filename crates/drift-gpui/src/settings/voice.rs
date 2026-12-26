@@ -559,7 +559,7 @@ fn progress(download: &ModelDownload) -> AnyElement {
             div()
                 .flex()
                 .justify_between()
-                .text_size(text_px(11.5))
+                .text_size(text_px(12.))
                 .text_color(color::ink_faint())
                 .child(t("drift.voice.model.downloading"))
                 .child(div().font_family(type_::code_font()).child(sizes)),

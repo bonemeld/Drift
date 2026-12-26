@@ -729,6 +729,8 @@ export const drift = {
         "Ultra je uključen: ovaj razgovor orkestrira podagente na svakom ozbiljnom zadatku i provjerava njihov rad, bez obzira na cijenu. Kliknite da ga isključite.",
     "drift.ultra.off":
         "Ultra: orkestrira podagente na svakom ozbiljnom zadatku i provjerava njihov rad. Mnogo temeljitije, višestruko više tokena.",
+    "drift.persistent.hint":
+        "Uporno: nastavlja raditi satima, i nakon prvog dobrog rezultata, dok se cilj ne ispuni. Troši mnogo više tokena.",
     "drift.task.queued": "U redu",
     "drift.task.queued.description":
         "Čeka slobodno pozadinsko mjesto. Postavke > Izvršavanje određuju koliko podagenata radi istovremeno.",

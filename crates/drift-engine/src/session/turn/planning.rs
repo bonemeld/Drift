@@ -486,6 +486,7 @@ impl Engine {
             delegates: tools.iter().any(|(spec, _)| spec.name == "task"),
             loads_skills: tools.iter().any(|(spec, _)| spec.name == "skill"),
             ultra: plan.session.ultra || plan.at_level(llm::openai::codex::ULTRA),
+            code_mode: plan.model.code_mode,
             persistent: persistent.as_ref().map(|persistent| persistent.instructions.as_str()),
             deadline: persistent.as_ref().map(|persistent| persistent.deadline.as_str()),
             denied: &denied,

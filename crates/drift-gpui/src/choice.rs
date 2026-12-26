@@ -196,6 +196,7 @@ pub fn offered(providers: &[ProviderStatus], prefs: &Prefs) -> Vec<Offered> {
         let recent = recent(&models, today);
         offered.extend(models.iter().map(|model| Offered {
             item: Item {
+                face: None,
                 id: format!("{}/{}", provider.id, model.id),
                 label: model.name.clone(),
                 detail: model_detail(&provider.id, model),
@@ -279,14 +280,21 @@ fn context_size(tokens: u64) -> String {
     }
 }
 
-/// The model's own default, then each level it offers.
+/// How Codex's model list names two modes among a model's levels: Ultra is Extra high with subagents on every task,
+/// which Drift's own Ultra does at any level, and Persistent works on until its goal is met.
+pub const ULTRA: &str = "ultra";
+pub const PERSISTENT: &str = "persistent";
+
+/// The model's own default, then each level it offers; its modes are switches below them.
 pub fn level_items(model: Option<&Model>) -> Vec<Item> {
     let default = Item {
         id: DEFAULT_LEVEL.into(),
         label: t("common.default").into(),
         ..Default::default()
     };
-    let offered = model.into_iter().flat_map(|model| &model.variants).map(|variant| Item {
+    let levels = model.into_iter().flat_map(|model| &model.variants);
+    let levels = levels.filter(|variant| ![ULTRA, PERSISTENT].contains(&variant.name.as_str()));
+    let offered = levels.map(|variant| Item {
         id: variant.name.clone(),
         label: level_label(&variant.name),
         ..Default::default()

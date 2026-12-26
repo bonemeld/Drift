@@ -213,7 +213,7 @@ fn edit_body(
                 .gap(px(4.))
                 .child(
                     div()
-                        .text_size(text_px(10.9))
+                        .text_size(text_px(11.))
                         .text_color(color::ink_faint())
                         .child(t("dialog.project.edit.name").to_uppercase()),
                 )
@@ -221,7 +221,7 @@ fn edit_body(
         )
         .child(
             div()
-                .text_size(text_px(10.9))
+                .text_size(text_px(11.))
                 .text_color(color::ink_faint())
                 .child(path.to_string()),
         )

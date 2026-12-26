@@ -88,7 +88,7 @@ pub fn row(shell: &Shell, plugins: &Plugins, bundle: &Bundle, cx: &mut Context<S
 
 fn small(text: impl Into<SharedString>) -> AnyElement {
     div()
-        .text_size(text_px(11.5))
+        .text_size(text_px(12.))
         .text_color(color::ink_faint())
         .child(text.into())
         .into_any_element()
@@ -103,7 +103,7 @@ pub fn page(shell: &Shell, settings: &Settings, bundle: &Bundle, cx: &mut Contex
         .gap(px(8.))
         .child(
             div()
-                .text_size(text_px(15.))
+                .text_size(text_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(bundle.name.clone()),
         )

@@ -2,12 +2,11 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
+use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div};
 
 use crate::design::px;
 use crate::design::syntax::Syntax;
 
-use super::appearance::Faces;
 use super::rows::{self, Change, Dropdown};
 use crate::app::Shell;
 use crate::diff;
@@ -52,7 +51,7 @@ fn flip(field: fn(&mut Code) -> &mut bool) -> Change {
     })
 }
 
-pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let code = shell.prefs.code;
     let palettes = Syntax::ALL
         .into_iter()
@@ -78,6 +77,7 @@ pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyEleme
         cx,
     ))
     .into_any_element();
+    let face = super::appearance::face_row(shell, true, window, cx);
     let sample = div()
         .p(px(rows::EDGE))
         .child(diff::unified("code-sample", "greet.ts", SAMPLE, 320.))
@@ -86,7 +86,7 @@ pub fn render(shell: &Shell, faces: &Faces, cx: &mut Context<Shell>) -> AnyEleme
         .flex()
         .flex_col()
         .gap(px(20.))
-        .child(rows::group(t("drift.code.syntax"), [sample, palette, faces.code_row()]))
+        .child(rows::group(t("drift.code.syntax"), [sample, palette, face]))
         .child(rows::group(t("drift.code.layout"), layout(&code, cx)))
         .child(rows::group(t("drift.code.diffs"), diffs(&code, cx)))
         .into_any_element()

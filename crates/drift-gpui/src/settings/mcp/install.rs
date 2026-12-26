@@ -227,12 +227,7 @@ fn ask(chosen: &Chosen, field: &Field, window: &mut Window, cx: &mut Context<She
         true => "drift.mcp.registry.required",
         false => "drift.mcp.registry.optional",
     };
-    let small = |text: String| {
-        div()
-            .text_size(text_px(11.5))
-            .text_color(color::ink_faint())
-            .child(text)
-    };
+    let small = |text: String| div().text_size(text_px(12.)).text_color(color::ink_faint()).child(text);
     div()
         .flex()
         .flex_col()
@@ -242,7 +237,7 @@ fn ask(chosen: &Chosen, field: &Field, window: &mut Window, cx: &mut Context<She
                 .flex()
                 .items_baseline()
                 .gap(px(8.))
-                .text_size(text_px(12.5))
+                .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(field.label.clone())
                 .child(small(t(needed).into())),

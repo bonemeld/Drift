@@ -26,7 +26,7 @@ drift-types = { path = "../drift-types" }
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "async-await-macro"] }
 # Already built for the engine's API; names a request's method.
 http = "1"
-gpui-kit = { version = "1.1", default-features = false, features = ["gpui-pre", "component", "assets", "syntect"] }
+gpui-kit = { version = "1.1", default-features = false, features = ["gpui-fast", "component", "assets", "syntect"] }
 # Already built for the kit, which colours only its own code blocks.
 syntect = { version = "5.3", default-features = false, features = ["parsing"] }
 two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
@@ -135,6 +135,7 @@ windows = { version = "0.62", features = [
     "Media_SpeechSynthesis",
     "Storage_Streams",
     "Win32_Devices_FunctionDiscovery",
+    "Win32_Graphics_DirectWrite",
     "Win32_Media_Audio",
     "Win32_Security",
     "Win32_System_Com_StructuredStorage",

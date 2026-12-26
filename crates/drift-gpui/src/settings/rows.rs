@@ -5,20 +5,20 @@ use std::rc::Rc;
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::DropdownMenu as _;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, motion, px, slim, text_px};
+use crate::design::{color, control, corner_px, icon_px, motion, px, slim, text_px, touch};
 use crate::i18n::t;
 
 /// How far what a group holds stays from its card's sides.
 pub const EDGE: f32 = 14.;
 /// The one width every dropdown takes, so a column of them lines up.
-const PICKER_WIDTH: f32 = 208.;
+pub const PICKER_WIDTH: f32 = 208.;
 /// How tall every control on a row is.
 const CONTROL: f32 = 30.;
 /// A dropdown with more options than this scrolls, this tall.
@@ -33,6 +33,11 @@ pub type Pick = Rc<dyn Fn(&mut Shell, &str, &mut Context<Shell>)>;
 /// Draws `control` as a field let into the panel, which its own edge colour would not set apart.
 pub fn field<E: gpui_kit::Styled>(control: E) -> E {
     control.bg(color::field()).border_1().border_color(color::edge_strong())
+}
+
+/// Something opened by a click, drawn as every other control of a row.
+pub fn boxed<E: gpui_kit::Styled>(control: E) -> E {
+    field(control).h(px(CONTROL)).rounded(corner_px(7.))
 }
 
 /// A plain button with an edge that shows on the panel.
@@ -54,7 +59,7 @@ pub fn badge(text: impl Into<SharedString>, ink: Hsla, tinted: bool) -> AnyEleme
         .when(tinted, |badge| badge.bg(ink.opacity(0.1)))
         .px(px(8.))
         .py(px(2.))
-        .text_size(text_px(10.9))
+        .text_size(text_px(11.))
         .text_color(ink)
         .child(text.into())
         .into_any_element()
@@ -64,7 +69,7 @@ pub fn badge(text: impl Into<SharedString>, ink: Hsla, tinted: bool) -> AnyEleme
 pub fn heading(title: impl Into<SharedString>) -> Div {
     div()
         .px(px(2.))
-        .text_size(text_px(12.5))
+        .text_size(text_px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color::ink_muted())
         .child(title.into())
@@ -194,13 +199,17 @@ pub fn switch(
         .into_any_element()
 }
 
-/// A dropdown of `options`, each a key and its label, showing `selected`'s label; `checked` marks every key a
-/// multiple choice has on, and `label` replaces the shown label when given.
-/// A dropdown's options by key, one with no key a heading over those after it.
+/// What an option looks like, by its key and where it is drawn.
+pub type Picture = Rc<dyn Fn(&str, &str) -> AnyElement>;
+
+/// A dropdown's options by key, one with no key a heading over those after it. It shows the selected one's label, or
+/// `label` when given.
 pub struct Dropdown {
     pub options: Vec<(SharedString, SharedString)>,
     pub selected: Vec<SharedString>,
     pub label: Option<SharedString>,
+    /// Drawn before each option's label, and before the shown one.
+    pub picture: Option<Picture>,
     pub width: f32,
 }
 
@@ -210,6 +219,7 @@ impl Default for Dropdown {
             options: Vec::new(),
             selected: Vec::new(),
             label: None,
+            picture: None,
             width: PICKER_WIDTH,
         }
     }
@@ -237,18 +247,28 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
     let Dropdown {
         options,
         selected,
+        picture,
         width,
         ..
     } = dropdown;
     let shell = cx.weak_entity();
-    field(Button::new(SharedString::from(id.to_string())).outline())
+    let drawn = picture.as_ref().zip(selected.first());
+    let drawn = drawn.map(|(picture, key)| picture(key, "shown"));
+    boxed(Button::new(SharedString::from(id.to_string())).outline())
         .small()
-        .h(px(CONTROL))
         .px(px(10.))
-        .rounded(corner_px(7.))
         .w(px(width))
         .accessibility_label(shown.clone())
-        .child(div().min_w_0().truncate().text_size(text_px(12.5)).child(shown))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .min_w_0()
+                .text_size(text_px(12.))
+                .children(drawn)
+                .child(div().min_w_0().truncate().child(shown)),
+        )
         .dropdown_caret(true)
         .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, _| {
             let menu = match options.len() > LONG {
@@ -260,7 +280,7 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
                     return menu.label(label.clone());
                 }
                 let (key, pick, shell) = (key.clone(), pick.clone(), shell.clone());
-                let item = crate::menus::entry(label.clone())
+                let item = option(label.clone(), key.clone(), picture.clone())
                     .checked(selected.contains(&key))
                     .on_click(move |_, _, cx| {
                         shell.update(cx, |shell, cx| pick(shell, &key, cx)).ok();
@@ -269,6 +289,22 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
             })
         })
         .into_any_element()
+}
+
+/// A line of a dropdown, with its picture when it has one.
+fn option(label: SharedString, key: SharedString, picture: Option<Picture>) -> PopupMenuItem {
+    let Some(picture) = picture else {
+        return crate::menus::entry(label);
+    };
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .py(px(if touch() { 9. } else { 0. }))
+            .child(picture(&key, "option"))
+            .child(label.clone())
+    })
 }
 
 /// Options side by side, `selected` lit.

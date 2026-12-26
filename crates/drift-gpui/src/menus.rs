@@ -6,14 +6,13 @@ use drift_types::session::backup::Backup;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{Icon, Sizable as _};
 use gpui_kit::{
     AppContext as _, Context, Entity, ParentElement as _, SharedString, Styled as _, Subscription, WeakEntity, Window,
-    div,
+    div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{px, text_px, touch};
+use crate::design::{color, icon_px, px, reach, text_px, touch};
 use crate::host::files::{self, File};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
@@ -116,7 +115,7 @@ pub fn session_menu(
 pub fn entry(label: impl Into<SharedString>) -> PopupMenuItem {
     let label = label.into();
     match touch() {
-        true => PopupMenuItem::element(move |_, _| div().py(px(9.)).text_size(text_px(15.)).child(label.clone())),
+        true => PopupMenuItem::element(move |_, _| div().py(px(9.)).text_size(text_px(16.)).child(label.clone())),
         false => PopupMenuItem::new(label),
     }
 }
@@ -141,8 +140,13 @@ pub fn workspace_more(workspace_id: &str, cx: &mut Context<Shell>) -> impl gpui_
     let id = workspace_id.to_string();
     Button::new(SharedString::from(format!("more-{workspace_id}")))
         .ghost()
-        .xsmall()
-        .icon(Icon::empty().path("icons/ellipsis.svg"))
+        .size(reach(28., 40.))
+        .child(
+            svg()
+                .path("icons/ellipsis.svg")
+                .size(icon_px(14.))
+                .text_color(color::ink_faint()),
+        )
         .tooltip(t("common.moreOptions"))
         .dropdown_menu(move |menu, _, _| workspace_menu(menu, &shell, &id))
 }

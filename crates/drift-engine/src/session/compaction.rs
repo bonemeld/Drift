@@ -48,12 +48,41 @@ const AUTO_COMPACT_TOKENS: u64 = 400_000;
 /// The earliest point the user may set; below it, compaction comes too often to pay for itself.
 pub const MIN_COMPACT_TOKENS: u64 = 100_000;
 
+/// What a provider's requests cost the user: a price per token, or nothing past the subscription they signed in with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Billing {
+    Tokens,
+    Plan,
+}
+
+/// The user's compaction settings as they are now.
+pub struct Points {
+    at: CompactAt,
+    chosen: BTreeMap<String, u64>,
+}
+
+impl Points {
+    /// Where `model`, listed by `provider` under `key`, compacts: at the user's own size for it, else the setting's.
+    pub fn of(&self, provider: &str, key: &str, billing: Billing, model: &Model) -> u64 {
+        let own = self
+            .chosen
+            .get(&format!("{provider}/{key}"))
+            .and_then(|tokens| chosen_cap(model, *tokens));
+        let window = model.own_compaction_point();
+
+        match own.unwrap_or_else(|| cap(self.at, billing, model)) {
+            0 => window,
+            point => point.min(window),
+        }
+    }
+}
+
 /// The point this setting compacts `model` at, when that is below the window's own; 0 for none.
-pub fn cap(at: CompactAt, model: &Model) -> u64 {
+pub fn cap(at: CompactAt, billing: Billing, model: &Model) -> u64 {
     match at {
-        CompactAt::Auto => auto_cap(model),
+        CompactAt::Auto => auto_cap(billing, model),
         CompactAt::Later => 0,
-        CompactAt::Earlier => (auto_cap(model).min(model.own_compaction_point()) / 2).max(MIN_COMPACT_TOKENS),
+        CompactAt::Earlier => (auto_cap(billing, model).min(model.own_compaction_point()) / 2).max(MIN_COMPACT_TOKENS),
     }
 }
 
@@ -64,7 +93,11 @@ pub fn chosen_cap(model: &Model, tokens: u64) -> Option<u64> {
     (own > MIN_COMPACT_TOKENS).then(|| tokens.clamp(MIN_COMPACT_TOKENS, own))
 }
 
-fn auto_cap(model: &Model) -> u64 {
+fn auto_cap(billing: Billing, model: &Model) -> u64 {
+    if billing == Billing::Plan {
+        return AUTO_COMPACT_TOKENS;
+    }
+
     let reprices_at = model
         .cost
         .tiers
@@ -241,6 +274,13 @@ impl Engine {
         self.store.setting(COMPACT_AT_KEY).ok().flatten().unwrap_or_default()
     }
 
+    pub fn compaction_points(&self) -> Points {
+        Points {
+            at: self.compact_at(),
+            chosen: self.model_compact(),
+        }
+    }
+
     /// The compaction points the user set for single models, by `provider/model`.
     pub fn model_compact(&self) -> BTreeMap<String, u64> {
         self.store.setting(MODEL_COMPACT_KEY).ok().flatten().unwrap_or_default()
@@ -295,9 +335,20 @@ impl Engine {
         Err(error)
     }
 
-    /// Whether the turn should compact before its next request; three automatic failures in a row stop it.
-    pub(super) fn wants_compaction(&self, session_id: &str, model: &Model, transcript: &[MessageWithParts]) -> bool {
-        self.auto_compact() && !self.compaction_keeps_failing(session_id) && overflowing(model, transcript)
+    /// Whether the turn should compact before its next request, by the settings as they are now rather than when it
+    /// started; three automatic failures in a row stop it.
+    pub(super) fn wants_compaction(&self, plan: &Plan, transcript: &[MessageWithParts]) -> bool {
+        if !self.auto_compact() || self.compaction_keeps_failing(&plan.session.id) {
+            return false;
+        }
+
+        let ModelRef { provider, model: key } = &plan.model_ref;
+        let env = plan.catalog.providers.get(provider).map_or(&[][..], |info| &info.env);
+        let mut model = plan.model.clone();
+        model.limit.compact = self
+            .compaction_points()
+            .of(provider, key, self.billing(provider, env), &model);
+        overflowing(&model, transcript)
     }
 
     /// Three automatic compactions in a row failed; each one sends the whole conversation, so no more are tried

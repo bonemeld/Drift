@@ -5,6 +5,7 @@ pub mod computers;
 pub mod editor;
 mod far;
 pub mod files;
+mod fonts;
 mod frame;
 mod install;
 mod instance;
@@ -17,6 +18,7 @@ pub mod sound;
 mod taskbar;
 mod update;
 
+pub use fonts::installed as fonts;
 pub use frame::{framed, heading, notify, tabs, unnotify};
 pub use linking::Linking;
 pub use remote::Remote;
