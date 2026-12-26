@@ -254,7 +254,7 @@ fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
         .model
         .as_ref()
         .map(|model| scene.transcript.model_name(model).to_string());
-    let said = [model, Some(tokens), rate, cost, took]
+    let said = [model, (!slim()).then_some(tokens), rate, cost, took]
         .into_iter()
         .flatten()
         .map(|piece| div().child(piece));
@@ -277,13 +277,16 @@ fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
         entity.update(cx, |_, cx| cx.emit(fork));
     });
 
-    footer(scene)
-        .gap(px(12.))
-        .children(said)
+    let gap = px(if slim() { 8. } else { 12. });
+    let buttons = div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap(if touch() { px(0.) } else { gap })
         .child(copy)
         .children(scene.transcript.reads.then(|| read_button(scene, &info.id)))
-        .child(fork)
-        .into_any_element()
+        .child(fork);
+    footer(scene).gap(gap).children(said).child(buttons).into_any_element()
 }
 
 /// Reads the reply aloud, or stops while it is being read.

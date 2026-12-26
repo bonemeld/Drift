@@ -8,12 +8,12 @@ use drift_types::session::review::{FileStatus, GitSource, Preview, Review, Revie
 use gpui_kit::component::diff::{Diff, DiffAnnotation, DiffFile, DiffFileStatus, DiffHunkSeparator, DiffState};
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, WeakEntity,
-    Window, div, prelude::FluentBuilder as _, svg,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div,
+    prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{color, control, corner_px, icon_px, px, reach, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::picker::Item;
 
@@ -398,9 +398,9 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .gap(px(4.))
-            .h(px(40.))
-            .pl(px(16.))
-            .pr(px(8.))
+            .h(reach(40., 52.))
+            .pl(reach(16., 8.))
+            .pr(reach(8., 4.))
             .border_b_1()
             .border_color(color::edge_soft())
             .child(title)
@@ -610,7 +610,7 @@ fn file_header(
 ) -> impl Fn(&DiffFile, &mut Window, &mut App) -> AnyElement {
     move |file, _, _| {
         let path = file.path();
-        let named = path.rfind('/').map_or(0, |slash| slash + 1);
+        let (folder, name) = path.split_at(path.rfind('/').map_or(0, |slash| slash + 1));
         let became = match file.status() {
             DiffFileStatus::Added => Some("drift.file.created"),
             DiffFileStatus::Deleted => Some("drift.file.deleted"),
@@ -626,7 +626,14 @@ fn file_header(
                 .child(count('+', file.additions(), color::ok()))
                 .child(count('-', file.deletions(), color::danger()))
         });
-        let name = StyledText::new(path.clone()).with_highlights([(0..named, color::ink_faint().into())]);
+        // The folder gives way before the name does.
+        let folder = div()
+            .min_w_0()
+            .flex_shrink(1000.)
+            .truncate()
+            .text_color(color::ink_faint())
+            .child(folder.to_string());
+        let name = div().min_w_0().truncate().child(name.to_string());
         div()
             .flex()
             .items_center()
@@ -635,7 +642,7 @@ fn file_header(
             .min_w_0()
             .text_size(text_px(12.))
             .child(crate::filetype::icon(path, 16.))
-            .child(div().min_w_0().truncate().text_size(text_px(13.)).child(name))
+            .child(div().flex().min_w_0().text_size(text_px(13.)).child(folder).child(name))
             .children(became.map(|key| div().flex_shrink_0().text_color(color::ink_faint()).child(t(key))))
             .child(div().flex_1())
             .children(counts)
@@ -673,7 +680,7 @@ fn panel_button(
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(reach(28., 44.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::hover()))

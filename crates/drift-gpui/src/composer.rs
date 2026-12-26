@@ -100,11 +100,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         });
 
     let slim = slim();
-    let voice = crate::voice::button(shell, cx).into_iter();
-    let (beside, below): (Vec<AnyElement>, Vec<AnyElement>) = voice
-        .map(IntoElement::into_any_element)
-        .chain([send.into_any_element()])
-        .partition(|_| slim);
+    let voice = crate::voice::button(shell, cx);
     let tools = div()
         .flex()
         .flex_shrink_0()
@@ -120,7 +116,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 t("prompt.action.attachFile"),
             )
         }))
-        .children(below);
+        .children(voice)
+        .child(send);
     let toolbar = div()
         .flex()
         .items_center()
@@ -206,6 +203,13 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .children(crate::voice::status(shell, cx))
         .child(
             div()
+                .id("composer-text")
+                .cursor_text()
+                .when(writable, |text| {
+                    text.on_click(cx.listener(|shell, _, window, cx| {
+                        shell.composer.update(cx, |composer, cx| composer.focus(window, cx));
+                    }))
+                })
                 .relative()
                 .px(px(16.))
                 .pt(px(12.))
@@ -220,7 +224,6 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                         .min_w_0()
                         .child(Textarea::new(&shell.composer).appearance(false).disabled(!writable)),
                 )
-                .children(beside)
                 .children(first_step),
         )
         .child(toolbar)

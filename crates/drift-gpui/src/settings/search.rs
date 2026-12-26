@@ -4,12 +4,12 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, svg,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::{Section, Settings, fields, panel, rows};
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, px, text_px};
+use crate::design::{color, corner_px, icon_px, px, slim, text_px};
 use crate::i18n::{find, t};
 use crate::keybinds::KEYBINDS;
 
@@ -493,7 +493,10 @@ impl Search {
         rows::field(div())
             .flex()
             .items_center()
-            .w(px(224.))
+            .map(|field| match slim() {
+                true => field.w_full().h(px(44.)),
+                false => field.w(px(224.)),
+            })
             .min_w_0()
             .pl(px(8.))
             .pr(px(4.))

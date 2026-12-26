@@ -22,7 +22,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::app::Shell;
 use crate::browser_keys::{dom_key, modifier_bits, typed};
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{color, control, corner_px, icon_px, px, reach, text_px, type_};
 use crate::engine::ViewOut;
 use crate::i18n::t;
 
@@ -530,7 +530,7 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .gap(px(4.))
-            .h(px(40.))
+            .h(reach(40., 52.))
             .pl(px(12.))
             .pr(px(8.))
             .border_b_1()
@@ -590,7 +590,7 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .gap(px(4.))
-            .h(px(40.))
+            .h(reach(40., 52.))
             .px(px(8.))
             .border_b_1()
             .border_color(color::edge_soft())
@@ -907,7 +907,7 @@ fn icon_button(id: String, icon: &'static str, hint: &'static str, size: f32) ->
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(reach(28., 40.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::hover()))

@@ -5,7 +5,7 @@ use std::ops::Range;
 use gpui_kit::base::Popup;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::{
-    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
+    Anchor, AnyElement, App, AppContext as _, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle,
     ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription,
     UniformListScrollHandle, Window, anchored, deferred, div, prelude::FluentBuilder as _, svg, uniform_list,
@@ -16,6 +16,8 @@ use crate::i18n::{reword, t};
 
 /// The panel's width, the web app's `w-72`.
 const WIDTH: f32 = 288.;
+/// From how many on a phone's list has a search box.
+const SEARCHED: usize = 10;
 /// How far a click may land from the press that closed the list and still be that same press.
 const SAME_PRESS: f32 = 12.;
 /// How tall the list gets, and one line of a box's.
@@ -335,12 +337,18 @@ impl Picker {
                     .border_b_1()
                     .border_color(color::edge())
                     .text_size(text_px(14.))
-                    .child(
-                        div()
+                    .child(match slim() && self.manage.is_none() && self.items.len() < SEARCHED {
+                        true => div()
+                            .px(px(12.))
+                            .pb(px(12.))
+                            .text_size(text_px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t(self.label)),
+                        false => div()
                             .flex_1()
                             .min_w_0()
                             .child(Input::new(&self.query).appearance(false)),
-                    )
+                    })
                     .children(self.manage.map(|hint| {
                         let button = div()
                             .id((self.name, 4usize))
@@ -538,12 +546,14 @@ impl Render for Picker {
                     .map(|(icon, ink)| svg().path(icon).size(icon_px(14.)).flex_shrink_0().text_color(ink)),
             )
             .child(div().max_w(px(160.)).truncate().child(said.clone()))
-            .child(
-                svg()
-                    .path("icons/chevron-down.svg")
-                    .size(icon_px(12.))
-                    .text_color(color::ink_faint()),
-            );
+            .when(!slim() || self.boxed.is_some(), |chip| {
+                chip.child(
+                    svg()
+                        .path("icons/chevron-down.svg")
+                        .size(icon_px(12.))
+                        .text_color(color::ink_faint()),
+                )
+            });
         let chip = match self.boxed {
             Some(width) => self.field(width, said, cx),
             None => chip,
@@ -555,7 +565,12 @@ impl Render for Picker {
 
         if slim() {
             let panel = self.open.then(|| {
-                let sheet = crate::phone::sheet(self.name, self.panel(cx), window);
+                let picker = cx.weak_entity();
+                let pulled = std::rc::Rc::new(move |window: &mut Window, cx: &mut App| {
+                    picker.update(cx, |picker, cx| picker.close(window, cx)).ok();
+                });
+                let panel = self.panel(cx);
+                let sheet = crate::phone::sheet(self.name, panel, pulled, window, cx);
                 deferred(anchored().position(Point::default()).child(sheet)).with_priority(1)
             });
             return div().min_w_0().child(chip).children(panel).into_any_element();

@@ -158,6 +158,9 @@ impl Shell {
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        if crate::design::slim() {
+            return self.show_drawer(!self.drawer.open(), cx);
+        }
         self.prefs.update(|prefs| prefs.sidebar_hidden = !prefs.sidebar_hidden);
         self.sidebar_moving = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(motion::SWITCHED).await;

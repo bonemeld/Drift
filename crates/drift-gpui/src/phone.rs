@@ -1,16 +1,19 @@
-//! The window on a phone: one screen at a time. The list of conversations opens one over itself, a panel covers the
-//! conversation, and going back undoes the last of these.
+//! The window on a phone: the conversation, with the list of them in a drawer (`drawer.rs`) and a panel or a sheet
+//! over it. Going back undoes the last of these.
+
+use std::rc::Rc;
 
 use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Edges, Entity, InteractiveElement as _, IntoElement as _, Keystroke,
-    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, Window, black, div, svg,
+    AnyElement, App, Context, Div, Edges, Entity, HitboxBehavior, InteractiveElement as _, IntoElement as _, Keystroke,
+    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, TouchDragEvent, TouchPhase, Window,
+    black, canvas, div, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, motion, px, text_px};
+use crate::design::{color, corner_px, icon_px, motion, px};
 use crate::i18n::t;
 use crate::modal::Modal;
 use crate::picker::Picker;
@@ -21,6 +24,10 @@ const NARROW: f32 = 640.;
 const KEYBOARD: Pixels = gpui_kit::px(120.);
 /// How much of the window a sheet leaves uncovered.
 const LEFT: f32 = 0.88;
+/// How dark what is behind a sheet gets.
+const DIM: f32 = 0.5;
+/// How far a sheet is pulled down to close it.
+const PULLED: f32 = 90.;
 
 /// Takes the window's size for what is drawn next, saying whether it is a phone's.
 pub fn measure(window: &Window) -> bool {
@@ -90,8 +97,61 @@ pub fn covering(panel: Div) -> Div {
     }
 }
 
+/// The conversation's own colour under what dims it.
+fn dimmed() -> gpui_kit::Hsla {
+    motion::mix(color::bg(), black(), DIM)
+}
+
+/// What a sheet does when it is pulled down.
+pub type Close = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// The top of a sheet: pulled down it takes the sheet along, and far enough closes it.
+fn grip(id: &'static str, close: Close, window: &mut Window, cx: &mut App) -> (Pixels, AnyElement) {
+    let pulled = window.use_keyed_state((id, 7usize), cx, |_, _| None::<Pixels>);
+    let down = pulled.read(cx).unwrap_or_default();
+    let listen = canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                let begins = event.phase == TouchPhase::Started;
+                let own = if begins {
+                    hitbox.is_hovered(window)
+                } else {
+                    pulled.read(cx).is_some()
+                };
+                if !phase.bubble() || !own {
+                    return;
+                }
+                window.prevent_default();
+                cx.stop_propagation();
+                let by = (event.position.y - event.start_position.y).max(Pixels::ZERO);
+                let on = matches!(event.phase, TouchPhase::Started | TouchPhase::Moved);
+                pulled.update(cx, |pulled, cx| {
+                    *pulled = on.then_some(by);
+                    cx.notify();
+                });
+                if event.phase == TouchPhase::Ended && by > px(PULLED) {
+                    close(window, cx);
+                }
+            });
+        },
+    );
+    let bar = div().w(px(36.)).h(px(4.)).rounded_full().bg(color::edge_strong());
+    let grip = div()
+        .relative()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .h(px(28.))
+        .child(bar)
+        .child(listen.absolute().size_full());
+    (down, grip.into_any_element())
+}
+
 /// `content` drawn up from the foot of the window, everything behind it dimmed.
-pub fn sheet(id: &'static str, content: AnyElement, window: &Window) -> AnyElement {
+pub fn sheet(id: &'static str, content: AnyElement, close: Close, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (down, grip) = grip(id, close, window, cx);
     let edges = edges(window);
     let card = div()
         .occlude()
@@ -105,16 +165,9 @@ pub fn sheet(id: &'static str, content: AnyElement, window: &Window) -> AnyEleme
         .border_color(color::edge())
         .bg(color::overlay())
         .pb(edges.bottom)
-        .child(
-            div()
-                .flex_shrink_0()
-                .mx_auto()
-                .my(px(8.))
-                .w(px(36.))
-                .h(px(4.))
-                .rounded_full()
-                .bg(color::edge_strong()),
-        )
+        .relative()
+        .top(down)
+        .child(grip)
         .child(content);
     let cover = div()
         .occlude()
@@ -123,7 +176,7 @@ pub fn sheet(id: &'static str, content: AnyElement, window: &Window) -> AnyEleme
         .justify_end()
         .w(window.viewport_size().width)
         .h(window.viewport_size().height)
-        .bg(black().opacity(0.5))
+        .bg(black().opacity(DIM))
         .child(card);
     motion::fade_in(cover, id, motion::ENTER).into_any_element()
 }
@@ -155,7 +208,7 @@ impl Shell {
         }
     }
 
-    /// Undoes the last thing opened over the list of conversations; false when only the list is left.
+    /// Undoes the last thing opened over the conversation; false when only that is left.
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match () {
             _ if menu_open(window) => {
@@ -169,14 +222,11 @@ impl Shell {
             _ if self.close_pickers(window, cx) => {}
             _ if self.settings().is_some_and(|settings| settings.leave_section()) => cx.notify(),
             _ if self.modal.open.is_some() => self.close_modal(cx),
+            _ if self.drawer.open() => self.show_drawer(false, cx),
             _ if self.transcript.read(cx).finding() => self.close_find(window, cx),
             _ if self.review.is_some() => self.close_review(cx),
             _ if self.browser_open() => self.toggle_browser(cx),
             _ if self.debug.is_some() => self.toggle_debug(cx),
-            _ if !self.listing => {
-                self.listing = true;
-                cx.notify();
-            }
             _ => return false,
         }
         true
@@ -194,14 +244,24 @@ impl Shell {
 
     /// Whether going back would do anything.
     pub fn deep(&self, window: &Window, cx: &App) -> bool {
-        !self.listing
+        self.drawer.open()
             || self.modal.open.is_some()
-            || self.preview.is_some()
+            || self.covered(cx)
             || self.pickers_open(cx)
             || menu_open(window)
     }
 
-    /// The conversation's header: back to the list, what is open and where, and the rest behind one button.
+    /// Whether a panel with a header of its own fills a phone's window.
+    pub fn paneled(&self) -> bool {
+        self.review.is_some() || self.browser_open() || self.debug.is_some()
+    }
+
+    /// Whether something fills the window over the conversation, or its header is a search.
+    pub fn covered(&self, cx: &App) -> bool {
+        self.lightbox.is_some() || self.preview.is_some() || self.paneled() || self.transcript.read(cx).finding()
+    }
+
+    /// The conversation's header: the drawer, what is open, how full it is, a new one, and the rest behind one button.
     pub fn render_phone_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let bar = div()
             .flex()
@@ -211,33 +271,33 @@ impl Shell {
             .px(px(4.))
             .border_b_1()
             .border_color(color::edge_soft())
-            .child(
-                thumb("phone-back", "icons/arrow-left.svg").on_click(cx.listener(|shell, _, window, cx| {
+            .child(match self.covered(cx) {
+                true => thumb("phone-back", "icons/arrow-left.svg").on_click(cx.listener(|shell, _, window, cx| {
                     shell.back(window, cx);
                 })),
-            );
-        if self.transcript.read(cx).finding() {
-            return bar
-                .child(div().flex_1())
-                .children(self.render_find(cx))
-                .into_any_element();
-        }
-        let place = self
-            .workspaces
-            .iter()
-            .find(|entry| self.selected_workspace.as_deref() == Some(entry.info.id.as_str()))
-            .map(|entry| {
-                div()
-                    .truncate()
-                    .text_size(text_px(12.))
-                    .text_color(color::ink_faint())
-                    .child(entry.info.name.clone())
+                false => thumb("phone-drawer", "icons/menu.svg").on_click(cx.listener(|shell, _, window, cx| {
+                    window.blur(cx);
+                    shell.show_drawer(true, cx);
+                })),
             });
+        if self.transcript.read(cx).finding() {
+            return bar.pr(px(8.)).children(self.render_find(cx)).into_any_element();
+        }
         let title = self
             .header_title(cx)
             .unwrap_or_else(|| div().child(t("command.session.new")).into_any_element());
-        bar.child(div().flex_1().min_w_0().child(title).children(place))
+        let new = self
+            .selected_workspace
+            .clone()
+            .filter(|_| self.open_session(cx).is_some());
+        let new = new.map(|workspace| {
+            thumb("phone-new", "icons/square-pen.svg").on_click(cx.listener(move |shell, _, window, cx| {
+                shell.new_chat(workspace.clone(), window, cx);
+            }))
+        });
+        bar.child(div().flex_1().min_w_0().px(px(4.)).child(title))
             .children(crate::meter::render(self, cx))
+            .children(new)
             .child(self.phone_menu(cx))
             .into_any_element()
     }
@@ -246,7 +306,7 @@ impl Shell {
         type Act = fn(&mut Shell, &mut Window, &mut Context<Shell>);
         let shell = cx.weak_entity();
         let open = self.open_session(cx).is_some();
-        let rows: [(&'static str, &'static str, bool, Act); 4] = [
+        let rows: [(&'static str, &'static str, bool, Act); 5] = [
             (
                 "drift.shortcuts.findInSession",
                 "icons/search.svg",
@@ -259,15 +319,14 @@ impl Shell {
             ("drift.browser.open", "icons/globe.svg", open, |shell, _, cx| {
                 shell.toggle_browser(cx)
             }),
+            ("drift.thread.rename", "icons/pencil.svg", open, |shell, window, cx| {
+                shell.rename_in_header(window, cx)
+            }),
             (
-                "command.session.new",
-                "icons/square-pen.svg",
-                true,
-                |shell, window, cx| {
-                    if let Some(workspace) = shell.selected_workspace.clone() {
-                        shell.new_chat(workspace, window, cx);
-                    }
-                },
+                "command.session.archive",
+                "icons/archive.svg",
+                open,
+                |shell, window, cx| shell.archive_open(window, cx),
             ),
         ];
         Button::new("phone-menu")
@@ -279,11 +338,9 @@ impl Shell {
                     menu.min_w(px(220.)),
                     |menu, &(label, icon, _, act)| {
                         let shell = shell.clone();
-                        menu.item(crate::menus::entry(t(label)).icon(Icon::empty().path(icon)).on_click(
-                            move |_, window, cx| {
-                                shell.update(cx, |shell, cx| act(shell, window, cx)).ok();
-                            },
-                        ))
+                        menu.item(crate::menus::marked(t(label), icon).on_click(move |_, window, cx| {
+                            shell.update(cx, |shell, cx| act(shell, window, cx)).ok();
+                        }))
                     },
                 )
             })
@@ -299,7 +356,7 @@ impl Shell {
         ]
     }
 
-    fn pickers_open(&self, cx: &App) -> bool {
+    pub fn pickers_open(&self, cx: &App) -> bool {
         self.pickers().iter().any(|picker| picker.read(cx).is_open())
     }
 
@@ -312,10 +369,14 @@ impl Shell {
     }
 
     /// The window's own colour, seen behind a phone's bars: that of what fills it.
-    pub fn behind(&self, slim: bool) -> gpui_kit::Hsla {
+    pub fn behind(&self, slim: bool, cx: &App) -> gpui_kit::Hsla {
         match &self.modal.open {
-            Some(modal) if slim && Self::fills_window(modal) => color::overlay(),
-            _ if slim && self.listing => color::sidebar(),
+            Some(Modal::Settings(settings)) if slim && !settings.lists(cx) => color::surface(),
+            Some(Modal::Settings(_)) if slim => color::bg(),
+            _ if !slim => color::bg(),
+            Some(_) => dimmed(),
+            None if self.pickers_open(cx) => dimmed(),
+            None if self.drawer.open() => color::sidebar(),
             _ => color::bg(),
         }
     }

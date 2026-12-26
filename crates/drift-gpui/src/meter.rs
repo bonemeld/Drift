@@ -7,13 +7,14 @@ use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, relative, svg,
 };
 
 use crate::app::Shell;
 use crate::choice;
-use crate::design::{color, corner_px, icon_px, motion, px, text_px};
+use crate::design::{color, corner_px, icon_px, motion, px, slim, text_px};
 use crate::i18n::t;
+use crate::modal::Modal;
 use crate::transcript::Transcript;
 use crate::transcript::context::{Fill, Share};
 
@@ -63,7 +64,7 @@ fn line(label: &str, value: String) -> impl IntoElement {
 
 /// The window's bar, split by what fills it, and one line per share.
 fn breakdown(shares: &[(Share, u64)], window: u64) -> impl IntoElement {
-    let width = |tokens: u64| px((tokens as f32 / window as f32 * (WIDTH - 24.)).max(1.));
+    let width = |tokens: u64| relative(tokens as f32 / window as f32);
     let bar = div()
         .flex()
         .h(px(6.))
@@ -74,7 +75,7 @@ fn breakdown(shares: &[(Share, u64)], window: u64) -> impl IntoElement {
         .children(
             shares
                 .iter()
-                .map(|(share, tokens)| div().h_full().w(width(*tokens)).bg(share_look(*share).1)),
+                .map(|(share, tokens)| div().h_full().min_w(px(1.)).w(width(*tokens)).bg(share_look(*share).1)),
         );
     let rows = shares.iter().map(|(share, tokens)| {
         let (label, dot) = share_look(*share);
@@ -207,7 +208,7 @@ pub fn details(shell: &Shell, session: &str, cx: &App) -> AnyElement {
             .into_any_element(),
     };
     div()
-        .text_size(text_px(12.))
+        .text_size(text_px(if slim() { 14. } else { 12. }))
         .child(body)
         .children(provider.and_then(|provider| usage_section(shell, session, &provider, cx)))
         .into_any_element()
@@ -225,7 +226,13 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 shell.refresh_usage(provider, false, cx);
             }
         }))
-        .on_click(cx.listener(|shell, _, _, cx| shell.toggle_debug(cx)))
+        .on_click({
+            let session = session.clone();
+            cx.listener(move |shell, _, window, cx| match slim() {
+                true => shell.open_modal(Modal::Meter(session.clone()), None, window, cx),
+                false => shell.toggle_debug(cx),
+            })
+        })
         .flex()
         .flex_shrink_0()
         .items_center()
@@ -234,6 +241,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .ml(px(8.))
         .px(px(4.))
         .rounded(corner_px(6.))
+        .when(slim(), |meter| meter.size(px(44.)).ml_0().px_0().justify_center())
         .cursor_pointer()
         .hover(|meter| meter.bg(color::hover()))
         .text_size(text_px(11.))
@@ -246,9 +254,14 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             ProgressCircle::new("context-ring")
                 .value(percent.unwrap_or(0) as f32)
                 .color(tone(percent.unwrap_or(0)))
-                .size(px(16.)),
+                .size(px(if slim() { 20. } else { 16. })),
         )
-        .child(percent.map_or("--".into(), |percent| format!("{percent}%")));
+        .when(!slim(), |meter| {
+            meter.child(percent.map_or("--".into(), |percent| format!("{percent}%")))
+        });
+    if slim() {
+        return Some(trigger.into_any_element());
+    }
     let card = HoverCard::new("context-meter")
         .anchor(Anchor::TopRight)
         .appearance(false)

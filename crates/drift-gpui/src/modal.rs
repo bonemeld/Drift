@@ -1,13 +1,14 @@
 //! A dialog over the window, one at a time: Escape or a click outside it closes it.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use drift_types::api::WorkspacePatch;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, FocusHandle, FontWeight, Image, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    black, div, img, prelude::FluentBuilder as _, relative,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, FontWeight, Image, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, black, div, img, prelude::FluentBuilder as _, relative,
 };
 
 use crate::app::Shell;
@@ -31,6 +32,8 @@ pub enum Modal {
     Models(crate::models::Models),
     Settings(Box<crate::settings::Settings>),
     Palette(crate::palette::Palette),
+    /// How full the conversation's context is, as a phone shows it.
+    Meter(String),
     Folders(crate::folders::Picker),
     /// The computers this one drives, and what the dialog hears of them.
     Computers {
@@ -270,7 +273,10 @@ fn computers_body(computers: &Entity<crate::computers::Computers>) -> AnyElement
 
 /// A dialog that lists things comes with its own margins.
 fn listing(modal: &Modal) -> bool {
-    !matches!(modal, Modal::RemoveWorkspace { .. } | Modal::EditWorkspace { .. })
+    !matches!(
+        modal,
+        Modal::RemoveWorkspace { .. } | Modal::EditWorkspace { .. } | Modal::Meter(_)
+    )
 }
 
 fn padded(modal: &Modal, body: AnyElement) -> AnyElement {
@@ -291,11 +297,16 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
         Modal::Models(models) => crate::models::render(shell, models, cx),
         Modal::Settings(settings) => within(Area::Settings, || crate::settings::render(shell, settings, window, cx)),
         Modal::Palette(palette) => crate::palette::render(shell, palette, cx),
+        Modal::Meter(session) => crate::meter::details(shell, session, cx),
         Modal::Folders(picker) => crate::folders::render(picker, cx),
         Modal::Computers { computers, .. } => computers_body(computers),
     };
     if slim() && !Shell::fills_window(modal) {
-        let sheet = crate::phone::sheet("modal-sheet", padded(modal, body), window);
+        let shell = cx.weak_entity();
+        let pulled = Rc::new(move |_: &mut Window, cx: &mut App| {
+            shell.update(cx, |shell, cx| shell.close_modal(cx)).ok();
+        });
+        let sheet = crate::phone::sheet("modal-sheet", padded(modal, body), pulled, window, cx);
         let close = cx.listener(|shell, _, _, cx| shell.close_modal(cx));
         let cover = div().id("modal").absolute().inset_0().on_click(close).child(sheet);
         return Some(cover.into_any_element());

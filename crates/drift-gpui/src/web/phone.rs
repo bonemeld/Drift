@@ -238,7 +238,7 @@ impl Shell {
     fn offer_shared(&mut self, shared: Shared, cx: &mut Context<Self>) {
         self.close_modal(cx);
         self.shared = Some(shared);
-        self.listing = true;
+        self.drawer.show(true);
         cx.notify();
     }
 

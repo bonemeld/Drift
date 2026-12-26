@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, rgb,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, relative, rgb,
 };
 
 use super::colors::{Colors, customised};
@@ -12,7 +12,7 @@ use super::fields::Save;
 use super::{fonts, rows};
 use crate::app::Shell;
 use crate::design::color::{self, ACCENTS, BASES};
-use crate::design::{Corners, ICONS, Sizes, TEXT, ZOOM, control, corner_px, px, settled, text_px, type_};
+use crate::design::{Corners, ICONS, Sizes, TEXT, ZOOM, control, corner_px, px, settled, slim, text_px, type_};
 use crate::i18n::{find, t};
 
 /// The row choosing the font of the interface, or of code.
@@ -170,6 +170,8 @@ fn gallery(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         div()
             .id(SharedString::from(format!("theme-{id}")))
             .w(px(120.))
+            // Two beside each other, over the whole of a phone's width.
+            .when(slim(), |card| card.w(relative(0.48)))
             .overflow_hidden()
             .rounded(corner_px(8.))
             .border_2()

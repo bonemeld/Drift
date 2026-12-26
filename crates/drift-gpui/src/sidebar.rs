@@ -95,6 +95,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .restrict_scroll_to_axis()
                 .px(px(8.))
                 .pb(px(8.))
                 .children(list),
@@ -222,7 +223,8 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                 .when(!active && !touch(), |actions| {
                     actions.invisible().group_hover(group, |actions| actions.visible())
                 })
-                .child(crate::menus::workspace_more(&id, cx))
+                // A finger holds the row for the same menu.
+                .children((!touch()).then(|| crate::menus::workspace_more(&id, cx)))
                 .child(new_thread),
         );
     let header = {

@@ -215,7 +215,7 @@ impl Settings {
 
 impl Settings {
     /// Whether a phone shows the sections: until one is chosen or searched for.
-    fn lists(&self, cx: &gpui_kit::App) -> bool {
+    pub fn lists(&self, cx: &gpui_kit::App) -> bool {
         self.listing && self.search.query(cx).is_none()
     }
 
@@ -385,6 +385,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .restrict_scroll_to_axis()
                         .px(px(if slim() { 16. } else { 32. }))
                         .pt(px(8.))
                         .pb(px(32.))
@@ -448,8 +449,12 @@ fn banner(settings: &Settings) -> Option<AnyElement> {
 fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
     let current = settings.section;
     let top = slim().then(|| header(settings, cx).into_any_element());
-    let groups = GROUPS.iter().map(|(label, sections)| {
-        let items = sections.iter().map(|&section| {
+    let groups = GROUPS.iter().enumerate().map(|(at, (label, sections))| {
+        // Fingers have no shortcuts.
+        let sections = sections
+            .iter()
+            .filter(|section| !touch() || **section != Section::Shortcuts);
+        let items = sections.map(|&section| {
             let on = section == current && !slim();
             div()
                 .id(SharedString::from(format!("settings-nav-{}", section.label())))
@@ -459,7 +464,7 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
                 .px(px(8.))
                 .h(reach(30., 44.))
                 .rounded(corner_px(6.))
-                .text_size(text_px(13.))
+                .text_size(text_px(if slim() { 14. } else { 13. }))
                 .cursor_pointer()
                 .text_color(if on { color::ink() } else { color::ink_muted() })
                 .when(on, |item| item.bg(color::selected()).font_weight(FontWeight::MEDIUM))
@@ -476,15 +481,16 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         });
         div()
             .mb(px(16.))
-            .child(
+            // What a phone's list starts with needs no name.
+            .children((!slim() || at > 0).then(|| {
                 div()
                     .px(px(8.))
                     .pb(px(6.))
                     .text_size(text_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color::ink_faint())
-                    .child(t(label)),
-            )
+                    .child(t(label))
+            }))
             .child(div().flex().flex_col().gap(px(1.)).children(items))
     });
     div()
@@ -494,12 +500,13 @@ fn nav(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .flex_shrink_0()
         .w(px(208.))
         .overflow_y_scroll()
+        .restrict_scroll_to_axis()
         .bg(color::bg())
         .border_r_1()
         .border_color(color::edge_soft())
         .px(px(10.))
         .py(px(16.))
-        .when(slim(), |nav| nav.w_full().border_r_0())
+        .when(slim(), |nav| nav.w_full().border_r_0().pt(px(4.)))
         .children(top)
         .children(groups)
 }
@@ -510,7 +517,7 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(reach(28., 44.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::hover()))
@@ -524,32 +531,41 @@ fn header(settings: &Settings, cx: &mut Context<Shell>) -> impl IntoElement {
     let back = (slim() && !settings.lists(cx)).then(|| {
         panel::icon_button("settings-back", "icons/arrow-left.svg", t("common.goBack"))
             .mr(px(8.))
+            .size(reach(28., 44.))
             .on_click(cx.listener(|shell, _, window, cx| {
                 shell.back(window, cx);
             }))
     });
-    div()
+    let listing = slim() && settings.lists(cx);
+    let search = (!slim() || listing || settings.search.query(cx).is_some()).then(|| settings.search.render(cx));
+    let (beside, below) = if slim() { (None, search) } else { (search, None) };
+    let title = div()
+        .text_size(text_px(if slim() { 18. } else { 16. }))
+        .font_weight(FontWeight::SEMIBOLD)
+        .flex_1()
+        .pr(px(12.))
+        .child(t(match listing {
+            true => "sidebar.settings",
+            false => settings.section.label(),
+        }));
+    let bar = div()
         .flex()
-        .flex_shrink_0()
         .items_center()
         .justify_between()
-        .pl(px(if slim() { 16. } else { 32. }))
-        .pr(px(16.))
-        .py(px(16.))
         .children(back)
-        .child(
-            div()
-                .text_size(text_px(16.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .flex_1()
-                .pr(px(12.))
-                .child(t(match slim() && settings.lists(cx) {
-                    true => "sidebar.settings",
-                    false => settings.section.label(),
-                })),
-        )
-        .children(
-            (!slim() || settings.lists(cx) || settings.search.query(cx).is_some()).then(|| settings.search.render(cx)),
-        )
-        .child(close.ml(px(8.)))
+        .child(title)
+        .children(beside)
+        .child(close.ml(px(8.)));
+    div()
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .gap(px(8.))
+        .map(|header| match (slim(), listing) {
+            (true, true) => header.px(px(8.)).pb(px(16.)),
+            (true, false) => header.px(px(12.)).pt(px(4.)).pb(px(8.)),
+            (false, _) => header.pl(px(32.)).pr(px(16.)).py(px(16.)),
+        })
+        .child(bar)
+        .children(below)
 }

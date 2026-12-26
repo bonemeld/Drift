@@ -29,6 +29,7 @@ mod design;
 mod diff;
 mod dock;
 mod drafts;
+mod drawer;
 mod empty;
 mod engine;
 mod filetype;

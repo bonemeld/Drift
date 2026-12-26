@@ -195,8 +195,8 @@ pub struct Shell {
     pub backdrop: Option<Arc<gpui_kit::RenderImage>>,
     /// The engine answers; one on another computer can be out of reach for a while.
     pub reached: bool,
-    /// A phone shows the list of conversations, not the open one.
-    pub listing: bool,
+    /// A phone's list of conversations.
+    pub drawer: crate::drawer::Drawer,
     /// Up while the sidebar slides in or out.
     pub sidebar_moving: Option<Task<()>>,
     /// The language the boxes that outlive a draw were worded in, by id.
@@ -448,7 +448,7 @@ impl Shell {
             settling: None,
             backdrop: None,
             reached: true,
-            listing: true,
+            drawer: crate::drawer::Drawer::default(),
             sidebar_moving: None,
             spoken: crate::i18n::spoken().id,
             room: crate::phone::Room::default(),
@@ -1178,7 +1178,7 @@ impl Shell {
         }
     }
 
-    fn workspace(&self, id: &str) -> Option<&WorkspaceEntry> {
+    pub fn workspace(&self, id: &str) -> Option<&WorkspaceEntry> {
         self.workspaces.iter().find(|entry| entry.info.id == id)
     }
 
@@ -1212,7 +1212,9 @@ impl Shell {
             self.read_work(id.clone(), cx);
             self.read_browser(id.clone(), cx);
         }
-        self.listing &= id.is_none();
+        if id.is_some() {
+            self.drawer.show(false);
+        }
         if id.is_none() {
             self.line = crate::empty::line();
         }
@@ -1233,7 +1235,7 @@ impl Shell {
             self.read_agents(cx);
         }
         self.refresh_pickers(cx);
-        if !self.listing {
+        if !self.drawer.open() {
             self.put_shared(window, cx);
         }
         cx.notify();
@@ -1252,7 +1254,7 @@ impl Shell {
         let changed = self.selected_workspace.as_deref() != Some(workspace_id.as_str());
         self.selected_workspace = Some(workspace_id);
         self.open(None, window, cx);
-        self.listing = false;
+        self.drawer.show(false);
         self.put_shared(window, cx);
         if changed {
             self.read_agents(cx);
@@ -1552,6 +1554,7 @@ impl Shell {
         if self.menus.in_header && self.menus.renaming.as_deref() == Some(open.as_str()) {
             let field = div()
                 .w(px(400.))
+                .max_w_full()
                 .rounded(corner_px(6.))
                 .bg(color::raised())
                 .px(px(8.))
@@ -1572,7 +1575,7 @@ impl Shell {
             .min_w_0()
             .max_w(px(560.))
             .truncate()
-            .text_size(text_px(14.))
+            .text_size(text_px(if crate::design::slim() { 16. } else { 14. }))
             .text_color(color::ink())
             .on_click(cx.listener(|shell, event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {
@@ -1729,7 +1732,7 @@ impl Render for Shell {
         cx.defer_in(window, |shell, window, cx| {
             crate::host::follow_back(shell.deep(window, cx), window, cx);
         });
-        let behind = self.behind(slim);
+        let behind = self.behind(slim, cx);
         crate::host::surround(behind);
         self.follow_keyboard(window, cx);
         let edges = crate::phone::edges(window);
@@ -1747,7 +1750,7 @@ impl Render for Shell {
             .h_full()
             .bg(color::bg())
             .children(self.render_backdrop())
-            .children(slim.then(|| self.render_phone_header(cx)))
+            .children((slim && !self.paneled()).then(|| self.render_phone_header(cx)))
             .child(
                 div()
                     .flex()
@@ -1813,13 +1816,10 @@ impl Render for Shell {
                 }
             }));
         crate::arrange::follow_resize(root, cx)
-            .children(match slim {
-                true => self
-                    .listing
-                    .then(|| within(Area::Sidebar, || crate::sidebar::render(self, cx).into_any_element())),
-                false => self.render_sidebar(cx),
-            })
-            .children((!slim || !self.listing).then_some(chat))
+            .children(slim.then(|| Self::hear_drawer(cx)))
+            .children((!slim).then(|| self.render_sidebar(cx)).flatten())
+            .child(chat)
+            .children(slim.then(|| self.render_drawer(window, cx)).flatten())
             .children(crate::modal::render(self, window, cx))
             .children(self.render_preview(cx))
             .children(self.render_lightbox())

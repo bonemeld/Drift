@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, px, reach, slim, text_px};
 use crate::i18n::{reword, t};
 
 /// Keystrokes settle before the conversation is searched.
@@ -121,8 +121,9 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .gap(px(4.))
-            .h(px(28.))
+            .h(reach(28., 40.))
             .ml(px(8.))
+            .when(slim(), |bar| bar.flex_1().min_w_0().ml_0())
             .px(px(6.))
             .rounded(corner_px(6.))
             .border_1()
@@ -141,8 +142,10 @@ impl Shell {
             )
             .child(
                 div()
-                    .w(px(176.))
-                    .text_size(text_px(12.))
+                    .map(|field| match slim() {
+                        true => field.flex_1().min_w_0().text_size(text_px(14.)),
+                        false => field.w(px(176.)).text_size(text_px(12.)),
+                    })
                     .child(Input::new(&self.find_bar.input).appearance(false)),
             )
             .children(found.map(|(at, total)| {
@@ -175,7 +178,7 @@ fn step(id: &'static str, icon: &'static str, hint: &'static str, usable: bool) 
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .size(px(20.))
+        .size(reach(20., 40.))
         .rounded(corner_px(4.))
         .when(!usable, |button| button.opacity(0.4))
         .when(usable, |button| {

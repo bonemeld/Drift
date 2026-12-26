@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, motion, px, text_px};
+use crate::design::{color, control, motion, px, slim, text_px, touch};
 use crate::i18n::{find, t};
 use crate::mascot::mascot;
 use crate::settings::Section;
@@ -60,12 +60,32 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         return pane.into_any_element();
     }
     let (hint, next) = step(shell, cx);
+    // The header of a phone has no room to say where a new conversation goes.
+    let place = shell.selected_workspace.as_deref().filter(|_| slim());
+    let place = place.and_then(|id| shell.workspace(id)).map(|entry| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_size(text_px(16.))
+            .text_color(color::ink())
+            .child(crate::sidebar::tile(
+                &entry.info.name,
+                &entry.info.path,
+                entry.icon.as_ref(),
+                20.,
+            ))
+            .child(entry.info.name.clone())
+    });
+    // Which key sends is nothing to a finger.
+    let said_so = !touch() || hint != "drift.chat.empty.promptHint";
     let said = div()
         .flex()
         .flex_col()
         .items_center()
         .gap(px(12.))
-        .child(small(color::ink_muted(), 14., t(hint)).max_w(px(448.)))
+        .children(place)
+        .children(said_so.then(|| small(color::ink_muted(), 14., t(hint)).max_w(px(448.))))
         .child(next);
     pane.child(motion::fade_in(said, hint, motion::ENTER))
         .into_any_element()

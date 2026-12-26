@@ -32,7 +32,9 @@ own switch (`docs/remote.md`), for a device without the app.
   or PIN (on by default).
 - **Unreachable PC.** The last conversations stay readable under a reconnecting banner; nothing can
   be sent and nothing is queued.
-- **Layout.** The desktop's own views, one screen at a time (`crates/drift-gpui/src/phone.rs`).
+- **Layout.** The desktop's own views around the conversation (`crates/drift-gpui/src/phone.rs`): the sidebar is a
+  drawer a finger draws in from anywhere on it (`drawer.rs`), choices come up as sheets that are pulled down to close,
+  and a panel fills the window.
 - **Phone extras.** Dictation (recorded on the phone, transcribed by the PC's local model), a share
   target into a chosen conversation, camera and gallery attachments, cues when a turn ends or asks
   something, and Wake-on-LAN on the same network.

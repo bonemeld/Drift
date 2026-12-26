@@ -110,16 +110,31 @@ pub fn session_menu(
     }))
 }
 
-/// A workspace's menu, from its row's right click or its More button.
 /// A row of a menu, tall enough for a finger where one uses it.
 pub fn entry(label: impl Into<SharedString>) -> PopupMenuItem {
     let label = label.into();
     match touch() {
-        true => PopupMenuItem::element(move |_, _| div().py(px(9.)).text_size(text_px(16.)).child(label.clone())),
+        true => PopupMenuItem::element(move |_, _| div().py(px(9.)).text_size(text_px(14.)).child(label.clone())),
         false => PopupMenuItem::new(label),
     }
 }
 
+/// A row of a phone's menu, with its icon.
+pub fn marked(label: impl Into<SharedString>, icon: &'static str) -> PopupMenuItem {
+    let label = label.into();
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .py(px(9.))
+            .text_size(text_px(14.))
+            .child(svg().path(icon).size(icon_px(18.)).text_color(color::ink_muted()))
+            .child(label.clone())
+    })
+}
+
+/// A workspace's menu, from its row's right click or its More button.
 pub fn workspace_menu(menu: PopupMenu, shell: &WeakEntity<Shell>, workspace_id: &str) -> PopupMenu {
     let id = workspace_id.to_string();
     let with = |act: fn(&mut Shell, String, &mut Window, &mut Context<Shell>)| {

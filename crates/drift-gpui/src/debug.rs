@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{color, control, corner_px, icon_px, px, reach, text_px, type_};
 use crate::i18n::t;
 
 pub const WIDTH: f32 = 420.;
@@ -109,7 +109,7 @@ impl Shell {
             .flex()
             .flex_shrink_0()
             .items_center()
-            .h(px(40.))
+            .h(reach(40., 52.))
             .pl(px(16.))
             .pr(px(8.))
             .border_b_1()
@@ -122,7 +122,7 @@ impl Shell {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .size(px(28.))
+                        .size(reach(28., 44.))
                         .rounded(corner_px(6.))
                         .cursor_pointer()
                         .hover(|button| button.bg(color::hover()))
