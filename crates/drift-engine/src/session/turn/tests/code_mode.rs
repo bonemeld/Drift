@@ -166,30 +166,36 @@ async fn stop_ends_a_script_that_never_finishes() {
     );
 }
 
-/// A shell line that waits a second, then writes `name`.
-fn slow_write(name: &str) -> String {
+/// A shell line that writes `name`, then waits for all three files: run one after another, the first never ends.
+fn meeting_write(name: &str) -> String {
     match crate::tool::bash::Bash::detect().shell() {
-        crate::tool::bash::Shell::Bash(_) => format!("sleep 1 && echo done > {name}"),
-        crate::tool::bash::Shell::PowerShell(_) => format!("Start-Sleep 1; Set-Content {name} done"),
+        crate::tool::bash::Shell::Bash(_) => format!(
+            "echo done > {name}; while [ ! -e one.txt ] || [ ! -e two.txt ] || [ ! -e three.txt ]; do sleep 0.05; done; echo together"
+        ),
+        crate::tool::bash::Shell::PowerShell(_) => format!(
+            "Set-Content {name} done; while (!(Test-Path one.txt) -or !(Test-Path two.txt) -or !(Test-Path three.txt)) {{ Start-Sleep -Milliseconds 50 }}; 'together'"
+        ),
     }
 }
 
 #[tokio::test]
 async fn shell_writes_in_a_script_run_together_and_share_one_undo_record() {
     let h = code_mode_harness().await;
-    let calls = json!([slow_write("one.txt"), slow_write("two.txt"), slow_write("three.txt")]);
-    let source = format!("await Promise.all({calls}.map((command) => tools.bash(command)));\ntext('written');");
+    let calls = json!([
+        meeting_write("one.txt"),
+        meeting_write("two.txt"),
+        meeting_write("three.txt")
+    ]);
+    let source = format!(
+        "const said = await Promise.all({calls}.map((command) => tools.bash(command)));\ntext(said.filter((one) => one.includes('together')).length);"
+    );
     h.provider.push(exec("call_x", &source)).push(text("done"));
-    let started = std::time::Instant::now();
     h.engine.submit(&h.session.id, prompt("write three")).await.await_ok();
     until_idle(&h).await;
 
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "ran one after another: {:?}",
-        started.elapsed()
-    );
     let messages = transcript(&h);
+    let output = tool(&messages[1].parts[0]).output.unwrap();
+    assert!(output.ends_with("Output:\n3"), "{output}");
     let recorded: Vec<Vec<String>> = messages[1].parts[1..]
         .iter()
         .filter_map(|row| tool(row).metadata?.changes.clone())

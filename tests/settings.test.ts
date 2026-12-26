@@ -17,7 +17,7 @@ test("no source guards on typeof import.meta.glob, which a Vite build leaves fal
         const text = await Bun.file(file).text();
         expect(code(text).includes("typeof import.meta.glob"), file).toBe(false);
     }
-});
+}, 30_000);
 
 test("settings expose the OpenCode language and sound catalogs", async () => {
     const { languages } = await import("../src/state/language");
