@@ -277,9 +277,12 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                 .text_size(text_px(14.))
                 .text_color(color::ink_muted())
                 .child(
-                    TextView::markdown(SharedString::from(format!("result-{}", row.id)), result.to_string())
-                        .style(scene.transcript.style.clone())
-                        .selectable(true),
+                    TextView::markdown(
+                        SharedString::from(format!("result-{}", row.id)),
+                        crate::stacked::fitted(result).into_owned(),
+                    )
+                    .style(scene.transcript.style.clone())
+                    .selectable(true),
                 ),
             &scroll,
         )
@@ -483,7 +486,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                 .child(
                     TextView::markdown(
                         SharedString::from(format!("out-md-{}", row.id)),
-                        clip(&text, MAX_RETURNED),
+                        crate::stacked::fitted(&clip(&text, MAX_RETURNED)).into_owned(),
                     )
                     .style(scene.transcript.style.clone())
                     .selectable(true),

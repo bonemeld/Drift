@@ -186,7 +186,7 @@ fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context
     cx.notify();
 }
 
-/// `scroll=X,Y,DY` scrolls what is there down by DY, `wheel=X,Y,LINES` as a wheel does; `mclick=X,Y` clicks the middle button; `hover=X,Y` rests the pointer there; `click=X,Y` also clicks, `dclick=` twice; `rclick=X,Y` right-clicks, opening a context menu; `drag=` presses at
+/// `scroll=X,Y,DY` scrolls what is there down by DY, `pan=` to the right, `wheel=X,Y,LINES` as a wheel does; `mclick=X,Y` clicks the middle button; `hover=X,Y` rests the pointer there; `click=X,Y` also clicks, `dclick=` twice; `rclick=X,Y` right-clicks, opening a context menu; `drag=` presses at
 /// the first point and moves to the second, `drop=` also lets go there.
 fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let Some((what, at)) = stage.split_once('=') else {
@@ -231,10 +231,16 @@ fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
                 };
                 window.dispatch_event(PlatformInput::Scroll(event), cx);
             }
-            ("scroll", _) => {
+            ("scroll" | "pan", _) => {
+                let across = what == "pan";
+                let delta = if across {
+                    point(px(-down), px(0.))
+                } else {
+                    point(px(0.), px(-down))
+                };
                 let event = ScrollEvent {
                     position,
-                    delta: ScrollDelta::Pixels(point(px(0.), px(-down))),
+                    delta: ScrollDelta::Pixels(delta),
                     ..Default::default()
                 };
                 window.dispatch_event(PlatformInput::Scroll(event), cx);

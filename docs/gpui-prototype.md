@@ -306,6 +306,9 @@ composer, and nothing else.
   settle down. None of it runs when Windows has animations off.
 - Shows a Codex script as its first line of work, opening to the highlighted source and what it put out, and names the
   Ultra and Persistent levels.
+- Draws tables with columns as wide as they need, wrapping only down to a width that can be read and then scrolling
+  sideways. On a phone a table with a long text in it is written a row at a time, each cell after its column's name
+  (`stacked.rs`).
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

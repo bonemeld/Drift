@@ -36,13 +36,13 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewStyle;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, HighlightStyle,
+    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FontWeight, HighlightStyle,
     InteractiveElement as _, IntoElement, Overflow, ParentElement as _, Pixels, PlatformInput, Render, RenderImage,
     ScrollDelta, ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled as _, Task, Window, canvas, div,
     point,
 };
 
-use crate::design::{color, px, type_};
+use crate::design::{Area, color, corner_px, px, text_in, type_};
 use crate::engine::Client;
 use crate::tools::Call;
 use crate::work::Activity;
@@ -340,6 +340,23 @@ impl Transcript {
             code_block.overflow.x = Some(Overflow::Scroll);
             code_block.overflow.y = Some(Overflow::Scroll);
         }
+        let mut table = StyleRefinement::default()
+            .rounded(corner_px(10.))
+            .bg(color::bg())
+            .border_color(color::edge())
+            .line_height(text_in(Area::Conversation, 21.));
+        // Columns stop at a width that can be read, and the table scrolls to the rest.
+        table.overflow.x = Some(Overflow::Scroll);
+        let table_head = StyleRefinement::default()
+            .bg(color::raised())
+            .font_weight(FontWeight::SEMIBOLD);
+        // A padding that is whole pixels on every screen: rounded up, it would take the room of a column's last letter.
+        let padding = gpui_kit::px(8. * (f32::from(px(16.)) / 8.).round().max(1.));
+        // The cells' border is the line between columns, which is left out.
+        let table_cell = StyleRefinement::default()
+            .px(padding)
+            .py(px(8.))
+            .border_color(gpui_kit::transparent_black());
         TextViewStyle {
             inline_code: HighlightStyle {
                 color: Some(color::accent()),
@@ -351,6 +368,9 @@ impl Transcript {
             code_block,
             ..Default::default()
         }
+        .table(table)
+        .table_head(table_head)
+        .table_cell(table_cell)
     }
 
     /// Where the transcript was drawn last.

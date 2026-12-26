@@ -134,9 +134,12 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
             .line_height(text_px(22.))
             .text_color(color::ink())
             .child(
-                TextView::markdown(SharedString::from(format!("aside-{}", aside.asked)), answer.clone())
-                    .style(shell.transcript.read(cx).style().clone())
-                    .selectable(true),
+                TextView::markdown(
+                    SharedString::from(format!("aside-{}", aside.asked)),
+                    crate::stacked::fitted(answer).into_owned(),
+                )
+                .style(shell.transcript.read(cx).style().clone())
+                .selectable(true),
             )
             .into_any_element(),
     };

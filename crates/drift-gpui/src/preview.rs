@@ -609,7 +609,7 @@ impl Shell {
             .py(px(20.))
             .child(
                 div().mx_auto().max_w(px(896.)).text_size(text_px(15.)).child(
-                    TextView::markdown("preview-markdown-text", text)
+                    TextView::markdown("preview-markdown-text", crate::stacked::fitted(&text).into_owned())
                         .style(self.transcript.read(cx).style.clone())
                         .selectable(true)
                         .on_link_click(follow),

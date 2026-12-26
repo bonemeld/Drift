@@ -151,6 +151,7 @@ impl Find {
                 part if !groups::part_visible(part, reasoning) => 0,
                 Part::Text { text } | Part::Reasoning { text, .. } => {
                     let text = orchestrated::prose(text);
+                    let text = crate::stacked::fitted(&text);
                     match self.exact.get(&row.id) {
                         Some((length, count)) if *length == text.len() => *count,
                         _ => matches(&text, &self.needle).len(),
