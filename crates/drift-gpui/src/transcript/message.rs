@@ -95,6 +95,11 @@ pub(super) fn drawn(text: &str) -> String {
     crate::highlight::fences(&prose::written(text)).into_owned()
 }
 
+/// `element` at the right of the column, never wider than it.
+pub(super) fn on_the_right(element: Div) -> Div {
+    div().w_full().flex().justify_end().child(element)
+}
+
 pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> AnyElement {
     let message = &scene.transcript.messages[index];
     // Once its summary is written, that row marks the compaction; the prompt's line stands in until then.
@@ -146,8 +151,9 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
                 .border_color(gpui_kit::transparent_black())
                 .p(px(0.));
         }
-        div()
+        let bubble = div()
             .max_w(px(COLUMN * 0.85))
+            .min_w_0()
             .rounded(corner_px(8.))
             .border_1()
             .border_color(color::edge())
@@ -159,7 +165,8 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
                 &message.info.id,
                 drawn_prompt(message),
                 (color::ink(), style),
-            ))
+            ));
+        on_the_right(bubble)
     });
     column
         .children(files)

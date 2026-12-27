@@ -104,14 +104,14 @@ impl Note {
                 .text_size(text_px(14.))
                 .child(body)
         });
-        div()
+        let note = div()
             .max_w(px(WIDEST))
             .min_w_0()
             .flex()
             .flex_col()
             .child(line)
-            .children(body)
-            .into_any_element()
+            .children(body);
+        message::on_the_right(note).into_any_element()
     }
 }
 
@@ -264,7 +264,7 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
 }
 
 /// Parts that ride along on a prompt rather than being what it says.
-fn rides(part: &Part) -> bool {
+pub(super) fn rides(part: &Part) -> bool {
     matches!(
         part,
         Part::TaskResult { .. }

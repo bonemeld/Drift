@@ -119,15 +119,13 @@ pub(super) fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_ki
 }
 
 /// What a row is: muted until the pointer is on its header, with light crossing it while it is at work.
-pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bool) -> AnyElement {
+pub(super) fn title(id: &str, text: String, active: bool, mono: bool) -> AnyElement {
     let title = div()
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::ink_muted())
         .group_hover(HEAD, |title| title.text_color(color::ink()))
-        .map(|title| match shrink {
-            true => title.min_w_0().truncate(),
-            false => title.flex_shrink_0(),
-        })
+        .min_w_0()
+        .truncate()
         .when(mono, |title| {
             title.font_family(type_::code_font()).text_size(text_px(12.))
         });
@@ -137,10 +135,11 @@ pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bo
     }
 }
 
+/// What follows a row's title: it gives way first, and the title only once nothing of it is left.
 fn subtitle(text: String, mono: bool) -> AnyElement {
-    div()
-        .min_w_0()
-        .truncate()
+    let mut subtitle = div().min_w_0().truncate();
+    subtitle.style().flex_shrink = Some(1000.);
+    subtitle
         .text_color(color::ink_faint())
         .map(|subtitle| match mono {
             true => subtitle.font_family(type_::code_font()).text_size(text_px(12.)),
@@ -340,7 +339,7 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .children(error)
         .children((!failed && !waiting).then(|| row_icon(call.icon())))
         .children(waiting.then(|| waiting_dot(&row.id)))
-        .child(title(&row.id, said, active, label.title_mono, shell))
+        .child(title(&row.id, said, active, label.title_mono))
         .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
         .children(call.diff().map(stats))
         .children(asking)
@@ -473,13 +472,7 @@ impl GroupRow<'_> {
             })
             .children(self.waiting.then(|| waiting_dot(&self.key)))
             .children((!self.waiting).then(|| row_icon(self.icon)))
-            .child(title(
-                &self.key,
-                self.heading,
-                self.running && !self.waiting,
-                false,
-                false,
-            ))
+            .child(title(&self.key, self.heading, self.running && !self.waiting, false))
             .children(self.detail)
             .children(background)
             .children(failed)

@@ -717,6 +717,7 @@ impl Transcript {
         self.running = running;
         self.tick(cx);
         self.rethink(cx);
+        self.remeasure_newest_reply(cx);
         cx.notify();
     }
 
@@ -1314,6 +1315,9 @@ impl Transcript {
         }
         self.regroup(index, cx);
         self.remeasure_flow(index, cx);
+        if self.messages[index].info.role == Role::User {
+            self.remeasure_newest_reply(cx);
+        }
         if reports {
             self.remeasure_reports(cx);
         }
@@ -1349,14 +1353,16 @@ impl Transcript {
         }
     }
 
-    /// Whether message `index` is a turn's last reply, once that reply is written and the turn no longer runs.
     fn ends_turn(&self, index: usize) -> bool {
-        let last_reply = self
-            .messages
-            .get(index + 1)
-            .is_none_or(|next| next.info.role == Role::User);
-        let running_on = self.running && index + 1 == self.messages.len();
-        last_reply && self.messages[index].info.finished_at.is_some() && !running_on
+        edited::ends_turn(&self.messages, index, self.running)
+    }
+
+    /// Remeasures the newest reply, whose footer comes and goes with what follows it and whether the turn runs.
+    fn remeasure_newest_reply(&self, cx: &mut Context<Self>) {
+        let replied = |message: &MessageWithParts| message.info.role == Role::Assistant;
+        if let Some(index) = self.messages.iter().rposition(replied) {
+            self.remeasure(index, cx);
+        }
     }
 
     /// Whether message `index` draws nothing: a reply whose calls all joined the group above, with nothing of its own.

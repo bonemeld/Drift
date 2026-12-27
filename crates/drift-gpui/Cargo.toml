@@ -109,6 +109,8 @@ web-sys = { version = "0.3", features = [
     "Notification",
     "NotificationOptions",
     "NotificationPermission",
+    "PointerEvent",
+    "PointerEventInit",
     "RequestInit",
     "Response",
     "SpeechSynthesis",

@@ -126,6 +126,8 @@ composer, and nothing else.
   with its lines added and taken away, a subagent's files marked "by" it (from its task record's edits), and Undo,
   which asks "Undo this turn?" for four seconds before going back to the turn's prompt. Until the review panel
   arrives (step 6) the card lists every file; then it shows three and See all, each opening the review.
+  A message the engine writes itself (a subagent's, an ended command's, a nudge) does not end the turn, so the card
+  and the line under the reply come once, after the last reply.
 - Draws a code review's `report_findings` call as its card (`transcript/findings.rs`): the review, its level and
   count, a tally of outcomes, findings by file (a fixed one struck through, "Plausible" where the review was not
   sure, the summary and failure on hover), each finding's outcome taken from the latest later report of it, Apply
@@ -255,7 +257,10 @@ composer, and nothing else.
 - Lays itself out for a phone under 640 pixels wide (`phone.rs`): the sidebar or one conversation at a time, pickers
   and dialogs as sheets from the bottom edge, settings as a list and then a section, rows and buttons a finger can
   hit, and a long press where a mouse right-clicks. The back button closes what is open before it leaves a
-  conversation.
+  conversation. A flick coasts on Android's own curve: the page hides from GPUI that a lifted finger left it
+  (`keep_momentum` in `web/mod.rs`), as GPUI scrolls nothing for a pointer that is gone,
+  and hands it every place the finger was when a frame was slow, which its speed is measured from. The chat's
+  scrollbar goes under a composer that fills the width.
 - Lists the computers a phone can drive at `/app/computers` (`computers.rs`, calls in `web/computers.rs`): opens or
   forgets a linked one, finds those nearby, and asks one by its address with the code both screens show. The page is
   one `index.html` whose script and module are named by their contents, the module kept only brotli-packed; the

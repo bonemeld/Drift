@@ -174,7 +174,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
             dot,
             active,
         ))
-        .child(title(&row.id, heading, active, false, true))
+        .child(title(&row.id, heading, active, false))
         .children(mark)
         .children(detail)
         .children(moving)

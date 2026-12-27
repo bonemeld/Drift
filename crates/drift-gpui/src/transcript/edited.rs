@@ -9,6 +9,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
+use super::note::rides;
 use super::{Scene, Transcript, TranscriptEvent, Undo, message};
 use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::t_with;
@@ -31,12 +32,19 @@ struct Edited {
 fn continues_turn(message: &MessageWithParts) -> bool {
     message.info.role == Role::Assistant
         || (!message.parts.is_empty()
-            && message.parts.iter().all(|row| {
-                matches!(
-                    row.part,
-                    Part::TaskResult { .. } | Part::ProcessExit { .. } | Part::Nudge { .. }
-                )
-            }))
+            && message
+                .parts
+                .iter()
+                .all(|row| rides(&row.part) || matches!(row.part, Part::Nudge { .. })))
+}
+
+/// Whether the message at `index` is a turn's last reply, once that reply is written and the turn no longer runs.
+pub(super) fn ends_turn(messages: &[MessageWithParts], index: usize, running: bool) -> bool {
+    let rest = &messages[index + 1..];
+    let same_turn = rest.iter().take_while(|next| continues_turn(next)).count();
+    let last_reply = rest[..same_turn].iter().all(|next| next.info.role == Role::User);
+    let running_on = running && same_turn == rest.len();
+    last_reply && messages[index].info.finished_at.is_some() && !running_on
 }
 
 impl Transcript {
@@ -383,5 +391,45 @@ mod tests {
             counted("--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+new\n+more\n same"),
             (2, 1)
         );
+    }
+
+    #[test]
+    fn a_turn_goes_on_past_what_the_engine_tells_it() {
+        let message = |id: &str, role: &str, parts: serde_json::Value| -> MessageWithParts {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "sessionId": "s", "role": role, "status": "done", "cost": 0.0, "createdAt": 0,
+                "finishedAt": 1, "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                "parts": parts,
+            }))
+            .unwrap()
+        };
+        let part = |id: &str, part: serde_json::Value| {
+            let mut row = serde_json::json!({ "id": id, "messageId": id, "sessionId": "s" });
+            row.as_object_mut().unwrap().extend(part.as_object().unwrap().clone());
+            serde_json::json!([row])
+        };
+        let nudge = part("n", serde_json::json!({ "type": "nudge", "text": "Go on." }));
+        let typed = part("t", serde_json::json!({ "type": "text", "text": "And this?" }));
+        let reply = |id: &str| message(id, "assistant", serde_json::json!([]));
+        let ends = |messages: &[MessageWithParts], running| -> Vec<usize> {
+            let replies = (0..messages.len()).filter(|at| messages[*at].info.role == Role::Assistant);
+            replies.filter(|at| ends_turn(messages, *at, running)).collect()
+        };
+
+        let mut messages = vec![
+            message("a", "user", typed.clone()),
+            reply("b"),
+            message("c", "user", nudge.clone()),
+            reply("d"),
+        ];
+        assert_eq!(ends(&messages, true), [] as [usize; 0]);
+        assert_eq!(ends(&messages, false), [3]);
+
+        messages.push(message("e", "user", nudge));
+        assert_eq!(ends(&messages, true), [] as [usize; 0]);
+        assert_eq!(ends(&messages, false), [3]);
+
+        messages.push(message("f", "user", typed));
+        assert_eq!(ends(&messages, true), [3]);
     }
 }

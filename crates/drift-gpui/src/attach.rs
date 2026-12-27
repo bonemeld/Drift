@@ -363,6 +363,8 @@ impl Shell {
         let mut refused = Vec::new();
         for file in staged {
             match file {
+                // The same file given twice goes once.
+                Ok(file) if self.attachments.iter().any(|staged| staged.url == file.url) => {}
                 Ok(file) => self.attachments.push(file),
                 Err(why) => refused.push(why),
             }
@@ -523,6 +525,7 @@ fn picture(file: &Staged, image: &Arc<Image>, cx: &mut Context<Shell>) -> AnyEle
         .id(group.clone())
         .relative()
         .size(px(PICTURE))
+        .overflow_hidden()
         .rounded(corner_px(8.))
         .border_1()
         .border_color(color::edge())
@@ -591,12 +594,13 @@ fn chip(file: &Staged, by_path: Option<&String>, cx: &mut Context<Shell>) -> Any
         .pr(px(4.))
         .py(px(4.))
         .child(match &file.cover {
-            Some(cover) => img(cover.clone())
+            Some(cover) => div()
                 .w(px(32.))
                 .h(px(40.))
                 .flex_shrink_0()
+                .overflow_hidden()
                 .rounded(corner_px(3.))
-                .object_fit(ObjectFit::Cover)
+                .child(img(cover.clone()).size_full().object_fit(ObjectFit::Cover))
                 .into_any_element(),
             None => crate::filetype::icon(&file.name, 18.).into_any_element(),
         })
