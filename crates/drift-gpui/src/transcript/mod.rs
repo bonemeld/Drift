@@ -1339,8 +1339,7 @@ impl Render for Transcript {
             .min_h_0()
             .child(measure.absolute().size_full())
             .child(div().size_full().pt(over).pb(under).child(rows))
-            .when(!finding, |chat| chat.child(self.fade()))
-            .child(self.jump_button(cx))
+            .when(!finding, |chat| chat.child(self.fade()).child(self.jump_button(cx)))
     }
 }
 

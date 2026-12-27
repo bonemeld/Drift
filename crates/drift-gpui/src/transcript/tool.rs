@@ -4,7 +4,7 @@
 use drift_types::session::{PartRow, ToolStatus};
 use gpui_kit::{
     AnyElement, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
+    StatefulInteractiveElement as _, Styled as _, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::groups::At;
@@ -234,7 +234,33 @@ pub fn tinted(row: AnyElement, found: bool) -> AnyElement {
 }
 
 pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
-    Some(tinted(call(scene, at, row)?, scene.transcript.found_in(&row.id)))
+    let found = scene.transcript.found_in(&row.id);
+    if !(found && scene.transcript.reveals_match()) {
+        return Some(tinted(call(scene, at, row)?, found));
+    }
+    let (drawn, spot) = crate::spot::watch(|| call(scene, at, row));
+    let entity = scene.entity.downgrade();
+    let show = canvas(
+        move |top, window, cx| {
+            let target = spot.target(top);
+            if let Some(target) = target {
+                window.request_autoscroll(target);
+            }
+            // Once this frame is done, as the conversation is being drawn.
+            cx.defer(move |cx| {
+                entity
+                    .update(cx, |transcript, cx| transcript.match_shown(target.is_some(), cx))
+                    .ok();
+            });
+        },
+        |_, (), _, _| {},
+    );
+    let row = div()
+        .min_w_0()
+        .relative()
+        .child(drawn?)
+        .child(show.absolute().top_0().left_0().size(px(24.)));
+    Some(tinted(row.into_any_element(), found))
 }
 
 /// One call: its title, what it acted on, how it went, and under it what it returned.

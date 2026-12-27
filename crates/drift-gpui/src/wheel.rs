@@ -376,6 +376,7 @@ pub fn taken() -> impl IntoElement {
 
 /// Lets a box that scrolls inside a page keep the wheel until it reaches its end.
 pub fn inner(element: Stateful<gpui_kit::Div>, scroll: &ScrollHandle) -> Stateful<gpui_kit::Div> {
+    crate::spot::boxed(scroll);
     let (handle, watched) = (scroll.clone(), scroll.clone());
     let stood = Rc::new(Cell::new(Point::default()));
     let before = stood.clone();

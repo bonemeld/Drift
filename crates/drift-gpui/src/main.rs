@@ -75,6 +75,7 @@ mod sidebar_keys;
 mod slash;
 mod sound;
 mod splash;
+mod spot;
 mod stacked;
 #[cfg(feature = "snapshot")]
 mod stage;

@@ -11,6 +11,7 @@ use crate::design::{color, corner_px, px, syntax, type_};
 use crate::highlight;
 use crate::i18n::t_with;
 use crate::prefs::{Code, Indicator};
+use crate::spot::Sought;
 
 /// The most lines of a change drawn at once; a longer one says how many it left out.
 const MAX_LINES: usize = 400;
@@ -94,7 +95,7 @@ fn named(diff: &str) -> &str {
 }
 
 /// Each row's text with its tabs set, and what its code is coloured in.
-fn colored(id: &SharedString, path: &str, rows: &[Row<'_>], code: &Code) -> Vec<StyledText> {
+fn colored(id: &SharedString, path: &str, rows: &[Row<'_>], code: &Code) -> Vec<Sought> {
     let texts: Vec<String> = rows.iter().map(|row| code.untab(row.text)).collect();
     // Each side is read as the file it is: a removed line would otherwise break up the code around it.
     let sides = [("new", Kind::Removed), ("old", Kind::Added)].map(|(side, other)| {
@@ -114,7 +115,11 @@ fn colored(id: &SharedString, path: &str, rows: &[Row<'_>], code: &Code) -> Vec<
         let start = starts[at].unwrap_or_default();
         let inks = inks(names, start..start + text.len());
         let marks = crate::search::marks(&text);
-        StyledText::new(text).with_highlights(combine_highlights(inks, marks))
+        let first = marks.first().map(|(range, _)| range.start);
+        Sought::new(
+            StyledText::new(text).with_highlights(combine_highlights(inks, marks)),
+            first,
+        )
     });
     styled.collect()
 }
@@ -132,7 +137,7 @@ fn inks(names: &highlight::Names, within: Range<usize>) -> Vec<(Range<usize>, Hi
         .collect()
 }
 
-fn row(line: &Row<'_>, text: StyledText, code: &Code) -> Div {
+fn row(line: &Row<'_>, text: Sought, code: &Code) -> Div {
     if line.kind == Kind::Gap {
         return div()
             .my(px(4.))

@@ -16,6 +16,7 @@ use gpui_kit::{
 use crate::app::Shell;
 use crate::design::{color, corner_px, icon_px, px, text_px};
 use crate::i18n::{reword, t};
+use crate::spot::Sought;
 
 /// Keystrokes settle before the engine is asked.
 const SETTLE: Duration = Duration::from_millis(180);
@@ -219,9 +220,10 @@ pub fn marks(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
 }
 
 /// `text` with the words being sought in it marked.
-pub fn marked(text: String) -> StyledText {
+pub fn marked(text: String) -> Sought {
     let marks = marks(&text);
-    StyledText::new(text).with_highlights(marks)
+    let first = marks.first().map(|(range, _)| range.start);
+    Sought::new(StyledText::new(text).with_highlights(marks), first)
 }
 
 /// `text` with every match marked, the one at `active` apart from the others.

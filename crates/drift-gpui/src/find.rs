@@ -68,6 +68,14 @@ impl Shell {
         cx.notify();
     }
 
+    #[cfg(feature = "snapshot")]
+    pub fn stage_find(&mut self, words: &str, back: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_find(words, None, window, cx);
+        for _ in 0..back {
+            self.step_find(false, cx);
+        }
+    }
+
     pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find_bar.settling = None;
         self.transcript.update(cx, |transcript, cx| transcript.close_find(cx));

@@ -16,6 +16,7 @@ use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, tou
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::search::marked;
+use crate::spot::Sought;
 use crate::tools::Call;
 use crate::wheel::inner;
 
@@ -79,8 +80,10 @@ fn command_pane(scene: &Scene, row: &PartRow, command: &str, above_output: bool)
         ..Default::default()
     };
     let styles = [(0..2, prompt), (2..text.len(), said)];
-    let styles = combine_highlights(styles, crate::search::marks(&text));
-    let shown = StyledText::new(text.clone()).with_highlights(styles);
+    let marks = crate::search::marks(&text);
+    let first = marks.first().map(|(range, _)| range.start);
+    let styles = combine_highlights(styles, marks);
+    let shown = Sought::new(StyledText::new(text.clone()).with_highlights(styles), first);
     let key = format!("copy-command-{}", row.id);
 
     div()

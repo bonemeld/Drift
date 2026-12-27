@@ -412,6 +412,18 @@ impl Transcript {
         }
     }
 
+    pub(super) fn reveals_match(&self) -> bool {
+        self.find.as_ref().is_some_and(|find| find.reveal)
+    }
+
+    /// The active match, inside a call, has been scrolled to, or its box has and the conversation is next.
+    pub(super) fn match_shown(&mut self, done: bool, cx: &mut Context<Self>) {
+        if let Some(find) = &mut self.find {
+            find.reveal &= !done;
+        }
+        cx.notify();
+    }
+
     /// Whether the active match is in the prompt or the call `unit`, whose row is then tinted.
     pub(super) fn found_in(&self, unit: &str) -> bool {
         self.active_in(unit).is_some()
