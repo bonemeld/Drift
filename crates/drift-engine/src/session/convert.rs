@@ -276,6 +276,20 @@ fn user_block(part: &Part) -> Option<Block> {
             let context = format!("<system-reminder>\nFrom the {plugin} plugin:\n{text}\n</system-reminder>");
             Some(Block::Reminder(context))
         }
+        Part::File {
+            mime,
+            name,
+            url,
+            media: Some(media),
+            ..
+        } => Some(Block::Media(Box::new(crate::llm::Attached {
+            mime: mime.clone(),
+            name: name.clone(),
+            path: super::attach::media_path(url)?.to_string_lossy().into_owned(),
+            media: media.clone(),
+            refused: false,
+            base64: String::new(),
+        }))),
         Part::File { mime, url, .. } if mime.starts_with("image/") => {
             url.split_once(',').map(|(_, data)| Block::Image {
                 mime: mime.clone(),

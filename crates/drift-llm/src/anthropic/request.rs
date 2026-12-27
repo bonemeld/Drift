@@ -291,6 +291,10 @@ pub(super) fn block(block: &Block) -> Value {
             let source = json!({ "type": "base64", "media_type": "application/pdf", "data": base64 });
             json!({ "type": "document", "source": source })
         }
+        // MiniMax's, which speaks this wire; Claude takes neither audio nor video.
+        Block::Media(file) => {
+            json!({ "type": "video", "source": { "type": "base64", "media_type": file.mime, "data": file.base64 } })
+        }
         Block::Stored { .. } => json!({ "type": "text", "text": "[file not loaded]" }),
         // Lifted into `effort_marks` before any adapter runs.
         Block::Effort(effort) => json!({ "type": "text", "text": format!("[reasoning effort: {effort}]") }),

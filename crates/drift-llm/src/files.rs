@@ -49,6 +49,13 @@ pub fn prepare_files(
         };
     }
 
+    let sent = messages
+        .iter()
+        .flat_map(|message| &message.blocks)
+        .map(sent_bytes)
+        .sum();
+    super::media::prepare(&mut messages, model, sent, load);
+
     messages
 }
 

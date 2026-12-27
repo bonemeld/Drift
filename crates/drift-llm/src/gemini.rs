@@ -218,6 +218,13 @@ fn content(message: &ChatMessage, names: &mut HashMap<String, String>) -> Value 
             Block::Pdf { base64 } => {
                 parts.push(json!({ "inlineData": { "mimeType": "application/pdf", "data": base64 } }));
             }
+            Block::Media(file) => {
+                let mime = match file.mime.as_str() {
+                    "audio/mp4" => "audio/m4a",
+                    mime => mime,
+                };
+                parts.push(json!({ "inlineData": { "mimeType": mime, "data": file.base64 } }));
+            }
             Block::Stored { .. } | Block::Effort(_) => {}
             Block::ToolUse { id, name, input } => {
                 names.insert(id.clone(), name.clone());

@@ -6,9 +6,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use drift_types::media::Kind;
 use drift_types::session::ModelRef;
 
 mod configured;
+mod media;
 mod raw;
 
 pub use configured::{ProviderConfig, ProviderModel};
@@ -22,8 +24,14 @@ const SNAPSHOT: &str = include_str!("../data/models.json");
 /// `DRIFT_CATALOG_URL` overrides it for recorded runs, which must not depend on what models.dev lists today.
 const SOURCE_URL: &str = "https://models.dev/api.json";
 /// Renamed whenever the entries made from models.dev change, so a cache an older build wrote is not read.
-const CACHE_FILE: &str = "models-5.json";
-const OLDER_CACHES: [&str; 4] = ["models.json", "models-2.json", "models-3.json", "models-4.json"];
+const CACHE_FILE: &str = "models-6.json";
+const OLDER_CACHES: [&str; 5] = [
+    "models.json",
+    "models-2.json",
+    "models-3.json",
+    "models-4.json",
+    "models-5.json",
+];
 const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 const SMALL_MODEL_MIN_CONTEXT: u64 = 16_000;
 pub const PROVIDERS: [&str; 11] = [
@@ -329,6 +337,8 @@ fn user_model(id: &str, listed: &ProviderModel) -> Model {
         reasoning: false,
         attachment: listed.images,
         pdf: false,
+        audio: listed.audio.then(|| media::own(Kind::Audio)),
+        video: listed.video.then(|| media::own(Kind::Video)),
         temperature: true,
         release_date: String::new(),
         limit: Limit {

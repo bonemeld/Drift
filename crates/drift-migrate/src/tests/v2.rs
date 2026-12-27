@@ -137,6 +137,7 @@ fn assert_prompt(prompt: &MessageWithParts) {
             url: "data:text/plain;base64,YQ==".into(),
             path: None,
             image: None,
+            media: None,
         }
     );
     assert_eq!(

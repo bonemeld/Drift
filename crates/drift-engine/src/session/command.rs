@@ -278,6 +278,7 @@ fn mentions(workspace: &Path, text: &str) -> Vec<Part> {
                 url: file_url(&path),
                 path: None,
                 image: None,
+                media: None,
             })
         })
         .collect()

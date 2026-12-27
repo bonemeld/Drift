@@ -25,7 +25,7 @@ use dialect::reason;
 use dialect::{Thinking, moonshot_schemas, reasoning_on_every_reply};
 #[cfg(test)]
 use request::message;
-use request::{body, claude_call_ids, mark_breakpoints, takes_breakpoints};
+use request::{body, claude_call_ids, dashscope_audio, mark_breakpoints, takes_breakpoints};
 
 #[derive(Clone, Debug)]
 pub struct Compat {
@@ -184,6 +184,9 @@ impl Compat {
         }
         if self.every_reply_reasons {
             reasoning_on_every_reply(body);
+        }
+        if self.thinking == Thinking::Alibaba {
+            dashscope_audio(body);
         }
         if self.moonshot_schemas {
             moonshot_schemas(body);

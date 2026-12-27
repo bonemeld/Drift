@@ -165,3 +165,29 @@ fn alibaba_never_asks_for_explicit_cache_mode() {
     assert!(body.get("prompt_cache_options").is_none());
     assert!(!body.to_string().contains("cache_control"));
 }
+
+#[test]
+fn audio_and_video_go_as_chat_completions_parts() {
+    let sent = |route: &Compat, mime| {
+        let mut request = super::tests::request();
+        request.messages = vec![crate::media::attached(mime)];
+        let body = route.shaped(&request);
+        let messages = body["messages"].as_array().unwrap();
+        messages.last().unwrap()["content"][0].clone()
+    };
+    let plain = Compat::new("https://example.com/v1");
+    let alibaba = Compat::alibaba("https://dashscope.example/compatible-mode/v1");
+
+    assert_eq!(
+        sent(&plain, "video/mp4"),
+        json!({ "type": "video_url", "video_url": { "url": "data:video/mp4;base64,YWJj" } })
+    );
+    assert_eq!(
+        sent(&plain, "audio/mpeg"),
+        json!({ "type": "input_audio", "input_audio": { "data": "YWJj", "format": "mp3" } })
+    );
+    assert_eq!(
+        sent(&alibaba, "audio/wav"),
+        json!({ "type": "input_audio", "input_audio": { "data": "data:;base64,YWJj", "format": "wav" } })
+    );
+}

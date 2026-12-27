@@ -60,12 +60,12 @@ impl Default for OpenAi {
     }
 }
 
-fn carries_pdf(request: &Request) -> bool {
+fn carries_file(request: &Request) -> bool {
     let blocks = request.messages.iter().flat_map(|message| &message.blocks);
 
     blocks
         .into_iter()
-        .any(|block| matches!(block, super::Block::Pdf { .. }))
+        .any(|block| matches!(block, super::Block::Pdf { .. } | super::Block::Media(_)))
 }
 
 impl OpenAi {
@@ -90,7 +90,7 @@ impl OpenAi {
         let http = self.http_request(request, credential)?;
         let turn = turn_state::Turn::of(request).filter(|_| subscription);
         // A socket refuses a PDF in any request after its first ("requires preparation"); SSE takes them all.
-        if self.sse_only || carries_pdf(request) {
+        if self.sse_only || carries_file(request) {
             let http = self.with_body(
                 lite(http, request, subscription),
                 &body(request, subscription),
@@ -466,6 +466,20 @@ mod tests {
 
     pub(super) mod requests {
         use super::*;
+
+        #[test]
+        fn audio_and_video_are_data_urls() {
+            let sent = |mime| items(&crate::media::attached(mime), &Default::default())[0]["content"][0].clone();
+
+            assert_eq!(
+                sent("audio/wav"),
+                json!({ "type": "input_audio", "audio_url": "data:audio/wav;base64,YWJj" })
+            );
+            assert_eq!(
+                sent("video/mp4"),
+                json!({ "type": "input_video", "video_url": "data:video/mp4;base64,YWJj" })
+            );
+        }
 
         #[test]
         fn a_pdf_is_an_input_file() {

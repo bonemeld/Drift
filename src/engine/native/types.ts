@@ -3401,6 +3401,48 @@ export interface components {
             source: components["schemas"]["LspSource"];
             state: components["schemas"]["LspState"];
         };
+        /** @description What the engine keeps of an attached audio or video file, whose part's `url` is where the file is. */
+        Media: {
+            /** @description Names its bytes at `/blobs/{hash}`; none for a file too large to keep. */
+            hash?: string | null;
+            /**
+             * Format: int64
+             * @description How long it plays; none when the file does not say.
+             */
+            millis?: number | null;
+            /** @description The models, as `provider/model`, whose provider refused it; they get its path. */
+            refusedBy?: string[];
+            /** Format: int64 */
+            size: number;
+        };
+        /** @description What a model takes of audio or of video in one request. */
+        MediaRule: {
+            /** Format: int32 */
+            count?: number | null;
+            mimes: string[];
+            /**
+             * Format: int64
+             * @description The most data all of a request's files come to, as base64.
+             */
+            request: number;
+            /**
+             * Format: int64
+             * @description The longest file, in seconds.
+             */
+            seconds?: number | null;
+            /**
+             * Format: int64
+             * @description The largest file, in bytes.
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description The longest all files of this kind come to together, in seconds.
+             */
+            together?: number | null;
+            /** Format: int64 */
+            tokensPerSecond: number;
+        };
         Message: {
             /** @description The stored account that sent the request, whose reasoning signatures only it can send back. */
             account?: string | null;
@@ -3447,6 +3489,7 @@ export interface components {
         Mode: "foreground" | "background";
         Model: {
             attachment?: boolean;
+            audio?: components["schemas"]["MediaRule"] | null;
             /** @description Claude features a request may use on this model (`claude_features_for`). */
             claude?: components["schemas"]["ClaudeFeatures"];
             /** @description Its tools are nested in one JavaScript `exec` tool, as the Codex model list asks (`code_mode`). */
@@ -3472,6 +3515,7 @@ export interface components {
             tool_search?: boolean;
             /** @description The reasoning levels the model offers, weakest first; empty when it has none to choose. */
             variants?: components["schemas"]["Variant"][];
+            video?: components["schemas"]["MediaRule"] | null;
         };
         /**
          * @description The model and reasoning level the composer shows for a compaction the user asks for, which may differ from the
@@ -3685,6 +3729,7 @@ export interface components {
              *     attached; `save_image` writes it to a file by that number. Only the engine sets it.
              */
             image?: number | null;
+            media?: components["schemas"]["Media"] | null;
             mime: string;
             name: string;
             /** @description For an `@` mention, the workspace file it was read from, so a client can open it; only the engine sets it. */

@@ -253,6 +253,9 @@ pub enum Part {
         /// attached; `save_image` writes it to a file by that number. Only the engine sets it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         image: Option<u32>,
+        /// Set for audio and video, whose `url` is then the file itself; only the engine sets it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        media: Option<crate::media::Media>,
     },
     /// A background worker's result, put into its parent's conversation by the engine, not typed by the user.
     #[serde(rename_all = "camelCase")]

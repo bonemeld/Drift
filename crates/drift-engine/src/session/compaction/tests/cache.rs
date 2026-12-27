@@ -201,6 +201,7 @@ fn files(h: &Harness) -> (Part, String) {
             url: format!("data:image/png;base64,{png}"),
             path: None,
             image: None,
+            media: None,
         },
         lines,
     )
@@ -282,5 +283,44 @@ fn a_summary_cuts_a_huge_tool_input_and_a_huge_paste_so_it_fits() {
             .as_str()
             .unwrap()
             .ends_with("[... cut for the summary]")
+    );
+}
+
+#[test]
+fn a_video_counts_by_how_long_it_plays_and_a_summary_only_names_it() {
+    let media = drift_types::media::Media {
+        hash: Some("abc".into()),
+        size: 14_000_000,
+        millis: Some(60_000),
+        refused_by: Vec::new(),
+    };
+    let part = Part::File {
+        mime: "video/mp4".into(),
+        name: "clip.mp4".into(),
+        url: "file:///C:/clip.mp4".into(),
+        path: None,
+        image: None,
+        media: Some(media.clone()),
+    };
+    assert_eq!(super::super::returned_tokens(&part), 18_000);
+
+    let file = llm::Attached {
+        mime: "video/mp4".into(),
+        name: "clip.mp4".into(),
+        path: "C:/clip.mp4".into(),
+        media,
+        refused: false,
+        base64: String::new(),
+    };
+    let mut messages = vec![ChatMessage {
+        role: llm::Role::User,
+        blocks: vec![Block::Media(Box::new(file))],
+    }];
+    super::super::lean(&mut messages);
+    assert_eq!(
+        messages[0].blocks,
+        [Block::Text(
+            "[a video was attached here: clip.mp4, at C:/clip.mp4]".into()
+        )]
     );
 }

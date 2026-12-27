@@ -249,6 +249,8 @@ fn model(id: &str, details: Option<&Value>) -> Option<Model> {
         reasoning: false,
         attachment: kind == "vlm",
         pdf: false,
+        audio: None,
+        video: None,
         temperature: true,
         release_date: String::new(),
         limit: Limit {

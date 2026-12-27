@@ -2958,7 +2958,7 @@ code until he picks.
     before answering.
 - The user's own `~/.config/drift/drift.json` may add or re-point providers:
   `providers: { "<id>": { name?, baseUrl?, apiKeyEnv?, contextLimit?, models?: { "<model>": { name?,
-  context, output, images } } } }`. A known id gets its endpoint replaced (a gateway, a remote LM Studio) and
+  context, output, images, audio, video } } } }`. A known id gets its endpoint replaced (a gateway, a remote LM Studio) and
   any listed models added; a new id is an OpenAI-compatible route, keyless unless `apiKeyEnv`
   names its key. A project's drift.json cannot do this: a committed file must never send your key
   elsewhere. models.dev's own `api` field is ignored for the native routes, so only the user

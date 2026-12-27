@@ -348,6 +348,7 @@ fn file(data: &Value) -> Option<Part> {
         url: data["url"].as_str()?.into(),
         path,
         image: None,
+        media: None,
     })
 }
 

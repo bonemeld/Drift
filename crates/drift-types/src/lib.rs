@@ -11,6 +11,7 @@ pub mod event;
 pub mod imagegen;
 pub mod lsp;
 pub mod mcp;
+pub mod media;
 pub mod permission;
 pub mod plugin;
 pub mod process;

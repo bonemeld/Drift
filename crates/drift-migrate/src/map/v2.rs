@@ -110,6 +110,7 @@ fn attachment(file: &Value) -> Option<Part> {
         url: format!("data:{mime};base64,{}", file["data"].as_str()?),
         path: None,
         image: None,
+        media: None,
     })
 }
 

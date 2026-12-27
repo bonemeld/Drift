@@ -52,6 +52,7 @@ impl Engine {
         };
         let mut messages = compaction::request_messages(&transcript, &target, &lead);
         let effort_marks = super::effort::lift_marks(&mut messages);
+        self.ready_media(&plan.session.id, &plan.model_ref, &mut messages);
         let no_tool_calls = closing.is_some();
         if let Some(text) = closing {
             convert::push(&mut messages, llm::Role::User, vec![llm::Block::Text(text)]);

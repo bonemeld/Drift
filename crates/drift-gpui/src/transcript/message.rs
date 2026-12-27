@@ -173,7 +173,12 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
 /// A file part as sent.
 fn sent(scene: &Scene, row: &PartRow) -> Option<AnyElement> {
     let Part::File {
-        mime, name, url, path, ..
+        mime,
+        name,
+        url,
+        path,
+        media,
+        ..
     } = &row.part
     else {
         return None;
@@ -184,6 +189,7 @@ fn sent(scene: &Scene, row: &PartRow) -> Option<AnyElement> {
         name,
         url,
         path: path.as_deref(),
+        media: media.as_ref(),
     };
     Some(file::view(scene, file))
 }

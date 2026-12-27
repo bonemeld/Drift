@@ -11,7 +11,9 @@ pub use credential_file::KEY_VARIABLE as CREDENTIALS_KEY_VARIABLE;
 pub mod credentials;
 mod eventstream;
 mod files;
+mod media;
 pub use files::prepare_files;
+pub use media::mention;
 pub mod gemini;
 pub mod google;
 pub mod http;
@@ -193,12 +195,34 @@ pub enum Block {
         mime: String,
         hash: String,
     },
+    /// Audio or video put with a prompt; [`prepare_files`] loads its bytes for a model that takes it, and else turns it
+    /// into a line with its path.
+    Media(Box<Attached>),
     /// An engine note wrapped in `<system-reminder>`, sent as that text, or as a `role: "system"` message on a
     /// Claude that takes them (`ClaudeFeatures::system_messages`). Never made from what a user or file says.
     Reminder(String),
     /// A reasoning effort change at this point of the conversation; request building lifts it into
     /// `Request::effort_marks`, so no adapter ever sees one.
     Effort(String),
+}
+
+/// Audio or video as it was attached.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attached {
+    pub mime: String,
+    pub name: String,
+    pub path: String,
+    pub media: drift_types::media::Media,
+    /// The provider asked refused it before.
+    pub refused: bool,
+    /// Its bytes, once it is to be sent.
+    pub base64: String,
+}
+
+impl Attached {
+    pub fn is_video(&self) -> bool {
+        self.mime.starts_with("video/")
+    }
 }
 
 impl Block {
@@ -628,6 +652,18 @@ impl Error {
         );
 
         refused && mentions_context_overflow(&self.to_string())
+    }
+
+    /// The provider would not take the request as it was: sent again unchanged, it would be refused again.
+    pub fn is_rejection(&self) -> bool {
+        matches!(
+            self,
+            Self::Api {
+                status: 400 | 404 | 413 | 415 | 422 | STREAMED,
+                retryable: false,
+                ..
+            }
+        )
     }
 
     /// The provider could not read an image the request carried; dropping it can recover where retrying cannot.

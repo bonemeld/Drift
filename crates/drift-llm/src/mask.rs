@@ -169,7 +169,7 @@ fn hide_block(swap: &Swap, block: &mut Block) {
         | Block::Reasoning { text: body, .. }
         | Block::ToolResult { content: body, .. } => text(body),
         Block::ToolUse { input, .. } => swap.apply_value(input),
-        Block::Image { .. } | Block::Pdf { .. } | Block::Stored { .. } | Block::Effort(_) => {}
+        Block::Image { .. } | Block::Pdf { .. } | Block::Media(_) | Block::Stored { .. } | Block::Effort(_) => {}
     }
 }
 

@@ -1,10 +1,14 @@
 //! Files put with a prompt: chosen with the paperclip, dropped on the window, or pasted as an image. Text goes
-//! as text, images and PDFs as they are; the engine decides what the model can read.
+//! as text, images and PDFs as they are; the engine decides what the model can read. Audio and video go whole where the
+//! model takes them, and otherwise as the file's path, which their chips say.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine as _;
+use drift_types::catalog::Model;
+use drift_types::media::{self, Carried, Facts, Refusal};
 use drift_types::session::Part;
 use gpui_kit::{
     AnyElement, Context, Div, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
@@ -14,6 +18,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, control, corner_px, icon_px, px, text_px, touch};
+use crate::dock::process_span;
 use crate::host::files::{self, File};
 use crate::i18n::{t, t_with};
 
@@ -31,6 +36,7 @@ enum Kind {
     Table,
     Image,
     Pdf,
+    Media(media::Kind),
 }
 
 impl Kind {
@@ -40,6 +46,7 @@ impl Kind {
             Self::Table => 5 * MIB,
             Self::Image => 10 * MIB,
             Self::Pdf => 20 * MIB,
+            Self::Media(_) => media::MOST_KEPT as usize,
         }
     }
 
@@ -49,6 +56,8 @@ impl Kind {
             Self::Table => "drift.attachment.kind.csv",
             Self::Image => "drift.attachment.kind.image",
             Self::Pdf => "drift.attachment.kind.pdf",
+            Self::Media(media::Kind::Audio) => "drift.attachment.kind.audio",
+            Self::Media(media::Kind::Video) => "drift.attachment.kind.video",
         })
     }
 }
@@ -67,6 +76,31 @@ pub struct Staged {
     detail: String,
     /// How a text or table begins.
     beginning: String,
+    /// How long audio or video plays, where it says.
+    millis: Option<u64>,
+}
+
+/// Why a file over what may be sent of its kind is not taken.
+pub fn too_large(name: &str, kind: media::Kind) -> String {
+    over_limit(name, Kind::Media(kind))
+}
+
+fn over_limit(name: &str, kind: Kind) -> String {
+    let limit = match kind {
+        Kind::Media(_) => format!("{} MB", media::MOST_KEPT / 1_000_000),
+        _ => format!("{} MB", kind.limit() / MIB),
+    };
+    t_with(
+        "drift.composer.fileTooLarge",
+        &[("filename", name), ("limit", &limit), ("kind", kind.name())],
+    )
+}
+
+/// What a chip says of audio or video: how long it is and how large.
+fn played(size: usize, millis: Option<u64>) -> String {
+    let length = millis.map(|millis| process_span(i64::try_from(millis).unwrap_or(i64::MAX)));
+    let parts = length.into_iter().chain([size_label(size)]);
+    parts.collect::<Vec<_>>().join(" \u{b7} ")
 }
 
 /// The first lines of a text, shown when its chip is pointed at.
@@ -87,7 +121,7 @@ fn look_inside(kind: Kind, mime: &str, bytes: &[u8]) -> (String, Option<Arc<Imag
     let size = || size_label(bytes.len());
     let text = std::str::from_utf8(bytes).unwrap_or_default();
     match kind {
-        Kind::Image => (size(), None),
+        Kind::Image | Kind::Media(_) => (size(), None),
         Kind::Text => {
             let lines = text.lines().count().to_string();
             (t_with("drift.attachment.lines", &[("count", &lines)]), None)
@@ -158,6 +192,11 @@ fn kind(name: &str, bytes: &[u8]) -> Result<(Kind, &'static str, Option<ImageFor
         _ if starts(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => return image("image/webp", ImageFormat::Webp),
         _ => {}
     }
+    if let Some(found) = media::probe::probe(&mut std::io::Cursor::new(bytes))
+        && let Some(kind) = media::Kind::of(found.mime)
+    {
+        return Ok((Kind::Media(kind), found.mime, None));
+    }
     let head = &bytes[..bytes.len().min(SNIFF)];
     if head.contains(&0) {
         return unsupported();
@@ -177,22 +216,66 @@ pub fn mime(name: &str, bytes: &[u8]) -> &'static str {
     kind(name, bytes).map_or("application/octet-stream", |(_, mime, _)| mime)
 }
 
+/// Audio or video the engine reads from where it is, however large; none for anything else.
+#[cfg(not(target_family = "wasm"))]
+fn in_place(id: u64, name: &str, path: &std::path::Path) -> Option<Staged> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = usize::try_from(file.metadata().ok()?.len()).ok()?;
+    let found = media::probe::probe(&mut file)?;
+    let path = path
+        .to_str()
+        .filter(|path| !path.starts_with(r"\\"))?
+        .replace('\\', "/");
+    Some(Staged {
+        id,
+        name: name.to_string(),
+        mime: found.mime.into(),
+        size,
+        url: format!("file:///{}", crate::mention::encoded(path.trim_start_matches('/'))),
+        thumbnail: None,
+        cover: None,
+        detail: played(size, found.millis),
+        beginning: String::new(),
+        millis: found.millis,
+    })
+}
+
+/// A page is told no paths.
+#[cfg(target_family = "wasm")]
+fn in_place(_: u64, _: &str, _: &std::path::Path) -> Option<Staged> {
+    None
+}
+
+/// A file the user gave, made ready to send; `here` when the engine can read this computer's files.
+fn given(id: u64, file: File, here: bool) -> Result<Staged, String> {
+    let placed = file
+        .path
+        .filter(|_| here)
+        .and_then(|path| in_place(id, &file.name, &path));
+    match placed {
+        Some(staged) => Ok(staged),
+        None => prepare(id, file.name, file.bytes?),
+    }
+}
+
 /// A file made ready to send, or why it cannot be.
 fn prepare(id: u64, name: String, bytes: Vec<u8>) -> Result<Staged, String> {
     let (kind, mime, format) = kind(&name, &bytes)?;
     if bytes.len() > kind.limit() {
-        let limit = format!("{} MB", kind.limit() / MIB);
-        let said = t_with(
-            "drift.composer.fileTooLarge",
-            &[("filename", &name), ("limit", &limit), ("kind", kind.name())],
-        );
-        return Err(said);
+        return Err(over_limit(&name, kind));
     }
+    let millis = match kind {
+        Kind::Media(_) => media::probe::probe(&mut std::io::Cursor::new(&bytes)).and_then(|found| found.millis),
+        _ => None,
+    };
     let url = format!(
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(&bytes)
     );
-    let (detail, cover) = look_inside(kind, mime, &bytes);
+    let (detail, cover) = match kind {
+        Kind::Media(_) => (played(bytes.len(), millis), None),
+        _ => look_inside(kind, mime, &bytes),
+    };
     let beginning = beginning(kind, &bytes);
     Ok(Staged {
         id,
@@ -204,6 +287,7 @@ fn prepare(id: u64, name: String, bytes: Vec<u8>) -> Result<Staged, String> {
         thumbnail: format.map(|format| Arc::new(Image::from_bytes(format, bytes))),
         name,
         url,
+        millis,
     })
 }
 
@@ -224,6 +308,7 @@ impl Shell {
 
     /// Stages each file that can go with the prompt; one that cannot is said.
     pub fn attach(&mut self, read: Task<Vec<File>>, cx: &mut Context<Self>) {
+        let here = !self.host.elsewhere();
         cx.spawn(async move |this, cx| {
             let files = read.await;
             let Ok(first) = this.update(cx, |this, _| {
@@ -237,7 +322,7 @@ impl Shell {
                 files
                     .into_iter()
                     .zip(first..)
-                    .map(|(file, id)| prepare(id, file.name, file.bytes?))
+                    .map(|(file, id)| given(id, file, here))
                     .collect::<Vec<_>>()
             });
             let staged = prepared.await;
@@ -288,6 +373,27 @@ impl Shell {
         cx.notify();
     }
 
+    /// Why each staged audio or video file goes to the chosen model as its path, by the file. The newest get the room
+    /// there is, as in the engine's request.
+    fn by_path(&self, cx: &Context<Self>) -> HashMap<u64, String> {
+        let choice = self.choice(self.open_session(cx).as_deref());
+        let Some(model) = choice.model.and_then(|chosen| {
+            let provider = self.providers.iter().find(|provider| provider.id == chosen.provider)?;
+            provider.models.get(&chosen.model)
+        }) else {
+            return HashMap::new();
+        };
+        let mut carried = Carried::default();
+        carried.data = self.attachments.iter().filter_map(Staged::pictured).sum();
+        let played = self.attachments.iter().rev().filter(|file| file.facts().is_some());
+        played
+            .filter_map(|file| {
+                let refusal = model.take_media(file.facts()?, &mut carried).err()?;
+                Some((file.id, file.why(refusal, model)))
+            })
+            .collect()
+    }
+
     fn unstage(&mut self, id: u64, cx: &mut Context<Self>) {
         self.attachments.retain(|file| file.id != id);
         cx.notify();
@@ -303,7 +409,52 @@ impl Staged {
             url: self.url.clone(),
             path: None,
             image: None,
+            media: None,
         }
+    }
+
+    /// What a model's limits on audio and video look at; none for any other file.
+    fn facts(&self) -> Option<Facts<'_>> {
+        media::Kind::of(&self.mime)?;
+        Some(Facts {
+            mime: &self.mime,
+            size: self.size as u64,
+            millis: self.millis,
+        })
+    }
+
+    /// What a picture or PDF takes of the room audio and video share.
+    fn pictured(&self) -> Option<u64> {
+        let sent = self.mime.starts_with("image/") || self.mime == "application/pdf";
+        sent.then(|| media::encoded(self.size as u64))
+    }
+
+    /// Why `model` gets its path and not the file.
+    fn why(&self, refusal: Refusal, model: &Model) -> String {
+        let kind = match media::Kind::of(&self.mime) {
+            Some(media::Kind::Audio) => t("drift.attachment.kind.audio"),
+            _ => t("drift.attachment.kind.video"),
+        };
+        let unsupported = |kind: &str| {
+            let words = [("model", &*model.name), ("kind", kind), ("filename", &*self.name)];
+            t_with("drift.composer.modelUnsupported", &words)
+        };
+        let over = |limit: &str| {
+            let words = [("filename", &*self.name), ("limit", limit), ("kind", kind)];
+            t_with("drift.composer.fileTooLarge", &words)
+        };
+        let why = match refusal {
+            Refusal::Kind => Some(unsupported(kind)),
+            Refusal::Format => {
+                let format = self.mime.rsplit(['/', '-']).next().unwrap_or_default();
+                Some(unsupported(&format.to_uppercase()))
+            }
+            Refusal::Size(most) => Some(over(&format!("{} MB", most / 1_000_000))),
+            Refusal::Length(most) => Some(over(&process_span(most as i64 * 1000))),
+            Refusal::UnknownLength | Refusal::Room | Refusal::Context | Refusal::Refused => None,
+        };
+        let path = t("drift.attachment.byPath.hint").to_string();
+        why.into_iter().chain([path]).collect::<Vec<_>>().join("\n")
     }
 
     /// How much of a request it takes.
@@ -405,7 +556,7 @@ fn picture(file: &Staged, image: &Arc<Image>, cx: &mut Context<Shell>) -> AnyEle
 }
 
 /// Any other staged file: its icon, name and size, and a way to take it out.
-fn chip(file: &Staged, cx: &mut Context<Shell>) -> AnyElement {
+fn chip(file: &Staged, by_path: Option<&String>, cx: &mut Context<Shell>) -> AnyElement {
     let about = div()
         .min_w_0()
         .flex()
@@ -421,7 +572,10 @@ fn chip(file: &Staged, cx: &mut Context<Shell>) -> AnyElement {
             div()
                 .text_size(text_px(11.))
                 .text_color(color::ink_faint())
-                .child(file.detail.clone()),
+                .child(match by_path {
+                    Some(_) => format!("{} \u{b7} {}", file.detail, t("drift.attachment.byPath")),
+                    None => file.detail.clone(),
+                }),
         );
     let chip = div()
         .id(SharedString::from(format!("staged-{}", file.id)))
@@ -452,9 +606,10 @@ fn chip(file: &Staged, cx: &mut Context<Shell>) -> AnyElement {
                 .rounded(corner_px(4.))
                 .hover(|button| button.bg(color::hover())),
         );
-    let hint = match file.beginning.is_empty() {
+    let more = by_path.unwrap_or(&file.beginning);
+    let hint = match more.is_empty() {
         true => file.name.clone(),
-        false => format!("{}\n\n{}", file.name, file.beginning),
+        false => format!("{}\n\n{more}", file.name),
     };
     control::hinted(chip, hint).into_any_element()
 }
@@ -465,9 +620,10 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         return None;
     }
     let comments = crate::comments::chips(shell, cx);
+    let by_path = shell.by_path(cx);
     let files = shell.attachments.iter().map(|file| match &file.thumbnail {
         Some(image) => picture(file, image, cx),
-        None => chip(file, cx),
+        None => chip(file, by_path.get(&file.id), cx),
     });
     let files: Vec<_> = files.collect();
     Some(
@@ -486,13 +642,50 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, kind, table_size};
+    use drift_types::media::{self, Refusal};
+
+    use super::{Kind, given, kind, table_size};
+    use crate::host::files::File;
 
     #[test]
     fn a_table_is_counted_past_its_quotes_and_blank_lines() {
         assert_eq!(table_size("a,b,c\n1,\"x,\ny\",3\n\n4,5,6", ','), (3, 3));
         assert_eq!(table_size("one\ttwo\r\n", '\t'), (1, 2));
         assert_eq!(table_size("", ','), (0, 0));
+    }
+
+    #[test]
+    fn audio_goes_by_its_path_where_the_engine_is_here_and_as_data_elsewhere() {
+        let sound = include_bytes!("../../drift-types/src/media/probe/samples/sound.wav");
+        assert!(matches!(
+            kind("memo.txt", sound),
+            Ok((Kind::Media(media::Kind::Audio), "audio/wav", _))
+        ));
+
+        let folder = std::env::temp_dir().join(format!("drift-attach-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("my memo.wav");
+        std::fs::write(&path, sound).unwrap();
+        let file = || File {
+            name: "my memo.wav".into(),
+            bytes: Ok(sound.to_vec()),
+            path: Some(path.clone()),
+        };
+
+        let here = given(1, file(), true).unwrap();
+        assert!(
+            here.url.starts_with("file:///") && here.url.ends_with("/my%20memo.wav"),
+            "{}",
+            here.url
+        );
+        let elsewhere = given(1, file(), false).unwrap();
+        assert!(elsewhere.url.starts_with("data:audio/wav;base64,"));
+        assert_eq!((here.millis, elsewhere.millis), (Some(2000), Some(2000)));
+        std::fs::remove_dir_all(folder).ok();
+
+        let model = serde_json::from_str(r#"{ "id": "m", "name": "Claude" }"#).unwrap();
+        let why = here.why(Refusal::Size(20_000_000), &model);
+        assert!(why.contains("20 MB") && why.lines().count() == 2, "{why}");
     }
 
     #[test]

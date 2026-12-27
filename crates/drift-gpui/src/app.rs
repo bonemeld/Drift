@@ -347,6 +347,7 @@ impl Shell {
                 TranscriptEvent::FollowLink(url) => this.follow_link(url, None, window, cx),
                 TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
                 TranscriptEvent::SaveFile { name, url } => this.save_sent(name, url, cx),
+                TranscriptEvent::OpenMedia(media) => this.open_media(media, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
                     this.run_workspace_command(name.clone(), arguments.clone(), window, cx)
                 }
@@ -1559,9 +1560,41 @@ impl Shell {
         let Some(Ok(bytes)) = encoded else {
             return self.fail_with(t("drift.preview.unavailable").into(), cx);
         };
+        self.save_bytes(name, Task::ready(Some(bytes)), cx);
+    }
+
+    /// Opens audio or video sent with a prompt: the file itself where it is on this computer, else a copy saved here.
+    fn open_media(&mut self, media: &crate::transcript::Pressed, cx: &mut Context<Self>) {
+        let path = match crate::links::classify(&media.url) {
+            crate::links::Link::File { path, .. } if !self.host.elsewhere() => Some(path),
+            _ => None,
+        };
+        if let Some(path) = path.filter(|path| std::path::Path::new(path).is_file()) {
+            return self.open_file(&path, None, cx);
+        }
+        let Some(hash) = media.hash.clone() else {
+            return self.fail_with(t("drift.files.elsewhere").into(), cx);
+        };
+        let client = self.client.clone();
+        let read = cx.background_executor().spawn(async move {
+            let blob = client.blob(&hash).await.ok()?;
+            crate::transcript::decoded(&blob.data)
+        });
+        self.save_bytes(&media.name, read, cx);
+    }
+
+    /// Asks where to save a file called `name`, and saves what is read of it.
+    fn save_bytes(&mut self, name: &str, read: Task<Option<Vec<u8>>>, cx: &mut Context<Self>) {
         let place = crate::host::files::place(name, cx);
         cx.spawn(async move |this, cx| {
             let Some(place) = place.await else {
+                return;
+            };
+            let Some(bytes) = read.await else {
+                let failed = |this: &mut Self, cx: &mut Context<Self>| {
+                    this.fail_with(t("drift.preview.unavailable").into(), cx);
+                };
+                this.update(cx, failed).ok();
                 return;
             };
             let written = place.write(&bytes);

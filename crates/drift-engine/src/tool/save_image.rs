@@ -142,6 +142,7 @@ mod tests {
             url: "data:image/png;base64,cG5nIGJ5dGVz".into(),
             path: None,
             image: Some(1),
+            media: None,
         };
         store.add_part(&message.id, &session.id, image).unwrap();
         sandbox.ctx.session_id = session.id;

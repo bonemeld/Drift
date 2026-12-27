@@ -112,6 +112,7 @@ fn assert_prompt(prompt: &MessageWithParts, nudge: &Value) {
             url: "data:text/plain;base64,YQ==".into(),
             path: Some("src/a.rs".into()),
             image: None,
+            media: None,
         }
     );
 }

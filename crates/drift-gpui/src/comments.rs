@@ -240,6 +240,7 @@ impl Shell {
             url,
             path: None,
             image: None,
+            media: None,
         })
     }
 

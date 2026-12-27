@@ -9,9 +9,14 @@ use super::sessions::transaction;
 use drift_base::id;
 
 impl Store {
+    /// The name `data` is kept under.
+    pub fn blob_hash(data: &[u8]) -> String {
+        drift_base::hex_bytes(&sha2::Sha256::digest(data))
+    }
+
     /// Stores `data` once, however often it is put, and records that `message_id` names it; returns its hash.
     pub fn put_blob(&self, message_id: &str, data: &[u8]) -> rusqlite::Result<String> {
-        let hash = drift_base::hex_bytes(&sha2::Sha256::digest(data));
+        let hash = Self::blob_hash(data);
 
         transaction(&self.lock(), |conn| {
             conn.prepare_cached("INSERT OR IGNORE INTO blob(hash, data, created_at) VALUES(?1, ?2, ?3)")?

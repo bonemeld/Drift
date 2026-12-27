@@ -148,6 +148,7 @@ impl Shell {
                 url: format!("file:///{}", encoded(&format!("{root}/{path}"))),
                 path: None,
                 image: None,
+                media: None,
             })
             .collect()
     }
@@ -169,7 +170,7 @@ fn mentioned(text: &str, path: &str) -> bool {
 }
 
 /// A path as a `file:` URL writes it: what is not plainly safe, percent-encoded byte by byte.
-fn encoded(path: &str) -> String {
+pub fn encoded(path: &str) -> String {
     path.bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' | b':' => {

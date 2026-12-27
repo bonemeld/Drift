@@ -30,4 +30,8 @@ pub struct ProviderModel {
     /// Longest reply in tokens; 0 when unknown.
     pub output: u64,
     pub images: bool,
+    /// Whether it takes audio as `input_audio`.
+    pub audio: bool,
+    /// Whether it takes video as `video_url`.
+    pub video: bool,
 }

@@ -767,6 +767,7 @@ fn lean(messages: &mut [ChatMessage]) {
                 *block = Block::Text(format!("[a {mime} file was attached here]"));
             }
             Block::Pdf { .. } => *block = Block::Text("[a PDF was attached here]".into()),
+            Block::Media(file) => *block = Block::Text(llm::mention(file)),
             Block::ToolResult { content, .. } => cut(content, SUMMARY_TOOL_CHARS),
             Block::ToolUse { input, .. } => cut_strings(input),
             Block::Text(text) => cut(text, SUMMARY_TEXT_CHARS),
@@ -908,8 +909,16 @@ fn estimate(messages: &[&MessageWithParts]) -> usize {
     (chars / 4).saturating_add(returned)
 }
 
-/// Files a call returned go out beside its result. A PDF's cost is unknown here and can be huge, so it never fits.
+/// Audio and video of a prompt count by how long they play. Files a call returned go out beside its result. A PDF's cost is unknown here and can be huge, so it never fits.
 fn returned_tokens(part: &Part) -> usize {
+    if let Part::File {
+        mime,
+        media: Some(media),
+        ..
+    } = part
+    {
+        return drift_types::media::tokens(mime, media);
+    }
     let Part::ToolCall { metadata, .. } = part else {
         return 0;
     };

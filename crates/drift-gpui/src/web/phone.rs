@@ -91,6 +91,7 @@ fn unpacked(handed: Handed) -> Shared {
             .decode(&file.data)
             .map_err(|error| error.to_string()),
         name: file.name,
+        path: None,
     });
     Shared {
         text: handed.text,

@@ -1,6 +1,8 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+use drift_types::media::Kind;
+
 use super::{Cost, Limit, Model, ModelMode, PromptFamily, ProviderInfo, ToolProfile, Variant};
 use super::{profile_for, prompt_for, speaks, variants_for};
 
@@ -41,6 +43,11 @@ struct RawModel {
     pdf: Option<bool>,
     #[serde(default)]
     modalities: Option<Modalities>,
+    /// A cached catalog holds the limits themselves, which are worked out again: only that they are there counts.
+    #[serde(default)]
+    audio: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    video: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     temperature: Option<bool>,
     #[serde(default)]
@@ -173,6 +180,17 @@ fn model_from_raw(model: RawModel, provider_id: &str) -> Model {
         .pdf
         .or(listed_pdf)
         .unwrap_or(attachment && PDF_ROUTES.contains(&provider_id));
+    let takes = |kind: Kind, cached: bool| {
+        let listed = model
+            .modalities
+            .as_ref()
+            .is_some_and(|modalities| modalities.input.iter().any(|input| input == kind.name()));
+        (cached || listed)
+            .then(|| super::media::rule(provider_id, &family, kind))
+            .flatten()
+    };
+    let audio = takes(Kind::Audio, model.audio.is_some());
+    let video = takes(Kind::Video, model.video.is_some());
     let variants = match model.variants {
         Some(variants) => variants,
         None if reasoning => variants_for(
@@ -201,6 +219,8 @@ fn model_from_raw(model: RawModel, provider_id: &str) -> Model {
         reasoning,
         attachment,
         pdf,
+        audio,
+        video,
         temperature: model.temperature.unwrap_or(false),
         release_date: model.release_date.unwrap_or_default(),
         limit,

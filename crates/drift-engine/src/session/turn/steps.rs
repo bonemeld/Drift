@@ -165,7 +165,7 @@ impl Engine {
                 }
                 // The next pass sends the request again at once: from the next account, or after a refusal's `.`.
                 Step::Switch => self.discard_refused_reply(&plan.session.id, reply),
-                refused @ (Step::Overflow | Step::UnreadableImage) => {
+                refused @ (Step::Overflow | Step::UnreadableImage | Step::RefusedMedia { .. }) => {
                     let first = recovered.first(&refused);
                     if !first || !self.recover(&plan.session.id, &refused, reply, abort).await {
                         break;
@@ -210,6 +210,7 @@ impl Engine {
         match refused {
             Step::Overflow => self.recover_from_overflow(session_id, reply, abort).await,
             Step::UnreadableImage => self.drop_unreadable_images(session_id, reply),
+            Step::RefusedMedia { model, hashes } => self.name_refused_media(session_id, reply, model, hashes),
             _ => false,
         }
     }
@@ -310,10 +311,10 @@ impl Engine {
             Err(StreamError::Provider(error))
                 if unless_stopped(abort, self.leave_refused_account(plan, &error)).await =>
             {
-                self.failed_step(&mut message, StreamError::Provider(error));
+                self.failed_step(&mut message, request, StreamError::Provider(error));
                 return Step::Switch;
             }
-            Err(error) => return self.failed_step(&mut message, error),
+            Err(error) => return self.failed_step(&mut message, request, error),
         };
         // A safety refusal a verified account may not make sends the request again from it; the refused reply goes.
         if streamed.stop == StopReason::Refused
@@ -399,7 +400,7 @@ impl Engine {
         ControlFlow::Continue(())
     }
 
-    fn failed_step(&self, message: &mut Message, error: StreamError) -> Step {
+    fn failed_step(&self, message: &mut Message, request: &Request, error: StreamError) -> Step {
         match error {
             StreamError::Switched(switch) => {
                 self.discard_reply(&message.session_id, message.id.clone());
@@ -419,6 +420,12 @@ impl Engine {
                     message,
                     "the reply failed before it finished, so its calls were not trusted to run.",
                 );
+                // Before anything else: a file is the likeliest cause, and taking it out loses the least.
+                let hashes = super::media::sent(request);
+                if error.is_rejection() && !hashes.is_empty() {
+                    let model = message.model.as_ref().map(super::media::key).unwrap_or_default();
+                    return Step::RefusedMedia { model, hashes };
+                }
                 if error.is_context_overflow() {
                     return Step::Overflow;
                 }

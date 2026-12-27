@@ -352,6 +352,14 @@ mod tests {
         use super::*;
 
         #[test]
+        fn a_video_is_minimaxs_base64_block() {
+            let sent = block(&crate::media::attached("video/mov").blocks[0]);
+
+            let source = json!({ "type": "base64", "media_type": "video/mov", "data": "YWJj" });
+            assert_eq!(sent, json!({ "type": "video", "source": source }));
+        }
+
+        #[test]
         fn a_pdf_is_a_base64_document() {
             let sent = block(&Block::Pdf {
                 base64: "JVBERi0=".into(),

@@ -261,6 +261,14 @@ pub(super) fn items(message: &ChatMessage, loading: &Loading) -> Vec<Value> {
                 let file_data = format!("data:application/pdf;base64,{base64}");
                 content.push(json!({ "type": "input_file", "filename": "document.pdf", "file_data": file_data }));
             }
+            Block::Media(file) if file.is_video() => {
+                let video_url = format!("data:{};base64,{}", file.mime, file.base64);
+                content.push(json!({ "type": "input_video", "video_url": video_url }));
+            }
+            Block::Media(file) => {
+                let audio_url = format!("data:{};base64,{}", file.mime, file.base64);
+                content.push(json!({ "type": "input_audio", "audio_url": audio_url }));
+            }
             Block::Reasoning { .. } | Block::Stored { .. } | Block::Effort(_) => {}
             Block::ToolUse { id, name, input } => {
                 flush(&mut content, &mut items);

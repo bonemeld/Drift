@@ -83,6 +83,7 @@ fn file(mime: &str, name: &str, url: String) -> Part {
         url,
         path: None,
         image: None,
+        media: None,
     }
 }
 

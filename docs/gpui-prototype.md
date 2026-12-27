@@ -340,6 +340,9 @@ composer, and nothing else.
   for a phone only from a workspace, or refused; going to another page is called off. A page is drawn down to 32,768
   device pixels, and says so when it goes on. Text in it cannot be selected; the source can. Its tests need a browser,
   so they do nothing on a builder without one.
+- Takes audio and video by paperclip, drop or mention. The chip shows how long it is, and says "as a path" with the
+  reason in its hint when the chosen model cannot take it. A sent recording plays in the conversation; a video opens
+  in the system's player, or is saved here from another computer (`docs/attachments.md`)
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

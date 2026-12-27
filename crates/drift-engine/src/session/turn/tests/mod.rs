@@ -31,6 +31,7 @@ mod image_generation;
 mod images;
 mod instruction_baseline;
 mod loop_limits;
+mod media;
 mod orchestrator;
 mod permissions;
 mod plans;

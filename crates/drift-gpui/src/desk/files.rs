@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use drift_types::media;
 use gpui_kit::{App, PathPromptOptions, Task};
 
 use crate::i18n::{t, t_with};
@@ -10,6 +11,8 @@ use crate::i18n::{t, t_with};
 pub struct File {
     pub name: String,
     pub bytes: Result<Vec<u8>, String>,
+    /// Where it is, for an engine on this computer to read it from.
+    pub path: Option<PathBuf>,
 }
 
 impl File {
@@ -20,10 +23,29 @@ impl File {
             .into_owned();
         let bytes = match path.is_dir() {
             true => Err(t("drift.composer.folderUnsupported").to_string()),
-            false => std::fs::read(path).map_err(|_| t_with("drift.composer.fileReadFailed", &[("filename", &name)])),
+            false => match too_long(path) {
+                Some(kind) => Err(crate::attach::too_large(&name, kind)),
+                None => {
+                    std::fs::read(path).map_err(|_| t_with("drift.composer.fileReadFailed", &[("filename", &name)]))
+                }
+            },
         };
-        Self { name, bytes }
+        Self {
+            name,
+            bytes,
+            path: Some(path.to_path_buf()),
+        }
     }
+}
+
+/// Whether the file is audio or video of more bytes than are ever sent, which are then not read.
+fn too_long(path: &Path) -> Option<media::Kind> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let large = file.metadata().ok()?.len() > media::MOST_KEPT;
+    large
+        .then(|| media::probe::probe(&mut file))
+        .flatten()
+        .and_then(|found| media::Kind::of(found.mime))
 }
 
 /// Asks for files and reads them; none when the user thinks better of it.

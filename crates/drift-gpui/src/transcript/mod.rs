@@ -24,6 +24,7 @@ mod tool;
 mod tool_move;
 
 pub use copied::Spawned;
+pub use file::{Pressed, decoded};
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -131,6 +132,8 @@ pub struct Transcript {
     models: HashMap<String, String>,
     /// Images sent with prompts, by part, decoded as they are first drawn.
     images: RefCell<HashMap<String, Option<Arc<gpui_kit::Image>>>>,
+    /// The audio being played, by its part.
+    playing: Option<(String, Task<()>)>,
     /// What folds into rows: shown reasoning and the kinds of calls that group.
     fold: groups::Fold,
     /// How calls, summaries and edited files show, as the user set.
@@ -221,6 +224,8 @@ pub enum TranscriptEvent {
         name: String,
         url: String,
     },
+    /// Open audio or video that was sent with a prompt in the system's player.
+    OpenMedia(file::Pressed),
     /// Send this prompt to the open conversation, behind its turn when one runs.
     Send(String),
     /// Open a picture over the whole window.
@@ -300,6 +305,7 @@ impl Transcript {
             rows: 0,
             models: HashMap::new(),
             images: RefCell::default(),
+            playing: None,
             fold: groups::Fold::new(false),
             look: crate::prefs::Look::default(),
             place: Place::new(client.clone(), None),
@@ -479,6 +485,7 @@ impl Transcript {
             self.find = None;
             crate::search::seek("");
             self.cursor = None;
+            self.playing = None;
         }
         self.session_id = session_id.clone();
         self.place = Place::new(self.client.clone(), None);

@@ -72,7 +72,10 @@ pub(super) async fn blob(
     Path(hash): Path<String>,
 ) -> Result<Json<BlobImage>, ApiError> {
     let bytes = engine.store.blob(&hash)?.ok_or_else(|| ApiError::not_found("image"))?;
-    let mime = crate::tool::image::sniff(&bytes).unwrap_or("application/octet-stream");
+    let played = || drift_types::media::probe::probe(&mut std::io::Cursor::new(&bytes)).map(|found| found.mime);
+    let mime = crate::tool::image::sniff(&bytes)
+        .or_else(played)
+        .unwrap_or("application/octet-stream");
 
     Ok(Json(BlobImage {
         mime: mime.into(),

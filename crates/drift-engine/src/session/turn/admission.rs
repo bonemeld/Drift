@@ -183,6 +183,7 @@ impl Engine {
             };
             let admitted = self.admit_fenced(session_id, prompt)?;
             self.count_as_read(session_id, &prepared.read);
+            self.keep_media(&admitted.message.id, &prepared.kept);
 
             Ok(admitted)
         });
@@ -378,6 +379,7 @@ impl Engine {
         let admitted = self.admit_fenced(session_id, prompt)?;
         drop(steering);
         self.count_as_read(session_id, &prepared.read);
+        self.keep_media(&admitted.message.id, &prepared.kept);
 
         Ok(Some(self.announce(session_id, admitted)))
     }

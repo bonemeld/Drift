@@ -70,6 +70,11 @@ pub struct Model {
     /// Whether it reads PDFs sent whole.
     #[serde(default)]
     pub pdf: bool,
+    /// What it takes of audio and of video sent whole; none when it takes none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<crate::media::MediaRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<crate::media::MediaRule>,
     #[serde(default)]
     pub temperature: bool,
     #[serde(default)]

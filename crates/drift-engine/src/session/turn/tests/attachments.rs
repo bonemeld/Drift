@@ -18,6 +18,7 @@ fn file(mime: &str, name: &str, url: &str) -> Part {
         url: url.into(),
         path: None,
         image: None,
+        media: None,
     }
 }
 
@@ -77,6 +78,7 @@ async fn a_mentioned_workspace_file_is_read_into_the_prompt() {
         url: "data:text/plain;base64,eA==".into(),
         path: Some("../secret".into()),
         image: None,
+        media: None,
     };
     h.provider.push(text("ok"));
     h.engine
@@ -104,10 +106,10 @@ async fn a_mention_counts_as_read_only_once_its_prompt_is_admitted() {
     let notes = h._dir.join("ws/notes.md");
     std::fs::write(&notes, "milk\n").unwrap();
 
-    let audio = file("audio/wav", "memo.wav", "data:audio/wav;base64,UklGRg==");
+    let archive = file("application/zip", "a.zip", "data:application/zip;base64,UEsDBA==");
     assert!(
         h.engine
-            .submit(&h.session.id, with_files("see", vec![mention(&notes), audio]))
+            .submit(&h.session.id, with_files("see", vec![mention(&notes), archive]))
             .await
             .is_err()
     );
@@ -177,9 +179,9 @@ async fn files_a_model_cannot_take_are_refused_not_dropped() {
         !h.engine.turns.is_running(&h.session.id),
         "a refused prompt leaves the session free"
     );
-    let audio = file("audio/wav", "memo.wav", "data:audio/wav;base64,UklGRg==");
+    let archive = file("application/zip", "a.zip", "data:application/zip;base64,UEsDBA==");
     assert!(matches!(
-        h.engine.submit(&h.session.id, with_files("hear", vec![audio])).await,
+        h.engine.submit(&h.session.id, with_files("open", vec![archive])).await,
         Err(TurnError::Attachment(_))
     ));
     let remote = file("text/plain", "remote", "https://example.com/a.txt");

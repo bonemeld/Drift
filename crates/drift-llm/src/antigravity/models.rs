@@ -275,6 +275,8 @@ fn model(offer: &Offered, known: &BTreeMap<String, Model>) -> Model {
         reasoning: offer.thinking,
         attachment: offer.images,
         pdf: offer.images,
+        audio: None,
+        video: None,
         temperature: true,
         release_date: like.map(|like| like.release_date.clone()).unwrap_or_default(),
         limit: Limit {

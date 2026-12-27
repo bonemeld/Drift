@@ -21,6 +21,8 @@ use crate::i18n::t_with;
 pub struct File {
     pub name: String,
     pub bytes: Result<Vec<u8>, String>,
+    /// Always none: a page is told no paths.
+    pub path: Option<PathBuf>,
 }
 
 impl File {
@@ -30,7 +32,11 @@ impl File {
             .await
             .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec())
             .map_err(|_| t_with("drift.composer.fileReadFailed", &[("filename", &name)]));
-        Self { name, bytes }
+        Self {
+            name,
+            bytes,
+            path: None,
+        }
     }
 }
 

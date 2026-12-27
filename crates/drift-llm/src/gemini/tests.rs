@@ -491,3 +491,17 @@ fn the_filter_answering_in_the_models_place_is_a_refusal_and_nothing_after_it_is
             .any(|chunk| matches!(chunk, Chunk::Refusal(_)))
     );
 }
+
+#[test]
+fn audio_and_video_are_inline_data() {
+    let sent = |mime| content(&crate::media::attached(mime), &mut HashMap::new())["parts"][0].clone();
+
+    assert_eq!(
+        sent("audio/mp4"),
+        json!({ "inlineData": { "mimeType": "audio/m4a", "data": "YWJj" } })
+    );
+    assert_eq!(
+        sent("video/mov"),
+        json!({ "inlineData": { "mimeType": "video/mov", "data": "YWJj" } })
+    );
+}

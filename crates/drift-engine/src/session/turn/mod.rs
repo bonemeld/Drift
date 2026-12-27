@@ -48,6 +48,7 @@ mod hooks;
 mod images;
 mod instructions;
 mod limits;
+mod media;
 mod planning;
 pub mod provider_options;
 mod receipts;
@@ -287,6 +288,11 @@ enum Step {
     Overflow,
     /// The provider could not read an image the request carried.
     UnreadableImage,
+    /// The provider refused a request that carried these audio and video files, for `model` as `provider/model`.
+    RefusedMedia {
+        model: String,
+        hashes: Vec<String>,
+    },
     /// A reply stopped at its output limit, with the calls it finished writing; the turn may go on after it.
     Length(Box<CutOff>),
     /// The user moved a retried request that had not answered yet to another model.
@@ -298,6 +304,7 @@ enum Step {
 struct Recovered {
     overflow: bool,
     images: bool,
+    media: bool,
 }
 
 impl Recovered {
@@ -306,6 +313,7 @@ impl Recovered {
         let seen = match refused {
             Step::Overflow => &mut self.overflow,
             Step::UnreadableImage => &mut self.images,
+            Step::RefusedMedia { .. } => &mut self.media,
             _ => return false,
         };
 

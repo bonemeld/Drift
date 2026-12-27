@@ -131,6 +131,27 @@ fn mark_last_text(message: &mut Value, control: Value) -> bool {
     }
 }
 
+/// Audio's type as `input_audio` names it.
+fn audio_format(mime: &str) -> &str {
+    match mime {
+        "audio/mpeg" => "mp3",
+        "audio/mp4" => "m4a",
+        _ => mime.trim_start_matches("audio/"),
+    }
+}
+
+/// DashScope takes audio as a data URL with no type, not as bare base64.
+pub(super) fn dashscope_audio(body: &mut Value) {
+    let messages = body["messages"].as_array_mut().into_iter().flatten();
+    let parts = messages
+        .filter_map(|message| message["content"].as_array_mut())
+        .flatten();
+    for part in parts.filter(|part| part["type"] == "input_audio") {
+        let data = part["input_audio"]["data"].as_str().unwrap_or_default();
+        part["input_audio"]["data"] = json!(format!("data:;base64,{data}"));
+    }
+}
+
 /// Tool results are their own `tool` messages; everything else folds into one message per role.
 pub(super) fn message(message: &ChatMessage) -> Vec<Value> {
     let mut messages = Vec::new();
@@ -157,6 +178,14 @@ pub(super) fn message(message: &ChatMessage) -> Vec<Value> {
             Block::Pdf { base64 } => {
                 let file_data = format!("data:application/pdf;base64,{base64}");
                 content.push(json!({ "type": "file", "file": { "filename": "document.pdf", "file_data": file_data } }));
+            }
+            Block::Media(file) if file.is_video() => {
+                let url = format!("data:{};base64,{}", file.mime, file.base64);
+                content.push(json!({ "type": "video_url", "video_url": { "url": url } }));
+            }
+            Block::Media(file) => {
+                let audio = json!({ "data": file.base64, "format": audio_format(&file.mime) });
+                content.push(json!({ "type": "input_audio", "input_audio": audio }));
             }
             Block::Stored { .. } | Block::Effort(_) => {}
         }
