@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::{
     App, Context, CursorStyle, ElementId, Entity, HitboxBehavior, HitboxId, InteractiveElement as _, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
@@ -31,6 +32,8 @@ const REST: f32 = 15.;
 const STEEP: f32 = 2.2;
 const PACE: f32 = 0.008;
 const MARK: f32 = 28.;
+/// How thick the scrollbar of a box in a page is.
+const BAR: f32 = 4.;
 
 thread_local! {
     /// The event being sent is this module's own.
@@ -454,19 +457,53 @@ fn take(scroll: &ScrollHandle, delta: Point<Pixels>) -> bool {
 
 /// [`inner`] for a box whose place nothing else reads.
 #[derive(IntoElement)]
-pub struct Inner(Stateful<gpui_kit::Div>);
+pub struct Inner {
+    element: Stateful<gpui_kit::Div>,
+    bars: bool,
+}
 
 pub fn nested(element: Stateful<gpui_kit::Div>) -> Inner {
-    Inner(element)
+    Inner { element, bars: false }
+}
+
+/// [`nested`] with a scrollbar for each way there is more to see. What it holds has to be as wide as its widest line
+/// ([`wide`]), or it has no way across to scroll.
+pub fn barred(element: Stateful<gpui_kit::Div>) -> Inner {
+    Inner { element, bars: true }
+}
+
+/// A column as wide as its widest line, and no narrower than the box it is in.
+pub fn wide() -> gpui_kit::Div {
+    div().flex_none().min_w_full().flex().flex_col()
 }
 
 impl RenderOnce for Inner {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let id = self.0.interactivity().element_id.clone();
-        let scroll = window.use_keyed_state(ElementId::from((id.unwrap_or("inner".into()), "scroll")), cx, |_, _| {
-            ScrollHandle::new()
+        let id = self
+            .element
+            .interactivity()
+            .element_id
+            .clone()
+            .unwrap_or("inner".into());
+        let scroll = window.use_keyed_state(ElementId::from((id.clone(), "scroll")), cx, |_, _| ScrollHandle::new());
+        let scroll = scroll.read(cx);
+        let bars = self.bars.then(|| {
+            Scrollbar::new(scroll)
+                .id((id, "bars"))
+                .mode(ScrollbarMode::Always)
+                .styles(|bar| {
+                    bar.track(|track| track.width(px(BAR + 4.)))
+                        .thumb(|thumb| thumb.width(px(BAR)).inset(px(2.)).radius(px(BAR / 2.)))
+                })
         });
-        inner(self.0, scroll.read(cx))
+        div()
+            .relative()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(inner(self.element, scroll))
+            .children(bars)
     }
 }
 

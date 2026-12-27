@@ -222,7 +222,7 @@ fn swipe(from: Point<Pixels>, to: Point<Pixels>, window: &mut Window, cx: &mut A
     touch(TouchPhase::Ended, to);
 }
 
-/// `scroll=X,Y,DY` scrolls what is there down by DY, `pan=` to the right, `swipe=X,Y,X,Y` draws a finger from one point to the other, `wheel=X,Y,LINES` as a wheel does; `mclick=X,Y` clicks the middle button; `hover=X,Y` rests the pointer there; `click=X,Y` also clicks, `dclick=` twice; `press=X,Y` presses and stays down, `held=X,Y` moves on so; `rclick=X,Y` right-clicks, opening a context menu; `drag=` presses at
+/// `scroll=X,Y,DY` scrolls what is there down by DY, `pan=` to the right, `swipe=X,Y,X,Y` draws a finger from one point to the other, `wheel=X,Y,LINES` as a wheel does, `shift-wheel=` with shift held; `mclick=X,Y` clicks the middle button; `hover=X,Y` rests the pointer there; `click=X,Y` also clicks, `dclick=` twice; `press=X,Y` presses and stays down, `held=X,Y` moves on so; `rclick=X,Y` right-clicks, opening a context menu; `drag=` presses at
 /// the first point and moves to the second, `drop=` also lets go there.
 fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let Some((what, at)) = stage.split_once('=') else {
@@ -262,10 +262,14 @@ fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
                 release(MouseButton::Middle, position, 1, window, cx);
             }
             ("swipe", Some(to)) => swipe(position, to, window, cx),
-            ("wheel", _) => {
+            ("wheel" | "shift-wheel", _) => {
+                let lines = match what.as_str() {
+                    "wheel" => point(0., -down),
+                    _ => point(-down, 0.),
+                };
                 let event = ScrollEvent {
                     position,
-                    delta: ScrollDelta::Lines(point(0., -down)),
+                    delta: ScrollDelta::Lines(lines),
                     ..Default::default()
                 };
                 window.dispatch_event(PlatformInput::Scroll(event), cx);

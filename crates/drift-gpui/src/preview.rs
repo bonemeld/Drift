@@ -728,22 +728,33 @@ fn table_view(rows: &[Vec<String>], truncated: bool) -> AnyElement {
                     .child(cell.clone())
             }))
     });
-    div()
+    let table = div()
         .id("preview-table")
-        .flex_1()
         .min_h_0()
+        .flex()
+        .items_start()
         .overflow_scroll()
         .p(px(16.))
         .text_size(text_px(12.))
-        .when(truncated, |view| {
-            view.child(
-                div()
-                    .mb(px(12.))
-                    .text_color(color::ink_muted())
-                    .child(t_with("drift.preview.tableTruncated", &[("rows", &ROWS.to_string())])),
-            )
-        })
-        .child(div().flex().flex_col().items_start().children(rows))
+        .child(
+            crate::wheel::wide()
+                .items_start()
+                .when(truncated, |view| {
+                    view.child(
+                        div()
+                            .mb(px(12.))
+                            .text_color(color::ink_muted())
+                            .child(t_with("drift.preview.tableTruncated", &[("rows", &ROWS.to_string())])),
+                    )
+                })
+                .children(rows),
+        );
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(crate::wheel::barred(table))
         .into_any_element()
 }
 
