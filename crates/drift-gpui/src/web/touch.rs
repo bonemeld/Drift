@@ -13,7 +13,7 @@ use web_sys::{PointerEvent, PointerEventInit};
 use web_time::Instant;
 
 use crate::app::Shell;
-use crate::finger::{Coast, Track, Way, moved, way};
+use crate::finger::{Coast, Track, Way, moved, turned, way};
 use crate::wheel;
 
 /// Points a second under which a tap on what still coasts means what it is on.
@@ -31,6 +31,8 @@ enum Goes {
 struct Finger {
     id: i32,
     from: (f32, f32),
+    /// How far up or down it ever was from there.
+    furthest: f32,
     track: Track,
     goes: Goes,
     /// It came down on something still moving, which only stops.
@@ -127,6 +129,7 @@ fn down(event: &PointerEvent) {
     FINGER.set(Some(Finger {
         id: event.pointer_id(),
         from,
+        furthest: 0.,
         track,
         goes: Goes::Unsettled,
         caught,
@@ -147,12 +150,22 @@ fn drawn(event: &PointerEvent) {
     if places.length() == 0 {
         finger.track.add(event.time_stamp(), x, y);
     }
-    if finger.goes == Goes::Unsettled {
-        event.stop_immediate_propagation();
-        let (across, along) = (x - finger.from.0, y - finger.from.1);
-        if let Some(way) = way(across, along, DRAWER.get()) {
-            finger.goes = settle(event, &finger, way, (x, y));
+    let (across, along) = (x - finger.from.0, y - finger.from.1);
+    finger.furthest = finger.furthest.max(along.abs());
+    match finger.goes {
+        Goes::Unsettled => {
+            event.stop_immediate_propagation();
+            if let Some(way) = way(across, along, DRAWER.get()) {
+                finger.goes = settle(event, &finger, way, (x, y));
+            }
         }
+        Goes::On(Way::UpDown) if turned(across, finger.furthest, DRAWER.get()) => {
+            event.stop_immediate_propagation();
+            send("pointercancel", event, (x, y));
+            send("pointerdown", event, finger.from);
+            finger.goes = settle(event, &finger, Way::Sideways, (x, y));
+        }
+        Goes::On(_) | Goes::Elsewhere => {}
     }
     FINGER.set(Some(finger));
 }

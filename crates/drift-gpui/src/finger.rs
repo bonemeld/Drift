@@ -8,6 +8,8 @@ use crate::design::motion;
 /// How far a finger goes before it is no tap, and before its way is settled though it goes at a slant.
 const SLOP: f32 = 9.;
 const SETTLED: f32 = 16.;
+/// How far across a finger is that turned to the drawer.
+const TURNED: f32 = 24.;
 /// How much further one way than the other is no slant.
 const CLEAR: f32 = 1.7;
 /// Milliseconds: how far back a finger's speed is measured, and how long one rests that has stopped.
@@ -48,6 +50,12 @@ pub fn way(x: f32, y: f32, drawer: f32) -> Option<Way> {
     }
     let leans = across > along && x * drawer > 0.;
     (across.max(along) >= SETTLED).then_some(if leans { Way::Sideways } else { Way::UpDown })
+}
+
+/// Whether a finger that scrolls has turned to the drawer: it is now further `across`, the drawer's way, than it ever was
+/// up or down, which was `furthest`. A thumb's swipe is an arc and often starts out upward.
+pub fn turned(across: f32, furthest: f32, drawer: f32) -> bool {
+    across * drawer >= TURNED && across.abs() > furthest
 }
 
 /// Where a finger was lately, each place with its time in milliseconds.
@@ -163,6 +171,17 @@ mod tests {
         assert_eq!(way(14., -18., 1.), Some(Way::UpDown));
         assert_eq!(way(-18., -14., 1.), Some(Way::UpDown));
         assert_eq!(way(18., -14., 0.), Some(Way::UpDown));
+    }
+
+    #[test]
+    fn a_thumbs_arc_turns_to_the_drawer() {
+        assert!(turned(30., 22., 1.));
+        assert!(turned(-30., 22., -1.));
+        // Up a long way and back down with some drift is still a scroll.
+        assert!(!turned(30., 120., 1.));
+        assert!(!turned(-30., 22., 1.));
+        assert!(!turned(30., 22., 0.));
+        assert!(!turned(20., 10., 1.));
     }
 
     #[test]
