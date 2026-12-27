@@ -162,6 +162,18 @@ fn body_matches_chat_completions() {
 }
 
 #[test]
+fn reasoning_split_by_prose_is_replayed_in_order() {
+    let mut request = request();
+    request.messages[1].blocks.push(Block::Reasoning {
+        text: " then".into(),
+        signature: None,
+        redacted: None,
+    });
+    let body = Compat::deepseek("https://example.com").shaped(&request);
+    assert_eq!(body["messages"][2]["reasoning_content"], "hm then");
+}
+
+#[test]
 fn stream_deltas_become_blocks() {
     let mut state = StreamState::default();
     let feed = |state: &mut StreamState, json: &str| state.chunks(json).unwrap();

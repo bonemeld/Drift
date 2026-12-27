@@ -1,14 +1,19 @@
 use crate::{Block, ChatMessage, Request, Role};
 use serde_json::{Value, json};
 
+#[cfg(test)]
 pub(super) fn body(request: &Request) -> Value {
+    wire_body(request, false)
+}
+
+pub(super) fn wire_body(request: &Request, gateway: bool) -> Value {
     let mut messages = Vec::new();
     if !request.system.is_empty() {
         messages.push(json!({ "role": "system", "content": request.system }));
     }
 
-    // The session excludes reasoning from completed turns before shaping this request.
-    messages.extend(request.messages.iter().flat_map(message));
+    let encode = if gateway { gateway_message } else { message };
+    messages.extend(request.messages.iter().flat_map(encode));
     let mut body = json!({
         "model": request.model, "messages": messages, "stream": true,
         "stream_options": { "include_usage": true }, "max_tokens": request.max_tokens,
@@ -152,6 +157,29 @@ pub(super) fn dashscope_audio(body: &mut Value) {
     }
 }
 
+/// The gateway's structured sequence replaces the plain-text rendering of the same reasoning.
+fn gateway_message(chat: &ChatMessage) -> Vec<Value> {
+    let mut messages = message(chat);
+    let details = chat.blocks.iter().filter_map(|block| match block {
+        Block::Signed { signature, .. } => signature.strip_prefix(super::ROUTER_DETAILS),
+        _ => None,
+    });
+    let items: Vec<Value> = details
+        .filter_map(|raw| serde_json::from_str::<Vec<Value>>(raw).ok())
+        .flatten()
+        .collect();
+    if !items.is_empty()
+        && let Some(reply) = messages
+            .last_mut()
+            .filter(|m| m["role"] == "assistant")
+            .and_then(Value::as_object_mut)
+    {
+        reply.remove("reasoning_content");
+        reply.insert("reasoning_details".into(), Value::Array(items));
+    }
+    messages
+}
+
 /// Tool results are their own `tool` messages; everything else folds into one message per role.
 pub(super) fn message(message: &ChatMessage) -> Vec<Value> {
     let mut messages = Vec::new();
@@ -167,7 +195,7 @@ pub(super) fn message(message: &ChatMessage) -> Vec<Value> {
                 let url = format!("data:{mime};base64,{base64}");
                 content.push(json!({ "type": "image_url", "image_url": { "url": url } }));
             }
-            Block::Reasoning { text, .. } => reasoning = Some(text.clone()),
+            Block::Reasoning { text, .. } => reasoning.get_or_insert_default().push_str(text),
             Block::ToolUse { id, name, input } => {
                 let function = json!({ "name": name, "arguments": input.to_string() });
                 tool_calls.push(json!({ "id": id, "type": "function", "function": function }));

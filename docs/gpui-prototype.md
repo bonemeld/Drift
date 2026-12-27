@@ -25,6 +25,10 @@ composer, and nothing else.
   long it took, counting on while it runs; a command that runs past five seconds opens by itself; a call waiting
   for leave says so. The turn's newest message shows "Thinking" with the heading of what the model reasons
   about. `--at N` opens at message N (`--top` is `--at 0`); `--stage open` opens every row, for a snapshot.
+- A completed Code Mode script folds under its first ordinary tool action. Group counts reflect
+  the actions themselves. Expand that action to inspect the script and its result, or find the
+  source with transcript search. Standalone, failed and yielded scripts keep their own rows.
+  A script can put a heading in a leading comment; JavaScript stays in the details.
 - Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is
   the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
   event socket over channels) and later a connection to another computer's. Views never reach into the engine's

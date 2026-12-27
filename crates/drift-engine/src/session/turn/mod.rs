@@ -196,6 +196,7 @@ pub enum TurnEnd {
 /// The fixed admission plan for a queued worker, then the model and agent choices followed at each step.
 pub(crate) struct Plan {
     pub(super) session: Session,
+    pub(super) recall: Mutex<Option<compaction::Recall>>,
     /// Where the session works: the workspace folder, or its worktree after a move.
     pub(super) workspace: PathBuf,
     /// A subagent's own folder inside it, from its `task` call's `workdir`.

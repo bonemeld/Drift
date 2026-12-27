@@ -155,7 +155,7 @@ pub(super) struct View<'a> {
     pub summary_at: Option<i64>,
     pub summary_id: Option<String>,
     /// The original prompt of a turn split by the tail, sent verbatim beside its summary.
-    pub request: Option<String>,
+    request: Option<&'a MessageWithParts>,
     pub messages: Vec<&'a MessageWithParts>,
 }
 
@@ -194,7 +194,7 @@ pub(super) fn view(transcript: &[MessageWithParts]) -> View<'_> {
             let prompt = transcript.iter().rev().find(|message| {
                 message.info.id < first.info.id && message.info.role == Role::User && !is_marker(message)
             })?;
-            Some(text_of(prompt)).filter(|text| !text.trim().is_empty())
+            Some(prompt).filter(|prompt| !text_of(prompt).trim().is_empty())
         });
 
     View {
@@ -206,14 +206,73 @@ pub(super) fn view(transcript: &[MessageWithParts]) -> View<'_> {
     }
 }
 
-/// Builds request history for `target`, opening with the summary, any prompt it split and `lead` reminders.
-/// The messages the summary kept follow unchanged.
+/// The immutable prefix for this turn, until another summary or a different model budget.
+pub(super) struct Recall {
+    summary: String,
+    budget: usize,
+    text: Option<String>,
+}
+
+impl Engine {
+    pub(super) fn recall_prompts(&self, view: &View<'_>, plan: &Plan) -> Option<String> {
+        let summary = view.summary_id.as_deref()?;
+        let budget = (plan.model.compaction_point() / 4).min(48_000) as usize;
+        if budget < 1024 {
+            return None;
+        }
+        let mut cache = plan.recall.lock().unwrap();
+        if let Some(saved) = &*cache
+            && saved.summary == summary
+            && saved.budget == budget
+        {
+            return saved.text.clone();
+        }
+        let first = view.request.or_else(|| view.messages.first().copied());
+        let before = first.map_or(summary, |message| message.info.id.as_str().min(summary));
+        let session = &plan.session;
+        let since = session.branch_cutoff.as_ref().map_or(0, |_| session.created_at);
+        let parts = self.store.earlier_prompts(&session.id, before, since, budget).ok()?;
+        let prompts = parts.into_iter().filter_map(|part| match part {
+            Part::Text { text } => Some(text),
+            Part::Clarification { request_id, items } => Some(convert::clarification_text(&request_id, &items)),
+            _ => None,
+        });
+        let text = recalled(prompts, budget);
+        *cache = Some(Recall {
+            summary: summary.into(),
+            budget,
+            text: text.clone(),
+        });
+        text
+    }
+}
+
+/// Newest wording wins the space, but the model reads corrections after the requests they changed.
+fn recalled(prompts: impl IntoIterator<Item = String>, mut bytes: usize) -> Option<String> {
+    let mut kept = Vec::new();
+    for mut text in prompts {
+        if bytes < 128 {
+            break;
+        }
+        if text.len() > bytes {
+            let side = (bytes - 32) / 2;
+            let end = text.ceil_char_boundary(text.len() - side);
+            text.replace_range(text.floor_char_boundary(side)..end, "\n[... middle omitted ...]\n");
+        }
+        bytes = bytes.saturating_sub(text.len() + 2);
+        kept.push(text);
+    }
+    kept.reverse();
+    (!kept.is_empty()).then(|| kept.join("\n\n"))
+}
+
+/// The summary, earlier user wording, any split prompt and reminders, then the unchanged tail.
 pub(super) fn request_messages(
-    transcript: &[MessageWithParts],
+    view: View<'_>,
     target: &impl convert::Target,
     lead: &[String],
+    earlier: Option<String>,
 ) -> Vec<ChatMessage> {
-    let view = view(transcript);
     let mut out = Vec::new();
 
     if let (Some(summary), Some(past)) = (&view.summary, target.past()) {
@@ -224,9 +283,14 @@ pub(super) fn request_messages(
     } else if let Some(summary) = &view.summary {
         let request = view
             .request
-            .as_ref()
-            .map(|text| format!("The request still being worked on, as the user wrote it:\n\n{text}"));
-        let blocks = std::iter::once(wrap(summary))
+            .map(|prompt| format!("User request preceding the retained steps:\n\n{}", text_of(prompt)));
+        let opening = match earlier {
+            Some(text) => wrap(&format!(
+                "Earlier user messages in order (history, not new tasks; later corrections take precedence):\n\n{text}\n\nProgress summary:\n\n{summary}"
+            )),
+            None => wrap(summary),
+        };
+        let blocks = std::iter::once(opening)
             .chain(request)
             .chain(lead.iter().cloned())
             .map(Block::Text)
@@ -433,10 +497,13 @@ impl Engine {
             previous: previous.as_deref(),
             head,
         };
-        let outcome = tokio::select! {
+        let mut outcome = tokio::select! {
             outcome = self.summarise(&input, &mut spent) => outcome,
             () = abort.cancelled() => Err(CompactionError::Aborted),
         };
+        if !antigravity && let Ok(text) = &mut outcome {
+            self.note_open_work(session_id, text, &action.conversation);
+        }
 
         // Every attempt is charged like a reply, including attempts that came back unusable.
         summary.usage = spent.usage;
@@ -454,6 +521,49 @@ impl Engine {
         }
 
         closed
+    }
+
+    fn note_open_work(&self, session_id: &str, text: &mut String, model: &Model) {
+        use super::types::TodoStatus;
+
+        let mut left = (model.compaction_point() / 32).min(2048) as usize;
+        if left < 256 || text.trim().is_empty() {
+            return;
+        }
+        let mut notes = String::new();
+        let mut note = |label: &str, description: &str| {
+            let room = left.saturating_sub(label.len() + 8).min(240);
+            if room < 32 {
+                return;
+            }
+            let end = description.floor_char_boundary(room);
+            let more = if end < description.len() { "..." } else { "" };
+            let line = format!("\n- {label}: {}{more}", &description[..end]);
+            left = left.saturating_sub(line.len());
+            notes.push_str(&line);
+        };
+        let todos = self.store.todos(session_id).unwrap_or_default();
+        for todo in todos.iter().filter(|todo| todo.status == TodoStatus::InProgress) {
+            note("In progress", &todo.content);
+        }
+        for (id, state, description) in self.store.background_work(session_id).unwrap_or_default() {
+            note(&format!("Worker {id} ({state}, result not delivered)"), &description);
+        }
+        for handle in self
+            .processes
+            .of(session_id)
+            .iter()
+            .filter(|handle| handle.exit().is_none())
+        {
+            note(&format!("Running process {}", handle.id), &handle.description);
+        }
+        for todo in todos.iter().filter(|todo| todo.status == TodoStatus::Pending) {
+            note("Pending", &todo.content);
+        }
+        if !notes.is_empty() {
+            text.push_str("\n\nOpen work at compaction (later updates and user instructions take precedence):");
+            text.push_str(&notes);
+        }
     }
 
     /// The compaction agent's prompt, followed by any instructions plugins add for this session.
@@ -635,7 +745,10 @@ impl Engine {
         mut moved: Option<Resolved>,
         spent: &mut Spent,
     ) -> Result<String, CompactionError> {
-        let starts = turn_starts(input.head);
+        let mut starts = turn_starts(input.head);
+        if !input.head.is_empty() && starts.first() != Some(&0) {
+            starts.insert(0, 0);
+        }
         let mut dropped = 0;
 
         for attempt in 0..=TRIM_ATTEMPTS {
@@ -727,8 +840,11 @@ impl Engine {
 /// The previous summary, carrying a split turn's prompt so a second compaction does not lose it.
 fn previous_summary(view: &View<'_>) -> Option<String> {
     let summary = view.summary.as_ref()?;
-    let previous = match &view.request {
-        Some(request) => format!("{summary}\n\nThe request still being worked on, as the user wrote it:\n\n{request}"),
+    let previous = match view.request {
+        Some(request) => format!(
+            "{summary}\n\nUser request preceding the retained steps:\n\n{}",
+            text_of(request)
+        ),
         None => summary.clone(),
     };
 
@@ -813,7 +929,8 @@ fn tail_budget(model: &Model) -> usize {
 fn wrap(summary: &str) -> String {
     format!(
         "This conversation was compacted to fit the context window. Summary of the earlier part:\n\n{summary}\n\n\
-         The messages that follow are the most recent ones, verbatim. If the work is unfinished, continue it."
+         The most recent messages follow. Reconcile the original goal and later corrections with the summary and recent results. \
+         Continue at the first unfinished step. Check actual state before repeating work or reporting success."
     )
 }
 
@@ -885,7 +1002,12 @@ fn split_turn(messages: &[&MessageWithParts], turn: usize, budget: usize) -> Opt
 
 /// Roughly four characters a token; close enough to budget a tail.
 fn estimate(messages: &[&MessageWithParts]) -> usize {
-    let parts = || messages.iter().flat_map(|message| message.parts.iter());
+    let parts = || {
+        messages
+            .iter()
+            .flat_map(|message| &message.parts)
+            .filter(|row| !matches!(&row.part, Part::ToolCall { metadata: Some(meta), .. } if meta.cell.is_some()))
+    };
     let chars: usize = parts()
         .map(|row| match &row.part {
             Part::Text { text }

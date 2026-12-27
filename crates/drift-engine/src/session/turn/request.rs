@@ -27,8 +27,8 @@ impl Engine {
         branch::frame_spawned(&plan.session, &mut transcript);
         let antigravity = plan.model.profile == catalog::ToolProfile::Antigravity;
         let (lead, system) = self.opening(plan, &mut transcript, antigravity);
-        // Antigravity sends an earlier prompt's thoughts back (`llm::antigravity` drops a tool step's instead).
-        if !antigravity {
+        let preserved = matches!(&plan.provider, Provider::Compat(route) if route.preserves_thinking());
+        if !antigravity && !preserved {
             convert::drop_earlier_reasoning(&mut transcript, started);
         }
         let answered = transcript.iter().rev().find(|message| message.info.role == Role::User);
@@ -50,7 +50,13 @@ impl Engine {
             account: plan.account.as_deref(),
             antigravity: past.as_ref(),
         };
-        let mut messages = compaction::request_messages(&transcript, &target, &lead);
+        let view = compaction::view(&transcript);
+        let earlier = if antigravity {
+            None
+        } else {
+            self.recall_prompts(&view, plan)
+        };
+        let mut messages = compaction::request_messages(view, &target, &lead, earlier);
         let effort_marks = super::effort::lift_marks(&mut messages);
         self.ready_media(&plan.session.id, &plan.model_ref, &mut messages);
         let no_tool_calls = closing.is_some();

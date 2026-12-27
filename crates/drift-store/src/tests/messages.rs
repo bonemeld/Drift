@@ -48,6 +48,45 @@ fn messages_page_backwards_with_parts() {
 }
 
 #[test]
+fn prompt_recall_separates_answers_from_engine_messages_and_commands() {
+    let store = store();
+    let session = store.create_session(new("w")).unwrap();
+    let add = |parts: Vec<Part>| {
+        let message = store.create_message(&session.id, Role::User, None).unwrap();
+        for part in parts {
+            store.add_part(&message.id, &session.id, part).unwrap();
+        }
+        message.id
+    };
+    let text = |s: &str| Part::Text { text: s.into() };
+    add(vec![text("original")]);
+    add(vec![Part::Nudge {
+        text: "keep working".into(),
+    }]);
+    add(vec![
+        Part::Command {
+            name: "review".into(),
+            arguments: String::new(),
+        },
+        text("expanded command"),
+    ]);
+    let answer = Part::Clarification {
+        request_id: "q".into(),
+        items: vec![drift_types::session::Clarified {
+            header: "Choose".into(),
+            question: "Which?".into(),
+            answers: vec!["B".into()],
+        }],
+    };
+    add(vec![answer.clone()]);
+    let tail = add(vec![text("already retained")]);
+    assert_eq!(
+        store.earlier_prompts(&session.id, &tail, 0, 4096).unwrap(),
+        [answer, text("original")]
+    );
+}
+
+#[test]
 fn a_part_this_build_cannot_read_loads_as_unknown_and_is_saved_back_unchanged() {
     let store = store();
     let session = store.create_session(new("w")).unwrap();

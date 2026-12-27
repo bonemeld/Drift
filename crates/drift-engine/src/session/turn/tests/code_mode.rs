@@ -64,6 +64,24 @@ async fn a_script_calls_tools_as_the_turn_and_the_model_sees_only_its_result() {
 }
 
 #[tokio::test]
+async fn a_script_can_reread_a_page_that_an_earlier_script_consumed_privately() {
+    let h = code_mode_harness().await;
+    h.provider
+        .push(exec("probe", "text(Boolean(await tools.read('a.txt')))"))
+        .push(exec("show", "text(await tools.read('a.txt'))"))
+        .push(text("done"));
+    h.engine
+        .submit(&h.session.id, prompt("check then read"))
+        .await
+        .await_ok();
+    until_idle(&h).await;
+
+    let requests = h.provider.requests.lock().unwrap();
+    assert!(!format!("{:?}", requests[1].messages).contains("hello from a"));
+    assert!(format!("{:?}", requests[2].messages).contains("1: hello from a"));
+}
+
+#[tokio::test]
 async fn a_script_that_runs_long_yields_and_wait_picks_it_up() {
     let h = code_mode_harness().await;
     let source = "// @exec: {\"yield_time_ms\": 50}\ntext('early');\nawait new Promise((resolve) => setTimeout(resolve, 400));\ntext('late');";

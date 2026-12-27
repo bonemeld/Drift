@@ -421,6 +421,44 @@ fn sent(request: &crate::llm::Request, needle: &str) -> bool {
 }
 
 #[tokio::test]
+async fn a_short_summary_carries_open_work_without_reviving_finished_todos() {
+    use crate::session::types::{Todo, TodoStatus};
+
+    let h = harness().await;
+    h.provider.push(text("reply")).push(text("SUMMARY")).push(text("after"));
+    h.engine.submit(&h.session.id, prompt("start")).await.unwrap();
+    until_idle(&h).await;
+    let worker = recorded(&h, "launch", Mode::Background);
+    h.engine.store.start_task(&worker.id).unwrap();
+    let todo = |content: &str, status| Todo {
+        content: content.into(),
+        status,
+        priority: "medium".into(),
+    };
+    h.engine
+        .store
+        .set_todos(
+            &h.session.id,
+            &[
+                todo("already shipped", TodoStatus::Completed),
+                todo("verify edits", TodoStatus::InProgress),
+                todo("report results", TodoStatus::Pending),
+            ],
+        )
+        .unwrap();
+    h.engine.start_compaction(&h.session.id, Default::default()).unwrap();
+    until_idle(&h).await;
+    h.engine.submit(&h.session.id, prompt("continue")).await.unwrap();
+    until_idle(&h).await;
+
+    let requests = h.provider.requests.lock().unwrap();
+    let next = requests.last().unwrap();
+    assert!(sent(next, "SUMMARY") && sent(next, &worker.id));
+    assert!(sent(next, "verify edits") && sent(next, "report results"));
+    assert!(!sent(next, "already shipped"));
+}
+
+#[tokio::test]
 async fn a_result_arriving_during_a_turns_compaction_is_kept_after_the_summary_not_summarised() {
     let h = harness().await;
     let long = vec![

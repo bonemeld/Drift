@@ -368,7 +368,7 @@ pub(crate) fn clarification_text(request_id: &str, items: &[super::types::Clarif
     )
 }
 
-/// Unsigned reasoning is replayed only within the turn that wrote it; earlier turns may be refused by providers.
+/// For routes without preserved thinking, limit unsigned reasoning to the turn that wrote it.
 /// A steered prompt and a prompt after Stop can both follow tool results, so `started` identifies the turn.
 /// Provider-signed reasoning is retained for the adapter to validate.
 pub(super) fn drop_earlier_reasoning(transcript: &mut [MessageWithParts], started: Option<&str>) {

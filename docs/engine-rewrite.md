@@ -484,6 +484,17 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
   turn, then every message from `tailFrom` on, skipping older boundaries and summaries (the new
   summary covers them). A failed or aborted summary, or one without text, is ignored, so the
   previous view stands.
+- **Original wording**: before the summary, recent user messages and clarification answers from
+  the part it replaced, oldest first. These are history, not a work queue. Later corrections win.
+  `Store::earlier_prompts` reads at most 128 parts, newest first, excluding command expansions,
+  agent prompts, copied branch history, the retained tail and its split prompt. The turn caches
+  this prefix per summary and budget. It spends one byte per four tokens of the compaction point
+  (at most 48,000 bytes, disabled below a 1,024-byte budget), keeping both ends of a long paste.
+  Antigravity has its own chronological prompt list instead.
+- **Open work**: when a non-Antigravity summary succeeds, Drift appends a bounded checkpoint of
+  in-progress and pending todos, background worker IDs and states still owed, and running process
+  IDs and descriptions. This records state at compaction, never instructions to restart jobs.
+  Subsequent results and changes of direction supersede it. No polling changes a cached prefix.
 - **Summary prompt** (`config/prompts/compaction.txt`, after opencode v2's): goal, state including
   where the work stands in version control, at most 15 files that matter for what remains, open
   work with the user's unanswered requests verbatim, and costly details. It leaves out the system
@@ -501,10 +512,11 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
   results, and never reaches the first message: there is always something to summarise. When even the last turn is over budget
   (one prompt and hundreds of calls, the usual agent run), its newest steps are kept from a reply
   onwards (`split_turn`), as opencode does, and the rest of that turn is summarised. The turn's
-  prompt then rides verbatim beside the summary in the opening user turn ("The request still being
-  worked on, as the user wrote it"), so the user's words never survive only as the summary retells
-  them. The request window loads that one prompt beside the tail (`Store::prompt_before`), not the
-  turn between them, and a later compaction carries it into the next summary's input.
+  prompt then rides verbatim beside the summary in the opening user turn. The request window
+  loads that one prompt beside the tail (`Store::prompt_before`), not the
+  turn between them, and a later compaction carries it into the next summary's input. The next
+  lean summary includes steps before its first user message, even if every step is an assistant
+  reply. Code Mode counts the script's results, not the private calls already represented by them.
 - **Summary request**, by the `compaction` agent's model and prompt (per-action models above), one
   of two shapes:
   - *Cached*: on the conversation's own model, when its last reply finished within five minutes
@@ -2915,12 +2927,13 @@ code until he picks.
   - A turn's `tool` messages go straight after the assistant message that called them; anything
     else in that user turn (the line introducing a returned image, a prompt steered in mid-turn)
     follows them as a `user` message, since these APIs refuse anything between calls and results.
-  - Reasoning a model streamed as `reasoning_content` goes back to the same model, on the replies of
-    the turn under way and nowhere earlier: Kimi, GLM and DeepSeek thinking models expect it there,
-    and ignore or refuse it from earlier turns. The session draws that line
-    (`convert::drop_earlier_reasoning`, at the prompt the turn started from), since on the wire a
-    prompt steered in mid-loop and one sent after a Stop both sit beside the last tool results.
-    Only finished replies give it; Anthropic never receives unsigned thinking.
+  - `reasoning_content` joins all reasoning blocks in order. Direct DeepSeek, Moonshot and
+    Z.ai routes keep it from earlier finished turns on the same model and account. For other
+    Chat Completions routes `convert::drop_earlier_reasoning` limits it to the turn under way.
+    The turn's starting prompt distinguishes steering mid-loop from a new prompt after Stop.
+  - OpenRouter's structured `reasoning_details` go back in stream order in place of the plain
+    reasoning field. One provider signature holds the sequence on the last open block, or the
+    first call if the reply had no prose or thinking text. Only the gateway reads it back.
 - Local servers report their own models (`llm::local`). Every 15 s the engine asks LM Studio and
   Ollama at their default address or the one the user set; what answers replaces that provider's
   listed models (embedding and tool-less models left out). The provider counts as connected with no
@@ -3329,7 +3342,8 @@ Settled after the first external review of M1; each has a regression test.
   session's files remember each file's last page by a SHA-256 of its text, the lines asked for and
   the call (`SessionFiles::shown_page`, shared with speculative reads). The note is sent only while
   that call finished, its result is not cleared, and no undo hides it; a compaction forgets every
-  page, and a restart starts with none.
+  page, and a restart starts with none. A read inside Code Mode never qualifies as the earlier
+  result: the script may have returned only a count or a boolean, or printed nothing at all.
 - `grep` searches on several threads, as ripgrep does, and takes Claude Code's `Grep` options:
   `output_mode` (`content`, the default, `files_with_matches`, `count`), `-A`, `-B`, `-C`/`context`,
   `-i`, `-n`, `type` (ripgrep's file types), `multiline`, `head_limit` (default 250, 0 for all) and

@@ -291,8 +291,11 @@ fn unchanged(ctx: &Context, path: &std::path::Path, (digest, span): &(String, St
     let crate::session::types::Part::ToolCall { status, metadata, .. } = &part.part else {
         return None;
     };
+    // A script can consume an entire page without printing a single line to the model.
     let in_view = *status == crate::session::types::ToolStatus::Done
-        && metadata.as_ref().is_none_or(|metadata| metadata.cleared.is_none())
+        && metadata
+            .as_ref()
+            .is_none_or(|metadata| metadata.cleared.is_none() && metadata.cell.is_none())
         && hidden_from.is_none_or(|from| part.message_id < from);
     if !in_view {
         return None;

@@ -1,7 +1,7 @@
 //! How a reply's parts fold into rows: looking (reads, searches, listings) into one "explored" row, runs of
 //! calls of a kind the user groups into one "ran" row, across the steps of a turn.
 
-use drift_types::session::{MessageWithParts, Part, Role};
+use drift_types::session::{MessageWithParts, Part, PartRow, Role, ToolStatus};
 
 use crate::tools::{Call, Kind};
 
@@ -86,11 +86,42 @@ fn assistant(message: &MessageWithParts) -> bool {
     message.info.role == Role::Assistant
 }
 
+/// A completed script folds under its first ordinary action, never under a special card or an invisible todo.
+pub(super) fn script_action<'a>(message: &'a MessageWithParts, part: &Part) -> Option<&'a PartRow> {
+    let Part::ToolCall {
+        call_id,
+        name,
+        status: ToolStatus::Done,
+        metadata: Some(meta),
+        ..
+    } = part
+    else {
+        return None;
+    };
+    if name != "exec" || meta.state.as_deref() != Some("completed") {
+        return None;
+    }
+    message.parts.iter().find(|row| {
+        Call::of(&row.part).is_some_and(|call| {
+            call.meta.and_then(|meta| meta.cell.as_ref()) == Some(call_id) && (call.explores() || call.kind().is_some())
+        })
+    })
+}
+
+pub(super) fn folded_script(message: &MessageWithParts, part: usize) -> Option<usize> {
+    let row = message.parts.get(part)?;
+    let parent = Call::of(&row.part)?.meta?.cell.as_ref()?;
+    message.parts.iter().position(|script| {
+        matches!(&script.part, Part::ToolCall { call_id, .. } if call_id == parent)
+            && script_action(message, &script.part).is_some_and(|action| action.id == row.id)
+    })
+}
+
 /// One reply's parts as groups, before its neighbours merge into them.
 fn own(index: usize, message: &MessageWithParts, fold: &Fold) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for (part, row) in message.parts.iter().enumerate() {
-        if !part_visible(&row.part, fold.reasoning) {
+        if !part_visible(&row.part, fold.reasoning) || script_action(message, &row.part).is_some() {
             continue;
         }
         let at = At { message: index, part };
@@ -238,6 +269,48 @@ mod tests {
             "a step whose calls joined the group above draws nothing"
         );
         assert_eq!(groups[3], [Group::Part(at(3, 0))]);
+    }
+
+    #[test]
+    fn script_actions_group_across_steps_and_keep_the_source_under_just_one_action() {
+        let nested = |name: &str| {
+            let mut row = call(name);
+            row["metadata"] = json!({ "cell": "exec" });
+            row
+        };
+        let mut script = call("exec");
+        script["metadata"] = json!({ "state": "completed" });
+        let messages = [
+            reply(
+                "a",
+                vec![script.clone(), nested("todowrite"), nested("bash"), nested("bash")],
+            ),
+            reply("b", vec![script.clone(), nested("bash")]),
+            reply("c", vec![script, nested("read")]),
+        ];
+        let groups = group(&messages, 0, messages.len(), &Fold::new(false));
+        assert_eq!(groups[0], [Group::Run(vec![at(0, 2), at(0, 3), at(1, 1)])]);
+        assert!(groups[1].is_empty());
+        assert_eq!(groups[2], [Group::Explored(vec![at(2, 1)])]);
+        assert_eq!(folded_script(&messages[0], 2), Some(0));
+        assert_eq!(folded_script(&messages[0], 3), None);
+    }
+
+    #[test]
+    fn standalone_failed_and_yielded_scripts_keep_their_own_rows() {
+        for state in ["completed", "failed", "running"] {
+            let mut script = call("exec");
+            script["metadata"] = json!({ "state": state });
+            let mut other = call("bash");
+            if state != "completed" {
+                other["metadata"] = json!({ "cell": "exec" });
+            }
+            let messages = [reply("a", vec![script, other])];
+            assert_eq!(
+                group(&messages, 0, 1, &Fold::new(false))[0],
+                [Group::Run(vec![at(0, 0), at(0, 1)])]
+            );
+        }
     }
 
     #[test]

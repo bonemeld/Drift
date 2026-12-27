@@ -173,6 +173,7 @@ fn says(call: &Call, needle: &str) -> bool {
     let label = call.label();
     holds(label.called.as_deref().unwrap_or(&label.title), needle)
         || holds(&label.subtitle, needle)
+        || (call.name == "exec" && holds(call.script(), needle))
         || (!call.active() && holds(call.output(), needle))
         || call.diff().is_some_and(|diff| holds(diff, needle))
 }
@@ -305,10 +306,17 @@ impl Transcript {
         self.go_to_match(cx);
     }
 
-    /// The message that holds `unit`, and the one whose row draws it: a grouped call draws in its group's first.
-    fn holder(&self, unit: &str) -> Option<(usize, usize)> {
+    /// The action that opens to this hit and the row that draws it, possibly in an earlier step.
+    fn holder<'a>(&'a self, unit: &'a str) -> Option<(&'a str, usize)> {
         let hits = &self.find.as_ref()?.tally.hits;
         let message = hits.iter().position(|hits| hits.iter().any(|hit| hit.unit == unit))?;
+        let reply = &self.messages[message];
+        let unit = reply
+            .parts
+            .iter()
+            .find(|part| part.id == unit)
+            .and_then(|part| groups::script_action(reply, &part.part))
+            .map_or(unit, |action| action.id.as_str());
         let holds = |group: &Group| {
             group
                 .members()
@@ -319,7 +327,7 @@ impl Transcript {
             .rev()
             .take_while(|at| *at == message || self.messages[*at].info.role == Role::Assistant)
             .find(|at| self.groups.get(*at).is_some_and(|groups| groups.iter().any(holds)));
-        Some((message, row.unwrap_or(message)))
+        Some((unit, row.unwrap_or(message)))
     }
 
     /// What must be open for `unit`, drawn in row `row`, to be seen: itself, its group, and a summary's fold.
@@ -375,11 +383,14 @@ impl Transcript {
             .as_ref()
             .and_then(|find| find.tally.active.as_ref())
             .map(|(unit, _)| unit.clone());
-        let row = unit.as_deref().and_then(|unit| self.holder(unit)).map(|(_, row)| row);
-        let opens = match (&unit, row) {
-            (Some(unit), Some(row)) => self.folds_over(unit, row),
-            _ => Vec::new(),
-        };
+        let holder = unit.as_deref().and_then(|unit| self.holder(unit));
+        let row = holder.map(|(_, row)| row);
+        let mut opens = holder.map_or_else(Vec::new, |(action, row)| self.folds_over(action, row));
+        if let Some(unit) = unit
+            && !opens.contains(&unit)
+        {
+            opens.push(unit);
+        }
         let find = self.find.as_mut()?;
         if find.opens != opens {
             let closed = std::mem::replace(&mut find.opens, opens.clone());

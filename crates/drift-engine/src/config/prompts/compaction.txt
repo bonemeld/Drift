@@ -4,7 +4,7 @@ Cover, in this order:
 1. Goal: what the user wants, in their terms, including constraints and preferences they stated.
 2. State: what has been done, decisions made and why, and what is verified versus assumed. Keep the state of the work in version control: uncommitted, committed, pushed, under review or merged.
 3. Files: the files that matter for what remains, at most 15, most important first, one line each. Do not list every file that was read or changed.
-4. Open work: what remains, in order, and anything blocked or waiting on the user. Carry forward only questions and requests the user made that are still unanswered, in their exact wording.
+4. Open work: the next concrete step, remaining acceptance criteria, and anything blocked or waiting on the user. Keep unanswered requests and corrections in the user's words. Mark cancelled or reassigned work so it is not restarted. Include IDs of background jobs still owed and what to do when they finish.
 5. Details: exact names, commands, error messages and values that would be costly to rediscover.
 
 Leave out the instructions and setup you were given (the system prompt, AGENTS.md and other project rules, the environment, tool descriptions): the next agent receives current versions of these separately.

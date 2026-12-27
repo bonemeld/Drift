@@ -957,7 +957,12 @@ mod tests {
         };
         let sent = format!(
             "{:?}",
-            super::super::compaction::request_messages(&compacted, &target, &lead)[0]
+            super::super::compaction::request_messages(
+                super::super::compaction::view(&compacted),
+                &target,
+                &lead,
+                None
+            )[0]
         );
         assert!(sent.contains("what happened") && sent.contains("# Plan mode"), "{sent}");
     }

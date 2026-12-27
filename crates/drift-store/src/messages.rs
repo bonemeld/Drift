@@ -310,6 +310,37 @@ impl Store {
         Ok(with_parts_in(self, &connection, session_id, message.into_iter().collect())?.pop())
     }
 
+    /// Recent user writing covered by a summary, newest first, without the intervening tool output.
+    pub fn earlier_prompts(
+        &self,
+        session_id: &str,
+        before: &str,
+        since: i64,
+        budget: usize,
+    ) -> rusqlite::Result<Vec<Part>> {
+        let connection = self.read();
+        let mut query = connection.prepare_cached(
+                "SELECT p.json FROM message m JOIN part p ON p.message_id = m.id
+                 WHERE m.session_id = ?1 AND m.id < ?2 AND m.created_at >= ?3
+                 AND m.role = 'user' AND m.summary = 0 AND m.from_agent = 0
+                 AND json_extract(p.json, '$.type') IN ('text', 'clarification')
+                 AND NOT EXISTS (SELECT 1 FROM part c WHERE c.message_id = m.id AND json_extract(c.json, '$.type') = 'command')
+                 ORDER BY m.id DESC, p.id DESC LIMIT 128",
+            )?;
+        let mut rows = query.query(params![session_id, before, since])?;
+        let mut parts = Vec::new();
+        let mut loaded = 0;
+        while let Some(row) = rows.next()? {
+            let json = row.get::<_, String>(0)?;
+            loaded += json.len();
+            parts.push(Part::from_stored(&json));
+            if loaded >= budget {
+                break;
+            }
+        }
+        Ok(parts)
+    }
+
     /// The conversation before `before`, counted as Antigravity counts its steps, which models wrote it, and the
     /// prompts typed since the summary before it.
     pub fn summarised(&self, session_id: &str, before: &str) -> rusqlite::Result<Summarised> {

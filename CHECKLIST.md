@@ -308,7 +308,9 @@ Decided after the 2.0.2 research pass; the plan is "After 2.0.2" in `docs/engine
 
 ## 2.1.2: what compaction keeps
 
-- [ ] After the summary, carry the background tasks still running or owed, the todo list and the skills invoked at their current version
+- [x] Carry a bounded checkpoint of active todos, running processes and running or owed background workers through compaction
+- [x] Keep recent user wording and clarification answers as history, and include the start of a split turn in the next lean summary
+- [ ] After the summary, carry the skills invoked at their current version
 
 ## After the opencode v2 review
 
@@ -385,7 +387,7 @@ evidence `docs/research/opencode-v2-comparison.md`. Work in this order.
 - [ ] Audio and video as evidence the model can use (same report)
 - [ ] Remote execution targets (same report)
 - [ ] Deferred MCP tool schemas, only if a workspace still sends more than about 30 KB of them (`docs/research/claude-agent-quality-2.0.2.md`)
-- [ ] Pin the user's own corrections through compaction, once there is a rule for when a new goal retires them (same report)
+- [ ] Pin corrections beyond the bounded recent history once there is a rule for when a new goal retires them (same report)
 
 ## Conversation sync (`docs/sync.md`)
 
@@ -562,6 +564,9 @@ From a whole-system review and two weeks of `drift.db` (162,000 tool calls).
 - [x] `/btw <question>`: a side question on the conversation's context, answered in a panel above the composer while the agent keeps working; nothing joins the conversation
 - [x] A linked computer opens in a window of its own (the window button beside it in the computer menu): the main window stays on this PC, choosing the computer anywhere shows its window, and This PC there brings the main window forward
 - [x] GPT-6.3 Astra as Codex runs it on a ChatGPT sign-in: the Codex list's window, Ultra and Persistent levels, zstd bodies and Codex's thread headers, Responses Lite with freeform tools and replayed encrypted content and phase, and code mode (tools reached from JavaScript in one `exec` call, run in QuickJS, with `wait` for scripts that yield; a script runs on by itself, so a yield hands back on time while its calls run)
+- [x] Code Mode: private reads never suppress later reads or count twice against the tail. The native transcript folds completed wrappers into their actions, with searchable script details
+- [x] Keep earlier reasoning on direct DeepSeek, Moonshot and Z.ai routes for the same model and account; join split reasoning in order
+- [x] Preserve OpenRouter's streamed reasoning details through tool calls without replaying duplicate plain reasoning
 - [x] A conversation that changes model keeps its subagents: each model's id for one names it everywhere (stop, read, message, continue), a message to an ended one continues it, and a model named a little differently is found
 - [x] Claude subscription requests as Claude Code 2.1.354 sends them: its version and `sdk-cli` agent, eager tool input streaming, and message threads that continue a conversation with only its new messages; an organization that bars sign-ins passes the request to the next account
 

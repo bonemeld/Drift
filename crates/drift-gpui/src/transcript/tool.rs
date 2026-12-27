@@ -262,6 +262,21 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     Some(tinted(row.into_any_element(), found))
 }
 
+fn command_icon() -> impl IntoElement {
+    svg()
+        .path("icons/square-terminal.svg")
+        .size(icon_px(14.))
+        .flex_shrink_0()
+        .text_color(color::ink_faint())
+}
+
+fn script_details(scene: &Scene, at: At) -> Option<AnyElement> {
+    let message = scene.transcript.messages.get(at.message)?;
+    let part = super::groups::folded_script(message, at.part)?;
+    let source = call_row(scene, At { part, ..at }, &message.parts[part])?;
+    Some(div().ml(px(12.)).child(source).into_any_element())
+}
+
 /// One call: its title, what it acted on, how it went, and under it what it returned.
 fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     let call = scene.transcript.call(&row.part)?;
@@ -323,6 +338,7 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
             }
         })
         .children(error)
+        .children((!failed && !waiting && call.kind() == Some(Kind::Commands)).then(command_icon))
         .children(waiting.then(|| waiting_dot(&row.id)))
         .child(title(&row.id, said, active, label.title_mono, shell))
         .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
@@ -350,7 +366,8 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .min_w_0()
         .child(head)
         .children(generated)
-        .children(inside);
+        .children(inside)
+        .children(open.then(|| script_details(scene, at)).flatten());
     let targets = files::targets(&call);
     if targets.is_empty() {
         return Some(shown.into_any_element());
@@ -372,8 +389,10 @@ fn children(scene: &Scene, members: &[At]) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(2.))
-        .ml(px(12.))
+        .ml(px(7.))
+        .pl(px(14.))
+        .border_l_1()
+        .border_color(color::edge())
         .children(rows)
         .into_any_element()
 }
@@ -392,6 +411,7 @@ fn calls<'a>(scene: &'a Scene, members: &[At]) -> Vec<(&'a PartRow, Call<'a>)> {
 /// A group's own line and, open, its calls. `key` names the group for as long as its first call does.
 struct GroupRow<'a> {
     key: String,
+    commands: bool,
     members: &'a [At],
     heading: String,
     /// What comes after the heading: the call running now, or the one thing the group touched.
@@ -451,6 +471,7 @@ impl GroupRow<'_> {
                 entity.update(cx, |transcript, cx| transcript.toggle(&key, said_open, message, cx));
             })
             .children(self.waiting.then(|| waiting_dot(&self.key)))
+            .children((self.commands && !self.waiting).then(command_icon))
             .child(title(
                 &self.key,
                 self.heading,
@@ -561,6 +582,7 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     Some(
         GroupRow {
             key: format!("explored:{}", first.id),
+            commands: false,
             members,
             heading,
             detail,
@@ -624,6 +646,7 @@ pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     Some(
         GroupRow {
             key: format!("run:{}", first.id),
+            commands: counts.iter().any(|(kind, _)| *kind == Kind::Commands),
             members,
             heading: capitalized(&phrases.join(", ")),
             detail,

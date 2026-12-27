@@ -164,6 +164,47 @@ async fn a_window_reported_full_moves_the_next_step_before_credits_are_spent() {
 }
 
 #[tokio::test]
+async fn prior_thinking_only_returns_to_preserving_routes_on_the_same_account() {
+    let h = harness().await;
+    let mut reply = vec![
+        Chunk::ReasoningStart,
+        Chunk::ReasoningDelta("prior thought".into()),
+        Chunk::BlockStop,
+    ];
+    reply.extend(text("done"));
+    h.provider.push(reply);
+    h.engine.submit(&h.session.id, prompt("first")).await.await_ok();
+    until_idle(&h).await;
+    let history = transcript(&h);
+    let mut plan = h.engine.plan(&h.session.id, &prompt("next")).await.unwrap();
+    let replays = |plan: &Plan| {
+        let (request, _) = h.engine.step_request(plan, history.clone(), Some("msg_z"), None);
+        request
+            .messages
+            .iter()
+            .flat_map(|m| &m.blocks)
+            .any(|block| matches!(block.unsigned(), llm::Block::Reasoning { text, .. } if text == "prior thought"))
+    };
+    for id in [
+        "deepseek",
+        "moonshotai",
+        "kimi-code-plan-global",
+        "zai",
+        "zhipuai-coding-plan",
+    ] {
+        plan.provider = llm::provider_for(id, None).unwrap();
+        assert!(replays(&plan), "{id}");
+    }
+    let original = plan.account.replace("another-account".into());
+    assert!(!replays(&plan));
+    plan.account = original;
+    for id in ["lmstudio", "openrouter", "anthropic", "alibaba"] {
+        plan.provider = llm::provider_for(id, None).unwrap();
+        assert!(!replays(&plan), "{id}");
+    }
+}
+
+#[tokio::test]
 async fn switching_accounts_keeps_tool_history_without_promoting_reasoning_to_text() {
     let h = harness().await;
     two_accounts(&h);

@@ -38,6 +38,52 @@ fn marked(body: &Value) -> Vec<String> {
 }
 
 #[test]
+fn router_preserves_structured_deltas_once_even_when_only_a_call_was_streamed() {
+    let first = json!({"type": "reasoning.text", "text": "first", "index": 0, "signature": "sig"});
+    let second = json!({"type": "reasoning.encrypted", "data": "opaque", "index": 1});
+    for prose in [false, true] {
+        let mut stream = StreamState {
+            details: Some(Vec::new()),
+            ..Default::default()
+        };
+        let mut chunks = Vec::new();
+        for detail in [&first, &second] {
+            let event = json!({"choices":[{"delta":{"reasoning_details":[detail]}}]});
+            chunks.extend(stream.chunks(&event.to_string()).unwrap());
+        }
+        if prose {
+            chunks.extend(stream.chunks(r#"{"choices":[{"delta":{"content":"ok"}}]}"#).unwrap());
+        }
+        let end = json!({"choices":[{"delta":{"tool_calls":[
+            {"index":0,"id":"c","function":{"name":"read","arguments":"{}"}},
+            {"index":1,"id":"d","function":{"name":"read","arguments":"{}"}}
+        ]},"finish_reason":"tool_calls"}]});
+        chunks.extend(stream.chunks(&end.to_string()).unwrap());
+        chunks.extend(stream.chunks("[DONE]").unwrap());
+        let signatures: Vec<_> = chunks
+            .iter()
+            .filter_map(|chunk| match chunk {
+                Chunk::PartSignature(value) => Some(value.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(signatures.len(), 1);
+        let mut request = request();
+        let block = &mut request.messages[1].blocks[if prose { 1 } else { 2 }];
+        *block = Block::Signed {
+            part: Box::new(block.clone()),
+            signature: signatures[0].clone(),
+        };
+        let gateway = Compat::openrouter("https://example.com").shaped(&request);
+        let reply = &gateway["messages"][2];
+        assert_eq!(reply["reasoning_details"], json!([first, second]));
+        assert!(reply.get("reasoning_content").is_none());
+        let direct = Compat::deepseek("https://example.com").shaped(&request);
+        assert!(direct["messages"][2].get("reasoning_details").is_none());
+    }
+}
+
+#[test]
 fn claude_through_a_caching_gateway_gets_the_anthropic_breakpoints_and_nothing_else_does() {
     let mut body = body(&conversation("anthropic/claude-sonnet-4.5"));
     mark_breakpoints(&mut body, false, 2);

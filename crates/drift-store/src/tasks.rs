@@ -217,6 +217,17 @@ impl Store {
         Ok(())
     }
 
+    /// A checkpoint needs worker IDs and state, never their transcripts or results.
+    pub fn background_work(&self, parent: &str) -> rusqlite::Result<Vec<(String, String, String)>> {
+        self.read()
+            .prepare_cached(
+                "SELECT id, state, description FROM task WHERE parent_session_id = ?1
+                 AND mode = 'background' AND delivered = 0 ORDER BY id DESC LIMIT 64",
+            )?
+            .query_map([parent], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect()
+    }
+
     /// Finished background results still owed to `parent` (or to anyone) that may wake it.
     pub fn owed_background(&self, parent: Option<&str>) -> rusqlite::Result<Vec<TaskRecord>> {
         self.read()

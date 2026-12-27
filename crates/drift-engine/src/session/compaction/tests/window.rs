@@ -198,7 +198,7 @@ fn a_small_window_compacts_only_when_it_is_actually_filling() {
 async fn a_step_loads_from_the_kept_tail_and_sends_what_the_whole_transcript_would() {
     let h = harness().await;
     for (ask, reply) in [
-        ("first ANCIENT", "one"),
+        ("first ANCIENT", "OLD_ASSISTANT_REPLY"),
         ("second", "two"),
         ("third", "three"),
         ("fourth", "four"),
@@ -226,13 +226,29 @@ async fn a_step_loads_from_the_kept_tail_and_sends_what_the_whole_transcript_wou
     );
     let target = crate::session::turn::tests::model();
     assert_eq!(
-        request_messages(&window, &target, &[]),
-        request_messages(&full, &target, &[]),
+        request_messages(view(&window), &target, &[], None),
+        request_messages(view(&full), &target, &[], None),
         "the request is the same either way"
     );
     let requests = requests(&h);
     let last = requests.last().unwrap();
-    assert!(mentions(last, "SUMMARY of the start") && !mentions(last, "ANCIENT"));
+    let opening = first_text(last);
+    assert!(opening.contains("SUMMARY of the start") && opening.contains("first ANCIENT"));
+    assert!(opening.find("first ANCIENT").unwrap() < opening.find("second").unwrap());
+    assert!(!opening.contains("third"), "the retained turn must not be repeated");
+    assert!(
+        !mentions(last, "OLD_ASSISTANT_REPLY"),
+        "old assistant messages stay out"
+    );
+}
+
+#[test]
+fn recent_corrections_survive_a_large_paste_without_breaking_utf8() {
+    let pasted = format!("start {} end", "本".repeat(1000));
+    let text = recalled(vec!["actually use B".into(), pasted, "obsolete".into()], 512).unwrap();
+    assert!(text.len() <= 512);
+    assert!(text.starts_with("start ") && text.ends_with(" end\n\nactually use B"));
+    assert!(text.contains("middle omitted"));
 }
 
 #[tokio::test]
@@ -273,10 +289,10 @@ async fn a_single_long_turn_keeps_its_newest_steps_and_its_prompt_verbatim() {
     );
     let window = h.engine.request_window(&h.session.id).unwrap();
     let target = crate::session::turn::tests::model();
-    let sent = request_messages(&window, &target, &[]);
+    let sent = request_messages(view(&window), &target, &[], None);
     assert_eq!(
         sent,
-        request_messages(&full, &target, &[]),
+        request_messages(view(&full), &target, &[], None),
         "the loaded window sends what the whole transcript would"
     );
     let opening = match &sent[0].blocks[..] {
@@ -290,6 +306,25 @@ async fn a_single_long_turn_keeps_its_newest_steps_and_its_prompt_verbatim() {
     let shown = format!("{sent:?}");
     assert!(shown.contains("BODY5"), "the newest steps stay verbatim");
     assert!(!shown.contains("BODY0 "), "the oldest are summarised");
+
+    h.engine
+        .store
+        .lock()
+        .execute("UPDATE message SET finished_at = 1 WHERE role = 'assistant'", [])
+        .unwrap();
+    h.provider.push(text("SECOND SUMMARY"));
+    h.engine.start_compaction(&h.session.id, Default::default()).unwrap();
+    until_idle(&h).await;
+    let second = requests(&h).pop().unwrap();
+    assert!(second.no_tool_calls && mentions(&second, "PLEASE AUDIT EVERY FILE"));
+    assert!(
+        second
+            .messages
+            .iter()
+            .flat_map(|m| &m.blocks)
+            .any(|block| { matches!(block, Block::ToolResult { content, .. } if content.contains("BODY")) }),
+        "the next lean compaction must account for steps before its first user message"
+    );
 }
 
 #[test]
@@ -317,6 +352,28 @@ fn step(id: &str, role: Role, part: serde_json::Value) -> MessageWithParts {
     }];
 
     message
+}
+
+#[test]
+fn a_scripts_private_reads_do_not_crowd_its_result_out_of_the_tail() {
+    let mut script = step(
+        "2",
+        Role::Assistant,
+        json!({
+            "type": "tool_call", "callId": "e", "name": "exec", "input": {}, "status": "done", "output": "true"
+        }),
+    );
+    let before = estimate(&[&script]);
+    let read = step(
+        "3",
+        Role::Assistant,
+        json!({
+            "type": "tool_call", "callId": "e_1", "name": "read", "input": {}, "status": "done",
+            "output": "file".repeat(5000), "metadata": { "cell": "e", "images": [{"mime":"application/pdf","hash":"h"}] }
+        }),
+    );
+    script.parts.extend(read.parts);
+    assert_eq!(estimate(&[&script]), before);
 }
 
 #[test]

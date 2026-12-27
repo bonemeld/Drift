@@ -298,7 +298,7 @@ impl<'a> Call<'a> {
             "apply_patch" => plain(self.change_title(), self.patch_subtitle()),
             "webfetch" => mono(t("drift.tool.fetch"), self.text("url").to_string()),
             "generate_image" => plain(t("drift.tool.generateImage"), self.text("prompt").to_string()),
-            "exec" => mono(t("drift.tool.script"), self.script_summary().to_string()),
+            "exec" => plain(t("drift.tool.script"), self.script_summary().to_string()),
             "wait" => plain(t("drift.tool.scriptWait"), self.title.unwrap_or_default().to_string()),
             _ => return None,
         })
@@ -321,11 +321,14 @@ impl<'a> Call<'a> {
         }
     }
 
-    /// The first line of a script that says something.
+    /// A heading written by the model, never the JavaScript itself.
     fn script_summary(&self) -> &'a str {
-        let mut lines = self.script().lines().map(str::trim);
-        lines
-            .find(|line| !line.is_empty() && !line.starts_with("//"))
+        self.script()
+            .trim_start()
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("//"))
+            .map(str::trim)
             .unwrap_or_default()
     }
 
@@ -529,7 +532,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_script_s_row_shows_its_first_line_that_does_something() {
+    fn a_script_row_keeps_javascript_in_the_details() {
         let source = "// @exec: {\"yield_time_ms\": 1000}\n// Read both\n\nconst a = await tools.read('a');\ntext(a);";
         let part: Part = serde_json::from_value(serde_json::json!({
             "type": "tool_call", "callId": "c", "name": "exec", "input": { "input": source }, "status": "done",
@@ -538,7 +541,9 @@ mod tests {
         let call = Call::of(&part).unwrap();
 
         assert!(call.script().starts_with("// Read both"), "{}", call.script());
-        assert_eq!(call.label().subtitle, "const a = await tools.read('a');");
+        assert_eq!(call.label().subtitle, "Read both");
+        let raw = serde_json::json!({"input": "await tools.bash({ command: 'ls' })"});
+        assert!(Call { input: &raw, ..call }.label().subtitle.is_empty());
         assert_eq!(call.kind(), Some(Kind::Commands));
     }
 }

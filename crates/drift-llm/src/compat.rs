@@ -24,8 +24,10 @@ mod request;
 use dialect::reason;
 use dialect::{Thinking, moonshot_schemas, reasoning_on_every_reply};
 #[cfg(test)]
-use request::message;
-use request::{body, claude_call_ids, dashscope_audio, mark_breakpoints, takes_breakpoints};
+use request::{body, message};
+use request::{claude_call_ids, dashscope_audio, mark_breakpoints, takes_breakpoints};
+
+const ROUTER_DETAILS: &str = "openrouter:reasoning_details:";
 
 #[derive(Clone, Debug)]
 pub struct Compat {
@@ -100,7 +102,12 @@ impl Compat {
         }
     }
 
-    /// Z.ai: thinking on, with the reasoning of the turn's earlier steps kept.
+    /// These direct coding routes expect prior turns' reasoning back with the tool history.
+    pub fn preserves_thinking(&self) -> bool {
+        matches!(self.thinking, Thinking::Kept | Thinking::Moonshot | Thinking::DeepSeek)
+    }
+
+    /// Z.ai: thinking on, with earlier reasoning kept.
     pub fn zai(base_url: &str) -> Self {
         Self {
             thinking: Thinking::Kept,
@@ -148,7 +155,7 @@ impl Compat {
 
     /// The request body as this route takes it.
     fn shaped(&self, request: &Request) -> Value {
-        let mut body = body(request);
+        let mut body = request::wire_body(request, self.thinking == Thinking::Object);
         dialect::reason(&mut body, request.reasoning.as_ref(), self.thinking);
         if let Some(turns) = self
             .breakpoints
@@ -220,7 +227,10 @@ impl Compat {
             return Err(api_error(status.as_u16(), &text).with_headers(&headers));
         }
 
-        let mut state = StreamState::default();
+        let mut state = StreamState {
+            details: (self.thinking == Thinking::Object).then(Vec::new),
+            ..Default::default()
+        };
         let events = sse::events(response.bytes_stream(), self.timeouts.idle);
         Ok(Box::pin(events.flat_map(move |event| {
             let items: Vec<Result<Chunk, Error>> = match event {
@@ -267,6 +277,7 @@ fn api_error(status: u16, text: &str) -> Error {
 #[derive(Default)]
 struct StreamState {
     open: Option<Open>,
+    details: Option<Vec<Value>>,
     calls: BTreeMap<u64, Call>,
     usage: Option<Usage>,
     finish: Option<StopReason>,
@@ -305,6 +316,9 @@ impl StreamState {
         };
 
         let delta = &choice["delta"];
+        if let (Some(details), Some(items)) = (&mut self.details, delta["reasoning_details"].as_array()) {
+            details.extend_from_slice(items);
+        }
         if let Some(text) = delta["reasoning_content"]
             .as_str()
             .or(delta["reasoning"].as_str())
@@ -378,7 +392,13 @@ impl StreamState {
         };
 
         let mut out = Vec::new();
+        let mut details = self
+            .details
+            .take()
+            .filter(|items| !items.is_empty())
+            .map(|items| Chunk::PartSignature(format!("{ROUTER_DETAILS}{}", Value::Array(items))));
         if self.open.take().is_some() {
+            out.extend(details.take());
             out.push(Chunk::BlockStop);
         }
 
@@ -391,6 +411,7 @@ impl StreamState {
                 call.id
             };
             out.push(Chunk::ToolUseStart { id, name: call.name });
+            out.extend(details.take());
             if !call.arguments.is_empty() {
                 out.push(Chunk::ToolInputDelta(call.arguments));
             }

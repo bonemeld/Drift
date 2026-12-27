@@ -47,6 +47,7 @@ impl Plan {
     pub(super) fn for_script(&self) -> Self {
         Self {
             session: self.session.clone(),
+            recall: Mutex::default(),
             workspace: self.workspace.clone(),
             workdir: self.workdir.clone(),
             root: self.root.clone(),
@@ -129,6 +130,7 @@ impl Engine {
         let workdir = own_folder(&workspace_path, session.workdir.as_deref());
         let mut plan = Plan {
             session,
+            recall: Mutex::default(),
             workdir,
             workspace: workspace_path,
             root,
