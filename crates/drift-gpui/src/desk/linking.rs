@@ -164,6 +164,8 @@ impl Shell {
         let line = |text: String, ink| div().text_size(text_px(12.)).text_color(ink).child(text);
         let card = div()
             .id("request-card")
+            .role(gpui_kit::Role::Dialog)
+            .aria_label(t_with("drift.remote.request.title", &name))
             .occlude()
             .flex()
             .flex_col()
@@ -191,6 +193,9 @@ impl Shell {
             )
             .child(
                 div()
+                    .id("request-code")
+                    .role(gpui_kit::Role::Label)
+                    .aria_label(asking.code.clone())
                     .my(px(16.))
                     .font_family(type_::code_font())
                     .text_size(text_px(32.))

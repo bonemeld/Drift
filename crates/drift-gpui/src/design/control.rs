@@ -23,8 +23,11 @@ pub enum Tone {
 
 /// A small bordered button; the caller adds what a click does.
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: Tone) -> Stateful<Div> {
+    let label = label.into();
     let button = div()
         .id(id)
+        .role(gpui_kit::Role::Button)
+        .aria_label(label.clone())
         .flex()
         .flex_shrink_0()
         .items_center()
@@ -32,7 +35,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
         .border_1()
         .text_size(text_px(12.))
         .cursor_pointer()
-        .child(label.into());
+        .child(label);
     match tone {
         Tone::Plain => button
             .px(px(11.))
