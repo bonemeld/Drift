@@ -132,7 +132,7 @@ fn verbatim(scene: &Scene, id: String, text: &str) -> impl IntoElement {
         .font_family(type_::code_font())
         .text_size(text_px(12.))
         .text_color(color::ink_muted())
-        .child(text.trim_end().to_string());
+        .child(crate::search::selectable("words", text.trim_end().to_string()));
     crate::wheel::inner(shown, &scroll)
 }
 

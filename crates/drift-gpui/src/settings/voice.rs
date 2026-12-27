@@ -242,7 +242,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(dictation(chosen, state, window, cx))
         .children(dictation_notes(chosen, state))
         .child(reading(chosen, state, window, cx))

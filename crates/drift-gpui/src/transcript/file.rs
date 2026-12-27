@@ -63,19 +63,18 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
         let entity = scene.entity.clone();
         return div()
             .id(SharedString::from(format!("sent-{}", file.id)))
+            .size(px(80.))
+            .flex_shrink_0()
+            .overflow_hidden()
+            .rounded(corner_px(6.))
+            .border_1()
+            .border_color(color::edge())
             .cursor_pointer()
             .on_click(move |_, _, cx| {
                 let shown = shown.clone();
                 entity.update(cx, |_, cx| cx.emit(TranscriptEvent::ViewImage(shown)));
             })
-            .child(
-                img(image)
-                    .size(px(80.))
-                    .object_fit(ObjectFit::Cover)
-                    .rounded(corner_px(6.))
-                    .border_1()
-                    .border_color(color::edge()),
-            )
+            .child(img(image).size_full().object_fit(ObjectFit::Cover))
             .into_any_element();
     }
     if let Some(media) = file.media {

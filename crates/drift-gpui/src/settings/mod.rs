@@ -78,6 +78,12 @@ pub enum Section {
 }
 
 impl Section {
+    /// The section at `at` in the order the list shows them.
+    #[cfg(feature = "snapshot")]
+    pub fn nth(at: usize) -> Option<Self> {
+        GROUPS.iter().flat_map(|(_, sections)| *sections).nth(at).copied()
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::General => "settings.tab.general",

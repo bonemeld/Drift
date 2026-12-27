@@ -249,7 +249,7 @@ fn installed(shell: &Shell, settings: &Settings, cx: &mut Context<Shell>) -> Any
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(rows::group(t("drift.settings.skills"), lines))
         .when(!packs.is_empty(), |page| {
             page.child(rows::group(t("drift.skills.packs"), packs))

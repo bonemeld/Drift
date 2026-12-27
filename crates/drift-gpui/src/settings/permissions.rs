@@ -115,7 +115,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(rules_group(&settings.permissions, window, cx))
         .child(grants_group(shell, &settings.permissions, window, cx))
         .into_any_element()

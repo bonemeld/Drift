@@ -297,7 +297,10 @@ composer, and nothing else.
   about running in the background comes only when watching is switched on.
 - A turn of the wheel glides to its end everywhere, a box inside a page scrolls to its own end first, and a press of
   the middle button scrolls toward the pointer until the next press; with animations off in Windows the wheel steps as
-  before.
+  before. The kit's message list takes the wheel as soon as it hears it, so `wheel::first` is the window's first child
+  and hears it sooner, and a box inside a page (`wheel::nested`) listens in the same early pass.
+- What a command was, what it printed, a tool's other text, a background process's output and the lines of a diff can
+  be selected with the pointer and copied (`spot::Sought::selectable`), on through whatever text follows.
 - Until a model is connected the message box is locked: no typing, pasting, dropped files, dictation or last prompt; a
   click on it opens Providers, or adds the first workspace.
 - A question is a compact numbered list with your own answer typed in place: one click or a number key in an empty
@@ -375,12 +378,14 @@ cargo build --release
 The Windows build compiles GPUI's shaders with `fxc.exe`; when it is not on `PATH`, set `GPUI_FXC_PATH` to the
 Windows SDK's (`C:/Program Files (x86)/Windows Kits/10/bin/<version>/x64/fxc.exe`).
 
-`drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT]` opens `%LOCALAPPDATA%\drift-gpui` by
+`drift-gpui [--live] [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT]` opens `%LOCALAPPDATA%\drift-gpui` by
 default, never the app's data: two engines on one `drift.db` would both think they own it. It reads the user's own
 `~/.config/drift` like the app does. Its sign-ins are its own, in a protected file of its data dir, so it has
 none until it can sign in: a second engine on the app's keychain polls usage on the same accounts and can renew a
 token at the same moment as a running Drift, whose renewal then fails. `--app-accounts` takes that risk for a
-turn on real providers, and is for when Drift is closed.
+turn on real providers, and is for when Drift is closed. `--live` has a build that is not installed take the
+installed app's place: its data, sign-ins, 2.6's interface settings and its Remote Access port. It does not start
+while 2.6 runs, and 2.6 does not start beside it. It never updates itself.
 
 `--snapshot FILE.png [--wait SECONDS]` (in a build with `--features snapshot`) draws the window offscreen through the
 kit's test support and quits, which is how its look is checked without capturing the screen. The window never

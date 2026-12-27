@@ -101,7 +101,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(rows::group(t("settings.general.section.notifications"), desktop))
         .child(rows::group(t("settings.general.section.sounds"), sounds))
         .into_any_element()

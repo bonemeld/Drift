@@ -16,7 +16,7 @@ use super::fields::{self, Look};
 use super::{Settings, panel, rows};
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, motion, px, text_px, type_};
+use crate::design::{color, corner_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 #[derive(Default)]
@@ -120,10 +120,20 @@ impl Shell {
                 error: None,
             },
             devices: vec![
-                device("phone", "Pixel 9", "app", 20_000),
+                device("old", "Kyle's S25 Ultra", "app", 62 * 86_400_000),
+                device("phone", "Kyle's S25 Ultra", "app", 20_000),
+                device("laptop", "KYLEPELHAM", "app", 4 * 86_400_000),
                 device("browser", "Firefox on Windows", "password", 7_400_000),
             ],
-            addresses: vec!["192.168.1.20".into(), "100.90.12.7".into()],
+            addresses: [
+                "192.168.1.35",
+                "192.168.137.1",
+                "10.77.0.1",
+                "172.30.112.1",
+                "172.18.240.1",
+            ]
+            .map(|host| format!("{host}:41719"))
+            .to_vec(),
             password_username: Some("kyle".into()),
             certificate_fingerprint: "4f:1c:".repeat(16).trim_end_matches(':').into(),
             error: None,
@@ -151,7 +161,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
     if shell.host.elsewhere() {
         return away(cx);
     }
-    let page = div().flex().flex_col().gap(px(24.));
+    let page = div().flex().flex_col().gap(px(rows::APART));
     let Some(now) = &settings.remote.now else {
         return page.child(panel::plain(t("common.loading"))).into_any_element();
     };
@@ -179,10 +189,9 @@ fn detail(label: Div, controls: impl IntoIterator<Item = AnyElement>) -> AnyElem
         .flex()
         .items_center()
         .gap(px(16.))
-        .min_h(px(44.))
-        .pl(px(20.))
-        .pr(px(4.))
-        .py(px(8.))
+        .min_h(px(50.))
+        .px(px(rows::EDGE))
+        .py(px(10.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
         .child(label.flex_1())
@@ -209,12 +218,8 @@ fn enable(now: &RemoteStatus, cx: &mut Context<Shell>) -> AnyElement {
         Some(error) => Some(small(error.clone(), color::danger())),
         None => (on && !now.listening).then(|| small(t("drift.remote.statusStarting"), color::ink_faint())),
     };
-    rows::group(
-        t("drift.remote.title"),
-        [Some(switch), state.map(|state| detail(state, []))]
-            .into_iter()
-            .flatten(),
-    )
+    let state = state.map(|state| detail(state, []));
+    rows::card([Some(switch), state].into_iter().flatten()).into_any_element()
 }
 
 fn connect(now: &RemoteStatus) -> AnyElement {
@@ -224,11 +229,17 @@ fn connect(now: &RemoteStatus) -> AnyElement {
         t("drift.remote.connect.description"),
     );
     let addresses = (!now.addresses.is_empty()).then(|| {
-        let addresses = small(now.addresses.join(", "), color::ink()).font_family(type_::code_font());
-        detail(
-            small(t("drift.remote.connect.addresses"), color::ink_muted()),
-            [addresses.into_any_element()],
-        )
+        let addresses = now.addresses.iter().map(|address| {
+            small(address.clone(), color::ink())
+                .px(px(8.))
+                .py(px(3.))
+                .rounded(corner_px(6.))
+                .bg(color::field())
+                .font_family(type_::code_font())
+        });
+        let label = small(t("drift.remote.connect.addresses"), color::ink_muted())
+            .child(div().mt(px(8.)).flex().flex_wrap().gap(px(6.)).children(addresses));
+        detail(label, [])
     });
     rows::group(
         t("drift.remote.connect.title"),
@@ -301,8 +312,9 @@ fn tunnel_state(remote: &Remote, now: &RemoteStatus, cx: &mut Context<Shell>) ->
                 }))
                 .into_any_element(),
         ],
-        (_, Some(url)) => address("remote-tunnel-url", url, remote, cx),
-        (_, None) => Vec::new(),
+        // With browser access on, the address is among those it lists.
+        (_, Some(url)) if !now.browser => address("remote-tunnel-url", url, remote, cx),
+        _ => Vec::new(),
     };
     detail(label, controls)
 }
@@ -452,9 +464,8 @@ fn password_form(username: String, window: &mut Window, cx: &mut Context<Shell>)
         .flex()
         .flex_col()
         .gap(px(8.))
-        .pl(px(20.))
-        .pr(px(4.))
-        .py(px(12.))
+        .px(px(rows::EDGE))
+        .py(px(14.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
         .capture_action(cx.listener(move |shell, _: &Enter, _, cx| entered(shell, cx)))
@@ -481,9 +492,10 @@ fn devices(remote: &Remote, now: &RemoteStatus, cx: &mut Context<Shell>) -> AnyE
         .into_any_element()
     };
     let all = (now.devices.len() > 1).then(|| sign_out(None, cx));
-    let mut lines: Vec<_> = now
-        .devices
-        .iter()
+    let mut latest: Vec<_> = now.devices.iter().collect();
+    latest.sort_by_key(|device| std::cmp::Reverse(device.last_seen_at));
+    let mut lines: Vec<_> = latest
+        .into_iter()
         .map(|device| {
             rows::row(format!("remote-{}", device.id), device.name.clone(), about(device))
                 .child(sign_out(Some(device.id.clone()), cx))

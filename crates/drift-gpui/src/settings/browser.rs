@@ -157,7 +157,7 @@ pub fn render(shell: &Shell, settings: &Settings, window: &mut Window, cx: &mut 
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .children(chosen.map(|chosen| tool_group(chosen, cx)))
         .child(rows::group(t("drift.settings.browser.engines"), engines))
         .child(workspace_group(shell, settings, window, cx))

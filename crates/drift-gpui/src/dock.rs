@@ -16,6 +16,7 @@ use gpui_kit::{
 use crate::app::Shell;
 use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
+use crate::search::selectable;
 use crate::transcript::COLUMN;
 use crate::wheel;
 
@@ -772,9 +773,9 @@ impl Shell {
                     .child(
                         div()
                             .text_color(color::ink_faint())
-                            .child(format!("$ {}", process.command)),
+                            .child(selectable("command", format!("$ {}", process.command))),
                     )
-                    .when(!printed.is_empty(), |pane| pane.child(printed)),
+                    .when(!printed.is_empty(), |pane| pane.child(selectable("printed", printed))),
             ))
             .children(full)
             .into_any_element()

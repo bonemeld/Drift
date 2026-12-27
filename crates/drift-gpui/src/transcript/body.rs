@@ -13,9 +13,9 @@ use super::{Scene, picture};
 use crate::design::{color, corner_px, px, text_px, type_};
 use crate::diff;
 use crate::i18n::t;
-use crate::search::marked;
+use crate::search::selectable;
 use crate::tools::{Call, capitalized};
-use crate::wheel::inner;
+use crate::wheel::{inner, nested};
 
 /// Output beyond this is cut before it is drawn; long outputs otherwise stall the view.
 const MAX_INLINE: usize = 4000;
@@ -46,7 +46,7 @@ pub fn render(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             .bg(color::danger().opacity(0.08))
             .text_size(text_px(13.))
             .text_color(color::ink_muted())
-            .child(said)
+            .child(selectable(SharedString::from(format!("failed-{}", row.id)), said))
     });
     if shown.is_none() && error.is_none() {
         return None;
@@ -84,7 +84,7 @@ fn code(scene: &Scene, id: String, text: &str, max_height: f32) -> AnyElement {
         .font_family(type_::code_font())
         .text_size(px(look.size()))
         .line_height(px((look.size() * 1.5).round()))
-        .child(marked(look.untab(text)));
+        .child(selectable("words", look.untab(text)));
     inner(shown, &scroll).into_any_element()
 }
 
@@ -454,7 +454,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                             .text_color(color::ink_faint())
                             .child(label),
                     )
-                    .child(
+                    .child(nested(
                         div()
                             .id(SharedString::from(format!("field-{}-{index}", row.id)))
                             .flex_1()
@@ -465,8 +465,8 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                             .when(structured, |value| {
                                 value.font_family(type_::code_font()).text_size(text_px(12.))
                             })
-                            .child(marked(clip(&text, MAX_INLINE))),
-                    )
+                            .child(selectable("value", clip(&text, MAX_INLINE))),
+                    ))
             });
         div()
             .child(heading("drift.tool.input"))
@@ -481,19 +481,21 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
         let shown = match (pretty, reads_as_markdown(&text)) {
             (Some(json), _) => code(scene, format!("out-{}", row.id), &clip(&json, MAX_RETURNED), 320.),
             (None, false) => code(scene, format!("out-{}", row.id), &clip(&text, MAX_RETURNED), 320.),
-            (None, true) => div()
-                .id(SharedString::from(format!("out-{}", row.id)))
-                .max_h(px(320.))
-                .overflow_y_scroll()
-                .child(
-                    TextView::markdown(
-                        SharedString::from(format!("out-md-{}", row.id)),
-                        crate::prose::written(&clip(&text, MAX_RETURNED)),
-                    )
-                    .style(scene.transcript.style.clone())
-                    .selectable(true),
-                )
-                .into_any_element(),
+            (None, true) => nested(
+                div()
+                    .id(SharedString::from(format!("out-{}", row.id)))
+                    .max_h(px(320.))
+                    .overflow_y_scroll()
+                    .child(
+                        TextView::markdown(
+                            SharedString::from(format!("out-md-{}", row.id)),
+                            crate::prose::written(&clip(&text, MAX_RETURNED)),
+                        )
+                        .style(scene.transcript.style.clone())
+                        .selectable(true),
+                    ),
+            )
+            .into_any_element(),
         };
         div().text_color(color::ink_muted()).child(shown)
     });

@@ -15,7 +15,7 @@ use crate::attach::size_label;
 use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
-use crate::search::marked;
+use crate::search::selectable;
 use crate::spot::Sought;
 use crate::tools::Call;
 use crate::wheel::inner;
@@ -83,7 +83,7 @@ fn command_pane(scene: &Scene, row: &PartRow, command: &str, above_output: bool)
     let marks = crate::search::marks(&text);
     let first = marks.first().map(|(range, _)| range.start);
     let styles = combine_highlights(styles, marks);
-    let shown = Sought::new(StyledText::new(text.clone()).with_highlights(styles), first);
+    let shown = Sought::new(StyledText::new(text.clone()).with_highlights(styles), first).selectable("said", text);
     let key = format!("copy-command-{}", row.id);
 
     div()
@@ -123,11 +123,11 @@ fn output_pane(scene: &Scene, row: &PartRow, printed: &str, file: Option<&str>) 
     }
     let shown = match split_omitted(printed) {
         Some((head, omitted, tail)) => vec![
-            div().child(marked(head.to_string())).into_any_element(),
+            div().child(selectable("head", head.to_string())).into_any_element(),
             omitted_rule(scene, row, omitted, file),
-            div().child(marked(tail.to_string())).into_any_element(),
+            div().child(selectable("tail", tail.to_string())).into_any_element(),
         ],
-        None => vec![div().child(marked(printed.to_string())).into_any_element()],
+        None => vec![div().child(selectable("all", printed.to_string())).into_any_element()],
     };
     let key = format!("copy-output-{}", row.id);
 

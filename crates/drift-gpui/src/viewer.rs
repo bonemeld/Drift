@@ -363,7 +363,7 @@ impl Render for ImageViewer {
             .overflow_hidden()
             .cursor_grab()
             .child(picture)
-            .child(crate::wheel::taken())
+            .child(crate::wheel::Taken)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|viewer, event, window, cx| viewer.pressed(event, window, cx)),

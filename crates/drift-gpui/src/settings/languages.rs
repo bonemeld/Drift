@@ -117,7 +117,12 @@ pub fn render(languages: &Languages, cx: &mut Context<Shell>) -> AnyElement {
         });
         groups.push(rows::group_with(t(title), refresh, servers));
     }
-    div().flex().flex_col().gap(px(20.)).children(groups).into_any_element()
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(rows::APART))
+        .children(groups)
+        .into_any_element()
 }
 
 fn state(state: LspState) -> (&'static str, Hsla) {
@@ -140,19 +145,25 @@ fn server_row(server: &LspStatus, languages: &Languages, cx: &mut Context<Shell>
         )),
         LspSource::Config => Some(t("drift.lsp.source.config").to_string()),
     };
-    let (says, ink) = state(server.state);
+    // Its heading already says of a server that it is missing or off.
+    let says = (group_of(server.state) == Group::Installed).then(|| {
+        let (says, ink) = state(server.state);
+        div().flex_shrink_0().text_color(ink).child(t(says))
+    });
     let about = div()
         .flex()
         .gap(px(8.))
         .min_w_0()
-        .child(div().flex_shrink_0().text_color(ink).child(t(says)))
-        .child(
-            div()
-                .flex_shrink_0()
-                .font_family(type_::code_font())
-                .child(server.command.clone()),
-        )
-        .child(div().min_w_0().truncate().cut(server.extensions.join(" ")))
+        .children(says)
+        .child(div().min_w_0().truncate().cut(server.extensions.join("  ")))
+        .into_any_element();
+    let command = div()
+        .min_w_0()
+        .truncate()
+        .font_family(type_::code_font())
+        .text_size(text_px(12.))
+        .text_color(color::ink_faint())
+        .cut(server.command.clone())
         .into_any_element();
     let failure = languages
         .failures
@@ -163,9 +174,9 @@ fn server_row(server: &LspStatus, languages: &Languages, cx: &mut Context<Shell>
         id: format!("lsp-{}", server.name).into(),
         logo: None,
         title: server.label.clone().into(),
-        badges: source
-            .map(|source| rows::badge(source, color::ink_muted(), false))
+        badges: [command]
             .into_iter()
+            .chain(source.map(|source| rows::badge(source, color::ink_muted(), false)))
             .collect(),
         lines: [about].into_iter().chain(failure).collect(),
         actions: actions(server, languages.busy.as_deref(), cx),
@@ -199,7 +210,8 @@ fn actions(server: &LspStatus, busy: Option<&str>, cx: &mut Context<Shell>) -> V
             vec![button.into_any_element()]
         }
     };
-    if server.source != LspSource::Config {
+    // There is nothing to turn off until it is installed.
+    if server.source != LspSource::Config && server.state != LspState::Missing {
         let (name, enabled) = (server.name.clone(), server.state == LspState::Off);
         let toggle = control::toggle(format!("lsp-toggle-{name}"), !enabled);
         let toggle = match busy {
@@ -262,10 +274,10 @@ fn missing(server: &LspStatus, busy: Option<&str>, cx: &mut Context<Shell>) -> V
         .clone()
         .map(|note| said(note).max_w(px(224.)).truncate().into_any_element());
     let guide = server.guide.clone().map(|guide| {
-        let button = rows::button(format!("lsp-guide-{}", server.name), t("drift.lsp.guide"));
+        let button = control::quiet(format!("lsp-guide-{}", server.name), t("drift.lsp.guide"));
         control::hinted(button, guide.clone())
             .on_click(move |_, _, cx| cx.open_url(&guide))
             .into_any_element()
     });
-    [install, needs, note, guide].into_iter().flatten().collect()
+    [needs, note, guide, install].into_iter().flatten().collect()
 }

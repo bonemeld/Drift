@@ -1,15 +1,16 @@
 //! Scrolling, for every list and page at once: a turn of the wheel glides to its end, and a press of the middle button
 //! scrolls toward the pointer until the next press. Both send the window the small exact steps a trackpad would.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use gpui_kit::{
-    App, Context, CursorStyle, ElementId, HitboxBehavior, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render, RenderOnce,
-    ScrollDelta, ScrollEvent, ScrollHandle, ScrollSource, Stateful, StatefulInteractiveElement as _, Styled as _,
-    WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px, svg,
+    App, Context, CursorStyle, ElementId, Entity, HitboxBehavior, HitboxId, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
+    Render, RenderOnce, ScrollDelta, ScrollEvent, ScrollHandle, ScrollSource, Stateful,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, WindowId, canvas, div,
+    prelude::FluentBuilder as _, px, svg,
 };
 use web_time::Instant;
 
@@ -25,17 +26,41 @@ const SHORTEST: f32 = 0.1;
 /// How far each of those two goes.
 const NEAR: f32 = 120.;
 const FAR: f32 = 480.;
-/// How near the press the pointer rests without scrolling.
-const REST: f32 = 12.;
+/// How near the press the pointer rests without scrolling, and how the speed grows away from it: Chromium's.
+const REST: f32 = 15.;
+const STEEP: f32 = 2.2;
+const PACE: f32 = 0.008;
 const MARK: f32 = 28.;
 
 thread_local! {
     /// The event being sent is this module's own.
     static OWN: Cell<bool> = const { Cell::new(false) };
-    /// The pointer is on something that takes the wheel and the middle button itself.
-    static TAKEN: Cell<bool> = const { Cell::new(false) };
+    /// What takes the wheel and the middle button itself, while it is there.
+    static TAKERS: RefCell<Vec<Weak<Taker>>> = const { RefCell::new(Vec::new()) };
     /// What the glide under way scrolls.
     static HELD: Cell<Held> = const { Cell::new(Held::Undecided) };
+}
+
+/// Where something that takes the wheel itself was last drawn.
+type Taker = Cell<Option<(WindowId, HitboxId)>>;
+
+/// Whether the pointer is on something that takes the wheel itself, or a press.
+fn taken_there(window: &Window, pressed: bool) -> bool {
+    let here = window.window_handle().window_id();
+    TAKERS.with_borrow_mut(|takers| {
+        takers.retain(|taker| taker.strong_count() > 0);
+        takers
+            .iter()
+            .filter_map(|taker| taker.upgrade()?.get())
+            .any(|(drawn, area)| {
+                drawn == here
+                    && if pressed {
+                        area.is_hovered(window)
+                    } else {
+                        area.should_handle_scroll(window)
+                    }
+            })
+    })
 }
 
 /// A glide goes on scrolling what its first step did, whatever passes under the pointer meanwhile.
@@ -151,7 +176,7 @@ fn frames(before: Instant, now: Instant, frame: Option<Duration>) -> Duration {
 fn speed(away: f32) -> f32 {
     match away.abs() <= REST {
         true => 0.,
-        false => away.signum() * 0.02 * away.abs().powf(2.),
+        false => away.signum() * PACE * away.abs().powf(STEEP),
     }
 }
 
@@ -197,6 +222,7 @@ impl Wheel {
         if event.button == MouseButton::Middle {
             self.glide = Point::default();
             self.crept = 0.;
+            HELD.set(Held::Undecided);
             self.anchor = Some(Anchor {
                 at: event.position,
                 pointer: event.position,
@@ -282,9 +308,7 @@ impl Wheel {
 }
 
 impl Render for Wheel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let this = cx.weak_entity();
-        let listen = canvas(|_, _, _| {}, move |_, (), window, _| listen(&this, window));
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let mark = self.anchor.as_ref().map(|anchor| {
             let arrow = |path| svg().path(path).size(px(12.)).text_color(color::ink_muted());
             div()
@@ -308,30 +332,34 @@ impl Render for Wheel {
             .absolute()
             .inset_0()
             .when(mark.is_some(), |cover| cover.cursor(CursorStyle::ResizeUpDown))
-            .child(listen.absolute().size_full())
             .children(mark)
     }
 }
 
-/// Hears the pointer before anything under it does, unless what is under it takes the wheel itself.
+/// Hears the pointer for `wheel`. The window's first child: what is drawn first hears first, and a page takes the wheel
+/// as soon as it hears it.
+pub fn first(wheel: &Entity<Wheel>) -> impl IntoElement + use<> {
+    let wheel = wheel.downgrade();
+    canvas(|_, _, _| {}, move |_, (), window, _| listen(&wheel, window))
+        .absolute()
+        .size_0()
+}
+
 fn listen(this: &WeakEntity<Wheel>, window: &mut Window) {
     fn ask(this: &WeakEntity<Wheel>, cx: &mut App, ask: impl FnOnce(&mut Wheel, &mut Context<Wheel>) -> bool) {
-        if TAKEN.take() || OWN.get() {
-            return;
-        }
-        if this.update(cx, ask).unwrap_or(false) {
+        if !OWN.get() && this.update(cx, ask).unwrap_or(false) {
             cx.stop_propagation();
         }
     }
     let wheel = this.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-        if phase.capture() {
+        if phase.capture() && !taken_there(window, false) {
             ask(&wheel, cx, |wheel, cx| wheel.turned(event, window, cx));
         }
     });
     let wheel = this.clone();
     window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-        if phase.capture() {
+        if phase.capture() && !(event.button == MouseButton::Middle && taken_there(window, true)) {
             ask(&wheel, cx, |wheel, cx| wheel.pressed(event, window, cx));
         }
     });
@@ -353,59 +381,64 @@ fn listen(this: &WeakEntity<Wheel>, window: &mut Window) {
 }
 
 /// Laid over what answers the wheel and the middle button itself: a picture that zooms, a page of a browser.
-pub fn taken() -> impl IntoElement {
-    canvas(
-        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        |_, hitbox, window, _| {
-            let over = hitbox.clone();
-            window.on_mouse_event(move |_: &ScrollEvent, phase, window, _| {
-                if phase.capture() && over.should_handle_scroll(window) {
-                    TAKEN.set(true);
-                }
-            });
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
-                if phase.capture() && event.button == MouseButton::Middle && hitbox.is_hovered(window) {
-                    TAKEN.set(true);
-                }
-            });
-        },
-    )
-    .absolute()
-    .size_full()
+#[derive(IntoElement)]
+pub struct Taken;
+
+impl RenderOnce for Taken {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let taker = window.use_keyed_state("takes-wheel", cx, |_, _| {
+            let taker = Rc::new(Taker::default());
+            TAKERS.with_borrow_mut(|takers| takers.push(Rc::downgrade(&taker)));
+            taker
+        });
+        let taker = taker.read(cx).clone();
+        canvas(
+            move |bounds, window, _| {
+                let area = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+                taker.set(Some((window.window_handle().window_id(), area.id)));
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
 }
 
-/// Lets a box that scrolls inside a page keep the wheel until it reaches its end.
+/// Lets a box that scrolls inside a page keep the wheel until it reaches its end. It hears the wheel as the page does,
+/// before anything is asked in turn, but sooner, as it is drawn sooner.
 pub fn inner(element: Stateful<gpui_kit::Div>, scroll: &ScrollHandle) -> Stateful<gpui_kit::Div> {
     crate::spot::boxed(scroll);
-    let (handle, watched) = (scroll.clone(), scroll.clone());
-    let stood = Rc::new(Cell::new(Point::default()));
-    let before = stood.clone();
-    let watch = canvas(
-        |_, _, _| {},
-        move |_, (), window, _| {
-            window.on_mouse_event(move |_: &ScrollEvent, phase, _, _| {
-                if phase.capture() {
-                    stood.set(watched.offset());
+    let handle = scroll.clone();
+    let hear = canvas(
+        |_, window, _| window.insert_hitbox(window.content_mask().bounds, HitboxBehavior::Normal),
+        move |_, area, window, _| {
+            let (view, line) = (window.current_view(), window.line_height());
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                if phase.capture() && area.should_handle_scroll(window) && take(&handle, event.delta.pixel_delta(line))
+                {
+                    cx.notify(view);
+                    cx.stop_propagation();
                 }
             });
         },
     );
-    element
-        .track_scroll(scroll)
-        .on_scroll(move |_, _, cx| {
-            // The box has taken the step by now.
-            let moved = handle.offset() != before.get();
-            match HELD.get() {
-                Held::Page if OWN.get() => handle.set_offset(before.get()),
-                Held::Inner if OWN.get() => cx.stop_propagation(),
-                _ if moved => {
-                    HELD.set(Held::Inner);
-                    cx.stop_propagation();
-                }
-                _ => {}
-            }
-        })
-        .child(watch.absolute().size_0())
+    element.track_scroll(scroll).child(hear.absolute().size_0())
+}
+
+/// Scrolls a box by `delta`; false when that is the page's to take.
+fn take(scroll: &ScrollHandle, delta: Point<Pixels>) -> bool {
+    let held = if OWN.get() { HELD.get() } else { Held::Undecided };
+    if held == Held::Page || delta.y == Pixels::ZERO || delta.x.abs() > delta.y.abs() {
+        return false;
+    }
+    let before = scroll.offset();
+    let y = (before.y + delta.y).clamp(-scroll.max_offset().y, Pixels::ZERO);
+    if y == before.y {
+        return held == Held::Inner;
+    }
+    scroll.set_offset(Point { x: before.x, y });
+    HELD.set(Held::Inner);
+    true
 }
 
 /// [`inner`] for a box whose place nothing else reads.

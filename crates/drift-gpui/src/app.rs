@@ -2033,6 +2033,7 @@ impl Render for Shell {
                 }
             }));
         crate::arrange::follow_resize(root, cx)
+            .child(crate::wheel::first(&self.wheel))
             .children(slim.then(|| Self::hear_drawer(cx)))
             .children((!slim).then(|| self.render_sidebar(cx)).flatten())
             .child(chat)

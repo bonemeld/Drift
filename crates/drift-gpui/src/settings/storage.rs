@@ -122,7 +122,7 @@ fn bands(kept: &Storage) -> Vec<Band> {
 
 pub fn render(settings: &Settings, cx: &mut Context<Shell>) -> AnyElement {
     let doing = settings.storage.doing;
-    let page = div().flex().flex_col().gap(px(24.));
+    let page = div().flex().flex_col().gap(px(rows::APART));
     let Some(kept) = &settings.storage.now else {
         return page
             .children(doing.map(|_| panel::plain(t("common.loading"))))

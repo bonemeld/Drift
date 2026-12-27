@@ -1,5 +1,5 @@
 //! Drift's window drawn with GPUI instead of a webview, on the engine linked in process: a prototype to judge a port.
-//! `drift-gpui [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
+//! `drift-gpui [--live] [--data-dir DIR] [--app-accounts] [--session ID] [--prompt TEXT] [--theme BASE] [--top | --at N] [--snapshot FILE.png [--wait SECONDS]]`
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // What only a desktop host calls stays beside what both do.
@@ -156,6 +156,7 @@ fn parse(data_dir: PathBuf, app_accounts: bool) -> Result<Args, String> {
         match flag.as_str() {
             "--data-dir" => args.data_dir = value()?.into(),
             "--app-accounts" => args.app_accounts = true,
+            host::LIVE => {}
             "--session" => args.session = Some(value()?),
             "--prompt" => args.prompt = Some(value()?),
             "--theme" => args.theme = value()?,

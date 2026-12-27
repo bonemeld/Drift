@@ -116,7 +116,7 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(rows::group(
             t("settings.general.section.display"),
             [

@@ -110,16 +110,19 @@ fn colored(id: &SharedString, path: &str, rows: &[Row<'_>], code: &Code) -> Vec<
         }
         (highlight::names(format!("{id}-{side}"), path, &whole), starts)
     });
+    let blanks: Vec<usize> = (1..=texts.len())
+        .map(|next| texts[next..].iter().take_while(|text| text.trim().is_empty()).count())
+        .collect();
     let styled = texts.into_iter().enumerate().map(|(at, text)| {
         let (names, starts) = &sides[usize::from(rows[at].kind == Kind::Removed)];
         let start = starts[at].unwrap_or_default();
         let inks = inks(names, start..start + text.len());
         let marks = crate::search::marks(&text);
         let first = marks.first().map(|(range, _)| range.start);
-        Sought::new(
-            StyledText::new(text).with_highlights(combine_highlights(inks, marks)),
-            first,
-        )
+        let styled = StyledText::new(text.clone()).with_highlights(combine_highlights(inks, marks));
+        Sought::new(styled, first)
+            .selectable(("line", at), text)
+            .followed_by(blanks[at])
     });
     styled.collect()
 }
@@ -193,7 +196,7 @@ fn row(line: &Row<'_>, text: Sought, code: &Code) -> Div {
         .child(if code.diff_word_wrap {
             text.flex_1().min_w_0()
         } else {
-            text.flex_shrink_0().whitespace_nowrap()
+            text.flex_grow(1.).flex_shrink_0().whitespace_nowrap()
         })
 }
 

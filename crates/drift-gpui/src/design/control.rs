@@ -70,6 +70,11 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, tone: To
     }
 }
 
+/// A button with no edge, for what is there beside the main thing to do.
+pub fn quiet(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    button(id, label, Tone::Plain).border_color(transparent_black())
+}
+
 /// A button that cannot be pressed now: faded, with no pointer; the caller leaves its click off. One that is filled
 /// loses its colour instead, which faded would only look dirty.
 pub fn disabled(mut button: Stateful<Div>) -> Stateful<Div> {

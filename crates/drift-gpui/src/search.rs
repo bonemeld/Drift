@@ -226,6 +226,12 @@ pub fn marked(text: String) -> Sought {
     Sought::new(StyledText::new(text).with_highlights(marks), first)
 }
 
+/// [`marked`] text that the pointer can select.
+pub fn selectable(id: impl Into<gpui_kit::ElementId>, text: String) -> Sought {
+    let said = SharedString::from(text.clone());
+    marked(text).selectable(id, said)
+}
+
 /// `text` with every match marked, the one at `active` apart from the others.
 pub fn highlighted(text: &str, query: &str, active: Option<usize>) -> StyledText {
     let mark = |nth| HighlightStyle {

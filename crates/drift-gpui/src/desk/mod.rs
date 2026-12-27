@@ -36,6 +36,7 @@ use crate::engine::Client;
 use crate::prefs::Prefs;
 use crate::startup;
 use install::Install;
+pub use install::LIVE;
 use instance::Launch;
 use local::Local;
 
@@ -76,14 +77,14 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
     // reqwest is built without a bundled TLS provider so the engine can share its host's.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let install = Install::find();
-    let (identity, installed) = (install.identity(), install.installed);
-    let args = crate::parse(install.data_dir, installed).unwrap_or_else(|message| {
+    let (identity, installed, live) = (install.identity(), install.installed, install.live);
+    let args = crate::parse(install.data_dir, live).unwrap_or_else(|message| {
         eprintln!("drift: {message}");
         std::process::exit(2);
     });
     crate::i18n::speak(Prefs::load(&args.data_dir, None).language.as_deref());
     // Two engines on one `drift.db` would both think they own it.
-    let again = match instance::launch(&args.data_dir, installed) {
+    let again = match instance::launch(&args.data_dir, live) {
         Launch::First(again) => again,
         Launch::Again => return None,
         Launch::Older => {
@@ -91,7 +92,7 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
             return None;
         }
     };
-    let left = match installed {
+    let left = match live {
         true => legacy::web_folder(identity).map(|web| legacy::carry_over(&args.data_dir, &web)),
         false => None,
     };
@@ -202,7 +203,7 @@ impl Started {
     pub fn follow(self, args: &crate::Args, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
         taskbar::start(window, cx);
         if let Some((width, height)) = args.size {
-            crate::design::set_touch(true);
+            crate::design::set_touch(width < crate::phone::NARROW);
             window.resize(size(gpui_kit::px(width), gpui_kit::px(height)));
         }
         // A snapshot never takes the port, which a running Drift may be using.

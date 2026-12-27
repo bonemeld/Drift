@@ -808,7 +808,7 @@ impl Shell {
             .children(picture)
             .children(waiting)
             .children(switching)
-            .child(crate::wheel::taken())
+            .child(crate::wheel::Taken)
             .on_mouse_down(MouseButton::Left, pressed(MouseButton::Left))
             .on_mouse_down(MouseButton::Right, pressed(MouseButton::Right))
             .on_mouse_down(MouseButton::Middle, pressed(MouseButton::Middle))

@@ -40,7 +40,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
             Some(provider_limits(provider, entry))
         })
         .collect();
-    let refresh = control::button("usage-refresh", t("drift.usage.refresh"), control::Tone::Plain);
+    let refresh = super::rows::button("usage-refresh", t("drift.usage.refresh"));
     let refresh = match loading {
         true => control::disabled(refresh),
         false => refresh.on_click(cx.listener(|shell, _, _, cx| shell.refresh_linked_usage(true, cx))),
@@ -121,9 +121,9 @@ fn provider_limits(provider: &ProviderStatus, entry: &Entry) -> AnyElement {
         .rounded(corner_px(12.))
         .border_1()
         .border_color(color::edge())
-        .bg(color::raised().opacity(0.25))
-        .px(px(12.))
-        .py(px(12.))
+        .bg(color::card())
+        .px(px(18.))
+        .py(px(16.))
         .text_size(text_px(12.))
         .child(head)
         .children(body)

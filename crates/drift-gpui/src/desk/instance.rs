@@ -61,7 +61,7 @@ mod native {
         }
     }
 
-    /// `replaces` says this is the installed app, which must not run beside the version it replaced.
+    /// `replaces` says this is on the installed app's data, so must not run beside the version it replaced.
     pub fn launch(data_dir: &Path, replaces: bool) -> Launch {
         let (said, shown) = unbounded_channel();
         let name = key(data_dir);

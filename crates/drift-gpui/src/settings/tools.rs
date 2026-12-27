@@ -66,7 +66,7 @@ fn switch(
 }
 
 pub fn render(settings: &Settings, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
-    let page = div().flex().flex_col().gap(px(20.));
+    let page = div().flex().flex_col().gap(px(rows::APART));
     let Some(engine) = &settings.engine else {
         return page.into_any_element();
     };

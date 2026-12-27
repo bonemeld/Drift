@@ -2,11 +2,14 @@
 //! it is in and then the conversation can scroll to them.
 
 use std::cell::{Cell, RefCell};
+use std::ops::Range;
 use std::rc::Rc;
 
+use gpui_kit::base::{TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, ScrollHandle, StyledText,
-    Window, point, size,
+    App, Bounds, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, LayoutId, Pixels,
+    ScrollHandle, SharedString, StyledText, Subscription, TextLayout, Window, fill, point, size,
 };
 
 thread_local! {
@@ -74,6 +77,18 @@ fn scrolled(offset: Pixels, most: Pixels, line: Bounds<Pixels>, shown: Bounds<Pi
 pub struct Sought {
     text: StyledText,
     first: Option<(usize, Line)>,
+    /// Its name and words, when they can be selected with the pointer.
+    selected: Option<(ElementId, SharedString)>,
+    /// How many empty lines follow it, which nothing else would copy.
+    blanks: usize,
+}
+
+/// What selects a text, kept from frame to frame.
+#[derive(Clone)]
+pub struct Selecting {
+    handle: TextSelectionHandle,
+    copied: Rc<RefCell<String>>,
+    _redraw: Rc<Subscription>,
 }
 
 impl Sought {
@@ -85,16 +100,89 @@ impl Sought {
         Self {
             text,
             first: first.zip(line),
+            selected: None,
+            blanks: 0,
+        }
+    }
+
+    pub fn followed_by(mut self, blanks: usize) -> Self {
+        self.blanks = blanks;
+        self
+    }
+
+    /// Lets the pointer select it, on through whatever else can be selected after it. `said` is what it says.
+    pub fn selectable(mut self, id: impl Into<ElementId>, said: impl Into<SharedString>) -> Self {
+        self.selected = Some((id.into(), said.into()));
+        self
+    }
+
+    fn selecting(&self, id: Option<&GlobalElementId>, window: &mut Window, cx: &mut App) -> Option<Selecting> {
+        let (_, said) = self.selected.as_ref()?;
+        window.with_element_state(id?, |kept: Option<Selecting>, window| {
+            let kept = kept.unwrap_or_else(|| {
+                let handle = TextSelectionHandle::new(said.clone(), cx);
+                let copied = Rc::new(RefCell::new(String::new()));
+                let copy = copied.clone();
+                handle.copy_with(move |_| copy.borrow().clone(), cx);
+                let redraw = Rc::new(handle.refresh_window_on_change(window, cx));
+                Selecting {
+                    handle,
+                    copied,
+                    _redraw: redraw,
+                }
+            });
+            (Some(kept.clone()), kept)
+        })
+    }
+}
+
+/// Which parts of `run`, drawn over `area`, are selected.
+fn selected(
+    handle: &TextSelectionHandle,
+    run: TextSelectionRun,
+    area: Hitbox,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<Range<usize>> {
+    let bounds = area.bounds;
+    let place = TextSelectionRegistration::new(area, bounds)
+        .with_text_bounds(vec![bounds])
+        .with_rendered_element(handle, window, cx)
+        .in_paint_order();
+    handle.register(place, window, cx);
+    let projection = handle.update_runs(&[run], cx);
+    projection.ranges().iter().flatten().cloned().collect()
+}
+
+fn paint_selected(ranges: &[Range<usize>], layout: &TextLayout, window: &mut Window, cx: &App) {
+    let (bounds, line, ink) = (layout.bounds(), layout.line_height(), cx.theme().selection);
+    for range in ranges {
+        let ends = (
+            layout.position_for_index(range.start),
+            layout.position_for_index(range.end),
+        );
+        let (Some(start), Some(end)) = ends else { continue };
+        let (left, right) = (bounds.left(), bounds.right());
+        let quads = match start.y == end.y {
+            true => vec![(start, point(end.x, end.y + line))],
+            false => vec![
+                (start, point(right, start.y + line)),
+                (point(left, start.y + line), point(right, end.y)),
+                (point(left, end.y), point(end.x, end.y + line)),
+            ],
+        };
+        for (from, to) in quads {
+            window.paint_quad(fill(Bounds::from_corners(from, to), ink));
         }
     }
 }
 
 impl Element for Sought {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
+    type RequestLayoutState = Option<Selecting>;
+    type PrepaintState = Option<Hitbox>;
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.selected.as_ref().map(|(id, _)| id.clone())
     }
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
@@ -107,8 +195,9 @@ impl Element for Sought {
         inspector: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ()) {
-        self.text.request_layout(id, inspector, window, cx)
+    ) -> (LayoutId, Option<Selecting>) {
+        let selecting = self.selecting(id, window, cx);
+        (self.text.request_layout(id, inspector, window, cx).0, selecting)
     }
 
     fn prepaint(
@@ -116,16 +205,19 @@ impl Element for Sought {
         id: Option<&GlobalElementId>,
         inspector: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        layout: &mut (),
+        selecting: &mut Option<Selecting>,
         window: &mut Window,
         cx: &mut App,
-    ) {
-        self.text.prepaint(id, inspector, bounds, layout, window, cx);
+    ) -> Option<Hitbox> {
+        self.text.prepaint(id, inspector, bounds, &mut (), window, cx);
         if let Some((first, line)) = &self.first {
             let layout = self.text.layout();
             let at = layout.position_for_index(*first);
             line.set(at.map(|at| Bounds::new(at, size(Pixels::ZERO, layout.line_height()))));
         }
+        selecting
+            .is_some()
+            .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal))
     }
 
     fn paint(
@@ -133,13 +225,24 @@ impl Element for Sought {
         id: Option<&GlobalElementId>,
         inspector: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        layout: &mut (),
-        prepaint: &mut (),
+        selecting: &mut Option<Selecting>,
+        area: &mut Option<Hitbox>,
         window: &mut Window,
         cx: &mut App,
     ) {
         crate::paths::hear(self.text.layout(), bounds, window);
-        self.text.paint(id, inspector, bounds, layout, prepaint, window, cx);
+        if let (Some(selecting), Some(area), Some((_, said))) = (selecting, area.take(), &self.selected) {
+            let layout = self.text.layout();
+            let run = TextSelectionRun::new(said.clone(), layout.clone(), bounds);
+            let ranges = selected(&selecting.handle, run, area, window, cx);
+            let mut copied: String = ranges.iter().map(|range| &said[range.clone()]).collect();
+            if ranges.last().is_some_and(|range| range.end == said.len()) {
+                copied.push_str(&"\n".repeat(self.blanks));
+            }
+            selecting.copied.replace(copied);
+            paint_selected(&ranges, layout, window, cx);
+        }
+        self.text.paint(id, inspector, bounds, &mut (), &mut (), window, cx);
     }
 }
 

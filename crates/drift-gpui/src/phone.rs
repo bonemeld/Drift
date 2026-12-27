@@ -19,7 +19,7 @@ use crate::modal::Modal;
 use crate::picker::Picker;
 
 /// Under this the window shows one thing at a time.
-const NARROW: f32 = 640.;
+pub const NARROW: f32 = 640.;
 /// The least a keyboard takes of the window's height.
 const KEYBOARD: Pixels = gpui_kit::px(120.);
 /// How much of the window a sheet leaves uncovered.

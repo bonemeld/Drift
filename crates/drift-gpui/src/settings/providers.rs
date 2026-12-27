@@ -232,7 +232,7 @@ pub fn render(shell: &Shell, providers: &Providers, cx: &mut Context<Shell>) -> 
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .when(!any_connected, |list| {
             list.child(
                 div()

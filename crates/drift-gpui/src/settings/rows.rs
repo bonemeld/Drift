@@ -12,11 +12,13 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, motion, px, slim, text_px, touch};
+use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
 use crate::i18n::t;
 
 /// How far what a group holds stays from its card's sides.
-pub const EDGE: f32 = 14.;
+pub const EDGE: f32 = 18.;
+/// Between one titled block and the next.
+pub const APART: f32 = 28.;
 /// The one width every dropdown takes, so a column of them lines up.
 pub const PICKER_WIDTH: f32 = 208.;
 /// How tall every control on a row is.
@@ -40,9 +42,13 @@ pub fn boxed<E: gpui_kit::Styled>(control: E) -> E {
     field(control).h(px(CONTROL)).rounded(corner_px(7.))
 }
 
-/// A plain button with an edge that shows on the panel.
+/// A plain button with an edge that shows on the panel, as tall as every other control of a row.
 pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Stateful<Div> {
-    control::button(id.into(), label, control::Tone::Plain).border_color(color::edge_strong())
+    control::button(id.into(), label, control::Tone::Plain)
+        .h(reach(CONTROL, 38.))
+        .py_0()
+        .rounded(corner_px(7.))
+        .border_color(color::edge_strong())
 }
 
 /// A word beside a title, `tinted` to stand out.
@@ -69,9 +75,9 @@ pub fn badge(text: impl Into<SharedString>, ink: Hsla, tinted: bool) -> AnyEleme
 pub fn heading(title: impl Into<SharedString>) -> Div {
     div()
         .px(px(2.))
-        .text_size(text_px(13.))
+        .text_size(text_px(14.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color::ink_muted())
+        .text_color(color::ink())
         .child(title.into())
 }
 
@@ -104,8 +110,8 @@ pub fn group_with(
                 .flex()
                 .items_center()
                 .justify_between()
-                .min_h(px(28.))
-                .mb(px(6.))
+                .min_h(px(30.))
+                .mb(px(8.))
                 .child(heading)
                 .children(action),
         )
@@ -144,11 +150,11 @@ pub fn row_with(
         .id(id.into())
         .flex()
         .items_center()
-        .gap(px(16.))
-        .when(slim(), |row| row.flex_wrap().gap_y(px(8.)))
-        .min_h(px(54.))
+        .gap(px(24.))
+        .when(slim(), |row| row.flex_wrap().gap_x(px(16.)).gap_y(px(8.)))
+        .min_h(px(60.))
         .px(px(EDGE))
-        .py(px(10.))
+        .py(px(13.))
         .border_b_1()
         .border_color(color::edge().opacity(0.7))
         .children(picture)
@@ -168,10 +174,10 @@ pub fn row_with(
                 .when(!description.is_empty(), |copy| {
                     copy.child(
                         div()
-                            .mt(px(2.))
-                            .max_w(px(560.))
+                            .mt(px(3.))
+                            .max_w(px(680.))
                             .text_size(text_px(12.))
-                            .line_height(text_px(17.))
+                            .line_height(text_px(18.))
                             .text_color(color::ink_faint())
                             .child(description),
                     )

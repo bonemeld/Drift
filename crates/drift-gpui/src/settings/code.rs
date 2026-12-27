@@ -85,7 +85,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(rows::group(t("drift.code.syntax"), [sample, palette, face]))
         .child(rows::group(t("drift.code.layout"), layout(&code, cx)))
         .child(rows::group(t("drift.code.diffs"), diffs(&code, cx)))

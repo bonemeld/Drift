@@ -64,7 +64,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     div()
         .flex()
         .flex_col()
-        .gap(px(24.))
+        .gap(px(rows::APART))
         .child(top)
         .child(rows::group(
             t("drift.about.group.build"),

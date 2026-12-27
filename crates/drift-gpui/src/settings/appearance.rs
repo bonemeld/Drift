@@ -52,7 +52,7 @@ pub fn render(shell: &Shell, colors: &Colors, window: &mut Window, cx: &mut Cont
     div()
         .flex()
         .flex_col()
-        .gap(px(20.))
+        .gap(px(rows::APART))
         .child(rows::group(
             t("settings.general.row.theme.title"),
             [gallery(shell, cx)].into_iter().chain(own),
