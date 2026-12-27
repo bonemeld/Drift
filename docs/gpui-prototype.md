@@ -259,9 +259,11 @@ composer, and nothing else.
   hit, and a long press where a mouse right-clicks. The back button closes what is open before it leaves a
   conversation. Fingers are followed by `web/touch.rs`, not by GPUI, which settles their way by the first
   few points and throws a list at the quickest they went. GPUI hears of a finger once its way is clear, a slant
-  scrolls unless it leans the way the sidebar opens, and every pan ends for it as a cancelled one, so it never
+  scrolls unless it leans the way the sidebar opens, a scroll that ends up further sideways than it ever was up or
+  down goes over to the sidebar, and every pan ends for it as a cancelled one, so it never
   throws. What a finger throws is measured by Chromium's fit of its last 100 ms and coasts on Android's curve
-  (`finger.rs`), so one that slowed down before it lifted stays where it is. The chat's scrollbar ends above a
+  (`finger.rs`), so one that slowed down before it lifted stays where it is. The browser's guess at where a finger goes next is taken
+  away from GPUI, which would scroll to it: Android's WebView makes it in the screen's pixels, not the page's. The chat's scrollbar ends above a
   composer that fills the width.
 - Lists the computers a phone can drive at `/app/computers` (`computers.rs`, calls in `web/computers.rs`): opens or
   forgets a linked one, finds those nearby, and asks one by its address with the code both screens show. The page is
