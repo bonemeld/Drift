@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::review::{ReviewPanel, Source, same_path};
 
@@ -335,7 +335,7 @@ impl Shell {
                         .min_w_0()
                         .truncate()
                         .text_color(color::ink())
-                        .child(finding.short_summary.clone().unwrap_or_else(|| finding.summary.clone())),
+                        .cut(finding.short_summary.clone().unwrap_or_else(|| finding.summary.clone())),
                 )
                 .children(outside)
         });

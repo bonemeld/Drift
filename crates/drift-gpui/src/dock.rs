@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 use crate::wheel;
@@ -206,14 +206,14 @@ fn header(id: &'static str, open: bool) -> Stateful<Div> {
         .child(chevron(open))
 }
 
-fn preview(text: Option<String>) -> Option<Div> {
+fn preview(text: Option<String>) -> Option<Stateful<Div>> {
     text.map(|text| {
         div()
             .flex_1()
             .min_w_0()
             .truncate()
             .text_color(color::ink_faint())
-            .child(text)
+            .cut(text)
     })
 }
 
@@ -552,7 +552,7 @@ impl Shell {
                     .truncate()
                     .font_family(type_::code_font())
                     .text_color(color::accent().opacity(0.8))
-                    .child(format!(" · {activity}"))
+                    .cut(format!(" · {activity}"))
             }));
         let live = active(task.state);
         let front = (live && self.running.contains(&task.parent_session_id)).then(|| {
@@ -634,7 +634,7 @@ impl Shell {
                 .truncate()
                 .font_family(type_::code_font())
                 .text_color(color::accent().opacity(0.8))
-                .child(format!(" · {line}"))
+                .cut(format!(" · {line}"))
         });
         let toggled = id.clone();
         let title = control::hinted(

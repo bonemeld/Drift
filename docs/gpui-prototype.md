@@ -318,6 +318,17 @@ composer, and nothing else.
 - Workspaces are dragged into order in the sidebar (`reorder.rs`): the group follows the pointer and the others make
   room. Font pickers list the installed fonts, each in its own face and without symbol fonts (`desk/fonts.rs`), and
   the window buttons are drawn as Windows' own, with restore while maximised (`caption.rs`).
+- Draws prompts as Markdown by 2.6's rules (`prose.rs`): what a person typed keeps its backslashes, `#`, `>`, `*`, `_`
+  and tags as typed, while code, lists, tables and links are drawn; a prompt an agent wrote is full Markdown; one of
+  2,000 characters or over 40 lines is shown exactly. In replies too a single line break is kept, a tag nothing closes
+  is text, and a lone large number is no list.
+- Stop ends only the turn; once it has ended, a second Stop names the workers and commands still running and stops
+  them. A prompt that could not be sent goes back in the box with its files and comments, and sending it again uses
+  the same submission id, so the engine takes it once (`drafts.rs`). A new chat can start in its own worktree, and the
+  header names its branch.
+- In the message box Esc closes a side answer, then stops the turn, and Tab changes the agent; with nothing focused,
+  typing and Page Up or Down go to the chat; Shift+F10 opens the menu of the sidebar row. Double-clicking a path
+  copies it whole, and a name that is cut off says itself whole when pointed at.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

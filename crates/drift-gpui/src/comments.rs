@@ -225,11 +225,11 @@ impl Shell {
     }
 
     /// The comments as one text file for the prompt being sent, which takes them.
-    pub fn comment_parts(&mut self) -> Option<Part> {
-        if self.comments.is_empty() {
+    pub fn comment_part(comments: &[Comment]) -> Option<Part> {
+        if comments.is_empty() {
             return None;
         }
-        let text = comments_text(&std::mem::take(&mut self.comments));
+        let text = comments_text(comments);
         let url = format!(
             "data:text/plain;base64,{}",
             base64::engine::general_purpose::STANDARD.encode(text)

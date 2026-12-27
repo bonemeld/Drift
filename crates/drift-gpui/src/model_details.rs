@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use drift_types::api::EngineSettings;
+use drift_types::api::providers::ProviderStatus;
 use drift_types::catalog::{Cost, Model};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -105,6 +106,38 @@ impl Shell {
         })
         .detach();
     }
+}
+
+/// The models that compact, newest first.
+fn newest<'a>(of: &[&'a ProviderStatus]) -> Vec<&'a Model> {
+    let mut models: Vec<&Model> = of.iter().flat_map(|provider| provider.models.values()).collect();
+    models.retain(|model| model.mode.is_none() && model.compaction_point() > 0);
+    models.sort_by(|left, right| right.release_date.cmp(&left.release_date));
+    models
+}
+
+/// "Opus 5.6 at 400k": where the newest model of two connected providers compacts, or of one, with a second that
+/// compacts elsewhere.
+pub fn compaction_examples(providers: &[ProviderStatus]) -> Option<String> {
+    let connected: Vec<&ProviderStatus> = providers.iter().filter(|provider| provider.connected).collect();
+    let mut picked: Vec<&Model> = connected
+        .iter()
+        .filter_map(|provider| newest(&[*provider]).first().copied())
+        .take(2)
+        .collect();
+    if let [only] = picked[..] {
+        let elsewhere = |model: &&Model| model.compaction_point() != only.compaction_point();
+        picked.extend(newest(&connected).into_iter().find(elsewhere));
+    }
+    let said = picked.iter().map(|model| {
+        let tokens = format_tokens(model.compaction_point());
+        t_with(
+            "drift.settings.compactAt.example",
+            &[("model", &model.name), ("tokens", &tokens)],
+        )
+    });
+    let examples = said.collect::<Vec<_>>().join(", ");
+    (!examples.is_empty()).then(|| t_with("drift.settings.compactAt.examples", &[("examples", &examples)]))
 }
 
 /// `400k`, `1M`, `1.05M`.

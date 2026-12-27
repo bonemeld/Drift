@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, Transcript, TranscriptEvent};
-use crate::design::{color, corner_px, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, px, text_px, type_};
 use crate::i18n::t;
 use crate::lightbox::{Shown, Source};
 
@@ -81,7 +81,19 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .text_color(color::accent())
         .child(kind(file.mime).to_uppercase());
-    div()
+    let event = match (file.path, file.url.starts_with("data:")) {
+        (Some(path), _) => Some(TranscriptEvent::OpenFile {
+            path: path.to_string(),
+            line: None,
+        }),
+        (None, true) => Some(TranscriptEvent::SaveFile {
+            name: file.name.to_string(),
+            url: file.url.to_string(),
+        }),
+        (None, false) => None,
+    };
+    let chip = div()
+        .id(SharedString::from(format!("sent-{}", file.id)))
         .flex()
         .items_center()
         .gap(px(8.))
@@ -96,6 +108,20 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
         .text_size(text_px(12.))
         .text_color(color::ink_muted())
         .child(label)
-        .child(div().truncate().child(file.path.unwrap_or(file.name).to_string()))
-        .into_any_element()
+        .child(div().truncate().cut(file.path.unwrap_or(file.name).to_string()));
+    let Some(event) = event else {
+        return chip.into_any_element();
+    };
+    let entity = scene.entity.clone();
+    let chip = chip
+        .cursor_pointer()
+        .hover(|chip| chip.border_color(color::edge_strong()).text_color(color::ink()))
+        .on_click(move |_, _, cx| {
+            let event = event.clone();
+            entity.update(cx, |_, cx| cx.emit(event));
+        });
+    match file.path {
+        Some(_) => chip.into_any_element(),
+        None => control::hinted(chip, t("drift.attachment.download")).into_any_element(),
+    }
 }

@@ -12,7 +12,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::choice;
-use crate::design::{color, corner_px, icon_px, motion, px, slim, text_px};
+use crate::design::{Cut as _, color, corner_px, icon_px, motion, px, slim, text_px};
 use crate::i18n::t;
 use crate::modal::Modal;
 use crate::transcript::Transcript;
@@ -169,7 +169,7 @@ fn usage_section(shell: &Shell, session: &str, provider: &str, cx: &App) -> Opti
                         .flex_shrink_0()
                         .text_color(color::ink_faint()),
                 )
-                .child(div().truncate().child(named.unwrap_or(provider_name))),
+                .child(div().truncate().cut(named.unwrap_or(provider_name))),
         );
     let body = crate::usage::account_limits("meter-usage", &entry, account);
     Some(

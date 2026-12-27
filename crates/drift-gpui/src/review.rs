@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, reach, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, reach, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::picker::Item;
 
@@ -632,8 +632,8 @@ fn file_header(
             .flex_shrink(1000.)
             .truncate()
             .text_color(color::ink_faint())
-            .child(folder.to_string());
-        let name = div().min_w_0().truncate().child(name.to_string());
+            .cut(folder.to_string());
+        let name = div().min_w_0().truncate().cut(name.to_string());
         div()
             .flex()
             .items_center()

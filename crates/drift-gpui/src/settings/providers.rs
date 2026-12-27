@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::connect::{self, Connect};
 use super::{local, options, rows};
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, motion, px, text_px};
+use crate::design::{Cut as _, color, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::t;
 use crate::modal::Modal;
 
@@ -329,7 +329,7 @@ fn row(shell: &Shell, providers: &Providers, entry: &Entry, cx: &mut Context<She
                 .truncate()
                 .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
-                .child(entry.name.to_string()),
+                .cut(entry.name.to_string()),
         )
         .when(entry.connected(), |head| {
             head.child(div().size(px(6.)).flex_shrink_0().rounded_full().bg(color::ok()))

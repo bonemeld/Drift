@@ -4,7 +4,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::{Bounds, Context, FocusHandle, KeyDownEvent, Pixels, ScrollHandle, Subscription, Window};
+use gpui_kit::{
+    Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, PlatformInput, ScrollHandle,
+    Subscription, Window,
+};
 
 use crate::app::Shell;
 
@@ -21,6 +24,8 @@ pub struct SidebarKeys {
     pub list: ScrollHandle,
     /// The list is to scroll to the row the keyboard is on as it is next drawn.
     pub reveal: Rc<Cell<bool>>,
+    /// Where that row was drawn last.
+    pub ring: Rc<Cell<Bounds<Pixels>>>,
     _blur: Subscription,
 }
 
@@ -36,6 +41,7 @@ impl SidebarKeys {
             at: None,
             list: ScrollHandle::new(),
             reveal: Rc::default(),
+            ring: Rc::default(),
             _blur: blur,
         }
     }
@@ -145,8 +151,25 @@ impl Shell {
             .collect()
     }
 
+    /// The menu of the row the keyboard is on, opened as a right click on it does.
+    fn open_row_menu(&self, window: &Window, cx: &mut Context<Self>) {
+        let press = MouseDownEvent {
+            button: MouseButton::Right,
+            position: self.sidebar_keys.ring.get().center(),
+            click_count: 1,
+            ..Default::default()
+        };
+        window.defer(cx, move |window, cx| {
+            window.dispatch_event(PlatformInput::MouseDown(press), cx);
+        });
+    }
+
     pub fn sidebar_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
+        if keys.key == "f10" && keys.modifiers.shift && self.sidebar_keys.at.is_some() {
+            cx.stop_propagation();
+            return self.open_row_menu(window, cx);
+        }
         if keys.modifiers.modified() {
             return;
         }

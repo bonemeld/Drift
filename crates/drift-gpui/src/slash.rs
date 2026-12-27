@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, motion, px, slim, text_px, type_};
+use crate::design::{Cut as _, color, corner_px, motion, px, slim, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::transcript::Undo;
 
@@ -644,11 +644,11 @@ fn name(text: String) -> Div {
         .child(text)
 }
 
-fn about(text: String) -> Div {
+fn about(text: String) -> Stateful<Div> {
     div()
         .min_w_0()
         .truncate()
         .text_size(text_px(12.))
         .text_color(color::ink_faint())
-        .child(text)
+        .cut(text)
 }

@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::choice::{self, Offered};
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
 
@@ -256,7 +256,7 @@ fn section(shell: &Shell, all: &[&Offered], listed: Vec<&Offered>, open: bool, c
                 .truncate()
                 .text_size(text_px(14.))
                 .font_weight(FontWeight::MEDIUM)
-                .child(name),
+                .cut(name),
         )
         .child(
             div()
@@ -316,18 +316,13 @@ fn model_row(shell: &Shell, offered: &Offered, cx: &mut Context<Shell>) -> AnyEl
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(text_px(14.))
-                        .child(offered.item.label.clone()),
-                )
+                .child(div().truncate().text_size(text_px(14.)).cut(offered.item.label.clone()))
                 .children(offered.item.detail.clone().map(|detail| {
                     div()
                         .truncate()
                         .text_size(text_px(11.))
                         .text_color(color::ink_faint())
-                        .child(detail)
+                        .cut(detail)
                 })),
         )
         .child(details_button(&offered.item.id, cx))

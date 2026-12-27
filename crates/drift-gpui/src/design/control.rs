@@ -1,10 +1,12 @@
 //! Controls: the few buttons every card and dialog is built from.
 
+use std::rc::Rc;
+
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    Div, ElementId, FontWeight, HitboxBehavior, InteractiveElement as _, LongPressEvent, MouseButton, MouseDownEvent,
-    ParentElement as _, PlatformInput, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
-    TouchPhase, canvas, div, transparent_black,
+    App, Div, ElementId, FontWeight, HitboxBehavior, InteractiveElement as _, LongPressEvent, MouseButton,
+    MouseDownEvent, ParentElement as _, Pixels, PlatformInput, Point, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, canvas, div, transparent_black,
 };
 
 use super::{color, corner_px, motion, px, reach, text_px, touch};
@@ -112,9 +114,24 @@ pub fn held(row: Stateful<Div>) -> Stateful<Div> {
     if !touch() {
         return row;
     }
+    pressed_long(row, |position, window, cx| {
+        let press = MouseDownEvent {
+            button: MouseButton::Right,
+            position,
+            click_count: 1,
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseDown(press), cx);
+    })
+}
+
+/// Runs `act` with where a finger is once it has been held on `row`.
+pub fn pressed_long(row: Stateful<Div>, act: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) -> Stateful<Div> {
+    let act = Rc::new(act);
     let listen = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        |_, hitbox, window, _| {
+        move |_, hitbox, window, _| {
+            let act = act.clone();
             window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
                 let begins = phase.bubble() && matches!(event.phase, TouchPhase::Started);
                 if !begins || !hitbox.is_hovered(window) {
@@ -122,16 +139,8 @@ pub fn held(row: Stateful<Div>) -> Stateful<Div> {
                 }
                 window.prevent_default();
                 cx.stop_propagation();
-                let position = event.start_position;
-                window.defer(cx, move |window, cx| {
-                    let press = MouseDownEvent {
-                        button: MouseButton::Right,
-                        position,
-                        click_count: 1,
-                        ..Default::default()
-                    };
-                    window.dispatch_event(PlatformInput::MouseDown(press), cx);
-                });
+                let (act, position) = (act.clone(), event.start_position);
+                window.defer(cx, move |window, cx| act(position, window, cx));
             });
         },
     );

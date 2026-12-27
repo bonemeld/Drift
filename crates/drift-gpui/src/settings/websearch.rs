@@ -16,6 +16,7 @@ use super::rows::{self, Dropdown};
 use super::{Settings, tools};
 use crate::app::Shell;
 use crate::clock;
+use crate::design::Cut as _;
 use crate::design::color;
 use crate::design::control;
 use crate::i18n::{t, t_with};
@@ -292,7 +293,7 @@ fn result(check: &KeyCheck) -> AnyElement {
         .min_w_0()
         .truncate()
         .text_color(result_tone(check))
-        .child(key_result(check))
+        .cut(key_result(check))
         .into_any_element()
 }
 

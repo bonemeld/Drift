@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, Div, ElementId, Hsla, IntoElement, ParentElement as _, Rgba,
-    SpringAnimation, SpringConfig, SpringPlayback, Styled, Transformation, div, percentage, pulsating_between, svg,
+    SpringAnimation, SpringConfig, SpringPlayback, Styled, Transformation, div, ease_in_out, percentage,
+    pulsating_between, relative, svg,
 };
 
 use super::{icon_px, px};
@@ -22,6 +23,8 @@ const RISE: f32 = 8.;
 const SWITCH: SpringConfig = SpringConfig::new(900., 60., 1.);
 /// The longest a switch takes to come to rest.
 pub const SWITCHED: Duration = Duration::from_millis(400);
+/// One crossing of the bar that says something is loading.
+const SLIDE: Duration = Duration::from_millis(1100);
 /// One turn of a subagent's orbit.
 pub const ORBIT: Duration = Duration::from_millis(1600);
 
@@ -114,6 +117,29 @@ where
     })
 }
 
+/// `element` there only once it has been wanted for `wait`, so that a short wait shows nothing.
+pub fn after<E>(element: E, id: impl Into<ElementId>, wait: Duration) -> impl IntoElement
+where
+    E: IntoElement + Styled + 'static,
+{
+    let whole = wait + POP;
+    let hidden = wait.as_secs_f32() / whole.as_secs_f32();
+    element.with_animation(id, Animation::new(whole), move |element, at| {
+        element.opacity(((at - hidden) / (1. - hidden)).clamp(0., 1.))
+    })
+}
+
+/// A bar `share` as wide as its track sliding across it over and over; it breathes in place when animations are off.
+pub fn sliding(bar: Div, id: impl Into<ElementId>, share: f32) -> AnyElement {
+    let bar = bar.absolute().top_0().h_full().w(relative(share));
+    if !enabled() {
+        return bar.left_0().into_any_element();
+    }
+    let slide = Animation::new(SLIDE).repeat().with_easing(ease_in_out);
+    bar.with_animation(id, slide, move |bar, at| bar.left(relative(at * (1. + share) - share)))
+        .into_any_element()
+}
+
 /// `element` fading in while it rises the last few pixels to its place; it moves nothing around it.
 pub fn rise_in<E>(element: E, id: impl Into<ElementId>, duration: Duration) -> impl IntoElement
 where
@@ -194,7 +220,7 @@ where
     let animation = match enabled() {
         true => Animation::new(BREATH)
             .repeat()
-            .with_easing(pulsating_between(0.45, 1.0)),
+            .with_easing(pulsating_between(0.35, 1.0)),
         false => Animation::new(BREATH).with_easing(|_| 1.0),
     };
     element.with_animation(id, animation, |element, delta| element.opacity(delta))

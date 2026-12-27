@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, Transcript, TranscriptEvent};
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::tools::Call;
 
@@ -231,7 +231,7 @@ fn finding_row(
                 .min_w_0()
                 .truncate()
                 .when(fixed, |said| said.text_color(color::ink_faint()).line_through())
-                .child(said),
+                .cut(said),
         )
         .children(finding.line.map(|line| {
             div()
@@ -275,7 +275,7 @@ fn file_heading(file: &str) -> AnyElement {
                 .flex_shrink_0()
                 .text_color(color::ink_faint()),
         )
-        .child(div().min_w_0().truncate().child(file.to_string()))
+        .child(div().min_w_0().truncate().cut(file.to_string()))
         .into_any_element()
 }
 
@@ -396,7 +396,7 @@ pub fn card(scene: &Scene, row: &PartRow, call: &Call) -> AnyElement {
                         .min_w_0()
                         .truncate()
                         .text_color(color::ink_muted())
-                        .child(heading(call, found.len())),
+                        .cut(heading(call, found.len())),
                 )
                 .children(tally(&outcomes).map(|said| {
                     div()

@@ -19,8 +19,9 @@ use crate::mention::MentionState;
 use crate::picker::{Picker, PickerEvent};
 use crate::prefs::Prefs;
 use crate::slash::SlashState;
-use crate::transcript::{Transcript, TranscriptEvent, Undo};
+use crate::transcript::{Spawned, Transcript, TranscriptEvent, Undo};
 use drift_types::api::providers::ProviderStatus;
+use drift_types::config::WorkspaceConfig;
 use drift_types::config::agent::Agent;
 use drift_types::config::command::Command as WorkspaceCommand;
 use drift_types::event::{Event, SessionStatus};
@@ -112,6 +113,7 @@ pub struct Shell {
     /// The commands each workspace defines, read with its agents.
     pub commands: HashMap<String, Vec<WorkspaceCommand>>,
     pub drafts: crate::drafts::Drafts,
+    pub sending: crate::send::Sending,
     pub voice: crate::voice::Voice,
     pub slash: SlashState,
     pub mention: MentionState,
@@ -207,6 +209,14 @@ pub struct Shell {
 pub struct Notice {
     pub text: String,
     pub error: bool,
+}
+
+/// How a prompt goes out: now, which steers a running turn; behind it; or as the first of a new worktree.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Now,
+    Queued,
+    InWorktree,
 }
 
 /// Puts on the user's look, or `theme` where one is named, saying which it is.
@@ -336,6 +346,7 @@ impl Shell {
                 TranscriptEvent::OpenLog(path) => this.open_outside(path, cx),
                 TranscriptEvent::FollowLink(url) => this.follow_link(url, None, window, cx),
                 TranscriptEvent::OpenFile { path, line } => this.open_file(path, *line, cx),
+                TranscriptEvent::SaveFile { name, url } => this.save_sent(name, url, cx),
                 TranscriptEvent::RunCommand { name, arguments } => {
                     this.run_workspace_command(name.clone(), arguments.clone(), window, cx)
                 }
@@ -348,6 +359,11 @@ impl Shell {
         );
         let mut subscriptions = vec![submitted, asked, editing, renaming, naming, searching, finding];
         subscriptions.extend(typing);
+        subscriptions.push(Self::hear_unfocused(window, cx));
+        subscriptions.push(cx.observe_global::<crate::paths::Copied>(|shell, cx| {
+            let path = cx.global::<crate::paths::Copied>().0.clone();
+            shell.inform_briefly(t_with("drift.path.copied", &[("path", &path)]), cx);
+        }));
         let mut picker = |name, label, picked: fn(&mut Self, &str, &mut Context<Self>), cx: &mut Context<Self>| {
             let manage = (name == "pick-model").then_some("dialog.model.manage");
             let picker = cx.new(|cx| {
@@ -421,6 +437,7 @@ impl Shell {
             usage: Default::default(),
             retry_switch: false,
             ultra_next: false,
+            sending: Default::default(),
             draft_account: None,
             docks: Default::default(),
             selected_workspace: None,
@@ -461,7 +478,7 @@ impl Shell {
         window.on_next_frame(|_, _| crate::startup::mark("first frame"));
         if let Some(id) = args.session.clone() {
             if let Some(text) = args.prompt.clone() {
-                shell.submit(id.clone(), text, false, cx);
+                shell.submit(id.clone(), (text, Way::Now), window, cx);
             }
             shell.open(Some(id), window, cx);
             if let Some(at) = args.at {
@@ -674,6 +691,23 @@ impl Shell {
         cx.notify();
     }
 
+    /// Says something that needs no answer, and takes it back after a moment.
+    pub fn inform_briefly(&mut self, text: String, cx: &mut Context<Self>) {
+        const SHOWN: Duration = Duration::from_millis(2500);
+        self.inform(text.clone(), cx);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHOWN).await;
+            this.update(cx, |this, cx| {
+                if this.notice.as_ref().is_some_and(|notice| notice.text == text) {
+                    this.notice = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn inform(&mut self, text: String, cx: &mut Context<Self>) {
         self.notice = Some(Notice { text, error: false });
         cx.notify();
@@ -779,7 +813,16 @@ impl Shell {
             .and_then(|session| session.revert.as_ref())
             .map(|revert| revert.message_id.clone());
         let sibling = session.is_some_and(|session| session.visibility == Visibility::Sibling);
-        let spawned = sibling && session.is_some_and(|session| session.parent_id.is_some());
+        let spawned = session.filter(|_| sibling).and_then(|session| {
+            let parent = session.parent_id.as_deref()?;
+            Some(Spawned {
+                created_at: session.created_at,
+                copied: session.branch_cutoff.is_some(),
+                source: self
+                    .session(parent)
+                    .map_or_else(String::new, |parent| parent.title.clone()),
+            })
+        });
         self.transcript.update(cx, |transcript, cx| {
             transcript.set_revert(marker, cx);
             transcript.set_spawned(spawned, cx);
@@ -911,6 +954,7 @@ impl Shell {
             let config = client.workspace_config(&workspace).await;
             this.update(cx, |this, cx| match config {
                 Ok(config) => {
+                    this.warn_config(&config, cx);
                     this.agents.insert(workspace.clone(), config.agents);
                     this.commands.insert(workspace, config.commands);
                     this.refresh_pickers(cx);
@@ -920,6 +964,30 @@ impl Shell {
             .ok();
         })
         .detach();
+    }
+
+    /// Says what is wrong with a workspace's files before a turn there is refused for it.
+    fn warn_config(&mut self, config: &WorkspaceConfig, cx: &mut Context<Self>) {
+        let unreadable = config
+            .problems
+            .iter()
+            .map(|problem| format!("{}: {problem}", t("drift.config.unreadable")));
+        let broken = config.agents.iter().filter_map(|agent| {
+            let problem = agent.problem.as_ref()?;
+            let title = t_with("drift.config.agentBroken", &[("agent", &agent.name)]);
+            Some(format!("{title}: {problem}"))
+        });
+        let ignored = config
+            .warnings
+            .iter()
+            .map(|warning| format!("{}: {warning}", t("drift.config.ignored")));
+        let said: Vec<String> = unreadable.chain(broken).chain(ignored).collect();
+        if !said.is_empty() {
+            let error = !config.problems.is_empty();
+            let text = said.join("\n");
+            self.notice = Some(Notice { text, error });
+            cx.notify();
+        }
     }
 
     /// No provider is connected, so there is no model to send with.
@@ -957,6 +1025,15 @@ impl Shell {
             .and_then(|workspace| self.agents.get(workspace))
             .map_or_else(Vec::new, |agents| choice::agent_items(agents));
         let agent = crate::tools::agent_label(&now.agent);
+        let hints = [
+            (&self.agent_picker, "command.category.agent", "agentPicker"),
+            (&self.model_picker, "command.category.model", "modelPicker"),
+            (&self.level_picker, "drift.composer.thinkingLevel", "thinkingPicker"),
+        ];
+        for (picker, words, action) in hints {
+            let said = self.hint(words, action);
+            picker.update(cx, |picker, cx| picker.say(said, cx));
+        }
         self.agent_picker
             .update(cx, |picker, cx| picker.set(agents, Some(now.agent.clone()), agent, cx));
 
@@ -995,6 +1072,19 @@ impl Shell {
         });
         self.refresh_pickers(cx);
         cx.notify();
+    }
+
+    /// Takes the agent `by` places on from the one the composer shows.
+    pub fn cycle_agent(&mut self, by: isize, cx: &mut Context<Self>) {
+        let offered = self.selected_workspace.as_ref().and_then(|id| self.agents.get(id));
+        let offered = offered.map_or_else(Vec::new, |agents| choice::agent_items(agents));
+        if offered.len() < 2 {
+            return;
+        }
+        let now = self.choice(self.open_session(cx).as_deref()).agent;
+        let at = offered.iter().position(|agent| agent.id == now);
+        let next = at.map_or(0, |at| (at as isize + by).rem_euclid(offered.len() as isize) as usize);
+        self.pick_agent(&offered[next].id, cx);
     }
 
     fn pick_agent(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -1333,6 +1423,9 @@ impl Shell {
         if nothing || (open.is_none() && workspace.is_none()) {
             return;
         }
+        if let Some(why) = self.too_large(&text) {
+            return self.fail_with(why, cx);
+        }
         self.stop_dictation(window, cx);
         self.stop_reading(cx);
         self.remember_sent(&text);
@@ -1340,13 +1433,15 @@ impl Shell {
             .update(cx, |composer, cx| composer.set_value("", window, cx));
         self.notice = None;
         if let Some(id) = open {
-            return self.submit(id, text, queue, cx);
+            let way = if queue { Way::Queued } else { Way::Now };
+            return self.submit(id, (text, way), window, cx);
         }
 
         let client = self.client.clone();
         let draft = self.drafts.at().to_string();
         let first = self.choice(None);
         let ultra = self.ultra_next;
+        let in_worktree = self.sending.in_worktree;
         let account = self.take_draft_account(first.model.as_ref().map(|model| model.provider.as_str()));
         cx.spawn_in(window, async move |this, cx| {
             let created = match workspace {
@@ -1375,15 +1470,16 @@ impl Shell {
                     };
                     this.picks.insert(session.id.clone(), seeded);
                     this.ultra_next = false;
+                    this.sending.in_worktree = false;
                     this.put_session(&session);
                     this.drafts.adopt(&draft, &session.id);
                     this.voice.moved(&draft, &session.id);
                     this.open(Some(session.id.clone()), window, cx);
-                    this.submit(session.id, text, false, cx);
+                    let way = if in_worktree { Way::InWorktree } else { Way::Now };
+                    this.submit(session.id, (text, way), window, cx);
                 }
                 Err(error) => {
-                    // What was typed meanwhile stays; else the prompt goes back where it was written.
-                    let back = |now: &str| if now.is_empty() { text } else { now.to_string() };
+                    let back = |now: &str| crate::drafts::rejoined(&text, now);
                     this.edit_draft(&draft, back, window, cx);
                     this.fail(&error, cx);
                 }
@@ -1393,36 +1489,34 @@ impl Shell {
         .detach();
     }
 
-    /// Starts a turn with `text`, or steers the running one; a refusal is said, never swallowed.
-    fn submit(&mut self, session_id: String, text: String, queue: bool, cx: &mut Context<Self>) {
+    /// Starts a turn with `text`, or steers the running one; a refusal is said, and the prompt goes back in the box.
+    fn submit(&mut self, session_id: String, (text, way): (String, Way), window: &mut Window, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let now = self.choice(Some(&session_id));
-        let mentions = self.mention_parts(&text);
-        self.mention.chosen.clear();
-        let parts = (!text.is_empty())
-            .then_some(Part::Text { text })
-            .into_iter()
-            .chain(mentions)
-            .chain(self.attachment_parts())
-            .chain(self.comment_parts())
-            .collect();
+        let draft = self.take_draft(text);
         let prompt = Prompt {
-            parts,
+            parts: self.draft_parts(&draft),
             variant: now.sendable_level(&self.providers),
             model: now.model,
             // Before the catalog is read nothing is known to choose from, and the conversation keeps its own.
             agent: (!self.providers.is_empty()).then_some(now.agent),
+            worktree: way == Way::InWorktree,
             ..Default::default()
         };
+        let prompt = self.drafts.name(&session_id, prompt);
         self.failed.remove(&session_id);
-        cx.spawn(async move |this, cx| {
-            let sent = match queue {
-                true => client.queue(&session_id, &prompt).await.map(drop),
-                false => client.submit(&session_id, &prompt).await.map(drop),
+        cx.spawn_in(window, async move |this, cx| {
+            let sent = match way {
+                Way::Queued => client.queue(&session_id, &prompt).await.map(drop),
+                Way::Now | Way::InWorktree => client.submit(&session_id, &prompt).await.map(drop),
             };
             if let Err(error) = sent {
-                this.update(cx, |this, cx| {
+                this.update_in(cx, |this, window, cx| {
                     this.alert_unsent(&session_id, error.to_string(), cx);
+                    if !matches!(error, Error::Refused { .. }) {
+                        this.drafts.went_unanswered(&session_id, prompt);
+                    }
+                    this.give_back(&session_id, draft, window, cx);
                     this.failed.insert(session_id);
                     this.fail(&error, cx);
                 })
@@ -1451,6 +1545,29 @@ impl Shell {
             if let Err(error) = client.submit(&session_id, &prompt).await {
                 this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }
+        })
+        .detach();
+    }
+
+    /// Saves a file sent with a prompt where the user says.
+    fn save_sent(&mut self, name: &str, url: &str, cx: &mut Context<Self>) {
+        use base64::Engine as _;
+        let coder = base64::engine::general_purpose::STANDARD;
+        let encoded = url.split_once(";base64,").map(|(_, data)| coder.decode(data));
+        let Some(Ok(bytes)) = encoded else {
+            return self.fail_with(t("drift.preview.unavailable").into(), cx);
+        };
+        let place = crate::host::files::place(name, cx);
+        cx.spawn(async move |this, cx| {
+            let Some(place) = place.await else {
+                return;
+            };
+            let written = place.write(&bytes);
+            this.update(cx, |this, cx| match written {
+                Ok(path) => this.inform_briefly(t_with("drift.backup.saved", &[("path", &path)]), cx),
+                Err(why) => this.fail_with(why, cx),
+            })
+            .ok();
         })
         .detach();
     }
@@ -1533,14 +1650,28 @@ impl Shell {
         }
     }
 
+    /// Stops the open conversation's turn; the workers and commands it started run on.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        self.stop_with(true, cx);
+    }
+
+    /// Stops the workers and commands the open conversation left running.
+    pub fn stop_work(&mut self, cx: &mut Context<Self>) {
+        self.stop_with(false, cx);
+    }
+
+    fn stop_with(&mut self, turn_only: bool, cx: &mut Context<Self>) {
         self.stop_reading(cx);
         let Some(id) = self.open_session(cx) else {
             return;
         };
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            if let Err(error) = client.abort(&id).await {
+            let stopped = match turn_only {
+                true => client.stop_turn(&id).await,
+                false => client.abort(&id).await,
+            };
+            if let Err(error) = stopped {
                 this.update(cx, |this, cx| this.fail(&error, cx)).ok();
             }
         })
@@ -1640,12 +1771,74 @@ impl Shell {
         canvas(measure, |_, (), _, _| {}).absolute().size_full()
     }
 
+    /// The review panel and the browser, in the accent while they are open.
+    fn panel_buttons(&self, cx: &mut Context<Self>) -> impl Iterator<Item = AnyElement> + use<> {
+        let review = control::hinted(
+            header_icon("header-review", "icons/file-diff.svg", self.review.is_some()),
+            self.hint("drift.review.open", "toggleReview"),
+        )
+        .on_click(cx.listener(|shell, _, _, cx| shell.toggle_review(cx)));
+        let browser = self.open_session(cx).map(|id| {
+            let words = match (self.browses(&id), self.browser_open()) {
+                (false, _) => "drift.browser.open",
+                (true, true) => "drift.browser.hide",
+                (true, false) => "drift.browser.show",
+            };
+            control::hinted(
+                header_icon("header-browser", "icons/globe.svg", self.browser_open()),
+                self.hint(words, "toggleBrowser"),
+            )
+            .on_click(cx.listener(|shell, _, _, cx| shell.toggle_browser(cx)))
+        });
+        [Some(review), browser]
+            .into_iter()
+            .flatten()
+            .map(IntoElement::into_any_element)
+    }
+
+    /// Before the title, the way back to the thread this one came from.
+    fn header_back(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let parent = self.session(&self.open_session(cx)?)?.parent_id.clone()?;
+        let button = header_icon("header-parent", "icons/arrow-up.svg", false).ml_0();
+        let button = control::hinted(button, t("drift.thread.backToParent"))
+            .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(parent.clone()), window, cx)));
+        Some(button.into_any_element())
+    }
+
+    /// After the title, the branch of the worktree the thread works in.
+    fn header_branch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let name = self.session(&self.open_session(cx)?)?.worktree.clone()?;
+        let badge = div()
+            .id("header-branch")
+            .flex()
+            .min_w_0()
+            .items_center()
+            .gap(px(4.))
+            .ml(px(8.))
+            .px(px(6.))
+            .py(px(2.))
+            .rounded(corner_px(6.))
+            .border_1()
+            .border_color(color::edge())
+            .text_size(text_px(12.))
+            .text_color(color::ink_muted())
+            .child(
+                svg()
+                    .path("icons/git-branch.svg")
+                    .size(icon_px(12.))
+                    .flex_shrink_0()
+                    .text_color(color::ink_muted()),
+            )
+            .child(div().min_w_0().truncate().child(format!("drift/{name}")));
+        Some(control::hinted(badge, t("drift.worktree.branch")).into_any_element())
+    }
+
     fn render_header(&self, clear: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let title = self.header_title(cx);
         let sidebar = self.prefs.sidebar_hidden.then(|| {
             control::hinted(
-                header_icon("header-sidebar", "icons/panel-left.svg"),
-                t("drift.mobile.openNavigation"),
+                header_icon("header-sidebar", "icons/panel-left.svg", false),
+                self.hint("drift.mobile.openNavigation", "toggleSidebar"),
             )
             .on_click(cx.listener(|shell, _, _, cx| shell.toggle_sidebar(cx)))
         });
@@ -1658,20 +1851,7 @@ impl Shell {
             .child(self.header_measure(1, cx))
             .children(self.render_find(cx))
             .children(self.render_update(cx))
-            .child(
-                control::hinted(
-                    header_icon("header-review", "icons/file-diff.svg"),
-                    t("drift.review.open"),
-                )
-                .on_click(cx.listener(|shell, _, _, cx| shell.toggle_review(cx))),
-            )
-            .child(
-                control::hinted(
-                    header_icon("header-browser", "icons/globe.svg"),
-                    t("drift.browser.open"),
-                )
-                .on_click(cx.listener(|shell, _, _, cx| shell.toggle_browser(cx))),
-            )
+            .children(self.panel_buttons(cx))
             .children(crate::meter::render(self, cx))
             .child(div().w(px(8.)))
             .children(
@@ -1699,7 +1879,9 @@ impl Shell {
                     .pl(px(16.))
                     .child(self.header_measure(0, cx))
                     .children(sidebar)
-                    .children(title),
+                    .children(self.header_back(cx))
+                    .children(title)
+                    .children(self.header_branch(cx)),
             )
             .child(
                 div()
@@ -1829,7 +2011,8 @@ impl Render for Shell {
     }
 }
 
-pub fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
+/// A button of the header, in the accent while what it shows is open.
+pub fn header_icon(id: &'static str, path: &'static str, open: bool) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .cursor_pointer()
@@ -1841,7 +2024,10 @@ pub fn header_icon(id: &'static str, path: &'static str) -> gpui_kit::Stateful<g
         .ml(px(8.))
         .rounded(corner_px(6.))
         .hover(|button| button.bg(color::hover()))
-        .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))
+        .child(svg().path(path).size(icon_px(14.)).text_color(match open {
+            true => color::accent(),
+            false => color::ink_faint(),
+        }))
 }
 
 /// The first few file names of a list, and how many more there are.

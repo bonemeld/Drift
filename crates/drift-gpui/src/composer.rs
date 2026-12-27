@@ -1,16 +1,18 @@
 //! The composer: the text box, and under it the agent, model and level, then attach and send or stop.
 
 use gpui_kit::base::Popup;
-use gpui_kit::component::input::{Escape, IndentInline, MoveDown, MovePageDown, MovePageUp, MoveUp, Paste, Textarea};
+use gpui_kit::component::input::{
+    Escape, IndentInline, MoveDown, MovePageDown, MovePageUp, MoveUp, OutdentInline, Paste, Textarea,
+};
 use gpui_kit::{
-    Anchor, AnyElement, App, Bounds, Canvas, ClickEvent, Context, Div, Focusable as _, FontWeight,
-    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, svg,
+    Anchor, AnyElement, App, Bounds, Canvas, Context, Div, Focusable as _, FontWeight, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{Area, color, corner_px, icon_px, motion, px, reach, slim, text_in, text_px};
+use crate::design::{Area, Cut as _, color, corner_px, icon_px, motion, px, reach, slim, text_in, text_px};
 use crate::dock::stacked;
 use crate::i18n::{t, t_with};
 use crate::transcript::{COLUMN, SCROLLBAR};
@@ -65,39 +67,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                 .into_any_element(),
         };
 
-    let send = div()
-        .id("send")
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(reach(28., 40.))
-        .rounded(corner_px(6.))
-        .cursor_pointer()
-        .hover(|button| button.bg(color::hover()))
-        .map(|button| match running && !typed {
-            true => button.on_click(cx.listener(|shell, _, _, cx| shell.stop(cx))).child(
-                svg()
-                    .path("icons/square.svg")
-                    .size(icon_px(12.))
-                    .text_color(color::ink()),
-            ),
-            false => button
-                .on_click(
-                    cx.listener(|shell, event: &ClickEvent, window, cx| match event.modifiers().alt {
-                        true => shell.send_as(true, window, cx),
-                        false => shell.send(window, cx),
-                    }),
-                )
-                .child(
-                    svg()
-                        .path("icons/arrow-up.svg")
-                        .size(icon_px(16.))
-                        .text_color(match typed {
-                            true => color::accent(),
-                            false => color::ink_faint(),
-                        }),
-                ),
-        });
+    let stop = crate::send::stop(shell, open.as_deref(), running, cx);
+    let send = crate::send::send(typed, running, window, cx);
 
     let slim = slim();
     let voice = crate::voice::button(shell, cx);
@@ -106,6 +77,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex_shrink_0()
         .items_center()
         .gap(px(2.))
+        .children(crate::send::worktree(shell, cx))
         .children(crate::accept::shield(shell, cx))
         .children(writable.then(|| {
             control::hinted(
@@ -113,10 +85,11 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                     .id("attach")
                     .cursor_pointer()
                     .on_click(cx.listener(|shell, _, window, cx| shell.pick_files(window, cx))),
-                t("prompt.action.attachFile"),
+                shell.hint("prompt.action.attachFile", "attachFiles"),
             )
         }))
         .children(voice)
+        .children(stop)
         .child(send);
     let toolbar = div()
         .flex()
@@ -231,13 +204,28 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
     let field = field
         .capture_action(cx.listener(|shell, _: &MovePageUp, window, cx| shell.page(true, window, cx)))
         .capture_action(cx.listener(|shell, _: &MovePageDown, window, cx| shell.page(false, window, cx)));
-    let field = match (panel.is_some(), shell.aside.is_some()) {
-        (true, _) => menu_keys(field, cx),
-        (false, true) => field.capture_action(cx.listener(|shell, _: &Escape, _, cx| {
-            cx.stop_propagation();
-            shell.close_aside(cx);
-        })),
-        (false, false) => field
+    let field = match panel.is_some() {
+        true => menu_keys(field, cx),
+        false => field
+            .capture_action(cx.listener(|shell, _: &Escape, _, cx| {
+                if shell.aside.is_some() {
+                    cx.stop_propagation();
+                    return shell.close_aside(cx);
+                }
+                let open = shell.open_session(cx);
+                if open.is_some_and(|id| shell.running.contains(&id)) {
+                    cx.stop_propagation();
+                    shell.stop(cx);
+                }
+            }))
+            .capture_action(cx.listener(|shell, _: &IndentInline, _, cx| {
+                cx.stop_propagation();
+                shell.cycle_agent(1, cx);
+            }))
+            .capture_action(cx.listener(|shell, _: &OutdentInline, _, cx| {
+                cx.stop_propagation();
+                shell.cycle_agent(-1, cx);
+            }))
             .capture_action(cx.listener(|shell, _: &MoveUp, window, cx| {
                 if shell.recall_sent(true, window, cx) {
                     cx.stop_propagation();
@@ -309,7 +297,7 @@ fn measured(shell: &Shell) -> Canvas<()> {
 }
 
 impl Shell {
-    fn page(&self, up: bool, window: &Window, cx: &mut Context<Self>) {
+    pub fn page(&self, up: bool, window: &Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let bounds = self.transcript.read(cx).bounds();
         crate::transcript::Transcript::page(bounds, up, window, cx);
@@ -367,7 +355,7 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             .min_w_0()
             .truncate()
             .text_color(color::ink_faint())
-            .child(newest.split_whitespace().collect::<Vec<_>>().join(" "))
+            .cut(newest.split_whitespace().collect::<Vec<_>>().join(" "))
     });
     let header = div()
         .id("undone-header")
@@ -405,7 +393,7 @@ fn undone_card(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(text.split_whitespace().collect::<Vec<_>>().join(" ")),
+                    .cut(text.split_whitespace().collect::<Vec<_>>().join(" ")),
             )
             .child(restore)
     });

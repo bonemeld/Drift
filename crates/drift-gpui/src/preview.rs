@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px, type_};
 use crate::engine::{Client, Error};
 use crate::i18n::{t, t_with};
 use crate::links::Link;
@@ -496,14 +496,14 @@ impl Shell {
                         div()
                             .truncate()
                             .text_size(text_px(14.))
-                            .child(file_name_as_written(&path)),
+                            .cut(file_name_as_written(&path)),
                     )
                     .child(
                         div()
                             .truncate()
                             .text_size(text_px(11.))
                             .text_color(color::ink_faint())
-                            .child(path.clone()),
+                            .cut(path.clone()),
                     ),
             )
             .when(html, |header| {
@@ -609,7 +609,7 @@ impl Shell {
             .py(px(20.))
             .child(
                 div().mx_auto().max_w(px(896.)).text_size(text_px(14.)).child(
-                    TextView::markdown("preview-markdown-text", crate::stacked::fitted(&text).into_owned())
+                    TextView::markdown("preview-markdown-text", crate::prose::document(&text))
                         .style(self.transcript.read(cx).style.clone())
                         .selectable(true)
                         .on_link_click(follow),

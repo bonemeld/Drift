@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use super::providers::Tone;
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, px, text_px};
 use crate::i18n::{t, t_with};
 
 /// LM Studio models loaded with less than this are not offered.
@@ -326,7 +326,7 @@ fn model_row(name: String, detail: Option<String>, beside: Vec<AnyElement>) -> A
                         .truncate()
                         .text_size(text_px(11.))
                         .text_color(color::ink_faint())
-                        .child(detail)
+                        .cut(detail)
                 })),
         )
         .children(beside)

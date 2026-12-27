@@ -61,6 +61,77 @@ pub struct Staged {
     size: usize,
     url: String,
     thumbnail: Option<Arc<Image>>,
+    /// A PDF's first page.
+    cover: Option<Arc<Image>>,
+    /// How much is in it: a text's lines, a table's rows and columns, a PDF's pages; else its size.
+    detail: String,
+    /// How a text or table begins.
+    beginning: String,
+}
+
+/// The first lines of a text, shown when its chip is pointed at.
+fn beginning(kind: Kind, bytes: &[u8]) -> String {
+    const LINES: usize = 8;
+    const LETTERS: usize = 400;
+    if !matches!(kind, Kind::Text | Kind::Table) {
+        return String::new();
+    }
+    let text = std::str::from_utf8(bytes).unwrap_or_default().trim();
+    let lines: Vec<&str> = text.lines().take(LINES).collect();
+    lines.join("\n").chars().take(LETTERS).collect()
+}
+
+/// What a file's chip says of its contents, and the first page of a PDF.
+fn look_inside(kind: Kind, mime: &str, bytes: &[u8]) -> (String, Option<Arc<Image>>) {
+    const COVER: u32 = 96;
+    let size = || size_label(bytes.len());
+    let text = std::str::from_utf8(bytes).unwrap_or_default();
+    match kind {
+        Kind::Image => (size(), None),
+        Kind::Text => {
+            let lines = text.lines().count().to_string();
+            (t_with("drift.attachment.lines", &[("count", &lines)]), None)
+        }
+        Kind::Table => {
+            let between = if mime == "text/csv" { ',' } else { '\t' };
+            let (rows, columns) = table_size(text, between);
+            let counts = [("rows", &*rows.to_string()), ("columns", &*columns.to_string())];
+            (t_with("drift.attachment.table", &counts), None)
+        }
+        Kind::Pdf => match crate::pdf::open(bytes) {
+            Ok((document, pages)) => {
+                let cover = crate::pdf::page(&document, 0, COVER).ok();
+                let cover = cover.map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
+                let pages = pages.to_string();
+                (t_with("drift.attachment.pages", &[("count", &pages)]), cover)
+            }
+            Err(_) => (size(), None),
+        },
+    }
+}
+
+/// A table's rows and its widest row's columns; a quoted cell may hold separators and line breaks.
+fn table_size(text: &str, between: char) -> (usize, usize) {
+    let (mut rows, mut widest, mut columns) = (0, 0, 0);
+    let (mut quoted, mut empty) = (false, true);
+    for letter in text.chars().chain(['\n']) {
+        match letter {
+            '"' => quoted = !quoted,
+            '\n' if !quoted => {
+                if !empty {
+                    rows += 1;
+                    widest = widest.max(columns + 1);
+                }
+                (columns, empty) = (0, true);
+                continue;
+            }
+            letter if letter == between && !quoted => columns += 1,
+            '\r' => continue,
+            _ => {}
+        }
+        empty = false;
+    }
+    (rows, widest)
 }
 
 /// What a file is, from its first bytes and then its name: `Err` says why it cannot go.
@@ -101,6 +172,11 @@ fn kind(name: &str, bytes: &[u8]) -> Result<(Kind, &'static str, Option<ImageFor
     })
 }
 
+/// What a file is, for a page that takes any.
+pub fn mime(name: &str, bytes: &[u8]) -> &'static str {
+    kind(name, bytes).map_or("application/octet-stream", |(_, mime, _)| mime)
+}
+
 /// A file made ready to send, or why it cannot be.
 fn prepare(id: u64, name: String, bytes: Vec<u8>) -> Result<Staged, String> {
     let (kind, mime, format) = kind(&name, &bytes)?;
@@ -116,8 +192,13 @@ fn prepare(id: u64, name: String, bytes: Vec<u8>) -> Result<Staged, String> {
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(&bytes)
     );
+    let (detail, cover) = look_inside(kind, mime, &bytes);
+    let beginning = beginning(kind, &bytes);
     Ok(Staged {
         id,
+        detail,
+        beginning,
+        cover,
         size: bytes.len(),
         mime: mime.into(),
         thumbnail: format.map(|format| Arc::new(Image::from_bytes(format, bytes))),
@@ -211,19 +292,23 @@ impl Shell {
         self.attachments.retain(|file| file.id != id);
         cx.notify();
     }
+}
 
-    /// The staged files as parts of the prompt being sent, which takes them.
-    pub fn attachment_parts(&mut self) -> Vec<Part> {
-        self.attachments
-            .drain(..)
-            .map(|file| Part::File {
-                mime: file.mime,
-                name: file.name,
-                url: file.url,
-                path: None,
-                image: None,
-            })
-            .collect()
+impl Staged {
+    /// The file as a part of the prompt it goes with.
+    pub fn part(&self) -> Part {
+        Part::File {
+            mime: self.mime.clone(),
+            name: self.name.clone(),
+            url: self.url.clone(),
+            path: None,
+            image: None,
+        }
+    }
+
+    /// How much of a request it takes.
+    pub fn weight(&self) -> usize {
+        self.url.len()
     }
 }
 
@@ -336,9 +421,10 @@ fn chip(file: &Staged, cx: &mut Context<Shell>) -> AnyElement {
             div()
                 .text_size(text_px(11.))
                 .text_color(color::ink_faint())
-                .child(size_label(file.size)),
+                .child(file.detail.clone()),
         );
-    div()
+    let chip = div()
+        .id(SharedString::from(format!("staged-{}", file.id)))
         .flex()
         .items_center()
         .gap(px(8.))
@@ -350,14 +436,27 @@ fn chip(file: &Staged, cx: &mut Context<Shell>) -> AnyElement {
         .pl(px(8.))
         .pr(px(4.))
         .py(px(4.))
-        .child(crate::filetype::icon(&file.name, 18.))
+        .child(match &file.cover {
+            Some(cover) => img(cover.clone())
+                .w(px(32.))
+                .h(px(40.))
+                .flex_shrink_0()
+                .rounded(corner_px(3.))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
+            None => crate::filetype::icon(&file.name, 18.).into_any_element(),
+        })
         .child(about)
         .child(
             unstage(file.id, cx)
                 .rounded(corner_px(4.))
                 .hover(|button| button.bg(color::hover())),
-        )
-        .into_any_element()
+        );
+    let hint = match file.beginning.is_empty() {
+        true => file.name.clone(),
+        false => format!("{}\n\n{}", file.name, file.beginning),
+    };
+    control::hinted(chip, hint).into_any_element()
 }
 
 /// The staged files over the text box, pictures as themselves and the rest by name.
@@ -387,7 +486,14 @@ pub fn chips(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, kind};
+    use super::{Kind, kind, table_size};
+
+    #[test]
+    fn a_table_is_counted_past_its_quotes_and_blank_lines() {
+        assert_eq!(table_size("a,b,c\n1,\"x,\ny\",3\n\n4,5,6", ','), (3, 3));
+        assert_eq!(table_size("one\ttwo\r\n", '\t'), (1, 2));
+        assert_eq!(table_size("", ','), (0, 0));
+    }
 
     #[test]
     fn a_file_is_known_by_its_first_bytes_then_its_name() {

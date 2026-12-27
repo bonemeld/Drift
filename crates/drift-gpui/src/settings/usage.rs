@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::usage::{self, Account, Entry};
 
@@ -102,7 +102,7 @@ fn provider_limits(provider: &ProviderStatus, entry: &Entry) -> AnyElement {
                 .truncate()
                 .text_size(text_px(14.))
                 .font_weight(FontWeight::MEDIUM)
-                .child(provider.name.clone()),
+                .cut(provider.name.clone()),
         )
         .children((!several).then(|| plan_badge(accounts.first())).flatten());
     let id = format!("usage-{}", provider.id);
@@ -156,7 +156,7 @@ fn account_block(id: &str, entry: &Entry, account: &Account, index: usize) -> An
                         .truncate()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(color::ink_muted())
-                        .child(name),
+                        .cut(name),
                 )
                 .children(plan_badge(Some(account))),
         )

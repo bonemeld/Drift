@@ -481,6 +481,12 @@ impl Client {
         self.post(format!("/sessions/{}/abort", encoded(session_id)), &()).await
     }
 
+    /// Stops the turn alone; its background work runs on and still wakes the conversation.
+    pub async fn stop_turn(&self, session_id: &str) -> Result<Aborted, Error> {
+        self.post(format!("/sessions/{}/abort?only=turn", encoded(session_id)), &())
+            .await
+    }
+
     /// Undoes the conversation back to the prompt `message_id`, and its files unless `keep_files`.
     pub async fn revert(&self, session_id: &str, message_id: &str, keep_files: bool) -> Result<Undone, Error> {
         let body = RevertBody {

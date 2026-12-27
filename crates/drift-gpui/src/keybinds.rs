@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use gpui_kit::{Context, Entity, Keystroke, Window};
+use gpui_kit::{Context, Entity, Keystroke, Subscription, Window};
 
 use crate::app::Shell;
+use crate::design::touch;
+use crate::i18n::t;
 use crate::picker::Picker;
 use crate::settings::Section;
 use crate::transcript::Transcript;
@@ -411,6 +413,54 @@ pub fn written(combo: &str) -> String {
 }
 
 impl Shell {
+    /// What the button of `action` says when pointed at: its words, and the shortcut it has now.
+    pub fn hint(&self, words: &'static str, action: &str) -> String {
+        match combo_for(action, &self.prefs.keybinds) {
+            Some(combo) => format!("{} ({})", t(words), written(combo)),
+            None => t(words).to_string(),
+        }
+    }
+
+    /// Hears the keys pressed while nothing has the keyboard: shortcuts and paging work, and typing starts a message.
+    pub fn hear_unfocused(window: &Window, cx: &mut Context<Self>) -> Subscription {
+        let (shell, here) = (cx.weak_entity(), window.window_handle());
+        cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() != here || window.focused(cx).is_some() {
+                return;
+            }
+            let heard = shell.update(cx, |shell, cx| shell.unfocused_key(&event.keystroke, window, cx));
+            if heard.unwrap_or(false) {
+                cx.stop_propagation();
+            }
+        })
+    }
+
+    fn unfocused_key(&mut self, keys: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.run_keybind(keys, window, cx) {
+            return true;
+        }
+        if self.modal.open.is_some() || touch() || !self.writable(cx) {
+            return false;
+        }
+        if let "pageup" | "pagedown" = keys.key.as_str() {
+            self.page(keys.key == "pageup", window, cx);
+            return true;
+        }
+        let held = &keys.modifiers;
+        let typed = keys
+            .key_char
+            .clone()
+            .filter(|_| !(held.control || held.alt || held.platform));
+        let Some(typed) = typed.filter(|typed| !typed.trim().is_empty()) else {
+            return false;
+        };
+        self.composer.update(cx, |composer, cx| {
+            composer.focus(window, cx);
+            composer.insert(typed, window, cx);
+        });
+        true
+    }
+
     /// Runs the shortcut a key press is bound to, when it has one here; whether it did.
     pub fn run_keybind(&mut self, keys: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let over_dialog = self.modal.open.is_some();

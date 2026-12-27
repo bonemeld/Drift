@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 use crate::modal::Modal;
@@ -198,7 +198,7 @@ fn row(title: String, place: String, since: i64, tile: Option<AnyElement>, resto
         .flex()
         .text_size(text_px(12.))
         .text_color(color::ink_faint())
-        .child(div().min_w_0().truncate().child(place))
+        .child(div().min_w_0().truncate().cut(place))
         .child(div().flex_shrink_0().child(format!(" \u{b7} {}", expiry(since))));
     let body = div()
         .flex_1()
@@ -208,7 +208,7 @@ fn row(title: String, place: String, since: i64, tile: Option<AnyElement>, resto
                 .truncate()
                 .text_size(text_px(14.))
                 .text_color(color::ink())
-                .child(title),
+                .cut(title),
         )
         .child(detail);
     div()

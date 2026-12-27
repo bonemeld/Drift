@@ -7,7 +7,7 @@ use gpui_kit::{
 
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, touch};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, touch};
 
 /// A disclosure's row: what it says, and whether it is open.
 pub struct Head {
@@ -146,7 +146,7 @@ pub fn item(item: Item) -> Stateful<Div> {
                 .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color::ink())
-                .child(item.title),
+                .cut(item.title),
         )
         .children(item.badges);
     div()

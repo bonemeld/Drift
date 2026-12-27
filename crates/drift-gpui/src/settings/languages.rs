@@ -13,7 +13,7 @@ use gpui_kit::{
 use super::panel::{self, Item};
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, px, text_px, type_};
+use crate::design::{Cut as _, color, control, px, text_px, type_};
 use crate::engine::{Client, Error};
 use crate::i18n::{t, t_with};
 
@@ -152,7 +152,7 @@ fn server_row(server: &LspStatus, languages: &Languages, cx: &mut Context<Shell>
                 .font_family(type_::code_font())
                 .child(server.command.clone()),
         )
-        .child(div().min_w_0().truncate().child(server.extensions.join(" ")))
+        .child(div().min_w_0().truncate().cut(server.extensions.join(" ")))
         .into_any_element();
     let failure = languages
         .failures

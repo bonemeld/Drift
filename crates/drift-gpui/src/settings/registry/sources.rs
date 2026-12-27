@@ -11,7 +11,7 @@ use gpui_kit::{
 use super::back;
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, px, text_px, type_};
+use crate::design::{Cut as _, color, px, text_px, type_};
 use crate::i18n::t;
 use crate::settings::fields::{self, Look};
 use crate::settings::panel::{self, Item};
@@ -301,13 +301,22 @@ fn list(settings: &Settings, busy: bool, cx: &mut Context<Shell>) -> Vec<AnyElem
         .filter(|source| source.kind == kind)
         .map(|source| source_row(source, busy, cx))
         .collect();
+    let read = settings.engine.is_some();
     if lines.is_empty() {
-        lines.push(panel::plain(t("drift.registry.sources.empty")));
+        lines.push(panel::plain(t(match (read, settings.error.is_some()) {
+            (true, _) => "drift.registry.sources.empty",
+            (false, true) => "drift.registry.sources.loadFailed",
+            (false, false) => "common.loading",
+        })));
     }
-    let add = rows::button("source-add", t("drift.registry.sources.add"))
-        .on_click(cx.listener(move |shell, _, _, cx| shell.write_source(Some(blank(kind)), cx)));
+    // Adding to a list that was not read would take the place of the saved one.
+    let add = read.then(|| {
+        rows::button("source-add", t("drift.registry.sources.add"))
+            .on_click(cx.listener(move |shell, _, _, cx| shell.write_source(Some(blank(kind)), cx)))
+            .into_any_element()
+    });
     vec![
-        rows::group_with(t("drift.registry.sources"), Some(add.into_any_element()), lines),
+        rows::group_with(t("drift.registry.sources"), add, lines),
         panel::plain(t(about)),
     ]
 }
@@ -352,7 +361,7 @@ fn source_row(source: &RegistrySource, busy: bool, cx: &mut Context<Shell>) -> A
             div()
                 .truncate()
                 .font_family(type_::code_font())
-                .child(place)
+                .cut(place)
                 .into_any_element(),
         ],
         actions: actions.into_iter().map(|action| action.into_any_element()).collect(),

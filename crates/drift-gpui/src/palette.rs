@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, px, text_px};
+use crate::design::{Cut as _, color, corner_px, px, text_px};
 use crate::i18n::t;
 use crate::keybinds::{KEYBINDS, Keybind, combo_for, written};
 use crate::modal::Modal;
@@ -208,7 +208,7 @@ fn row(at: usize, item: Item, under_cursor: bool, cx: &mut Context<Shell>) -> An
             }
         }))
         .on_click(cx.listener(move |shell, _, window, cx| shell.pick_from_palette(Some(at), window, cx)))
-        .child(div().flex_1().min_w_0().truncate().child(item.label))
+        .child(div().flex_1().min_w_0().truncate().cut(item.label))
         .child(
             div()
                 .flex_shrink_0()

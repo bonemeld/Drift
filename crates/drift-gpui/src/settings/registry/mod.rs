@@ -13,7 +13,7 @@ use gpui_kit::{
 use super::fields::{self, Look};
 use super::{Section, Settings, panel, rows};
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px};
 use crate::i18n::{find, t, t_with};
 use sources::Sources;
 
@@ -336,7 +336,7 @@ pub fn card(
                 .text_size(text_px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color::ink())
-                .child(card.name.to_string()),
+                .cut(card.name.to_string()),
         )
         .children(tick);
     let head = div()
@@ -348,7 +348,7 @@ pub fn card(
                 .flex_1()
                 .min_w_0()
                 .child(name)
-                .child(div().truncate().child(card.by)),
+                .child(div().truncate().cut(card.by)),
         );
     div()
         .id(SharedString::from(card.id))
@@ -372,7 +372,7 @@ pub fn card(
                 .text_ellipsis()
                 .text_size(text_px(12.))
                 .text_color(color::ink_muted())
-                .child(card.about),
+                .cut(card.about),
         )
         .child(div().flex().flex_wrap().gap(px(4.)).children(card.badges))
         .into_any_element()

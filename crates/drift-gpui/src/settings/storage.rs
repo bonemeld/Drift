@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use super::{Settings, panel, rows};
 use crate::app::Shell;
-use crate::design::{color, control, px, text_px};
+use crate::design::{Cut as _, color, control, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 
@@ -175,7 +175,7 @@ fn usage(kept: &Storage, busy: bool, cx: &mut Context<Shell>) -> AnyElement {
             .gap(px(10.))
             .text_size(text_px(13.))
             .child(div().size(px(10.)).flex_shrink_0().rounded_full().bg(*ink))
-            .child(div().flex_1().min_w_0().truncate().child(*name))
+            .child(div().flex_1().min_w_0().truncate().cut(*name))
             .child(
                 div()
                     .text_size(text_px(12.))
@@ -189,7 +189,7 @@ fn usage(kept: &Storage, busy: bool, cx: &mut Context<Shell>) -> AnyElement {
             .text_size(text_px(12.))
             .text_color(color::ink_faint())
             .truncate()
-            .child(text)
+            .cut(text)
     };
     let body = div()
         .flex()

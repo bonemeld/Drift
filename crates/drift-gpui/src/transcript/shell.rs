@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::body::clean;
 use super::{Scene, TranscriptEvent};
 use crate::attach::size_label;
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::search::marked;
@@ -275,7 +275,7 @@ fn process_status(scene: &Scene, id: &str) -> AnyElement {
             .truncate()
             .font_family(type_::code_font())
             .text_color(color::accent().opacity(0.8))
-            .child(newest.to_string())
+            .cut(newest.to_string())
     });
     let open = process.url.clone().map(|url| {
         let link = div()

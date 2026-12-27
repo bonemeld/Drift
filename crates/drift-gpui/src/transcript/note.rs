@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, TranscriptEvent, message};
-use crate::design::{color, corner_px, icon_px, motion, px, text_px, type_};
+use crate::design::{Cut as _, color, corner_px, icon_px, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
@@ -58,7 +58,7 @@ impl Note {
                 .min_w_0()
                 .truncate()
                 .text_color(color::ink())
-                .child(self.preview.replace(char::is_whitespace, " "))
+                .cut(self.preview.replace(char::is_whitespace, " "))
         });
         let mut line = div()
             .id(SharedString::from(format!("note-{}", self.key)))
@@ -147,6 +147,21 @@ fn worker_state(outcome: &str) -> &'static str {
 
 /// How the user hears a changed instruction source named.
 fn source(change: &InstructionChange) -> String {
+    let named = match change.key.as_str() {
+        "base" => "drift.instructions.source.base",
+        "agent" => "drift.instructions.source.agent",
+        "skills" => "drift.instructions.source.skills",
+        "subagents" => "drift.instructions.source.subagents",
+        "environment" => "drift.instructions.source.environment",
+        "model" => "drift.instructions.source.model",
+        "date" => "drift.instructions.source.date",
+        "deferred" => "drift.instructions.source.deferred",
+        "references" => "drift.instructions.source.references",
+        _ => "",
+    };
+    if !named.is_empty() {
+        return t(named).to_string();
+    }
     match change.title.is_empty() {
         true => change.key.clone(),
         false => change.title.clone(),
@@ -241,7 +256,7 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
         Part::InstructionUpdate { changes, .. } => Some(instructions(scene, row, changes)),
         Part::Continuation { text } => {
             let body = div().text_color(color::ink_muted()).child(text.clone());
-            Some(Note::new(&row.id, "icons/info.svg", t("drift.turn.continued"), text.clone()).body(body))
+            Some(Note::new(&row.id, "icons/info.svg", t("drift.turn.resumed"), text.clone()).body(body))
         }
         Part::Context { plugin, text } => Some(Note::new(&row.id, "icons/plug.svg", plugin.clone(), text.clone())),
         _ => None,
@@ -319,8 +334,7 @@ pub fn own(scene: &Scene, index: usize, message: &MessageWithParts) -> Option<(A
         },
         _ => None,
     };
-    let first = index == 0 && !scene.transcript.earlier;
-    let spawned = (scene.transcript.spawned && first && !typed.trim().is_empty()).then(|| {
+    let spawned = (scene.transcript.own_start(index) && !typed.trim().is_empty()).then(|| {
         let first = own.first().map_or(message.info.id.as_str(), |row| row.id.as_str());
         let body = div().text_color(color::ink_muted()).child(typed.clone());
         let note = Note::new(

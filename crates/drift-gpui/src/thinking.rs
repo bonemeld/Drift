@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, Div, Hsla, IntoElement as _, ParentElement as _, SharedString,
-    Styled as _, StyledText, Transformation, div, percentage, svg,
+    Styled as _, Transformation, div, percentage, svg,
 };
 
-use crate::design::{color, icon_px, motion, px, text_px};
+use crate::design::{color, icon_px, motion, px, shimmer, shimmer_in, text_px};
 use crate::i18n::t;
 use crate::prefs::{Figure, Pace, Thinking, Tint};
 
@@ -40,15 +40,25 @@ pub fn sample(id: impl Into<SharedString>, shape: Figure, prefs: &Thinking) -> A
 pub fn waiting(id: impl Into<SharedString>, prefs: &Thinking, text: String) -> AnyElement {
     let prefs = prefs.clone();
     animated(id, Pace::Normal, move |time| {
-        let turned = ((phase(time, 2.4, 0.) - 0.7) / 0.15).clamp(0., 1.);
-        let hourglass = svg()
-            .path("icons/hourglass.svg")
-            .size(icon_px(14.))
-            .flex_shrink_0()
-            .text_color(color::accent())
-            .with_transformation(Transformation::rotate(percentage(motion::swift(turned) / 2.)));
-        line(div().child(hourglass), Some(&text), &prefs, time)
+        line(hourglass(14., time), Some(&text), &prefs, time)
     })
+}
+
+/// The hourglass alone, `size` across.
+pub fn waiting_mark(id: impl Into<SharedString>, size: f32) -> AnyElement {
+    animated(id, Pace::Normal, move |time| hourglass(size, time))
+}
+
+/// It rests, then turns over.
+fn hourglass(size: f32, time: f32) -> Div {
+    let turned = ((phase(time, 2.4, 0.) - 0.7) / 0.15).clamp(0., 1.);
+    let glass = svg()
+        .path("icons/hourglass.svg")
+        .size(icon_px(size))
+        .flex_shrink_0()
+        .text_color(color::accent())
+        .with_transformation(Transformation::rotate(percentage(motion::swift(turned) / 2.)));
+    div().child(glass)
 }
 
 /// `frame` drawn at each moment, in seconds at `pace`; only its first when animations are off.
@@ -158,33 +168,20 @@ fn line(figure: Div, text: Option<&str>, prefs: &Thinking, time: f32) -> Div {
         .child(figure);
     let Some(text) = text else { return line };
     let tinted = tint(prefs.tint, time);
-    let (rest, peak) = match prefs.tint {
-        Tint::Neutral => (color::ink_faint(), color::ink()),
-        _ => (color::ink_faint().blend(tinted.opacity(0.7)), color::ink()),
+    let plain = prefs.tint == Tint::Neutral;
+    let words = match (prefs.shimmer, plain) {
+        (true, true) => shimmer(div(), "words", text),
+        (true, false) => shimmer_in(div(), "words", text, tinted),
+        (false, true) => div()
+            .text_color(color::ink_faint())
+            .child(text.to_string())
+            .into_any_element(),
+        (false, false) => div()
+            .text_color(color::ink_faint().blend(tinted.opacity(0.7)))
+            .child(text.to_string())
+            .into_any_element(),
     };
-    if !prefs.shimmer {
-        return line.child(div().text_color(rest).child(text.to_string()));
-    }
-    let shades = sweep(text, phase(time, 1.8, 0.)).map(|(at, light)| {
-        let shade = gpui_kit::HighlightStyle {
-            color: Some(rest.blend(peak.opacity(light))),
-            ..Default::default()
-        };
-        (at, shade)
-    });
-    let text = StyledText::new(text.to_string()).with_highlights(shades.collect::<Vec<_>>());
-    line.child(div().text_color(rest).child(text))
-}
-
-/// Each character's bytes and how much light is on it, from 0 to 1, with a band of it `passed` of the way across.
-fn sweep(text: &str, passed: f32) -> impl Iterator<Item = (std::ops::Range<usize>, f32)> {
-    const REACH: f32 = 5.;
-    let last = text.chars().count().saturating_sub(1) as f32;
-    let middle = passed * (last + 2. * REACH) - REACH;
-    text.char_indices().enumerate().map(move |(nth, (at, character))| {
-        let light = 1. - ((nth as f32 - middle).abs() / REACH).min(1.);
-        (at..at + character.len_utf8(), light)
-    })
+    line.child(words)
 }
 
 #[cfg(test)]
@@ -197,16 +194,5 @@ mod tests {
             let turns = f64::from(CLOCK) / period;
             assert!((turns - turns.round()).abs() < 1e-9, "{period}");
         }
-    }
-
-    #[test]
-    fn the_light_crosses_whole_characters() {
-        let lit: Vec<_> = sweep("añb", 0.5).collect();
-        assert_eq!(
-            lit.iter().map(|(at, _)| at.clone()).collect::<Vec<_>>(),
-            [0..1, 1..3, 3..4]
-        );
-        assert!(lit[1].1 > lit[0].1 && lit[1].1 > lit[2].1);
-        assert!(sweep("abc", 0.).all(|(_, light)| light == 0.));
     }
 }

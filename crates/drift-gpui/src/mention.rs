@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::{color, corner_px, motion, px, slim, text_px, type_};
+use crate::drafts::Sent;
 
 /// The most paths the list offers at once.
 const MAX_HITS: usize = 8;
@@ -128,7 +129,7 @@ impl Shell {
     }
 
     /// The files mentioned in `text` that were chosen from the list, as parts the engine reads them from.
-    pub fn mention_parts(&self, text: &str) -> Vec<Part> {
+    pub fn mention_parts(&self, Sent { text, mentions }: &Sent) -> Vec<Part> {
         let Some(root) = self
             .selected_workspace
             .as_ref()
@@ -138,8 +139,7 @@ impl Shell {
             return Vec::new();
         };
         let root = root.trim_end_matches('/');
-        self.mention
-            .chosen
+        mentions
             .iter()
             .filter(|path| mentioned(text, path))
             .map(|path| Part::File {

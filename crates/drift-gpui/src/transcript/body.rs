@@ -279,7 +279,7 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                 .child(
                     TextView::markdown(
                         SharedString::from(format!("result-{}", row.id)),
-                        crate::stacked::fitted(result).into_owned(),
+                        crate::prose::written(result),
                     )
                     .style(scene.transcript.style.clone())
                     .selectable(true),
@@ -486,7 +486,7 @@ fn generic(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                 .child(
                     TextView::markdown(
                         SharedString::from(format!("out-md-{}", row.id)),
-                        crate::stacked::fitted(&clip(&text, MAX_RETURNED)).into_owned(),
+                        crate::prose::written(&clip(&text, MAX_RETURNED)),
                     )
                     .style(scene.transcript.style.clone())
                     .selectable(true),

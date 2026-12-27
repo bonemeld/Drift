@@ -18,20 +18,44 @@ pub struct Capture {
 }
 
 /// Keys that mean something only where the focus is; fixed, so shown but not changed.
-const FIXED: [(&str, &[(&str, &str)]); 2] = [
+const FIXED: [(&str, &[(&str, &str)]); 4] = [
     (
         "drift.shortcuts.fixed.composer",
         &[
             ("Enter", "drift.shortcuts.key.send"),
             ("Shift+Enter", "drift.shortcuts.key.newline"),
             ("Alt+Enter", "drift.shortcuts.key.queue"),
+            ("Tab / Shift+Tab", "drift.shortcuts.key.cycleAgent"),
+            ("Up / Down", "drift.shortcuts.key.history"),
+            ("Esc", "drift.shortcuts.key.stop"),
+            ("PageUp / PageDown", "drift.shortcuts.key.scroll"),
             ("/  @", "drift.shortcuts.key.commands"),
+        ],
+    ),
+    (
+        "drift.shortcuts.fixed.messages",
+        &[
+            ("Esc", "drift.shortcuts.key.clearHighlight"),
+            ("Ctrl+C", "drift.shortcuts.key.copyMessage"),
+        ],
+    ),
+    (
+        "drift.shortcuts.fixed.sidebar",
+        &[
+            ("Up / Down", "drift.shortcuts.key.moveRows"),
+            ("Left / Right", "drift.shortcuts.key.foldWorkspace"),
+            ("Enter", "drift.shortcuts.key.openSession"),
+            ("F2", "drift.shortcuts.renameSession"),
+            ("Delete", "command.session.archive"),
+            ("Shift+F10", "drift.shortcuts.key.menu"),
         ],
     ),
     (
         "drift.shortcuts.fixed.anywhere",
         &[
             ("Ctrl+1 ... Ctrl+9", "drift.shortcuts.key.sessionDigit"),
+            ("Ctrl+Alt+1 ... Ctrl+Alt+9", "drift.shortcuts.key.computerDigit"),
+            ("A-Z", "drift.shortcuts.key.typeAnywhere"),
             ("Up / Down, Enter, Esc", "drift.shortcuts.key.lists"),
         ],
     ),

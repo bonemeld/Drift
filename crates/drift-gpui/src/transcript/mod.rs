@@ -4,6 +4,7 @@ mod body;
 pub(crate) use body::clean;
 pub(crate) use findings::fix_prompt;
 pub mod context;
+mod copied;
 mod cursor;
 mod delegate;
 mod edited;
@@ -22,6 +23,8 @@ mod shell;
 mod tool;
 mod tool_move;
 
+pub use copied::Spawned;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -31,7 +34,7 @@ use std::time::Duration;
 
 use drift_types::event::Event;
 use drift_types::process::{ProcessRecord, ProcessState};
-use drift_types::session::{MessageWithParts, ModelRef, Part, PartRow, Role};
+use drift_types::session::{MessageWithParts, ModelRef, Part, PartRow, Role, ToolStatus};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewStyle;
@@ -43,7 +46,7 @@ use gpui_kit::{
     svg,
 };
 
-use crate::design::{Area, color, control, corner_px, icon_px, motion, px, text_in, type_};
+use crate::design::{Area, color, control, corner_px, icon_px, motion, px, shimmer, text_in, text_px, type_};
 use crate::engine::Client;
 use crate::i18n::t;
 use crate::tools::Call;
@@ -71,8 +74,29 @@ const KEPT: usize = 3 * PAGE;
 /// How long a copy button shows its check.
 const COPIED: Duration = Duration::from_millis(2000);
 
+/// A wait shorter than this shows nothing, so a chat that opens at once does not flash.
+const BLINK: Duration = Duration::from_millis(150);
+
+/// How long a chat takes to fade in when it opens.
+const OPENED: Duration = Duration::from_millis(160);
+
+/// How long a prompt counts as just sent.
+const FRESH_MS: i64 = 2000;
+
+/// Whether the open conversation's messages are here.
+#[derive(Default)]
+enum Arrival {
+    #[default]
+    Here,
+    Soon,
+    /// Taking long enough to say so.
+    Late,
+    Failed(String),
+}
+
 pub struct Transcript {
     client: Client,
+    arrival: Arrival,
     session_id: Option<String>,
     messages: Vec<MessageWithParts>,
     /// Whether the conversation may hold messages older than the first one here.
@@ -122,7 +146,9 @@ pub struct Transcript {
     /// The turn is waiting to try its request again, as the engine last said.
     retry: Option<retry::Retrying>,
     /// The conversation is a thread spawned from another, whose first prompt is the instruction it was given.
-    spawned: bool,
+    spawned: Option<Spawned>,
+    /// The messages copied from the conversation it came from are shown.
+    copy_shown: bool,
     /// The conversation is one the sidebar lists, not a subagent's, so its subagents can go on in the background.
     sibling: bool,
     /// The workers this conversation launched, as the engine last said.
@@ -185,6 +211,11 @@ pub enum TranscriptEvent {
         path: String,
         line: Option<u32>,
     },
+    /// Save a file that was sent with a prompt.
+    SaveFile {
+        name: String,
+        url: String,
+    },
     /// Send this prompt to the open conversation, behind its turn when one runs.
     Send(String),
     /// Open a picture over the whole window.
@@ -243,6 +274,7 @@ impl Transcript {
         cx.observe(&scroller, |_, _, cx| cx.notify()).detach();
         Self {
             client,
+            arrival: Arrival::Here,
             session_id: None,
             messages: Vec::new(),
             earlier: false,
@@ -271,7 +303,8 @@ impl Transcript {
             shares: RefCell::default(),
             dismissed: HashSet::new(),
             retry: None,
-            spawned: false,
+            spawned: None,
+            copy_shown: false,
             sibling: false,
             tasks: Vec::new(),
             activity: HashMap::new(),
@@ -456,20 +489,32 @@ impl Transcript {
         self.tasks.clear();
         self.activity.clear();
         self.processes.clear();
+        self.copy_shown = false;
         self.rows = 0;
         self.scroller.update(cx, |scroller, cx| scroller.reset(0, cx));
+        self.arrival = Arrival::Here;
         cx.notify();
         let Some(id) = session_id else {
             return;
         };
 
+        self.arrival = Arrival::Soon;
+        self.say_if_late(id.clone(), cx);
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            let messages = client.messages(&id, None, PAGE).await.unwrap_or_default();
+            let read = client.messages(&id, None, PAGE).await;
             this.update(cx, |this, cx| {
                 if this.session_id.as_deref() != Some(id.as_str()) {
                     return;
                 }
+                let messages = match read {
+                    Ok(messages) => messages,
+                    Err(error) => {
+                        this.arrival = Arrival::Failed(error.to_string());
+                        return cx.notify();
+                    }
+                };
+                this.arrival = Arrival::Here;
                 let count = messages.len();
                 this.earlier = count == PAGE;
                 this.messages = messages;
@@ -490,6 +535,42 @@ impl Transcript {
             .ok();
         })
         .detach();
+    }
+
+    fn say_if_late(&self, id: String, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BLINK).await;
+            this.update(cx, |this, cx| {
+                if this.session_id.as_ref() == Some(&id) && matches!(this.arrival, Arrival::Soon) {
+                    this.arrival = Arrival::Late;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// "Loading" at the top while the messages are on their way, or why they could not be read.
+    fn arriving(&self, above: f32) -> Option<impl IntoElement + use<>> {
+        let said = match &self.arrival {
+            Arrival::Here | Arrival::Soon => return None,
+            Arrival::Late => shimmer(div(), "chat-loading", t("common.loading")),
+            Arrival::Failed(why) => div()
+                .max_w(px(COLUMN))
+                .mx(px(16.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(corner_px(8.))
+                .border_1()
+                .border_color(color::danger().opacity(0.4))
+                .bg(color::danger().opacity(0.1))
+                .text_color(color::danger())
+                .child(format!("{}: {why}", t("drift.session.transcriptFailed")))
+                .into_any_element(),
+        };
+        let place = div().absolute().top(px(above + 32.)).left_0().right_0();
+        Some(place.flex().justify_center().text_size(text_px(14.)).child(said))
     }
 
     /// Reads the page before the oldest message here and puts it above, the view staying where it is. The list
@@ -596,6 +677,9 @@ impl Transcript {
             _ => !self.earlier,
         };
         if arrived {
+            if self.folded_away(target) {
+                self.show_copy(true, cx);
+            }
             let first = matches!(self.seek.take(), Some(Seek::At(0)));
             if first && self.cursor.is_some() && self.rows > 0 {
                 self.ring(0, cx);
@@ -794,14 +878,6 @@ impl Transcript {
         }
     }
 
-    pub fn set_spawned(&mut self, spawned: bool, cx: &mut Context<Self>) {
-        if self.spawned != spawned {
-            self.spawned = spawned;
-            self.remeasure(0, cx);
-            cx.notify();
-        }
-    }
-
     /// Counts on once a second while the turn or a command it started runs, and stops once neither does.
     fn tick(&mut self, cx: &mut Context<Self>) {
         let wanted = self.running
@@ -886,6 +962,13 @@ impl Transcript {
         for index in touched {
             self.remeasure_flow(index, cx);
         }
+    }
+
+    /// Whether a command went on in the background and still runs.
+    fn runs_on(&self, call: &crate::tools::Call) -> bool {
+        let id = call.meta.and_then(|meta| meta.process_id.as_deref());
+        id.and_then(|id| self.process(id))
+            .is_some_and(|process| process.state == ProcessState::Running)
     }
 
     fn process(&self, id: &str) -> Option<&ProcessRecord> {
@@ -999,6 +1082,15 @@ impl Transcript {
         }
         self.rethink(cx);
         cx.notify();
+    }
+
+    /// A call as its row shows it. With no turn running, one still marked at work was cut off with its turn.
+    fn call<'a>(&self, part: &'a Part) -> Option<Call<'a>> {
+        let mut call = Call::of(part)?;
+        if call.active() && !self.running && !self.awaits(part) {
+            call.status = ToolStatus::Error;
+        }
+        Some(call)
     }
 
     fn awaits(&self, part: &Part) -> bool {
@@ -1236,6 +1328,9 @@ impl Transcript {
 
     /// Whether message `index` draws nothing: a reply whose calls all joined the group above, with nothing of its own.
     fn silent(&self, index: usize) -> bool {
+        if self.folded_away(index) {
+            return true;
+        }
         let info = &self.messages[index].info;
         info.role == Role::Assistant
             && self.groups.get(index).is_none_or(Vec::is_empty)
@@ -1246,7 +1341,7 @@ impl Transcript {
     }
 
     fn render_message(&self, entity: Entity<Self>, index: usize, now: i64) -> AnyElement {
-        let Some(message) = self.messages.get(index) else {
+        let Some(message) = self.messages.get(index).filter(|_| !self.folded_away(index)) else {
             return div().into_any_element();
         };
         let thinking = self
@@ -1265,6 +1360,24 @@ impl Transcript {
                 message::assistant(&scene, index, groups, thinking, self.ends_turn(index))
             }
         };
+        let body = match self.copied(index) {
+            true => div()
+                .border_l_2()
+                .border_color(color::edge())
+                .pl(px(12.))
+                .child(body)
+                .into_any_element(),
+            false => body,
+        };
+        // What the user just sent rises in; a reply grows as it is written instead.
+        let fresh = message.info.role == Role::User && now - message.info.created_at < FRESH_MS;
+        let body = match fresh {
+            true => {
+                let id = SharedString::from(format!("sent-in-{}", message.info.id));
+                motion::rise_in(div().child(body), id, motion::ENTER).into_any_element()
+            }
+            false => body,
+        };
         div()
             .id(SharedString::from(format!("message-{}", message.info.id)))
             .group(MESSAGE)
@@ -1277,6 +1390,7 @@ impl Transcript {
                     .relative()
                     .w_full()
                     .max_w(px(COLUMN))
+                    .children(copied::line(&scene, index))
                     .child(body)
                     .children(self.ring_for(&message.info.id)),
             )
@@ -1292,7 +1406,7 @@ impl Render for Transcript {
             let this = this.clone();
             cx.defer(move |cx| this.update(cx, Self::thin));
         }
-        let more = self.earlier && !self.reading_earlier;
+        let more = self.earlier && !self.reading_earlier && !self.folded_away(0);
         let now = crate::clock::now_ms();
         let above = if self.under_header {
             20. + crate::app::HEADER
@@ -1333,12 +1447,19 @@ impl Render for Transcript {
 
         let bounds = self.bounds.clone();
         let measure = canvas(move |now, _, _| bounds.set(now), |_, (), _, _| {});
+        let empty = self.messages.is_empty();
+        let opened = SharedString::from(format!(
+            "chat-in-{}-{empty}",
+            self.session_id.as_deref().unwrap_or_default()
+        ));
+        let rows = motion::fade_in(div().size_full().pt(over).pb(under).child(rows), opened, OPENED);
         div()
             .relative()
             .size_full()
             .min_h_0()
             .child(measure.absolute().size_full())
-            .child(div().size_full().pt(over).pb(under).child(rows))
+            .child(rows)
+            .children(self.arriving(above))
             .when(!finding, |chat| chat.child(self.fade()).child(self.jump_button(cx)))
     }
 }

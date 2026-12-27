@@ -116,8 +116,8 @@ impl Shell {
         transcript.session_id()?;
         if !transcript.finding() {
             let button = control::hinted(
-                crate::app::header_icon("header-search", "icons/search.svg"),
-                t("drift.shortcuts.findInSession"),
+                crate::app::header_icon("header-search", "icons/search.svg", false),
+                self.hint("drift.search.transcript", "findInSession"),
             )
             .on_click(cx.listener(|shell, _, window, cx| shell.open_find(window, cx)));
             return Some(button.into_any_element());

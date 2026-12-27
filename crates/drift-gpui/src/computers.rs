@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::design::control::{self, Tone};
-use crate::design::{color, corner_px, px, reach, text_px, type_};
+use crate::design::{Cut as _, color, corner_px, px, reach, text_px, type_};
 use crate::host::computers;
 use crate::i18n::{t, t_with};
 
@@ -218,14 +218,14 @@ impl Computers {
                             .text_size(text_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(color::ink())
-                            .child(name.to_string()),
+                            .cut(name.to_string()),
                     )
                     .child(
                         div()
                             .truncate()
                             .text_size(text_px(12.))
                             .text_color(color::ink_faint())
-                            .child(match busy {
+                            .cut(match busy {
                                 true => t("drift.app.connecting").to_string(),
                                 false => place,
                             }),

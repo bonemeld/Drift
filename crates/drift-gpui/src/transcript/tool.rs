@@ -3,13 +3,13 @@
 
 use drift_types::session::{PartRow, ToolStatus};
 use gpui_kit::{
-    AnyElement, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    AnyElement, FontWeight, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::groups::At;
 use super::{Scene, body, delegate, files, findings, picture, shell};
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, shimmer, text_px, touch, type_};
 use crate::i18n::{find, t, t_with};
 use crate::prefs::{CommandRows, Look};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -118,7 +118,7 @@ pub(super) fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_ki
         .hover(|header| header.bg(color::hover()))
 }
 
-/// What a row is: muted until the pointer is on its header, breathing while it is at work.
+/// What a row is: muted until the pointer is on its header, with light crossing it while it is at work.
 pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bool) -> AnyElement {
     let title = div()
         .font_weight(FontWeight::MEDIUM)
@@ -130,11 +130,10 @@ pub(super) fn title(id: &str, text: String, active: bool, mono: bool, shrink: bo
         })
         .when(mono, |title| {
             title.font_family(type_::code_font()).text_size(text_px(12.))
-        })
-        .child(text);
+        });
     match active {
-        true => motion::breathe(title, SharedString::from(format!("at-work-{id}"))).into_any_element(),
-        false => title.into_any_element(),
+        true => shimmer(title, SharedString::from(format!("at-work-{id}")), text),
+        false => title.child(text).into_any_element(),
     }
 }
 
@@ -147,7 +146,7 @@ fn subtitle(text: String, mono: bool) -> AnyElement {
             true => subtitle.font_family(type_::code_font()).text_size(text_px(12.)),
             false => subtitle.text_size(text_px(13.)),
         })
-        .child(text)
+        .cut(text)
         .into_any_element()
 }
 
@@ -265,7 +264,7 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
 
 /// One call: its title, what it acted on, how it went, and under it what it returned.
 fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
-    let call = Call::of(&row.part)?;
+    let call = scene.transcript.call(&row.part)?;
     if call.hidden() {
         return None;
     }
@@ -313,9 +312,15 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
 
     let entity = scene.entity.clone();
     let key = row.id.clone();
+    let path = call.text("filePath").to_string();
     let head = header(SharedString::from(format!("call-{}", row.id)), open)
         .on_click(move |_, _, cx| {
             entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx));
+        })
+        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+            if event.click_count == 2 && !path.is_empty() {
+                crate::paths::copy(&path, cx);
+            }
         })
         .children(error)
         .children(waiting.then(|| waiting_dot(&row.id)))
@@ -379,7 +384,7 @@ fn calls<'a>(scene: &'a Scene, members: &[At]) -> Vec<(&'a PartRow, Call<'a>)> {
         .iter()
         .filter_map(|at| {
             let row = scene.transcript.part(*at)?;
-            Some((row, Call::of(&row.part)?))
+            Some((row, scene.transcript.call(&row.part)?))
         })
         .collect()
 }
@@ -394,6 +399,8 @@ struct GroupRow<'a> {
     waiting: bool,
     running: bool,
     failed: bool,
+    /// How many of its commands went on in the background and still run.
+    background: usize,
     took: Option<i64>,
 }
 
@@ -428,6 +435,17 @@ impl GroupRow<'_> {
                 .text_color(color::danger())
                 .child(t("drift.run.failed"))
         });
+        let background = (self.background > 0).then(|| {
+            let key = match self.background {
+                1 => "drift.run.background.one",
+                _ => "drift.run.background.other",
+            };
+            div()
+                .flex_shrink_0()
+                .text_size(text_px(12.))
+                .text_color(color::accent().opacity(0.8))
+                .child(format!("· {}", t_with(key, &[("count", &self.background.to_string())])))
+        });
         let head = header(SharedString::from(format!("group-{}", self.key)), open)
             .on_click(move |_, _, cx| {
                 entity.update(cx, |transcript, cx| transcript.toggle(&key, said_open, message, cx));
@@ -441,6 +459,7 @@ impl GroupRow<'_> {
                 false,
             ))
             .children(self.detail)
+            .children(background)
             .children(failed)
             .children(asking)
             .children(timing(self.took))
@@ -548,6 +567,7 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
             waiting,
             running,
             failed: false,
+            background: 0,
             took: covered(&only_calls, scene.now),
         }
         .render(scene),
@@ -610,6 +630,7 @@ pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
             waiting,
             running,
             failed,
+            background: only_calls.iter().filter(|call| scene.transcript.runs_on(call)).count(),
             took: covered(&only_calls, scene.now),
         }
         .render(scene),

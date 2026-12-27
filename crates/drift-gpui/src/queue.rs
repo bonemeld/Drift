@@ -13,7 +13,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, corner_px, icon_px, motion, px, text_px};
+use crate::design::{Cut as _, color, corner_px, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::transcript::COLUMN;
 
@@ -223,7 +223,7 @@ fn row(shell: &Shell, item: &QueuedPrompt, cx: &mut Context<Shell>) -> AnyElemen
                         .min_w_0()
                         .truncate()
                         .text_color(color::ink_muted())
-                        .child(shown(item)),
+                        .cut(shown(item)),
                 )
                 .child(
                     action(format!("queue-edit-{edit}"), "icons/square-pen.svg", "drift.queue.edit")

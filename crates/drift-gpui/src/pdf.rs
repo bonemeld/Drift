@@ -60,6 +60,8 @@ mod native {
     }
 }
 
+pub use native::{open, page};
+
 enum Shown {
     Loading,
     Failed,

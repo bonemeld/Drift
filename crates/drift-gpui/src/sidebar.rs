@@ -14,7 +14,7 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 
 use crate::app::{Shell, WorkspaceEntry};
 use crate::attention::Waiting;
-use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
 use crate::i18n::{t, t_with};
 use crate::sidebar_keys::{Place, show_row};
 use crate::work::Background;
@@ -29,6 +29,15 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     let open = shell.open_session(cx);
     let list = match shell.search.showing() {
         true => crate::search::results(shell, cx),
+        false if shell.loaded && shell.workspaces.is_empty() => {
+            let line = div()
+                .px(px(8.))
+                .py(px(16.))
+                .text_size(text_px(12.))
+                .text_color(color::ink_faint())
+                .child(t("drift.sidebar.empty"));
+            vec![line.into_any_element()]
+        }
         false => {
             let blocks = shell.workspaces.iter().map(|entry| {
                 let block = workspace(shell, entry, open.as_deref(), cx);
@@ -70,16 +79,19 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         .flex_shrink_0()
                         .gap(px(2.))
                         .occlude()
-                        .child(control::hinted(search, t("drift.search.sessions.placeholder")))
+                        .child(control::hinted(
+                            search,
+                            shell.hint("drift.search.sessions.placeholder", "searchSessions"),
+                        ))
                         .child(control::hinted(
                             row_button("archive-open", "icons/archive.svg")
                                 .on_click(cx.listener(|shell, _, window, cx| shell.open_archive(window, cx))),
-                            t("drift.sidebar.archived"),
+                            shell.hint("drift.sidebar.archived", "archivedSessions"),
                         ))
                         .child(control::hinted(
                             row_button("add-workspace", "icons/plus.svg")
                                 .on_click(cx.listener(|shell, _, window, cx| shell.add_workspace(window, cx))),
-                            t("drift.sidebar.addWorkspace"),
+                            shell.hint("drift.sidebar.addWorkspace", "addWorkspace"),
                         )),
                 ),
         )
@@ -144,7 +156,9 @@ fn ringed(row: Stateful<Div>, shell: &Shell, place: &Place) -> Stateful<Div> {
         })
         .when(on, |row| {
             let (reveal, list) = (shell.sidebar_keys.reveal.clone(), shell.sidebar_keys.list.clone());
+            let ring = shell.sidebar_keys.ring.clone();
             let follow = move |bounds, window: &mut gpui_kit::Window, _: &mut gpui_kit::App| {
+                ring.set(bounds);
                 if reveal.take() && show_row(&list, bounds) {
                     window.refresh();
                 }
@@ -214,7 +228,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
                     true => color::ink(),
                     false => color::ink_muted(),
                 })
-                .child(entry.info.name.clone()),
+                .cut(entry.info.name.clone()),
         )
         .child(
             div()
@@ -421,7 +435,7 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
                 true => color::ink(),
                 false => color::ink_muted(),
             })
-            .child(title),
+            .cut(title),
     )
     .child(
         div()
@@ -524,7 +538,7 @@ fn child_row(shell: &Shell, child: &Session, depth: usize, open: bool, cx: &mut 
                     true => color::ink(),
                     false => color::ink_faint(),
                 })
-                .child(title(child)),
+                .cut(title(child)),
         )
         .into_any_element()
 }
@@ -556,12 +570,7 @@ fn status_dot(shell: &Shell, session_id: &str) -> Option<AnyElement> {
         let hourglass = div()
             .id(SharedString::from(format!("hourglass-{session_id}")))
             .flex_shrink_0()
-            .child(
-                svg()
-                    .path("icons/hourglass.svg")
-                    .size(icon_px(12.))
-                    .text_color(color::accent()),
-            );
+            .child(crate::thinking::waiting_mark(format!("turning-{session_id}"), 12.));
         return Some(control::hinted(hourglass, waiting_text(background)).into_any_element());
     }
     if running {
@@ -580,18 +589,25 @@ fn status_dot(shell: &Shell, session_id: &str) -> Option<AnyElement> {
 
 /// "Waiting on 2 workers, 1 command".
 pub fn waiting_text(work: Background) -> String {
+    match work_text(work) {
+        Some(what) => t_with("drift.waiting.on", &[("work", &what)]),
+        None => t("drift.waiting").to_string(),
+    }
+}
+
+/// "2 workers, 1 command"; none when nothing runs.
+pub fn work_text(work: Background) -> Option<String> {
     let count = |count: usize, one: &'static str, other: &'static str| {
         t_with(if count == 1 { one } else { other }, &[("count", &count.to_string())])
     };
     let workers = count(work.workers, "drift.stop.workers.one", "drift.stop.workers.other");
     let commands = count(work.commands, "drift.stop.commands.one", "drift.stop.commands.other");
-    let what = match (work.workers, work.commands) {
-        (0, 0) => return t("drift.waiting").to_string(),
+    Some(match (work.workers, work.commands) {
+        (0, 0) => return None,
         (_, 0) => workers,
         (0, _) => commands,
         _ => t_with("drift.stop.both", &[("workers", &workers), ("commands", &commands)]),
-    };
-    t_with("drift.waiting.on", &[("work", &what)])
+    })
 }
 
 pub fn age(updated_at: i64) -> String {

@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, TranscriptEvent};
-use crate::design::{color, corner_px, motion, px, text_px};
+use crate::design::{color, control, corner_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 
 /// How much of what the provider said the line shows.
@@ -44,6 +44,13 @@ fn wording(retry: &Retrying, now: i64) -> (String, String) {
 
 pub fn line(scene: &Scene, retry: &Retrying) -> AnyElement {
     let (said, info) = wording(retry, scene.now);
+    let whole = retry.message.trim();
+    let shortened = whole.chars().count() > SAID_CHARS;
+    let words = div().id("retry-said").child(said);
+    let words = match shortened {
+        true => control::hinted(words, whole.to_string()),
+        false => words,
+    };
     let dot = div()
         .id("retry-dot")
         .mt(px(6.))
@@ -80,7 +87,7 @@ pub fn line(scene: &Scene, retry: &Retrying) -> AnyElement {
         .text_color(color::danger())
         .child(motion::breathe(dot, "retry-pulse"))
         .child(
-            div().flex_1().min_w_0().child(said).child(
+            div().flex_1().min_w_0().child(words).child(
                 div()
                     .mt(px(2.))
                     .text_size(text_px(12.))

@@ -141,7 +141,7 @@ pub fn render(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<S
         .child(transcript(&shell.prefs.look, cx))
         .child(previews(&shell.prefs.look, cx))
         .child(agents(shell, engine, cx))
-        .child(summaries(&shell.prefs.look, engine, cx))
+        .child(summaries(shell, engine, cx))
         .children(crate::host::UPDATES.then(|| updates(shell, cx)))
         .into_any_element()
 }
@@ -403,7 +403,12 @@ fn agents(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<Shell
     )
 }
 
-fn summaries(look: &Look, engine: Option<&EngineSettings>, cx: &mut Context<Shell>) -> AnyElement {
+fn summaries(shell: &Shell, engine: Option<&EngineSettings>, cx: &mut Context<Shell>) -> AnyElement {
+    let look = &shell.prefs.look;
+    let about = [
+        Some(t("drift.settings.compactAt.description").to_string()),
+        crate::model_details::compaction_examples(&shell.providers),
+    ];
     let auto = engine.map(|engine| engine.auto_compact.unwrap_or(true));
     let at = engine.map(|engine| engine.compact_at.unwrap_or_default());
     let at_key = match at.unwrap_or_default() {
@@ -414,7 +419,7 @@ fn summaries(look: &Look, engine: Option<&EngineSettings>, cx: &mut Context<Shel
     let compact_at = rows::row(
         "compact-at",
         t("drift.settings.compactAt.title"),
-        t("drift.settings.compactAt.description"),
+        about.into_iter().flatten().collect::<Vec<_>>().join(" "),
     )
     .child(rows::dropdown(
         "compact-at-picker",

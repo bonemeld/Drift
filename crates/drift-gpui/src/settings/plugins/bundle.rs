@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use super::{Plugins, acting, page as stacked, remove_button};
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::settings::panel::{self, Item};
 use crate::settings::{Settings, mcp, registry, rows};
@@ -65,7 +65,7 @@ pub fn row(shell: &Shell, plugins: &Plugins, bundle: &Bundle, cx: &mut Context<S
         .flex()
         .gap(px(8.))
         .child(div().text_color(ink).child(t(says)))
-        .child(div().truncate().child(summary(bundle)));
+        .child(div().truncate().cut(summary(bundle)));
     let id = bundle.id.clone();
     panel::item(Item {
         id: format!("bundle-{id}").into(),
@@ -223,7 +223,7 @@ fn part_row(
     let about = (!part.description.is_empty()).then(|| {
         div()
             .truncate()
-            .child(part.description.replace('\n', " "))
+            .cut(part.description.replace('\n', " "))
             .into_any_element()
     });
     panel::item(Item {
@@ -302,7 +302,7 @@ pub fn contents(contents: &BundleContents) -> Vec<AnyElement> {
 }
 
 fn listed(name: &str, about: &str) -> AnyElement {
-    let about = (!about.is_empty()).then(|| div().truncate().child(about.replace('\n', " ")).into_any_element());
+    let about = (!about.is_empty()).then(|| div().truncate().cut(about.replace('\n', " ")).into_any_element());
     panel::item(Item {
         id: format!("holds-{name}").into(),
         logo: None,

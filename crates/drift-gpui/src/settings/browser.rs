@@ -17,7 +17,7 @@ use super::rows::{self, Dropdown};
 use super::{Section, Settings, tools};
 use crate::app::Shell;
 use crate::browser::engine_label;
-use crate::design::{color, control, px, text_px};
+use crate::design::{Cut as _, color, control, px, text_px};
 use crate::i18n::{t, t_with};
 
 const KINDS: [Kind; 5] = [Kind::Chrome, Kind::Edge, Kind::Firefox, Kind::Camoufox, Kind::Ie];
@@ -479,7 +479,7 @@ fn sign_in_line(credential: &Credential, boxes: &Boxes, cx: &mut Context<Shell>)
                 .min_w_0()
                 .truncate()
                 .text_color(color::ink_faint())
-                .child(sign_in_detail(credential)),
+                .cut(sign_in_detail(credential)),
         );
     let edit = control::hinted(edit, t_with("drift.settings.browser.editCredential", &named)).on_click({
         let (credential, boxes) = (credential.clone(), boxes.clone());

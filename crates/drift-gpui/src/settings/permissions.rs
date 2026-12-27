@@ -16,7 +16,7 @@ use super::{Settings, panel};
 use crate::app::Shell;
 use crate::attention::grant_parts;
 use crate::design::control::{self, Tone};
-use crate::design::{color, px, text_px, type_};
+use crate::design::{Cut as _, color, px, text_px, type_};
 use crate::i18n::t;
 
 /// A workspace with this many grants gets a box to filter them.
@@ -301,7 +301,7 @@ fn grant_line(grant: &Grant, id: String, named: bool, cx: &mut Context<Shell>) -
                 .min_w_0()
                 .truncate()
                 .font_family(type_::code_font())
-                .child(what),
+                .cut(what),
         )
         .child(revoke)
         .into_any_element()

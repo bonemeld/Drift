@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gpui_kit::{
     App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
-    ScrollEvent, TouchEvent, TouchId, TouchPhase, Window, point, px,
+    ScrollEvent, ScrollSource, TouchEvent, TouchId, TouchPhase, Window, point, px,
 };
 
 use crate::app::Shell;
@@ -78,6 +78,9 @@ pub fn run(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
 fn settled(shell: &mut Shell, stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let open = shell.open_session(cx);
     let workspace = shell.workspaces.first().map(|entry| entry.info.id.clone());
+    if matches!(stage, "retry" | "thinking" | "waits") {
+        shell.running.extend(open.clone());
+    }
     match stage {
         _ if stage.starts_with(['/', '@']) => {
             shell.set_draft(stage, None, window, cx);
@@ -271,6 +274,8 @@ fn pointer(stage: &str, window: &mut Window, cx: &mut Context<Shell>) {
                 let event = ScrollEvent {
                     position,
                     delta: ScrollDelta::Pixels(delta),
+                    // A hidden window draws too few frames for the wheel to glide.
+                    source: ScrollSource::Touch,
                     ..Default::default()
                 };
                 window.dispatch_event(PlatformInput::Scroll(event), cx);

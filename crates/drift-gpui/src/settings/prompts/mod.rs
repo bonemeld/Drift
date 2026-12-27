@@ -16,7 +16,7 @@ use gpui_kit::{
 
 use super::Settings;
 use crate::app::Shell;
-use crate::design::{color, corner_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, px, text_px};
 use crate::engine::{Client, Error};
 use crate::i18n::{find, t};
 use crate::tools::agent_label;
@@ -440,23 +440,27 @@ fn nav_item(prompts: &Prompts, (item, label): (Item, String), cx: &mut Context<S
     let broken = matches!(&item, Item::Agent(name) if prompts.agent(name).is_some_and(|agent| agent.problem.is_some()));
     let dot = |ink| {
         div()
+            .id("prompt-mark")
             .flex_shrink_0()
             .size(px(6.))
             .rounded_full()
             .bg(ink)
-            .into_any_element()
     };
     let mark = match () {
-        () if prompts.unsaved(&item) => Some(
+        () if prompts.unsaved(&item) => Some(control::hinted(
             div()
+                .id("prompt-unsaved")
                 .flex_shrink_0()
                 .text_size(text_px(11.))
                 .text_color(color::warn())
-                .child(t("drift.settings.prompts.unsavedShort"))
-                .into_any_element(),
-        ),
+                .child(t("drift.settings.prompts.unsavedShort")),
+            t("drift.settings.prompts.unsaved"),
+        )),
         () if broken => Some(dot(color::danger())),
-        () if prompts.customized(&item) => Some(dot(color::accent())),
+        () if prompts.customized(&item) => Some(control::hinted(
+            dot(color::accent()),
+            t("drift.settings.prompts.customized"),
+        )),
         () => None,
     };
     div()
@@ -486,7 +490,7 @@ fn nav_item(prompts: &Prompts, (item, label): (Item, String), cx: &mut Context<S
                 cx,
             );
         }))
-        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(div().flex_1().min_w_0().truncate().cut(label))
         .children(mark)
         .into_any_element()
 }

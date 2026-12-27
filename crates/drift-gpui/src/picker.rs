@@ -11,7 +11,7 @@ use gpui_kit::{
     UniformListScrollHandle, Window, anchored, deferred, div, prelude::FluentBuilder as _, svg, uniform_list,
 };
 
-use crate::design::{color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, reach, slim, text_px, touch};
 use crate::i18n::{reword, t};
 
 /// The panel's width, the web app's `w-72`.
@@ -76,6 +76,8 @@ pub struct Picker {
     /// An icon before the chip's text, in its own colour: the provider's mark, or Ultra's.
     mark: Option<(SharedString, Hsla)>,
     footers: Vec<Footer>,
+    /// What the chip says when pointed at: its label with its shortcut; none leaves the label alone.
+    said: Option<String>,
     /// How wide the box is it is chosen in, on a page of settings; none for a chip.
     boxed: Option<f32>,
     long: UniformListScrollHandle,
@@ -118,6 +120,7 @@ impl Picker {
             manage: None,
             mark: None,
             footers: Vec::new(),
+            said: None,
             boxed: None,
             long: UniformListScrollHandle::new(),
             _typing: typing,
@@ -151,6 +154,13 @@ impl Picker {
         if self.mark != mark || self.footers != footers {
             self.mark = mark;
             self.footers = footers;
+            cx.notify();
+        }
+    }
+
+    pub fn say(&mut self, said: String, cx: &mut Context<Self>) {
+        if self.said.as_ref() != Some(&said) {
+            self.said = Some(said);
             cx.notify();
         }
     }
@@ -459,7 +469,7 @@ impl Picker {
                 .truncate()
                 .text_size(text_px(11.))
                 .text_color(color::ink_faint())
-                .child(detail)
+                .cut(detail)
         });
         let row = div()
             .id((self.name, index + 16))
@@ -486,7 +496,7 @@ impl Picker {
                 div()
                     .truncate()
                     .when_some(item.face.clone(), |label, face| label.font_family(face))
-                    .child(item.label.clone()),
+                    .cut(item.label.clone()),
             )
             .children(detail);
 
@@ -560,7 +570,10 @@ impl Render for Picker {
         };
         let chip = match self.open {
             true => chip,
-            false => control::hinted(chip, SharedString::from(t(self.label))),
+            false => {
+                let said = self.said.clone().unwrap_or_else(|| t(self.label).to_string());
+                control::hinted(chip, said)
+            }
         };
 
         if slim() {

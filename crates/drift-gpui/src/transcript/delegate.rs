@@ -5,13 +5,13 @@ use drift_types::session::{Part, PartRow, ToolStatus};
 use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::{
     AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::groups::At;
 use super::tool::{chevron, elapsed, header, timing, title, waiting_dot};
 use super::{Scene, TranscriptEvent, body};
-use crate::design::{color, control, icon_px, motion, px, text_px};
+use crate::design::{Cut as _, color, control, icon_px, motion, px, text_px};
 use crate::i18n::{t, t_with};
 use crate::tools::{Call, agent_label};
 
@@ -151,7 +151,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
             .truncate()
             .text_size(text_px(12.))
             .text_color(color::ink_faint())
-            .child(said)
+            .cut(said)
     });
 
     let moving = super::tool_move::button(scene, row, call, task, &heading);
@@ -162,6 +162,11 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         .on_click(move |_, _, cx| match &opens {
             Some(child) => entity.update(cx, |_, cx| cx.emit(TranscriptEvent::OpenSession(child.clone()))),
             None => entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx)),
+        })
+        .map(|head| match (child, call.name) {
+            (None, _) => head,
+            (_, "spawn_thread") => control::hinted(head, t("drift.thread.openSpawned")),
+            _ => control::hinted(head, t("drift.thread.openSubagent")),
         })
         .children(waiting.then(|| waiting_dot(&row.id)))
         .child(motion::orbit(

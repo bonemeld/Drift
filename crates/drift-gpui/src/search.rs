@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, corner_px, icon_px, px, text_px};
+use crate::design::{Cut as _, color, corner_px, icon_px, px, text_px};
 use crate::i18n::{reword, t};
 use crate::spot::Sought;
 
@@ -404,7 +404,7 @@ fn hit_row(shell: &Shell, hit: &SearchHit, at: usize, cx: &mut Context<Shell>) -
                 .gap(px(6.))
                 .text_size(text_px(11.))
                 .text_color(color::ink_faint())
-                .child(div().min_w_0().truncate().child(workspace))
+                .child(div().min_w_0().truncate().cut(workspace))
                 .child(div().flex_shrink_0().child(crate::sidebar::age(hit.updated_at))),
         )
         .children(excerpt)

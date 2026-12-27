@@ -5,12 +5,12 @@ use std::time::Duration;
 use drift_types::session::{MessageWithParts, Part, Role, ToolStatus};
 use drift_types::task::WorkerEdit;
 use gpui_kit::{
-    AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    AnyElement, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
 
 use super::{Scene, Transcript, TranscriptEvent, Undo, message};
-use crate::design::{color, control, corner_px, icon_px, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px, type_};
 use crate::i18n::t_with;
 use crate::tools::{Call, file_name};
 
@@ -196,7 +196,7 @@ fn file_row(scene: &Scene, prompt: Option<&str>, file: &Edited) -> AnyElement {
             .truncate()
             .text_size(text_px(12.))
             .text_color(color::ink_faint())
-            .child(t_with("drift.editedFiles.by", &[("name", name)]))
+            .cut(t_with("drift.editedFiles.by", &[("name", name)]))
     });
     let row = div()
         .id(SharedString::from(format!(
@@ -232,6 +232,12 @@ fn file_row(scene: &Scene, prompt: Option<&str>, file: &Edited) -> AnyElement {
         Some(prompt) => opens_review(scene, row, prompt, Some(file.path.clone())),
         None => row,
     };
+    let path = file.path.clone();
+    let row = row.on_mouse_down(MouseButton::Left, move |event, _, cx| {
+        if event.click_count == 2 {
+            crate::paths::copy(&path, cx);
+        }
+    });
     control::hinted(row, file.path.clone()).into_any_element()
 }
 

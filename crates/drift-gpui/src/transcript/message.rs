@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use drift_types::session::{Ending, Message, MessageStatus, MessageWithParts, Part, PartRow, Role};
-use gpui_kit::component::text::{TextView, TextViewMotion};
+use gpui_kit::component::text::{TextViewMotion, TextViewStyle};
 use gpui_kit::{
     AnyElement, ClipboardItem, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _, svg,
@@ -13,10 +13,11 @@ use super::groups::{At, Group};
 use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, orchestrated, refusal, retry, tool};
 use crate::clock::time_of_day;
 use crate::design::{
-    Area, color, control, corner_px, icon_px, motion, px, reach, slim, text_in, text_px, touch, type_,
+    Area, color, control, corner_px, icon_px, motion, px, reach, shimmer, slim, text_in, text_px, touch, type_,
 };
 use crate::i18n::{t, t_with};
-use crate::search::highlighted;
+use crate::paths::Words;
+use crate::prose;
 use crate::thinking;
 use crate::tools::agent_label;
 
@@ -69,6 +70,31 @@ pub fn text(message: &MessageWithParts) -> String {
     words.join(between)
 }
 
+/// Whether a prompt was written by an agent or the engine, not typed.
+fn generated(message: &MessageWithParts) -> bool {
+    message.info.from_agent || message.parts.iter().any(|row| matches!(row.part, Part::Nudge { .. }))
+}
+
+fn prompt_pasted(message: &MessageWithParts, text: &str) -> bool {
+    !generated(message) && prose::pasted(text)
+}
+
+/// A prompt's words as Markdown to draw.
+pub(super) fn drawn_prompt(message: &MessageWithParts) -> String {
+    let text = text(message);
+    let drawn = match (generated(message), prose::pasted(&text)) {
+        (true, _) => prose::written(&text),
+        (false, true) => return prose::verbatim(&text),
+        (false, false) => prose::typed(&text),
+    };
+    crate::highlight::fences(&drawn).into_owned()
+}
+
+/// A part of a reply as Markdown to draw.
+pub(super) fn drawn(text: &str) -> String {
+    crate::highlight::fences(&prose::written(text)).into_owned()
+}
+
 pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> AnyElement {
     let message = &scene.transcript.messages[index];
     // Once its summary is written, that row marks the compaction; the prompt's line stands in until then.
@@ -113,6 +139,13 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
         return column.children(compactions).children(thinking).into_any_element();
     }
     let bubble = (!text.trim().is_empty()).then(|| {
+        let mut style = scene.transcript.style.clone();
+        if prompt_pasted(message, &text) {
+            style.code_block = StyleRefinement::default()
+                .bg(gpui_kit::transparent_black())
+                .border_color(gpui_kit::transparent_black())
+                .p(px(0.));
+        }
         div()
             .max_w(px(COLUMN * 0.85))
             .rounded(corner_px(8.))
@@ -121,13 +154,12 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
             .bg(color::surface())
             .px(px(12.))
             .py(px(6.))
-            .text_size(text_in(Area::Conversation, 15.))
-            .line_height(text_in(Area::Conversation, 24.75))
-            .text_color(color::ink())
-            .map(|bubble| match scene.transcript.marks(&message.info.id) {
-                Some((needle, active)) => bubble.child(highlighted(&text, needle, active)),
-                None => bubble.child(text.clone()),
-            })
+            .child(words(
+                scene,
+                &message.info.id,
+                drawn_prompt(message),
+                (color::ink(), style),
+            ))
     });
     column
         .children(files)
@@ -442,13 +474,12 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
                 .when(foldable, |label| {
                     label.child(motion::chevron(open, 12., color::ink_faint()))
                 })
-                .child(label),
+                .child(match writing {
+                    true => shimmer(div(), SharedString::from(format!("compacting-{index}")), label),
+                    false => label.into_any_element(),
+                }),
         )
         .child(rule());
-    let label = match writing {
-        true => motion::breathe(line, SharedString::from(format!("compacting-{index}"))).into_any_element(),
-        false => line.into_any_element(),
-    };
     let inside = open.then(|| {
         div()
             .mt(px(8.))
@@ -457,7 +488,7 @@ fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) 
             .pl(px(12.))
             .child(inside)
     });
-    div().flex().flex_col().child(label).children(inside).into_any_element()
+    div().flex().flex_col().child(line).children(inside).into_any_element()
 }
 
 /// A reply: its groups in order, what went wrong with it, and while it is the turn's newest, that it thinks.
@@ -531,15 +562,14 @@ fn said(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
 }
 
 pub(super) fn markdown(scene: &Scene, id: &str, text: &str) -> AnyElement {
-    prose(scene, id, text, color::ink())
+    let style = scene.transcript.style.clone();
+    words(scene, id, drawn(text), (color::ink(), style))
 }
 
 /// About how many characters a word and its space are.
 const WORD: u32 = 6;
 
-fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement {
-    let text = crate::highlight::fences(text);
-    let text = &*crate::stacked::fitted(&text);
+fn words(scene: &Scene, id: &str, text: String, (ink, style): (gpui_kit::Hsla, TextViewStyle)) -> AnyElement {
     let entity = scene.entity.downgrade();
     let follow =
         move |url: &SharedString, event: &gpui_kit::ClickEvent, _: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
@@ -550,26 +580,24 @@ fn prose(scene: &Scene, id: &str, text: &str, ink: gpui_kit::Hsla) -> AnyElement
         };
     let look = &scene.transcript.look;
     let live = look.reveal && motion::enabled() && scene.transcript.live_part() == Some(id);
+    let state = scene.transcript.marked_view(id, &text).cloned();
     let character = Duration::from_secs(1) / look.reveal_speed.max(1);
     div()
         .text_size(text_in(Area::Conversation, 15.))
         .line_height(text_in(Area::Conversation, 24.75))
         .text_color(ink)
-        .child(
-            match scene.transcript.marked_view(id, text) {
-                Some(state) => TextView::new(state),
-                None => TextView::markdown(SharedString::from(id.to_string()), text.to_string()),
-            }
-            .style(scene.transcript.style.clone())
-            .when(live, |words| {
-                let fade = TextViewMotion::default().with_stream_fade(character * 60);
-                words.motion(fade.with_stream_fade_stagger(character * WORD))
-            })
-            .code_block_actions(|block, _, _| code_corner(block.lang(), block.code()))
-            .selectable(true)
-            .on_link_click(follow)
-            .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.))),
-        )
+        .child(Words::new(id.to_string(), text, state, move |words| {
+            words
+                .style(style)
+                .when(live, |words| {
+                    let fade = TextViewMotion::default().with_stream_fade(character * 60);
+                    words.motion(fade.with_stream_fade_stagger(character * WORD))
+                })
+                .code_block_actions(|block, _, _| code_corner(block.lang(), block.code()))
+                .selectable(true)
+                .on_link_click(follow)
+                .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.)))
+        }))
         .into_any_element()
 }
 
@@ -582,6 +610,9 @@ fn code_corner(language: Option<SharedString>, code: SharedString) -> Div {
     )
     .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(code.to_string())));
     let language = language.unwrap_or_default();
+    if language == prose::PASTE {
+        return div();
+    }
     div()
         .flex()
         .items_center()
@@ -594,14 +625,14 @@ fn code_corner(language: Option<SharedString>, code: SharedString) -> Div {
         .child(copy)
 }
 
-/// What the model reasoned, folded to "Thought" and its heading; "Thinking", breathing, while it still writes it.
+/// What the model reasoned, folded to "Thought" and its heading; "Thinking", with light crossing it, while it still writes it.
 fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
     let live = scene.transcript.live_part() == Some(&row.id);
     let open = scene.transcript.opened(&row.id).unwrap_or(false);
     let word = match live {
         true => {
             let id = SharedString::from(format!("reasoning-{}", row.id));
-            motion::breathe(div().child(t("drift.reasoning.thinking")), id).into_any_element()
+            shimmer(div(), id, t("drift.reasoning.thinking"))
         }
         false => div().child(t("drift.reasoning.thought")).into_any_element(),
     };
@@ -630,7 +661,12 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
             .border_l_2()
             .border_color(color::edge())
             .pl(px(12.))
-            .child(prose(scene, &row.id, text, color::ink_muted()))
+            .child(words(
+                scene,
+                &row.id,
+                drawn(text),
+                (color::ink_muted(), scene.transcript.style.clone()),
+            ))
     });
     div().flex().flex_col().child(line).children(body).into_any_element()
 }

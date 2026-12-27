@@ -3,34 +3,41 @@
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use drift_types::browser::{
-    BrowserRecord, BrowserState, Frame, KeyInput, Kind, MouseInput, Notice, PageRecord, ViewInput,
+    BrowserRecord, BrowserState, Frame, KeyInput, Kind, MouseInput, Notice, PageRecord, PaneFile, ViewInput,
 };
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, CursorStyle, Entity, FocusHandle,
-    Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, RenderImage, ScrollDelta,
-    ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, canvas, div,
-    img, prelude::FluentBuilder as _, svg,
+    AnyElement, App, AppContext as _, Bounds, ClickEvent, ClipboardEntry, ClipboardItem, Context, CursorStyle, Entity,
+    ExternalPaths, FocusHandle, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent,
+    KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render,
+    RenderImage, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, Window, canvas, div, img, prelude::FluentBuilder as _, svg,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::app::Shell;
 use crate::browser_keys::{dom_key, modifier_bits, typed};
-use crate::design::{color, control, corner_px, icon_px, px, reach, text_px, type_};
+use crate::design::{color, control, corner_px, icon_px, motion, px, reach, text_px, type_};
 use crate::engine::ViewOut;
-use crate::i18n::t;
+use crate::i18n::{t, t_with};
 
 /// How long the pane waits for a resize to settle before the page is laid out again.
 const FIT_DELAY: Duration = Duration::from_millis(150);
+/// A tab that comes sooner than this shows no loading bar.
+const BLINK: Duration = Duration::from_millis(150);
 pub const WIDTH: f32 = 760.;
 const NARROWEST: f32 = 360.;
 const WIDEST: f32 = 2000.;
+/// The most the files of one drop come to.
+const PANE_FILES: usize = 25 * 1024 * 1024;
 
 /// Each conversation's browser as the engine last said, and the pane watching the open one.
 #[derive(Default)]
@@ -219,6 +226,11 @@ impl Shell {
         .detach();
     }
 
+    /// Whether `session` has a browser, its pane shown or not.
+    pub fn browses(&self, session: &str) -> bool {
+        self.browsers.records.contains_key(session)
+    }
+
     /// The header's globe and its shortcut: opens a browser for the conversation, then shows or hides its pane.
     pub fn toggle_browser(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.open_session(cx) else {
@@ -296,6 +308,10 @@ impl Shell {
         let address = cx.new(|cx| InputState::new(window, cx));
         let answer = cx.new(|cx| InputState::new(window, cx));
         let going = cx.subscribe_in(&address, window, |shell, address, event: &InputEvent, window, cx| {
+            if let InputEvent::Focus = event {
+                // The click that brought the focus puts the caret down after this.
+                window.defer(cx, |window, cx| window.dispatch_action(Box::new(SelectAll), cx));
+            }
             if let InputEvent::PressEnter { .. } = event {
                 let url = address.read(cx).value().trim().to_string();
                 if !url.is_empty() {
@@ -554,12 +570,13 @@ impl Shell {
             )
             .child(
                 div()
+                    .id("browser-tabs")
                     .flex()
                     .flex_1()
                     .min_w_0()
                     .items_center()
                     .gap(px(4.))
-                    .overflow_hidden()
+                    .overflow_x_scroll()
                     .children(tabs),
             )
             .child(
@@ -734,13 +751,17 @@ impl Shell {
             .zip(page)
             .is_some_and(|(shown, page)| shown.page != page.id)
             .then(|| {
-                div()
+                let line = div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .right_0()
                     .h(px(2.))
-                    .bg(color::accent())
+                    .overflow_hidden()
+                    .bg(color::accent().opacity(0.2))
+                    .child(motion::sliding(div().bg(color::accent()), "browser-loading", 0.4));
+                let over = div().absolute().inset_0().bg(color::bg().opacity(0.4)).child(line);
+                motion::after(over, "browser-switching", BLINK)
             });
         let pressed = |button: MouseButton| {
             cx.listener(
@@ -826,6 +847,10 @@ impl Shell {
                 }
                 cx.stop_propagation();
             }))
+            .on_drop(cx.listener(|shell, paths: &ExternalPaths, window, cx| {
+                shell.dropping = false;
+                shell.drop_on_page(paths.paths().to_vec(), window, cx);
+            }))
             .on_key_down(cx.listener(|shell, event: &KeyDownEvent, _, cx| {
                 shell.page_key(event, cx);
                 cx.stop_propagation();
@@ -837,19 +862,71 @@ impl Shell {
             .into_any_element()
     }
 
+    /// Files dropped on the page go to it, where the pointer is, up to what one message holds.
+    fn drop_on_page(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self
+            .browsers
+            .pane
+            .as_ref()
+            .and_then(|pane| pane.page_point(window.mouse_position()));
+        let Some((x, y)) = at else {
+            return;
+        };
+        self.focus_page(window, cx);
+        let reading = crate::host::files::read(paths, cx);
+        cx.spawn(async move |this, cx| {
+            let (mut files, mut skipped, mut total) = (Vec::new(), Vec::new(), 0);
+            for file in reading.await {
+                let Ok(bytes) = file.bytes else {
+                    skipped.push(file.name);
+                    continue;
+                };
+                total += bytes.len();
+                if total > PANE_FILES {
+                    skipped.push(file.name);
+                    continue;
+                }
+                files.push(PaneFile {
+                    mime: crate::attach::mime(&file.name, &bytes).into(),
+                    data: BASE64.encode(&bytes),
+                    name: file.name,
+                });
+            }
+            this.update(cx, |this, cx| {
+                let text = String::new();
+                this.browser_send(ViewInput::Drop { x, y, text, files });
+                if !skipped.is_empty() {
+                    let files = skipped.join(", ");
+                    this.fail_with(t_with("drift.browser.filesTooLarge", &[("files", &files)]), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// A key pressed on the page: typed as text when it types, else sent as the key; Ctrl+V pastes what the user
     /// copied, since the browser's clipboard is its own.
     fn page_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let held = &keystroke.modifiers;
         if (held.control || held.platform) && keystroke.key == "v" {
-            let text = cx
-                .read_from_clipboard()
-                .and_then(|item| item.text())
-                .unwrap_or_default();
+            let copied = cx.read_from_clipboard();
+            let text = copied.as_ref().and_then(ClipboardItem::text).unwrap_or_default();
+            let image = copied
+                .iter()
+                .flat_map(ClipboardItem::entries)
+                .find_map(|entry| match entry {
+                    ClipboardEntry::Image(image) => Some(PaneFile {
+                        name: format!("image.{}", image.format.extension()),
+                        mime: image.format.mime_type().into(),
+                        data: BASE64.encode(&image.bytes),
+                    }),
+                    _ => None,
+                });
             return self.browser_send(ViewInput::Paste {
                 text,
-                files: Vec::new(),
+                files: image.into_iter().collect(),
             });
         }
         if let Some(text) = typed(keystroke) {

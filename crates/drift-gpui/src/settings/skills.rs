@@ -15,7 +15,7 @@ use super::panel::{self, Item};
 use super::{Settings, plugins, registry, rows};
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{color, px, text_px};
+use crate::design::{Cut as _, color, px, text_px};
 use crate::engine::{Client, Error};
 use crate::i18n::{t, t_with};
 
@@ -271,7 +271,7 @@ fn skill_row(
     let about = (!skill.description.is_empty()).then(|| {
         div()
             .truncate()
-            .child(skill.description.replace('\n', " "))
+            .cut(skill.description.replace('\n', " "))
             .into_any_element()
     });
     let row = panel::item(Item {
@@ -382,7 +382,7 @@ fn pack_page(shell: &Shell, settings: &Settings, pack: &RegistryPlugin, cx: &mut
                 logo: None,
                 title: name.clone().into(),
                 badges: Vec::new(),
-                lines: vec![div().truncate().child(skill.description.clone()).into_any_element()],
+                lines: vec![div().truncate().cut(skill.description.clone()).into_any_element()],
                 actions: toggle.into_iter().collect(),
             });
             row.when(several, |row| {

@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::providers::Tone;
 use super::rows;
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px};
 use crate::engine::Error;
 use crate::i18n::{t, t_with};
 
@@ -230,7 +230,7 @@ fn account_header(
             .min_w_0()
             .truncate()
             .text_size(text_px(14.))
-            .child(name(account, index))
+            .cut(name(account, index))
             .into_any_element(),
     };
     let kind = (!account.signed_in).then(|| {

@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use crate::app::Shell;
-use crate::design::{color, control, corner_px, icon_px, motion, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, motion, px, shimmer, text_px};
 use crate::dock::stacked;
 use crate::i18n::t;
 use crate::transcript::COLUMN;
@@ -117,14 +117,11 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
         )
         .child(control::hinted(close, t("drift.aside.close")));
     let said = match &aside.answer {
-        None => motion::breathe(
-            div()
-                .text_size(text_px(12.))
-                .text_color(color::ink_faint())
-                .child(t("drift.aside.thinking")),
+        None => shimmer(
+            div().text_size(text_px(12.)),
             "aside-thinking",
-        )
-        .into_any_element(),
+            t("drift.aside.thinking"),
+        ),
         Some(Err(why)) => div()
             .text_size(text_px(12.))
             .text_color(color::danger())
@@ -137,7 +134,7 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
             .child(
                 TextView::markdown(
                     SharedString::from(format!("aside-{}", aside.asked)),
-                    crate::stacked::fitted(answer).into_owned(),
+                    crate::prose::written(answer),
                 )
                 .style(shell.transcript.read(cx).style().clone())
                 .selectable(true),

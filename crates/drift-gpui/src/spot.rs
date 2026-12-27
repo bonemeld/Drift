@@ -138,6 +138,7 @@ impl Element for Sought {
         window: &mut Window,
         cx: &mut App,
     ) {
+        crate::paths::hear(self.text.layout(), bounds, window);
         self.text.paint(id, inspector, bounds, layout, prepaint, window, cx);
     }
 }

@@ -142,8 +142,11 @@ impl Find {
             return Vec::new();
         }
         if message.info.role == Role::User {
-            let count = matches(&message::text(message), &self.needle).len();
             let unit = message.info.id.clone();
+            let count = match self.exact.get(&unit) {
+                Some((length, count)) if *length == message::drawn_prompt(message).len() => *count,
+                _ => matches(&message::text(message), &self.needle).len(),
+            };
             return (count > 0).then_some(Hit { unit, count }).into_iter().collect();
         }
         let parts = message.parts.iter().filter_map(|row| {
@@ -151,9 +154,8 @@ impl Find {
                 part if !groups::part_visible(part, reasoning) => 0,
                 Part::Text { text } | Part::Reasoning { text, .. } => {
                     let text = orchestrated::prose(text);
-                    let text = crate::stacked::fitted(&text);
                     match self.exact.get(&row.id) {
-                        Some((length, count)) if *length == text.len() => *count,
+                        Some((length, count)) if *length == message::drawn(&text).len() => *count,
                         _ => matches(&text, &self.needle).len(),
                     }
                 }
@@ -286,6 +288,7 @@ impl Transcript {
     /// Puts a new search's cursor on its first match, once the message it is to start in is read.
     pub(super) fn start_find(&mut self, cx: &mut Context<Self>) {
         let top = self.scroller.read(cx).logical_scroll_top().item_ix;
+        self.show_copy(true, cx);
         let Some(find) = &mut self.find else {
             return;
         };
@@ -434,13 +437,7 @@ impl Transcript {
         (active.0 == unit).then_some(active.1)
     }
 
-    /// What to mark in a prompt, and which of its matches the cursor is on.
-    pub(super) fn marks(&self, unit: &str) -> Option<(&str, Option<usize>)> {
-        let find = self.find.as_ref().filter(|find| !find.needle.is_empty())?;
-        Some((&find.needle, self.active_in(unit)))
-    }
-
-    /// The view that draws reply part `id` with its matches marked, once it can stand in for the plain one.
+    /// The view that draws prompt or reply part `id` with its matches marked, once it can stand in for the plain one.
     pub(super) fn marked_view(&self, id: &str, text: &str) -> Option<&Entity<TextViewState>> {
         let find = self.find.as_ref().filter(|find| !find.needle.is_empty())?;
         let drawn = find.drawn.get(id);
@@ -467,7 +464,7 @@ impl Transcript {
                     drawn.state.update(cx, |state, cx| state.set_text(&text, cx));
                 }
                 None => {
-                    let state = cx.new(|cx| TextViewState::markdown(&text, cx));
+                    let state = cx.new(|cx| TextViewState::markdown(&text, cx).hit_testable(true));
                     let watched = id.clone();
                     let watch = cx.observe(&state, move |this: &mut Self, _, cx| this.mark(&watched, cx));
                     let drawn = Drawn {
@@ -529,8 +526,9 @@ impl Transcript {
         let exact = (drawn.length, ranges.len());
         if find.exact.get(id) != Some(&exact) {
             find.exact.insert(id.to_string(), exact);
-            let part_of = |message: &MessageWithParts| message.parts.iter().any(|part| part.id == id);
-            if let Some(index) = self.messages.iter().rposition(part_of) {
+            let holds =
+                |message: &MessageWithParts| message.info.id == id || message.parts.iter().any(|part| part.id == id);
+            if let Some(index) = self.messages.iter().rposition(holds) {
                 self.search_again(index);
                 cx.notify();
             }
