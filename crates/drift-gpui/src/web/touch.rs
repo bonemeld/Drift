@@ -82,7 +82,8 @@ fn no_guesses() {
         let events = js_sys::Reflect::get(&page, &"PointerEvent".into())
             .and_then(|kind| js_sys::Reflect::get(&kind, &"prototype".into()));
         if let Ok(events) = events {
-            js_sys::Reflect::delete_property(events.unchecked_ref(), &"getPredictedEvents".into()).ok();
+            let events: &js_sys::Object = events.unchecked_ref();
+            js_sys::Reflect::delete_property(events, &"getPredictedEvents".into()).ok();
         }
     }
 }
