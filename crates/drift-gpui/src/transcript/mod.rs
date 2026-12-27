@@ -49,6 +49,7 @@ use gpui_kit::{
 use crate::design::{Area, color, control, corner_px, icon_px, motion, px, shimmer, text_in, text_px, type_};
 use crate::engine::Client;
 use crate::i18n::t;
+use crate::named::Place;
 use crate::tools::Call;
 use crate::work::Activity;
 use drift_types::task::TaskRecord;
@@ -134,6 +135,10 @@ pub struct Transcript {
     fold: groups::Fold,
     /// How calls, summaries and edited files show, as the user set.
     look: crate::prefs::Look,
+    /// Where the pictures replies name are looked for.
+    place: Place,
+    /// How many of those had been read when the rows were last measured.
+    pictured: u64,
     /// The messages scroll up under the window's header, so the first one starts below it.
     pub under_header: bool,
     /// How much of the bottom the composer lies over; the last message ends above it.
@@ -273,7 +278,7 @@ impl Transcript {
         // It speaks up only when the end comes into view or leaves it, which the button to it follows.
         cx.observe(&scroller, |_, _, cx| cx.notify()).detach();
         Self {
-            client,
+            client: client.clone(),
             arrival: Arrival::Here,
             session_id: None,
             messages: Vec::new(),
@@ -297,6 +302,8 @@ impl Transcript {
             images: RefCell::default(),
             fold: groups::Fold::new(false),
             look: crate::prefs::Look::default(),
+            place: Place::new(client.clone(), None),
+            pictured: 0,
             bounds: Rc::default(),
             under_header: false,
             covered: px(120.),
@@ -474,6 +481,7 @@ impl Transcript {
             self.cursor = None;
         }
         self.session_id = session_id.clone();
+        self.place = Place::new(self.client.clone(), None);
         self.seek = None;
         self.messages.clear();
         *self.shares.get_mut() = None;
@@ -1051,6 +1059,24 @@ impl Transcript {
         &self.style
     }
 
+    /// The pictures of the open conversation's replies, whose relative paths start in its workspace.
+    pub fn place(&self) -> Place {
+        self.place.clone().shown(self.look.shows(crate::preview::Kind::Image))
+    }
+
+    pub fn look_in(&mut self, folder: Option<String>) {
+        self.place = self.place.clone().within(folder);
+    }
+
+    /// Measures the rows again once a picture a reply names was read.
+    fn remeasure_pictured(&mut self, cx: &mut Context<Self>) {
+        self.pictured = crate::named::read_so_far();
+        let rows = self.rows;
+        self.scroller
+            .update(cx, |scroller, cx| scroller.remeasure_items(0..rows, cx));
+        cx.notify();
+    }
+
     /// Whether the open conversation's turn is waiting to retry.
     pub fn retrying(&self) -> bool {
         self.retry.is_some()
@@ -1402,6 +1428,10 @@ impl Render for Transcript {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.pictures.get_mut().next_frame();
         let this = cx.entity();
+        if self.pictured != crate::named::read_so_far() {
+            let this = this.clone();
+            cx.defer(move |cx| this.update(cx, Self::remeasure_pictured));
+        }
         if self.overfull(cx) {
             let this = this.clone();
             cx.defer(move |cx| this.update(cx, Self::thin));

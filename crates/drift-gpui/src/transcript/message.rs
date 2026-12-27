@@ -582,6 +582,7 @@ fn words(scene: &Scene, id: &str, text: String, (ink, style): (gpui_kit::Hsla, T
     let live = look.reveal && motion::enabled() && scene.transcript.live_part() == Some(id);
     let state = scene.transcript.marked_view(id, &text).cloned();
     let character = Duration::from_secs(1) / look.reveal_speed.max(1);
+    let place = scene.transcript.place();
     div()
         .text_size(text_in(Area::Conversation, 15.))
         .line_height(text_in(Area::Conversation, 24.75))
@@ -595,6 +596,7 @@ fn words(scene: &Scene, id: &str, text: String, (ink, style): (gpui_kit::Hsla, T
                 })
                 .code_block_actions(|block, _, _| code_corner(block.lang(), block.code()))
                 .selectable(true)
+                .image_source(move |address| place.source(address))
                 .on_link_click(follow)
                 .inline_code_style(StyleRefinement::default().bg(gpui_kit::transparent_black()).px(px(0.)))
         }))

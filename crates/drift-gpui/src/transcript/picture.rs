@@ -66,6 +66,15 @@ impl Pictures {
         }
     }
 
+    pub fn missing(&self, hash: &str) -> bool {
+        matches!(self.known.get(hash), Some(Picture::Missing))
+    }
+
+    /// The pictures on screen alone are more than the budget.
+    pub fn full(&self) -> bool {
+        self.held > BUDGET
+    }
+
     pub fn next_frame(&mut self) {
         self.frame += 1;
     }

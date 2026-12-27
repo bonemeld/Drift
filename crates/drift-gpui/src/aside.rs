@@ -116,6 +116,7 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
                 .child(aside.question.clone()),
         )
         .child(control::hinted(close, t("drift.aside.close")));
+    let place = shell.transcript.read(cx).place();
     let said = match &aside.answer {
         None => shimmer(
             div().text_size(text_px(12.)),
@@ -137,6 +138,7 @@ pub fn render(shell: &Shell, session_id: Option<&str>, cx: &mut Context<Shell>) 
                     crate::prose::written(answer),
                 )
                 .style(shell.transcript.read(cx).style().clone())
+                .image_source(move |address| place.source(address))
                 .selectable(true),
             )
             .into_any_element(),

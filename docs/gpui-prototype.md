@@ -329,6 +329,10 @@ composer, and nothing else.
 - In the message box Esc closes a side answer, then stops the turn, and Tab changes the agent; with nothing focused,
   typing and Page Up or Down go to the chat; Shift+F10 opens the menu of the sidebar row. Double-clicking a path
   copies it whole, and a name that is cut off says itself whole when pointed at.
+- Pictures that Markdown names, as `![]()` or `<img>`, draw in previews, replies, subagent answers and side answers
+  (`named.rs`): a relative path starts at the document's folder, or at the workspace for a reply. Files are read
+  through the engine, so a phone sees only what is in a workspace; a network share is never opened and nothing is
+  fetched from the web. Turning image previews off leaves them out.
 - Queues a prompt behind the running turn with Alt+Enter or an Alt-click on send (`queue.rs`); the conversation's
   queue shows over the composer, each prompt editable in place (its files kept), sent now as a steer, or
   discarded, with the reason one could not start. `--stage queue|queue-edit` draws a made-up queue.

@@ -17,6 +17,7 @@ use crate::design::{Cut as _, color, control, corner_px, icon_px, px, text_px, t
 use crate::engine::{Client, Error};
 use crate::i18n::{t, t_with};
 use crate::links::Link;
+use crate::named::Place;
 use crate::viewer::ImageViewer;
 
 const MIB: u64 = 1024 * 1024;
@@ -127,7 +128,7 @@ pub fn kind(path: &str) -> Option<Kind> {
     })
 }
 
-fn limit(kind: Kind) -> u64 {
+pub fn limit(kind: Kind) -> u64 {
     match kind {
         Kind::Markdown | Kind::Text => 2 * MIB,
         Kind::Table => 5 * MIB,
@@ -137,7 +138,7 @@ fn limit(kind: Kind) -> u64 {
     }
 }
 
-fn image_format(path: &str) -> Option<ImageFormat> {
+pub fn image_format(path: &str) -> Option<ImageFormat> {
     Some(match file_name(path).rsplit_once('.')?.1 {
         "png" => ImageFormat::Png,
         "jpg" | "jpeg" | "jfif" => ImageFormat::Jpeg,
@@ -214,7 +215,7 @@ async fn read(client: &Client, path: &str, kind: Kind) -> Result<Read, String> {
 enum Body {
     Loading,
     Failed(String),
-    Markdown(SharedString),
+    Markdown(SharedString, Place),
     Code(Entity<EditorState>),
     Table { rows: Vec<Vec<String>>, truncated: bool },
     Image(Entity<ImageViewer>),
@@ -282,12 +283,7 @@ impl Shell {
     /// Previews a file when its kind has a preview, else opens it in the editor.
     pub fn preview_file(&mut self, path: PathBuf, line: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
         let look = &self.prefs.look;
-        let allowed = |kind: &Kind| match look.previews {
-            crate::prefs::PreviewMode::All => true,
-            crate::prefs::PreviewMode::None => false,
-            crate::prefs::PreviewMode::Custom => !look.unpreviewed.iter().any(|key| key == kind.key()),
-        };
-        let Some(kind) = kind(&path.to_string_lossy()).filter(allowed) else {
+        let Some(kind) = kind(&path.to_string_lossy()).filter(|kind| look.shows(*kind)) else {
             return self.open_file(&path.to_string_lossy(), line, cx);
         };
         if matches!(kind, Kind::Audio | Kind::Video) {
@@ -332,7 +328,11 @@ impl Shell {
         let path = preview.path.to_string_lossy().into_owned();
         preview.body = match (read, preview.kind) {
             (Err(error), _) => Body::Failed(error),
-            (Ok(Read::Text(text)), Kind::Markdown) => Body::Markdown(text.into()),
+            (Ok(Read::Text(text)), Kind::Markdown) => {
+                let folder = crate::links::folder(&path).to_string();
+                let place = Place::new(self.client.clone(), Some(folder));
+                Body::Markdown(text.into(), place.shown(self.prefs.look.shows(Kind::Image)))
+            }
             (Ok(Read::Text(text)), Kind::Table) => {
                 let delimiter = if path.to_lowercase().ends_with(".tsv") {
                     '\t'
@@ -573,7 +573,7 @@ impl Shell {
                         .on_click(cx.listener(|shell, _, window, cx| shell.load_preview(window, cx))),
                 )
                 .into_any_element(),
-            Body::Markdown(text) => self.preview_markdown(preview, text.clone(), cx),
+            Body::Markdown(text, place) => self.preview_markdown(preview, text.clone(), place.clone(), cx),
             Body::Code(state) => div()
                 .flex_1()
                 .min_h_0()
@@ -588,7 +588,13 @@ impl Shell {
         }
     }
 
-    fn preview_markdown(&self, preview: &Preview, text: SharedString, cx: &mut Context<Self>) -> AnyElement {
+    fn preview_markdown(
+        &self,
+        preview: &Preview,
+        text: SharedString,
+        place: Place,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let base = Some(PathBuf::from(crate::links::folder(&preview.path.to_string_lossy())));
         let shell = cx.weak_entity();
         let follow = move |url: &SharedString, event: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -612,6 +618,7 @@ impl Shell {
                     TextView::markdown("preview-markdown-text", crate::prose::document(&text))
                         .style(self.transcript.read(cx).style.clone())
                         .selectable(true)
+                        .image_source(move |address| place.source(address))
                         .on_link_click(follow),
                 ),
             )

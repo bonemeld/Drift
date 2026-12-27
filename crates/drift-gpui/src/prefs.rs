@@ -345,6 +345,17 @@ pub struct Look {
     pub waiting: bool,
 }
 
+impl Look {
+    /// Whether files of `kind` are previewed, as the user set.
+    pub fn shows(&self, kind: crate::preview::Kind) -> bool {
+        match self.previews {
+            PreviewMode::All => true,
+            PreviewMode::None => false,
+            PreviewMode::Custom => !self.unpreviewed.iter().any(|key| key == kind.key()),
+        }
+    }
+}
+
 impl Default for Look {
     fn default() -> Self {
         Self {

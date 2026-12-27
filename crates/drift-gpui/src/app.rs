@@ -823,7 +823,9 @@ impl Shell {
                     .map_or_else(String::new, |parent| parent.title.clone()),
             })
         });
+        let root = self.workspace_root(cx).map(|root| root.to_string_lossy().into_owned());
         self.transcript.update(cx, |transcript, cx| {
+            transcript.look_in(root);
             transcript.set_revert(marker, cx);
             transcript.set_spawned(spawned, cx);
             transcript.set_sibling(sibling, cx);

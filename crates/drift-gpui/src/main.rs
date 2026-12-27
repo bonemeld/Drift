@@ -56,6 +56,7 @@ mod modal;
 mod model_details;
 mod models;
 mod modes;
+mod named;
 mod nav;
 mod palette;
 mod paths;

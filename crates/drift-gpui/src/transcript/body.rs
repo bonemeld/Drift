@@ -266,6 +266,7 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
             &scroll,
         )
     });
+    let place = scene.transcript.place();
     let answered = (!result.is_empty()).then(|| {
         let key = format!("answered-{}", row.id);
         let scroll = scene.transcript.scroll(&key);
@@ -282,6 +283,7 @@ fn task(scene: &Scene, row: &PartRow, call: &Call) -> Option<AnyElement> {
                         crate::prose::written(result),
                     )
                     .style(scene.transcript.style.clone())
+                    .image_source(move |address| place.source(address))
                     .selectable(true),
                 ),
             &scroll,
