@@ -75,21 +75,7 @@ pub fn drawer_moves(sign: f32) {
     DRAWER.set(sign);
 }
 
-/// Takes away the browser's guess at where a finger goes next, which GPUI would scroll to: Android's WebView makes it in
-/// the screen's pixels rather than the page's, so the chat jumped by half the finger's height.
-fn no_guesses() {
-    if let Some(page) = web_sys::window() {
-        let events = js_sys::Reflect::get(&page, &"PointerEvent".into())
-            .and_then(|kind| js_sys::Reflect::get(&kind, &"prototype".into()));
-        if let Ok(events) = events {
-            let events: &js_sys::Object = events.unchecked_ref();
-            js_sys::Reflect::delete_property(events, &"getPredictedEvents".into()).ok();
-        }
-    }
-}
-
 pub fn follow(window: &Window, cx: &Context<Shell>) {
-    no_guesses();
     let (threw, mut heard) = unbounded_channel();
     listen("pointerdown", down);
     listen("pointermove", drawn);
@@ -239,6 +225,12 @@ fn send(kind: &str, event: &PointerEvent, (x, y): (f32, f32)) {
     init.set_client_y(y.round() as i32);
     let copy = PointerEvent::new_with_event_init_dict(kind, &init);
     if let (Ok(copy), Some(target)) = (copy, event.target()) {
+        // GPUI reads the place from these, which Android's WebView divides by the screen's density in an event a page made.
+        for (name, at) in [("offsetX", x), ("offsetY", y)] {
+            let value = js_sys::Object::new();
+            js_sys::Reflect::set(&value, &"value".into(), &at.round().into()).ok();
+            js_sys::Reflect::define_property(&copy, &name.into(), &value).ok();
+        }
         target.dispatch_event(&copy).ok();
     }
 }
