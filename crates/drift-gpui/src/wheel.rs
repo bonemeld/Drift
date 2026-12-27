@@ -163,6 +163,22 @@ pub struct Wheel {
     anchor: Option<Anchor>,
 }
 
+/// Starts a scroll of several steps, which all go to what the first one scrolls.
+pub fn begin() {
+    HELD.set(Held::Undecided);
+}
+
+/// Sends the window the next step of a scroll. Says whether that was the page's, not a box's in it.
+pub fn send(step: ScrollEvent, window: &mut Window, cx: &mut App) -> bool {
+    OWN.set(true);
+    window.dispatch_event(PlatformInput::Scroll(step), cx);
+    OWN.set(false);
+    if HELD.get() == Held::Undecided {
+        HELD.set(Held::Page);
+    }
+    HELD.get() == Held::Page
+}
+
 /// How long since `before`, in whole frames of the screen: when a frame is drawn wavers, when it is shown does not.
 fn frames(before: Instant, now: Instant, frame: Option<Duration>) -> Duration {
     let since = now.saturating_duration_since(before);
@@ -207,7 +223,7 @@ impl Wheel {
             }
         };
         if self.glide.x.rests() && self.glide.y.rests() {
-            HELD.set(Held::Undecided);
+            begin();
         }
         self.glide.x.turn(x);
         self.glide.y.turn(y);
@@ -222,7 +238,7 @@ impl Wheel {
         if event.button == MouseButton::Middle {
             self.glide = Point::default();
             self.crept = 0.;
-            HELD.set(Held::Undecided);
+            begin();
             self.anchor = Some(Anchor {
                 at: event.position,
                 pointer: event.position,
@@ -267,12 +283,7 @@ impl Wheel {
                     delta: ScrollDelta::Pixels(step.map(px)),
                     ..Default::default()
                 };
-                OWN.set(true);
-                window.dispatch_event(PlatformInput::Scroll(event), cx);
-                OWN.set(false);
-                if HELD.get() == Held::Undecided {
-                    HELD.set(Held::Page);
-                }
+                send(event, window, cx);
             }
             Self::follow(this, window);
         });

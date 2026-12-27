@@ -119,7 +119,7 @@ fn step(key: &str, blocks: &[Block], at: &Place) -> Option<Step> {
 impl Shell {
     pub fn focus_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.prefs.sidebar_hidden {
-            self.toggle_sidebar(cx);
+            self.toggle_sidebar(window, cx);
         }
         let open = self.open_session(cx).filter(|open| {
             self.blocks()

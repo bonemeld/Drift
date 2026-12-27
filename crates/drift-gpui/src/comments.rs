@@ -10,8 +10,9 @@ use drift_types::session::review::ReviewFile;
 use gpui_kit::component::diff::{DiffAnnotation, DiffLinePosition, DiffLineRange, DiffSide};
 use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, div, svg,
+    AnyElement, AppContext as _, Autocapitalize, Context, ElementId, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
+    div, svg,
 };
 
 use crate::app::Shell;
@@ -148,6 +149,8 @@ impl Shell {
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
                 .placeholder(t("drift.review.comment.placeholder"))
+                .autocorrect(true)
+                .autocapitalize(Autocapitalize::Sentences)
         });
         input.update(cx, |input, cx| {
             input.set_value(text, window, cx);

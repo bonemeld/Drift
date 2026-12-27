@@ -47,7 +47,9 @@ use gpui_kit::{
     svg,
 };
 
-use crate::design::{Area, color, control, corner_px, icon_px, motion, px, shimmer, text_in, text_px, type_};
+use crate::design::{
+    Area, color, control, corner_px, icon_px, motion, px, shimmer, slim, text_in, text_px, touch, type_,
+};
 use crate::engine::Client;
 use crate::i18n::t;
 use crate::named::Place;
@@ -434,6 +436,12 @@ impl Transcript {
         .table(table)
         .table_head(table_head)
         .table_cell(table_cell)
+    }
+
+    /// How far it is scrolled.
+    #[cfg(target_family = "wasm")]
+    pub fn top(&self, cx: &App) -> gpui_kit::ListOffset {
+        self.scroller.read(cx).logical_scroll_top()
     }
 
     /// Where the transcript was drawn last.
@@ -1458,9 +1466,12 @@ impl Render for Transcript {
         };
         // A search ends the list clear of the header and the composer, so a match is never shown behind one.
         let finding = self.finding();
-        let (over, under) = match finding {
-            true => (px(above - 20.), self.covered),
-            false => (px(0.), px(0.)),
+        let over = px(if finding { above - 20. } else { 0. });
+        // So does a composer with no room beside it for the scrollbar, which then ends above it.
+        let wide = self.bounds.get().size.width > px(COLUMN + 4. * SCROLLBAR);
+        let under = match finding || slim() || (touch() && !wide) {
+            true => self.covered,
+            false => px(0.),
         };
         let rows = MessageScroller::new("transcript", self.scroller.clone(), move |index, _, cx: &mut App| {
             if index == 0 && more {

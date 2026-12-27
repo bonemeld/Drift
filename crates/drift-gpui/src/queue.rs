@@ -7,8 +7,8 @@ use drift_types::session::Part;
 use drift_types::workspace::QueuedPrompt;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, svg,
+    AnyElement, AppContext as _, Autocapitalize, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, svg,
 };
 
 use crate::app::Shell;
@@ -27,7 +27,13 @@ pub struct Queue {
 
 impl Queue {
     pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, Subscription) {
-        let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8).submit_on_enter(true));
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(2, 8)
+                .submit_on_enter(true)
+                .autocorrect(true)
+                .autocapitalize(Autocapitalize::Sentences)
+        });
         let typing = cx.subscribe_in(&input, window, |shell, _, event: &InputEvent, _, cx| {
             if let InputEvent::PressEnter { shift: false, .. } = event {
                 shell.save_queued(cx);

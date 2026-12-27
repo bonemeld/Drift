@@ -132,7 +132,7 @@ pub const KEYBINDS: [Keybind; 42] = [
         "drift.shortcuts.toggleSidebar",
         Some("ctrl+b"),
     )
-    .runs(|shell, _, cx| shell.toggle_sidebar(cx)),
+    .runs(|shell, window, cx| shell.toggle_sidebar(window, cx)),
     bind(
         Group::General,
         "addWorkspace",

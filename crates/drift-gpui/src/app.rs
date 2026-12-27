@@ -35,10 +35,10 @@ use futures_util::future::try_join_all;
 use futures_util::try_join;
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, AsyncApp, Bounds, ClickEvent, ClipboardItem, Context, DragMoveEvent, Entity,
-    ExternalPaths, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity,
-    Window, WindowControlArea, canvas, div, prelude::FluentBuilder as _, svg,
+    AnyElement, App, AppContext as _, AsyncApp, Autocapitalize, Bounds, ClickEvent, ClipboardItem, Context,
+    DragMoveEvent, Entity, ExternalPaths, Focusable as _, Image, ImageFormat, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    WeakEntity, Window, WindowControlArea, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
 /// How long after losing the engine it is looked for again, doubling up to the longest.
@@ -279,6 +279,8 @@ impl Shell {
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder(t("prompt.placeholder.simple"))
+                .autocorrect(true)
+                .autocapitalize(Autocapitalize::Sentences)
                 .auto_grow(1, 8)
                 .submit_on_enter(true)
         });
@@ -1877,7 +1879,7 @@ impl Shell {
                 header_icon("header-sidebar", "icons/panel-left.svg", false),
                 self.hint("drift.mobile.openNavigation", "toggleSidebar"),
             )
-            .on_click(cx.listener(|shell, _, _, cx| shell.toggle_sidebar(cx)))
+            .on_click(cx.listener(|shell, _, window, cx| shell.toggle_sidebar(window, cx)))
         });
         let tools = div()
             .relative()

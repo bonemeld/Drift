@@ -157,9 +157,9 @@ impl Shell {
         }
     }
 
-    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if crate::design::slim() {
-            return self.show_drawer(!self.drawer.open(), cx);
+            return self.show_drawer(!self.drawer.open(), window, cx);
         }
         self.prefs.update(|prefs| prefs.sidebar_hidden = !prefs.sidebar_hidden);
         self.sidebar_moving = Some(cx.spawn(async move |this, cx| {

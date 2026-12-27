@@ -12,7 +12,7 @@ use gpui_kit::{
 use web_time::Instant;
 
 use crate::app::Shell;
-use crate::design::{Area, color, motion, px, slim, within};
+use crate::design::{Area, color, motion, px, slim, touch, within};
 
 /// The most of the window it takes, and the widest it is.
 const SHARE: f32 = 0.86;
@@ -128,9 +128,23 @@ fn still(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// The keyboard would lie over the conversations.
+fn put_away_keyboard(window: &mut Window, cx: &mut App) {
+    if touch() {
+        window.blur(cx);
+        window.dismiss_virtual_keyboard();
+    }
+}
+
 impl Shell {
+    /// Whether a finger at `position` is on the conversation, with nothing over it.
+    #[cfg(target_family = "wasm")]
+    pub fn chat_at(&self, position: Point<Pixels>, cx: &App) -> bool {
+        self.drawer_free(cx) && !self.drawer.open && self.transcript.read(cx).bounds().contains(&position)
+    }
+
     /// Whether nothing lies over the conversation that a sideways finger could mean instead.
-    fn drawer_free(&self, cx: &Context<Self>) -> bool {
+    fn drawer_free(&self, cx: &App) -> bool {
         slim() && self.modal.open.is_none() && !self.covered(cx) && !self.pickers_open(cx)
     }
 
@@ -142,6 +156,7 @@ impl Shell {
             return;
         }
         if first && event.touch_phase == TouchPhase::Started {
+            crate::host::panned(false);
             self.drawer.pan = Pan::Free;
         }
         let by = delta.x / width(window);
@@ -157,6 +172,8 @@ impl Shell {
                 return;
             }
             (Pan::Offered, false) => {
+                crate::host::panned(true);
+                put_away_keyboard(window, cx);
                 self.drawer.pan = Pan::Held(VecDeque::from([(now, self.drawer.at)]));
                 self.drawer.follow(by, now);
             }
@@ -199,7 +216,10 @@ impl Shell {
         .into_any_element()
     }
 
-    pub fn show_drawer(&mut self, open: bool, cx: &mut Context<Self>) {
+    pub fn show_drawer(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if open {
+            put_away_keyboard(window, cx);
+        }
         self.drawer.show(open);
         cx.notify();
     }
@@ -209,6 +229,11 @@ impl Shell {
         if self.drawer.step(Instant::now()) {
             window.request_animation_frame();
         }
+        crate::host::drawer_moves(match (self.drawer_free(cx), self.drawer.open) {
+            (false, _) => 0.,
+            (true, true) => -1.,
+            (true, false) => 1.,
+        });
         let at = self.drawer.at;
         if at <= 0. {
             return None;
@@ -235,7 +260,7 @@ impl Shell {
             .absolute()
             .inset_0()
             .bg(black().opacity(0.5 * at))
-            .on_click(cx.listener(|shell, _, _, cx| shell.show_drawer(false, cx)));
+            .on_click(cx.listener(|shell, _, window, cx| shell.show_drawer(false, window, cx)));
         let drawer = div().absolute().inset_0().overflow_hidden().child(cover).child(panel);
         Some(drawer.into_any_element())
     }

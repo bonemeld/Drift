@@ -34,6 +34,8 @@ mod empty;
 mod engine;
 mod filetype;
 mod find;
+#[cfg(any(target_family = "wasm", test))]
+mod finger;
 mod folders;
 mod highlight;
 #[cfg(not(target_family = "wasm"))]

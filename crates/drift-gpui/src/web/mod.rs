@@ -8,6 +8,7 @@ mod fonts;
 pub mod microphone;
 mod phone;
 pub mod sound;
+mod touch;
 pub mod transport;
 
 use std::borrow::Cow;
@@ -23,7 +24,6 @@ use gpui_kit::{
 use tokio::sync::mpsc::unbounded_channel;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
-use web_sys::{PointerEvent, PointerEventInit};
 
 use crate::app::Shell;
 use crate::design::{color, text_px};
@@ -32,6 +32,7 @@ use crate::i18n::t;
 use crate::prefs::Prefs;
 
 pub use phone::{lock_row, notice_rows, notify, unnotify};
+pub use touch::{drawer_moves, panned};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -40,8 +41,6 @@ pub const FRAMELESS: bool = false;
 
 /// Whoever serves the page keeps it up to date, so Settings has nothing about updates.
 pub const UPDATES: bool = false;
-/// Milliseconds between two places of a finger that say a frame was slow.
-const SLOW: f64 = 20.;
 const FONTS: [&[u8]; 8] = [
     include_bytes!("../../fonts/inter-400-normal.ttf"),
     include_bytes!("../../fonts/inter-400-italic.ttf"),
@@ -114,7 +113,7 @@ impl Started {
         hear_back(window, cx);
         hear_files(window, cx);
         quiet(window);
-        keep_momentum();
+        touch::follow(window, cx);
         phone::follow(shell, window, cx);
     }
 }
@@ -248,56 +247,6 @@ fn hear_files(window: &Window, cx: &Context<Shell>) {
         }
     })
     .detach();
-}
-
-/// Lets a flick coast. A lifted finger also leaves the page, which GPUI must not hear, as it scrolls nothing for a
-/// pointer that left; and its speed is measured from every place it was, though a slow frame hands them over as one.
-fn keep_momentum() {
-    let left = Closure::<dyn Fn(PointerEvent)>::new(|event: PointerEvent| {
-        if event.pointer_type() == "touch" {
-            event.stop_immediate_propagation();
-        }
-    });
-    let before = Cell::new(0.);
-    let moved = Closure::<dyn Fn(PointerEvent)>::new(move |event: PointerEvent| {
-        if event.pointer_type() != "touch" || !event.is_trusted() {
-            return;
-        }
-        let since = event.time_stamp() - before.replace(event.time_stamp());
-        if since > SLOW {
-            retrace(&event);
-        }
-    });
-    let Some(page) = web_sys::window() else { return };
-    for (event, heard) in [("pointerleave", left), ("pointermove", moved)] {
-        page.add_event_listener_with_callback_and_bool(event, heard.into_js_value().unchecked_ref(), true)
-            .ok();
-    }
-}
-
-/// Sends the places a finger went through on its way to `event`, each at the time it was there.
-fn retrace(event: &PointerEvent) {
-    let Some(target) = event.target() else { return };
-    let places: Vec<PointerEvent> = event
-        .get_coalesced_events()
-        .iter()
-        .map(|place| place.unchecked_into())
-        .collect();
-    let Some((_, passed)) = places.split_last() else { return };
-    for place in passed {
-        let init = PointerEventInit::new();
-        init.set_pointer_id(event.pointer_id());
-        init.set_pointer_type("touch");
-        init.set_client_x(place.client_x());
-        init.set_client_y(place.client_y());
-        let Ok(copy) = PointerEvent::new_with_event_init_dict("pointermove", &init) else {
-            return;
-        };
-        let time = js_sys::Object::new();
-        js_sys::Reflect::set(&time, &"value".into(), &place.time_stamp().into()).ok();
-        js_sys::Reflect::define_property(&copy, &"timeStamp".into(), &time).ok();
-        target.dispatch_event(&copy).ok();
-    }
 }
 
 /// Keeps the keyboard down until something is typed into: a tap while the page was loading brings it up.

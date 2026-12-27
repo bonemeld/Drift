@@ -8,9 +8,9 @@ use drift_types::permission::{Grant, Reply, Request as PermissionRequest};
 use drift_types::question::{Question, Request as QuestionRequest};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement as _, KeyDownEvent,
-    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div,
+    AnyElement, AppContext as _, Autocapitalize, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
+    KeyDownEvent, ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div,
 };
 
 use crate::app::Shell;
@@ -86,7 +86,12 @@ impl Attention {
     }
 
     pub fn new(window: &mut Window, cx: &mut Context<Shell>) -> (Self, [Subscription; 2]) {
-        let custom = cx.new(|cx| InputState::new(window, cx).placeholder(t("drift.question.customPlaceholder")));
+        let custom = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("drift.question.customPlaceholder"))
+                .autocorrect(true)
+                .autocapitalize(Autocapitalize::Sentences)
+        });
         let typing = cx.subscribe_in(&custom, window, |shell, input, event: &InputEvent, _, cx| match event {
             InputEvent::Change => {
                 let value = input.read(cx).value().to_string();
@@ -100,7 +105,12 @@ impl Attention {
             InputEvent::PressEnter { shift: false, .. } => shell.advance_question(cx),
             _ => {}
         });
-        let instead = cx.new(|cx| InputState::new(window, cx).placeholder(t("drift.permission.instead")));
+        let instead = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("drift.permission.instead"))
+                .autocorrect(true)
+                .autocapitalize(Autocapitalize::Sentences)
+        });
         let refusing = cx.subscribe(&instead, |shell, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::PressEnter { shift: false, .. }) {
                 shell.refuse(Reply::Deny, cx);

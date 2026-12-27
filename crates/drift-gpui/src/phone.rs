@@ -222,7 +222,7 @@ impl Shell {
             _ if self.close_pickers(window, cx) => {}
             _ if self.settings().is_some_and(|settings| settings.leave_section()) => cx.notify(),
             _ if self.modal.open.is_some() => self.close_modal(cx),
-            _ if self.drawer.open() => self.show_drawer(false, cx),
+            _ if self.drawer.open() => self.show_drawer(false, window, cx),
             _ if self.transcript.read(cx).finding() => self.close_find(window, cx),
             _ if self.review.is_some() => self.close_review(cx),
             _ if self.browser_open() => self.toggle_browser(cx),
@@ -276,8 +276,7 @@ impl Shell {
                     shell.back(window, cx);
                 })),
                 false => thumb("phone-drawer", "icons/menu.svg").on_click(cx.listener(|shell, _, window, cx| {
-                    window.blur(cx);
-                    shell.show_drawer(true, cx);
+                    shell.show_drawer(true, window, cx);
                 })),
             });
         if self.transcript.read(cx).finding() {

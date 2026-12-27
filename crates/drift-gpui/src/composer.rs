@@ -12,7 +12,7 @@ use gpui_kit::{
 
 use crate::app::Shell;
 use crate::design::control::{self, Tone};
-use crate::design::{Area, Cut as _, color, corner_px, icon_px, motion, px, reach, slim, text_in, text_px, touch};
+use crate::design::{Area, Cut as _, color, corner_px, icon_px, motion, px, reach, slim, text_in, text_px};
 use crate::dock::stacked;
 use crate::i18n::{t, t_with};
 use crate::transcript::{COLUMN, SCROLLBAR};
@@ -240,7 +240,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
 
     div()
         .relative()
-        .children(open.is_some().then(|| cover(shell, cx)))
+        .children(open.is_some().then(|| cover(shell)))
         .child(measured(shell).absolute().inset_0())
         .pt(px(16.))
         .flex_shrink_0()
@@ -266,14 +266,11 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
 }
 
 /// Over the messages the composer hides what passes under it and takes the presses; the wheel still scrolls them.
-fn cover(shell: &Shell, cx: &Context<Shell>) -> impl IntoElement + use<> {
-    // On a phone the scrollbar goes under a composer that fills the chat's width, and beside one that does not.
-    let wide = shell.transcript.read(cx).bounds().size.width > px(COLUMN + 4. * SCROLLBAR);
-    let beside = !slim() && (wide || !touch());
+fn cover(shell: &Shell) -> impl IntoElement + use<> {
     div()
         .absolute()
         .inset_0()
-        .when(beside, |cover| cover.right(gpui_kit::px(SCROLLBAR)))
+        .right(gpui_kit::px(SCROLLBAR))
         .bg(match shell.backdrop {
             Some(_) => color::bg().opacity(0.85),
             None => color::bg(),

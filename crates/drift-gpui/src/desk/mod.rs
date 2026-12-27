@@ -233,6 +233,11 @@ fn come_forward(mut again: UnboundedReceiver<()>, window: AnyWindowHandle, cx: &
 /// Follows the device's own way back, which a desktop has none of.
 pub fn follow_back(_: bool, _: &Window, _: &App) {}
 
+/// GPUI alone follows a finger on a desktop's screen.
+pub fn panned(_: bool) {}
+
+pub fn drawer_moves(_: f32) {}
+
 /// The system tells the user of anything without being asked first.
 pub fn notice_rows(_: &Shell, _: &mut Context<Shell>) -> Vec<AnyElement> {
     Vec::new()
