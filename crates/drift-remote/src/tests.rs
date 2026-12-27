@@ -85,6 +85,13 @@ fn a_browser_address_is_offered_only_while_browser_access_is_on() {
     assert_eq!(serving.tunnel, TunnelStatus::OFF);
 }
 
+#[test]
+fn an_address_names_its_port_only_when_a_device_would_not_assume_it() {
+    let address = std::net::Ipv4Addr::new(192, 168, 1, 20);
+    assert_eq!(typed(address, drift_pairing::PORT), "192.168.1.20");
+    assert_eq!(typed(address, 41719), "192.168.1.20:41719");
+}
+
 #[tokio::test]
 async fn auth_changes_terminate_existing_streams() {
     let (revision, auth) = watch::channel(0u64);

@@ -9,6 +9,7 @@ use drift_remote::{RemoteAccess, RemoteError, Signal};
 use tokio::runtime::Runtime;
 use tokio::sync::{OnceCell, mpsc};
 
+use super::install::Install;
 use crate::engine::{Error, Pending};
 
 /// This window built for a browser, by `scripts/web-app.ts`; none in an exe built without it.
@@ -79,7 +80,12 @@ impl Remote {
         let remote = self.clone();
         let done = self.runtime.spawn(async move {
             let load = || async {
-                RemoteAccess::load(remote.engine.clone(), drift_pairing::PORT, page, remote.signals.clone())
+                RemoteAccess::load(
+                    remote.engine.clone(),
+                    Install::find().port(),
+                    page,
+                    remote.signals.clone(),
+                )
             };
             let access = remote.access.get_or_try_init(load).await?.clone();
             act(access).await

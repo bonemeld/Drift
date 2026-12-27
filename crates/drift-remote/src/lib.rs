@@ -330,7 +330,7 @@ impl RemoteAccess {
         status.certificate_fingerprint = self.tls.fingerprint().to_string();
         if listening {
             let (addresses, _) = interfaces::reachable(local_ipv4());
-            status.addresses = addresses.iter().map(ToString::to_string).collect();
+            status.addresses = addresses.iter().map(|ip| typed(*ip, self.port)).collect();
         }
 
         status
@@ -400,6 +400,14 @@ impl RemoteAccess {
     fn invalidate_streams(&self) {
         let next = self.auth_revision.borrow().wrapping_add(1);
         let _ = self.auth_revision.send(next);
+    }
+}
+
+/// What a person types to reach this PC: the port only when it is not the one a device assumes.
+fn typed(address: Ipv4Addr, port: u16) -> String {
+    match port {
+        drift_pairing::PORT => address.to_string(),
+        port => format!("{address}:{port}"),
     }
 }
 

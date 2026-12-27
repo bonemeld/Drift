@@ -157,6 +157,9 @@ microphone and the clipboard.
 If Windows asks whether Drift may accept network connections, allow it on private networks only. A host firewall
 must permit inbound TCP `41718` for the network, and UDP `41718` for this computer to be found nearby. The tunnel needs no inbound port: Drift connects out to OpenTunnel.
 
+A build run without installing it listens on `41719` instead, so it and the installed app can both have Remote Access
+on. Devices look for computers on `41718` only, so link to such a build by the address and port its settings show.
+
 ## Architecture
 
 ```text
