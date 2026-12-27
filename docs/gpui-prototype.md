@@ -262,8 +262,9 @@ composer, and nothing else.
   scrolls unless it leans the way the sidebar opens, a scroll that ends up further sideways than it ever was up or
   down goes over to the sidebar, and every pan ends for it as a cancelled one, so it never
   throws. What a finger throws is measured by Chromium's fit of its last 100 ms and coasts on Android's curve
-  (`finger.rs`), so one that slowed down before it lifted stays where it is. The browser's guess at where a finger goes next is taken
-  away from GPUI, which would scroll to it: Android's WebView makes it in the screen's pixels, not the page's. The chat's scrollbar ends above a
+  (`finger.rs`), so one that slowed down before it lifted stays where it is. The touches handed
+  on to GPUI carry their own `offsetX` and `offsetY`: Android's WebView divides those by the screen's density in an
+  event a page made, which no desktop browser does, so changes to touch are tried in the emulator's WebView. The chat's scrollbar ends above a
   composer that fills the width.
 - Lists the computers a phone can drive at `/app/computers` (`computers.rs`, calls in `web/computers.rs`): opens or
   forgets a linked one, finds those nearby, and asks one by its address with the code both screens show. The page is
