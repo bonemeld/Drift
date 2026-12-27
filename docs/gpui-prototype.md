@@ -257,10 +257,12 @@ composer, and nothing else.
 - Lays itself out for a phone under 640 pixels wide (`phone.rs`): the sidebar or one conversation at a time, pickers
   and dialogs as sheets from the bottom edge, settings as a list and then a section, rows and buttons a finger can
   hit, and a long press where a mouse right-clicks. The back button closes what is open before it leaves a
-  conversation. A flick coasts on Android's own curve: the page hides from GPUI that a lifted finger left it
-  (`keep_momentum` in `web/mod.rs`), as GPUI scrolls nothing for a pointer that is gone,
-  and hands it every place the finger was when a frame was slow, which its speed is measured from. The chat's
-  scrollbar goes under a composer that fills the width.
+  conversation. Fingers are followed by `web/touch.rs`, not by GPUI, which settles their way by the first
+  few points and throws a list at the quickest they went. GPUI hears of a finger once its way is clear, a slant
+  scrolls unless it leans the way the sidebar opens, and every pan ends for it as a cancelled one, so it never
+  throws. What a finger throws is measured by Chromium's fit of its last 100 ms and coasts on Android's curve
+  (`finger.rs`), so one that slowed down before it lifted stays where it is. The chat's scrollbar ends above a
+  composer that fills the width.
 - Lists the computers a phone can drive at `/app/computers` (`computers.rs`, calls in `web/computers.rs`): opens or
   forgets a linked one, finds those nearby, and asks one by its address with the code both screens show. The page is
   one `index.html` whose script and module are named by their contents, the module kept only brotli-packed; the
