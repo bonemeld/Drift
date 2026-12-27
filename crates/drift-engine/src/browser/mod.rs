@@ -282,6 +282,33 @@ impl Engine {
         Ok(driver.record())
     }
 
+    /// An HTML file as pictures of its whole page, laid out `width` wide; `allowed` says which files it may show.
+    pub(crate) async fn draw_page(
+        &self,
+        page: std::path::PathBuf,
+        (width, scale): (f64, f64),
+        allowed: chromium::still::Allowed,
+    ) -> Result<drift_types::api::PageStill, String> {
+        let preferred = self.browser_settings().engine;
+        let (kind, program) = [preferred, Kind::Chrome, Kind::Edge]
+            .into_iter()
+            .filter(|kind| family(*kind) == Family::Chromium)
+            .find_map(|kind| Some((kind, self.browser_program(kind)?)))
+            .ok_or("Neither Chrome nor Edge is installed, so the page cannot be drawn.")?;
+        let name = format!("page-{}", crate::random_hex(8));
+        let wanted = chromium::still::Wanted {
+            kind,
+            program,
+            profile: profiles::isolated(&self.data_dir, &name, kind),
+            page,
+            width,
+            scale,
+            allowed,
+        };
+
+        chromium::still::draw(wanted).await
+    }
+
     /// The conversation's browser if it is running; one still ending is waited out, so its replacement starts clean.
     async fn running_browser(&self, session_id: &str) -> Option<Arc<dyn Driver>> {
         let deadline = tokio::time::Instant::now() + ENDING_WAIT;

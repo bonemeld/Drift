@@ -51,6 +51,18 @@ pub struct ProcessOutput {
     pub output: String,
 }
 
+/// An HTML file's whole page as it looks without scripts or a network.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct PageStill {
+    /// The page's size in its own pixels.
+    pub width: f64,
+    pub height: f64,
+    /// The page goes on below what is drawn.
+    pub cut: bool,
+    /// PNGs in base64, one under another.
+    pub slices: Vec<String>,
+}
+
 /// A folder of the engine's computer, to pick one from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Folders {

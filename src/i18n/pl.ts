@@ -372,6 +372,9 @@ export const drift = {
     "drift.preview.loading": "Ładowanie podglądu...",
     "drift.preview.error": "Nie udało się załadować podglądu.",
     "drift.preview.openEditor": "Otwórz w edytorze",
+    "drift.preview.openBrowser": "Otwórz w przeglądarce",
+    "drift.preview.pageCut":
+        "Strona jest zbyt długa, aby pokazać ją w całości. Otwórz ją w przeglądarce, aby zobaczyć resztę.",
     "drift.preview.retry": "Spróbuj ponownie",
     "drift.preview.previous": "Poprzednia strona",
     "drift.preview.next": "Następna strona",

@@ -375,6 +375,9 @@ export const drift = {
     "drift.preview.loading": "Carregando pré-visualização...",
     "drift.preview.error": "Não foi possível carregar a pré-visualização.",
     "drift.preview.openEditor": "Abrir no editor",
+    "drift.preview.openBrowser": "Abrir no navegador",
+    "drift.preview.pageCut":
+        "A página é longa demais para ser exibida inteira. Abra-a no navegador para ver o restante.",
     "drift.preview.retry": "Tentar novamente",
     "drift.preview.previous": "Página anterior",
     "drift.preview.next": "Próxima página",

@@ -1,5 +1,5 @@
 //! A file a reply linked to, shown over the window: Markdown read, code with its lines, a table, a picture or a
-//! PDF's pages. HTML shows as source and opens in the conversation's browser; audio and video open in the system's
+//! PDF's pages. HTML shows as a still page or as source, and opens live in the conversation's browser; audio and video open in the system's
 //! own player.
 
 use std::path::PathBuf;
@@ -18,6 +18,7 @@ use crate::engine::{Client, Error};
 use crate::i18n::{t, t_with};
 use crate::links::Link;
 use crate::named::Place;
+use crate::page::PageView;
 use crate::viewer::ImageViewer;
 
 const MIB: u64 = 1024 * 1024;
@@ -217,7 +218,16 @@ enum Body {
     Failed(String),
     Markdown(SharedString, Place),
     Code(Entity<EditorState>),
-    Table { rows: Vec<Vec<String>>, truncated: bool },
+    Html {
+        page: Entity<PageView>,
+        source: Entity<EditorState>,
+        /// The source shows in place of the page.
+        reading: bool,
+    },
+    Table {
+        rows: Vec<Vec<String>>,
+        truncated: bool,
+    },
     Image(Entity<ImageViewer>),
     Pdf(Entity<crate::pdf::PdfView>),
 }
@@ -342,6 +352,14 @@ impl Shell {
                 let (rows, truncated) = table(&text, delimiter);
                 Body::Table { rows, truncated }
             }
+            (Ok(Read::Text(text)), _) if html(&path) => {
+                let (client, file) = (self.client.clone(), preview.path.clone());
+                Body::Html {
+                    page: cx.new(|cx| PageView::new(client, file, window, cx)),
+                    source: code_state(&path, text, preview.line, window, cx),
+                    reading: false,
+                }
+            }
             (Ok(Read::Text(text)), _) => Body::Code(code_state(&path, text, preview.line, window, cx)),
             (Ok(Read::Bytes(bytes)), Kind::Pdf) => {
                 Body::Pdf(cx.new(|cx| crate::pdf::PdfView::new(file_name_as_written(&path).into(), bytes, window, cx)))
@@ -394,9 +412,22 @@ impl Shell {
                 cx.defer(move |cx| cx.drop_image(image, None));
             }
             Body::Pdf(view) => view.update(cx, |view, cx| view.let_go(cx)),
+            Body::Html { page, .. } => page.update(cx, |page, cx| page.let_go(cx)),
             _ => {}
         }
         cx.notify();
+    }
+
+    /// Shows an HTML file's source, or its page again.
+    fn read_source(&mut self, source: bool, cx: &mut Context<Self>) {
+        if let Some(Preview {
+            body: Body::Html { reading, .. },
+            ..
+        }) = &mut self.preview
+        {
+            *reading = source;
+            cx.notify();
+        }
     }
 
     /// Shows an HTML file in the conversation's browser, where its page runs as it would anywhere.
@@ -464,7 +495,10 @@ impl Shell {
 
     fn preview_header(&self, preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
         let path = preview.path.to_string_lossy().into_owned();
-        let html = preview.kind == Kind::Text && matches!(file_name(&path).rsplit_once('.'), Some((_, "html" | "htm")));
+        let reading = match &preview.body {
+            Body::Html { reading, .. } => Some(*reading),
+            _ => None,
+        };
         let line = preview.line;
         let opened = path.clone();
         let text_button = |id: &'static str, label: &'static str| {
@@ -506,11 +540,21 @@ impl Shell {
                             .cut(path.clone()),
                     ),
             )
-            .when(html, |header| {
-                header.child(
-                    text_button("preview-browse", "drift.preview.htmlRendered")
-                        .on_click(cx.listener(|shell, _, _, cx| shell.browse_preview(cx))),
-                )
+            .when_some(reading, |header, reading| {
+                let tab = |id, label, source: bool| {
+                    text_button(id, label)
+                        .when(source == reading, |tab| {
+                            tab.bg(color::raised()).text_color(color::ink())
+                        })
+                        .on_click(cx.listener(move |shell, _, _, cx| shell.read_source(source, cx)))
+                };
+                header
+                    .child(tab("preview-page-tab", "drift.preview.htmlRendered", false))
+                    .child(tab("preview-source-tab", "drift.preview.htmlSource", true))
+                    .child(
+                        text_button("preview-browse", "drift.preview.openBrowser")
+                            .on_click(cx.listener(|shell, _, _, cx| shell.browse_preview(cx))),
+                    )
             })
             .child(
                 text_button("preview-editor", "drift.preview.openEditor")
@@ -574,14 +618,11 @@ impl Shell {
                 )
                 .into_any_element(),
             Body::Markdown(text, place) => self.preview_markdown(preview, text.clone(), place.clone(), cx),
-            Body::Code(state) => div()
-                .flex_1()
-                .min_h_0()
-                .p(px(12.))
-                .font_family(type_::code_font())
-                .text_size(text_px(13.))
-                .child(Editor::new(state).readonly(true).bordered(false).h_full())
-                .into_any_element(),
+            Body::Code(state) => code_view(state),
+            Body::Html {
+                page, reading: false, ..
+            } => div().flex_1().min_h_0().child(page.clone()).into_any_element(),
+            Body::Html { source, .. } => code_view(source),
             Body::Table { rows, truncated } => table_view(rows, *truncated),
             Body::Image(viewer) => div().flex_1().min_h_0().child(viewer.clone()).into_any_element(),
             Body::Pdf(view) => div().flex_1().min_h_0().child(view.clone()).into_any_element(),
@@ -629,6 +670,21 @@ impl Shell {
 /// The file's name as its path spells it.
 fn file_name_as_written(path: &str) -> String {
     path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
+}
+
+fn html(path: &str) -> bool {
+    matches!(file_name(path).rsplit_once('.'), Some((_, "html" | "htm")))
+}
+
+fn code_view(state: &Entity<EditorState>) -> AnyElement {
+    div()
+        .flex_1()
+        .min_h_0()
+        .p(px(12.))
+        .font_family(type_::code_font())
+        .text_size(text_px(13.))
+        .child(Editor::new(state).readonly(true).bordered(false).h_full())
+        .into_any_element()
 }
 
 fn code_state(path: &str, text: String, line: Option<u32>, window: &mut Window, cx: &mut App) -> Entity<EditorState> {

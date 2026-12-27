@@ -366,6 +366,8 @@ export const drift = {
     "drift.preview.loading": "미리보기 불러오는 중...",
     "drift.preview.error": "미리보기를 불러오지 못했습니다.",
     "drift.preview.openEditor": "편집기에서 열기",
+    "drift.preview.openBrowser": "브라우저에서 열기",
+    "drift.preview.pageCut": "페이지가 너무 길어 전체를 표시할 수 없습니다. 나머지는 브라우저에서 열어 확인하세요.",
     "drift.preview.retry": "다시 시도",
     "drift.preview.previous": "이전 페이지",
     "drift.preview.next": "다음 페이지",

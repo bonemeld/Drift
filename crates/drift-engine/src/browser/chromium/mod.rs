@@ -6,6 +6,7 @@ pub(crate) mod cdp;
 pub(crate) mod launch;
 mod page;
 pub(crate) mod relay;
+pub(crate) mod still;
 mod tab;
 mod trace;
 
@@ -68,6 +69,7 @@ impl Chromium {
         let options = launch::Options {
             window: spec.window,
             integrated_auth: &spec.integrated_auth,
+            offline: false,
         };
         let Launched { child, tree, port, url } = launch::launch(kind, &spec.program, &profile, &options)
             .await

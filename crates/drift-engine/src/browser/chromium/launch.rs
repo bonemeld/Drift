@@ -29,6 +29,8 @@ pub(crate) struct Options<'a> {
     pub(crate) window: Window,
     /// Hosts Windows may sign in to with the user's own account, as an intranet expects.
     pub(crate) integrated_auth: &'a [String],
+    /// No name or address leads anywhere, so the browser reaches nothing.
+    pub(crate) offline: bool,
 }
 
 /// A started browser: its process, the job holding everything it started, and where to connect.
@@ -75,6 +77,9 @@ fn arguments(kind: Kind, profile: &Path, options: &Options) -> Vec<String> {
         let hosts = options.integrated_auth.join(",");
         arguments.push(format!("--auth-server-allowlist={hosts}"));
         arguments.push(format!("--auth-negotiate-delegate-allowlist={hosts}"));
+    }
+    if options.offline {
+        arguments.push("--host-resolver-rules=MAP * ~NOTFOUND".into());
     }
     match options.window {
         Window::Hidden => {
@@ -172,6 +177,7 @@ mod tests {
         let options = |window| Options {
             window,
             integrated_auth: &[],
+            offline: false,
         };
         let hidden = arguments(Kind::Chrome, Path::new("profile"), &options(Window::Hidden));
 
@@ -190,6 +196,7 @@ mod tests {
         let options = Options {
             window: Window::Hidden,
             integrated_auth: &[],
+            offline: false,
         };
         let told = |kind| arguments(kind, Path::new("p"), &options).contains(&NO_RELAUNCH.to_string());
 

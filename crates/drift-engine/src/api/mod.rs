@@ -103,6 +103,7 @@ fn agent_routes() -> OpenApiRouter<Arc<Engine>> {
 fn disk_routes() -> OpenApiRouter<Arc<Engine>> {
     OpenApiRouter::new()
         .routes(routes!(disk::file))
+        .routes(routes!(disk::page))
         .routes(routes!(disk::folders))
 }
 

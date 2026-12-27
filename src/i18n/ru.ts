@@ -371,6 +371,9 @@ export const drift = {
     "drift.preview.loading": "Загрузка предпросмотра...",
     "drift.preview.error": "Не удалось загрузить предпросмотр.",
     "drift.preview.openEditor": "Открыть в редакторе",
+    "drift.preview.openBrowser": "Открыть в браузере",
+    "drift.preview.pageCut":
+        "Страница слишком длинная, чтобы показать её целиком. Откройте её в браузере, чтобы увидеть остальное.",
     "drift.preview.retry": "Повторить",
     "drift.preview.previous": "Предыдущая страница",
     "drift.preview.next": "Следующая страница",

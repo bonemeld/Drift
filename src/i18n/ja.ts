@@ -368,6 +368,8 @@ export const drift = {
     "drift.preview.loading": "プレビューを読み込み中...",
     "drift.preview.error": "プレビューを読み込めませんでした。",
     "drift.preview.openEditor": "エディターで開く",
+    "drift.preview.openBrowser": "ブラウザーで開く",
+    "drift.preview.pageCut": "ページが長すぎるため全体を表示できません。残りはブラウザーで開いてご覧ください。",
     "drift.preview.retry": "再試行",
     "drift.preview.previous": "前のページ",
     "drift.preview.next": "次のページ",

@@ -20,7 +20,7 @@ use drift_types::api::sessions::{
 };
 use drift_types::api::{
     AnswerBody, AsideAnswer, AsideBody, BlobImage, ErrorBody, Folders, FrontBody, LocalServer, LocalServerInput,
-    NewWorkspace, ProcessOutput, WorkspaceOrderBody, WorkspacePatch,
+    NewWorkspace, PageStill, ProcessOutput, WorkspaceOrderBody, WorkspacePatch,
 };
 use drift_types::browser::{BrowserRecord, ViewInput};
 use drift_types::config::WorkspaceConfig;
@@ -407,6 +407,12 @@ impl Client {
     /// The file at `path` on the engine's computer, refused with `too_large` past `limit` bytes.
     pub async fn file(&self, path: &str, limit: u64) -> Result<Vec<u8>, Error> {
         self.bytes(Method::GET, format!("/file?path={}&limit={limit}", encoded(path)), None)
+            .await
+    }
+
+    /// An HTML file drawn as a page `width` wide, at `scale` device pixels to each of its own.
+    pub async fn draw_page(&self, path: &str, width: f32, scale: f32) -> Result<PageStill, Error> {
+        self.get(format!("/file/page?path={}&width={width}&scale={scale}", encoded(path)))
             .await
     }
 

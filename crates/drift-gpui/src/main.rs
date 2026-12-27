@@ -58,6 +58,7 @@ mod models;
 mod modes;
 mod named;
 mod nav;
+mod page;
 mod palette;
 mod paths;
 mod pdf;

@@ -369,6 +369,8 @@ export const drift = {
     "drift.preview.loading": "Laster forhåndsvisning...",
     "drift.preview.error": "Kunne ikke laste forhåndsvisningen.",
     "drift.preview.openEditor": "Åpne i redigeringsprogram",
+    "drift.preview.openBrowser": "Åpne i nettleser",
+    "drift.preview.pageCut": "Siden er for lang til å vises i sin helhet. Åpne den i nettleseren for å se resten.",
     "drift.preview.retry": "Prøv igjen",
     "drift.preview.previous": "Forrige side",
     "drift.preview.next": "Neste side",

@@ -372,6 +372,9 @@ export const drift = {
     "drift.preview.loading": "Cargando vista previa...",
     "drift.preview.error": "No se pudo cargar la vista previa.",
     "drift.preview.openEditor": "Abrir en el editor",
+    "drift.preview.openBrowser": "Abrir en el navegador",
+    "drift.preview.pageCut":
+        "La página es demasiado larga para mostrarla entera. Ábrela en el navegador para ver el resto.",
     "drift.preview.retry": "Reintentar",
     "drift.preview.previous": "Página anterior",
     "drift.preview.next": "Página siguiente",

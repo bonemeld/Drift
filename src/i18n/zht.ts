@@ -359,6 +359,8 @@ export const drift = {
     "drift.preview.loading": "正在載入預覽...",
     "drift.preview.error": "無法載入預覽。",
     "drift.preview.openEditor": "在編輯器中開啟",
+    "drift.preview.openBrowser": "在瀏覽器中開啟",
+    "drift.preview.pageCut": "頁面過長，無法完整顯示。請在瀏覽器中開啟以查看其餘內容。",
     "drift.preview.retry": "重試",
     "drift.preview.previous": "上一頁",
     "drift.preview.next": "下一頁",

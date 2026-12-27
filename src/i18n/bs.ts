@@ -369,6 +369,9 @@ export const drift = {
     "drift.preview.loading": "Učitavanje pregleda...",
     "drift.preview.error": "Pregled nije moguće učitati.",
     "drift.preview.openEditor": "Otvori u uređivaču",
+    "drift.preview.openBrowser": "Otvori u pregledniku",
+    "drift.preview.pageCut":
+        "Stranica je preduga da bi se prikazala cijela. Otvorite je u pregledniku da vidite ostatak.",
     "drift.preview.retry": "Pokušaj ponovo",
     "drift.preview.previous": "Prethodna stranica",
     "drift.preview.next": "Sljedeća stranica",

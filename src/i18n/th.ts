@@ -364,6 +364,8 @@ export const drift = {
     "drift.preview.loading": "กำลังโหลดตัวอย่าง...",
     "drift.preview.error": "ไม่สามารถโหลดตัวอย่างได้",
     "drift.preview.openEditor": "เปิดในตัวแก้ไข",
+    "drift.preview.openBrowser": "เปิดในเบราว์เซอร์",
+    "drift.preview.pageCut": "หน้านี้ยาวเกินกว่าจะแสดงทั้งหมด เปิดในเบราว์เซอร์เพื่อดูส่วนที่เหลือ",
     "drift.preview.retry": "ลองอีกครั้ง",
     "drift.preview.previous": "หน้าก่อนหน้า",
     "drift.preview.next": "หน้าถัดไป",

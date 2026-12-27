@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::error::ApiError;
 use crate::Engine;
 use crate::tool::canonical;
-use drift_types::api::Folders;
+use drift_types::api::{Folders, PageStill};
 
 #[derive(Deserialize, utoipa::IntoParams)]
 pub(super) struct FileAt {
@@ -32,11 +32,7 @@ pub(super) async fn file(
 ) -> Result<Response, ApiError> {
     let path = canonical(&local(&at.path)?);
     if remote.is_some() && !in_workspace(&engine, &path)? {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "local_only",
-            "only files in a workspace are shown away from the computer Drift runs on",
-        ));
+        return Err(elsewhere());
     }
     let missing = |_| ApiError::not_found("file");
     let found = tokio::fs::metadata(&path).await.map_err(missing)?;
@@ -64,6 +60,48 @@ pub(super) async fn file(
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
+pub(super) struct PageAt {
+    /// The HTML file's whole path.
+    pub path: String,
+    /// How wide the page is laid out, and the device pixels to each of its own.
+    pub width: f64,
+    pub scale: f64,
+}
+
+/// An HTML file drawn as a page. It runs no scripts and reaches no network, and shows a paired device only what
+/// `/file` would.
+#[utoipa::path(get, path = "/file/page", operation_id = "drawPage", params(PageAt), responses((status = 200, body = PageStill), (status = 400), (status = 403), (status = 404), (status = 500)))]
+pub(super) async fn page(
+    State(engine): State<Arc<Engine>>,
+    Query(at): Query<PageAt>,
+    remote: Option<Extension<super::Remote>>,
+) -> Result<Json<PageStill>, ApiError> {
+    let path = canonical(&local(&at.path)?);
+    let remote = remote.is_some();
+    if remote && !in_workspace(&engine, &path)? {
+        return Err(elsewhere());
+    }
+    let html = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm"));
+    if !html || !path.is_file() {
+        return Err(ApiError::not_found("page"));
+    }
+    let asked = engine.clone();
+    let allowed = Arc::new(move |path: &Path| {
+        let path = canonical(&local(&path.to_string_lossy()).ok()?);
+        (!remote || in_workspace(&asked, &path).unwrap_or(false)).then_some(path)
+    });
+    let size = (at.width.clamp(320.0, 2000.0).round(), at.scale.clamp(1.0, 3.0));
+
+    engine
+        .draw_page(path, size, allowed)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "page", error))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
 pub(super) struct FolderAt {
     /// The folder's whole path; the user's own folder without one.
     pub path: Option<String>,
@@ -81,6 +119,14 @@ pub(super) async fn folders(Query(at): Query<FolderAt>) -> Result<Json<Folders>,
         .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "folder", error.to_string()))?;
 
     listed.map(Json).ok_or_else(|| ApiError::not_found("folder"))
+}
+
+fn elsewhere() -> ApiError {
+    ApiError::new(
+        StatusCode::FORBIDDEN,
+        "local_only",
+        "only files in a workspace are shown away from the computer Drift runs on",
+    )
 }
 
 /// Whether `path` is in a workspace, and not in the folders Drift keeps its own data and settings in.

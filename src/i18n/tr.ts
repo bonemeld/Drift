@@ -370,6 +370,8 @@ export const drift = {
     "drift.preview.loading": "Önizleme yükleniyor...",
     "drift.preview.error": "Önizleme yüklenemedi.",
     "drift.preview.openEditor": "Düzenleyicide aç",
+    "drift.preview.openBrowser": "Tarayıcıda aç",
+    "drift.preview.pageCut": "Sayfa tamamı gösterilemeyecek kadar uzun. Kalanını görmek için tarayıcıda açın.",
     "drift.preview.retry": "Yeniden dene",
     "drift.preview.previous": "Önceki sayfa",
     "drift.preview.next": "Sonraki sayfa",

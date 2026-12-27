@@ -259,6 +259,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/file/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An HTML file drawn as a page. It runs no scripts and reaches no network, and shows a paired device only what
+         *     `/file` would.
+         */
+        get: operations["drawPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/folders": {
         parameters: {
             query?: never;
@@ -3610,6 +3630,20 @@ export interface components {
             title: string;
             url: string;
         };
+        /** @description An HTML file's whole page as it looks without scripts or a network. */
+        PageStill: {
+            /** @description The page goes on below what is drawn. */
+            cut: boolean;
+            /** Format: double */
+            height: number;
+            /** @description PNGs in base64, one under another. */
+            slices: string[];
+            /**
+             * Format: double
+             * @description The page's size in its own pixels.
+             */
+            width: number;
+        };
         Pair: {
             key: string;
             value: string;
@@ -5422,6 +5456,55 @@ export interface operations {
                 content?: never;
             };
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    drawPage: {
+        parameters: {
+            query: {
+                /** @description The HTML file's whole path. */
+                path: string;
+                scale: number;
+                /** @description How wide the page is laid out, and the device pixels to each of its own. */
+                width: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageStill"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

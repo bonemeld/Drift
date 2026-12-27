@@ -362,6 +362,8 @@ export const drift = {
     "drift.preview.loading": "جارٍ تحميل المعاينة...",
     "drift.preview.error": "تعذر تحميل المعاينة.",
     "drift.preview.openEditor": "فتح في المحرر",
+    "drift.preview.openBrowser": "فتح في المتصفح",
+    "drift.preview.pageCut": "الصفحة أطول من أن تُعرض كاملة. افتحها في المتصفح لرؤية الباقي.",
     "drift.preview.retry": "إعادة المحاولة",
     "drift.preview.previous": "الصفحة السابقة",
     "drift.preview.next": "الصفحة التالية",

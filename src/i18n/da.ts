@@ -370,6 +370,8 @@ export const drift = {
     "drift.preview.loading": "Indlæser forhåndsvisning...",
     "drift.preview.error": "Forhåndsvisningen kunne ikke indlæses.",
     "drift.preview.openEditor": "Åbn i editor",
+    "drift.preview.openBrowser": "Åbn i browser",
+    "drift.preview.pageCut": "Siden er for lang til at blive vist i sin helhed. Åbn den i browseren for at se resten.",
     "drift.preview.retry": "Prøv igen",
     "drift.preview.previous": "Forrige side",
     "drift.preview.next": "Næste side",
