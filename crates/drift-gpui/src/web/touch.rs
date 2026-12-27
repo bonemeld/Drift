@@ -75,7 +75,20 @@ pub fn drawer_moves(sign: f32) {
     DRAWER.set(sign);
 }
 
+/// Takes away the browser's guess at where a finger goes next, which GPUI would scroll to: Android's WebView makes it in
+/// the screen's pixels rather than the page's, so the chat jumped by half the finger's height.
+fn no_guesses() {
+    if let Some(page) = web_sys::window() {
+        let events = js_sys::Reflect::get(&page, &"PointerEvent".into())
+            .and_then(|kind| js_sys::Reflect::get(&kind, &"prototype".into()));
+        if let Ok(events) = events {
+            js_sys::Reflect::delete_property(events.unchecked_ref(), &"getPredictedEvents".into()).ok();
+        }
+    }
+}
+
 pub fn follow(window: &Window, cx: &Context<Shell>) {
+    no_guesses();
     let (threw, mut heard) = unbounded_channel();
     listen("pointerdown", down);
     listen("pointermove", drawn);
