@@ -195,7 +195,7 @@ impl Shell {
                 div()
                     .id("request-code")
                     .role(gpui_kit::Role::Label)
-                    .aria_label(asking.code.clone())
+                    .aria_value(asking.code.clone())
                     .my(px(16.))
                     .font_family(type_::code_font())
                     .text_size(text_px(32.))
