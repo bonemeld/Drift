@@ -651,7 +651,7 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
         .id(SharedString::from(format!("thought-{}", row.id)))
         .flex()
         .items_center()
-        .gap(px(6.))
+        .gap(px(8.))
         .min_w_0()
         .text_size(text_px(14.))
         .text_color(color::ink_faint())
@@ -660,9 +660,10 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
         .on_click(move |_, _, cx| {
             entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx));
         })
-        .child(motion::chevron(open, 12., color::ink_faint()))
+        .child(super::tool::row_icon("icons/brain.svg"))
         .child(word)
-        .children(heading);
+        .children(heading)
+        .child(motion::chevron(open, 12., color::ink_faint()));
     let body = open.then(|| {
         div()
             .mt(px(6.))

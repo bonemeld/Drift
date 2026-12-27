@@ -228,6 +228,8 @@ pub fn dress(prefs: &Prefs, theme: &str, cx: &mut App) -> String {
     crate::i18n::speak(prefs.language.as_deref());
     // The kit would mirror itself for an Arabic system; the views around it cannot.
     gpui_kit::base::LayoutDirection::Ltr.set_global(cx);
+    // A popup on a surface of its own above the window covers the tooltips, which are drawn in it.
+    gpui_kit::base::set_popups_beyond_window(false, cx);
     crate::design::type_::set_faces(prefs.ui_font.as_deref(), prefs.code_font.as_deref());
     crate::design::type_::set_code(prefs.code);
     crate::design::set_sizes(prefs.sizes);

@@ -262,9 +262,9 @@ pub fn call_row(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     Some(tinted(row.into_any_element(), found))
 }
 
-fn command_icon() -> impl IntoElement {
+pub(super) fn row_icon(path: &'static str) -> impl IntoElement {
     svg()
-        .path("icons/square-terminal.svg")
+        .path(path)
         .size(icon_px(14.))
         .flex_shrink_0()
         .text_color(color::ink_faint())
@@ -338,7 +338,7 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
             }
         })
         .children(error)
-        .children((!failed && !waiting && call.kind() == Some(Kind::Commands)).then(command_icon))
+        .children((!failed && !waiting).then(|| row_icon(call.icon())))
         .children(waiting.then(|| waiting_dot(&row.id)))
         .child(title(&row.id, said, active, label.title_mono, shell))
         .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
@@ -411,7 +411,8 @@ fn calls<'a>(scene: &'a Scene, members: &[At]) -> Vec<(&'a PartRow, Call<'a>)> {
 /// A group's own line and, open, its calls. `key` names the group for as long as its first call does.
 struct GroupRow<'a> {
     key: String,
-    commands: bool,
+    /// The one its calls share, or that of what its heading names first.
+    icon: &'static str,
     members: &'a [At],
     heading: String,
     /// What comes after the heading: the call running now, or the one thing the group touched.
@@ -471,7 +472,7 @@ impl GroupRow<'_> {
                 entity.update(cx, |transcript, cx| transcript.toggle(&key, said_open, message, cx));
             })
             .children(self.waiting.then(|| waiting_dot(&self.key)))
-            .children((self.commands && !self.waiting).then(command_icon))
+            .children((!self.waiting).then(|| row_icon(self.icon)))
             .child(title(
                 &self.key,
                 self.heading,
@@ -496,6 +497,12 @@ impl GroupRow<'_> {
             .children(open.then(|| children(scene, self.members)))
             .into_any_element()
     }
+}
+
+/// The icon of every one of `calls`, when they have the same.
+fn shared_icon(calls: &[Call]) -> Option<&'static str> {
+    let first = calls.first()?.icon();
+    calls.iter().all(|call| call.icon() == first).then_some(first)
 }
 
 /// What a looking call looked at: a file or folder by name, a search by its pattern.
@@ -582,7 +589,10 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     Some(
         GroupRow {
             key: format!("explored:{}", first.id),
-            commands: false,
+            icon: shared_icon(&only_calls).unwrap_or(match counts.first() {
+                Some(("read", _)) => "icons/file-text.svg",
+                _ => "icons/search.svg",
+            }),
             members,
             heading,
             detail,
@@ -646,7 +656,8 @@ pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     Some(
         GroupRow {
             key: format!("run:{}", first.id),
-            commands: counts.iter().any(|(kind, _)| *kind == Kind::Commands),
+            icon: shared_icon(&only_calls)
+                .unwrap_or_else(|| counts.first().map_or(Kind::Other, |(kind, _)| *kind).icon()),
             members,
             heading: capitalized(&phrases.join(", ")),
             detail,

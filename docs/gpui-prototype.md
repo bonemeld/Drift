@@ -303,6 +303,11 @@ composer, and nothing else.
   the middle button scrolls toward the pointer until the next press; with animations off in Windows the wheel steps as
   before. The kit's message list takes the wheel as soon as it hears it, so `wheel::first` is the window's first child
   and hears it sooner, and a box inside a page (`wheel::nested`) listens in the same early pass.
+- Menus and pickers stay inside the window. The kit can show them past its edge, on a surface above it, but GPUI draws
+  tooltips in the window, so they would be covered.
+- Every tool call has an icon for what it does (`Call::icon` in `tools.rs`); a group has the one its calls share, or
+  that of what its heading names first. A failed call has the failure mark instead, and a subagent its circling dots.
+  An MCP server's tool has a plug, and only those count as MCP tools.
 - What a command was, what it printed, a tool's other text, a background process's output and the lines of a diff can
   be selected with the pointer and copied (`spot::Sought::selectable`), on through whatever text follows.
 - Until a model is connected the message box is locked: no typing, pasting, dropped files, dictation or last prompt; a

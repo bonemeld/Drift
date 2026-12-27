@@ -9,6 +9,44 @@ use crate::i18n::{t, t_with};
 /// The most of an unknown tool's arguments its row shows.
 const MAX_ARGS_PREVIEW: usize = 120;
 
+/// What a writing call did to its files, by its title.
+const CREATED: &str = "drift.tool.create";
+const DELETED: &str = "drift.tool.delete";
+const EDITED: &str = "settings.permissions.tool.edit.title";
+
+/// The icon of each tool whose kind's would not say what it does.
+const ICONS: [(&str, &[&str]); 16] = [
+    ("icons/file-text.svg", &["read"]),
+    ("icons/folder-open.svg", &["list"]),
+    ("icons/folder-search.svg", &["glob"]),
+    ("icons/search.svg", &["grep"]),
+    ("icons/activity.svg", &["process"]),
+    ("icons/app-window.svg", &["browser"]),
+    ("icons/image.svg", &["save_image", "generate_image"]),
+    ("icons/book-open.svg", &["skill"]),
+    (
+        "icons/bot.svg",
+        &[
+            "task",
+            "task_output",
+            "task_message",
+            "task_stop",
+            "manage_subagents",
+            "define_subagent",
+        ],
+    ),
+    ("icons/messages-square.svg", &["spawn_thread", "read_thread"]),
+    ("icons/circle-question-mark.svg", &["question"]),
+    ("icons/list-checks.svg", &["report_findings"]),
+    ("icons/clock.svg", &["schedule"]),
+    ("icons/lock.svg", &["lock"]),
+    (
+        "icons/git-branch.svg",
+        &["worktree_create", "worktree_list", "worktree_remove", "session_move"],
+    ),
+    ("icons/plug.svg", &["mcp_resources", "mcp_read_resource"]),
+];
+
 #[derive(Default)]
 pub struct Label {
     pub title: String,
@@ -41,6 +79,16 @@ impl Kind {
             Self::Fetches => "fetches",
             Self::Mcp => "mcp",
             Self::Other => "other",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Commands => "icons/square-terminal.svg",
+            Self::Edits => "icons/pencil.svg",
+            Self::Fetches => "icons/globe.svg",
+            Self::Mcp => "icons/plug.svg",
+            Self::Other => "icons/wrench.svg",
         }
     }
 }
@@ -144,14 +192,22 @@ impl<'a> Call<'a> {
         Some(match self.name {
             "bash" | "exec" | "wait" => Kind::Commands,
             "edit" | "write" | "apply_patch" => Kind::Edits,
-            "webfetch" | "websearch" => Kind::Fetches,
-            "process" | "save_image" | "generate_image" | "skill" | "task_output" | "task_stop" | "read_thread" => {
-                Kind::Other
-            }
+            "webfetch" | "websearch" | "search_web" => Kind::Fetches,
+            "update_focus" | "list_plugin_accounts" | "search_marketplace" => Kind::Other,
             "read" | "glob" | "grep" | "list" | "task" | "spawn_thread" | "question" | "report_findings"
             | "todowrite" | "todoread" => return None,
+            name if own_icon(name).is_some() => Kind::Other,
             _ => Kind::Mcp,
         })
+    }
+
+    pub fn icon(&self) -> &'static str {
+        match self.kind().filter(|kind| *kind == Kind::Edits).map(|_| self.change()) {
+            Some(CREATED) => return "icons/file-plus.svg",
+            Some(DELETED) => return "icons/trash.svg",
+            _ => {}
+        }
+        own_icon(self.name).unwrap_or_else(|| self.kind().unwrap_or(Kind::Other).icon())
     }
 
     /// The files a patch changed, as the engine recorded them once it ran.
@@ -344,15 +400,14 @@ impl<'a> Call<'a> {
         }
     }
 
-    /// What a writing call does to its files, whatever the tool is called: Create, Delete, or Edit for anything else.
-    fn change_title(&self) -> &'static str {
-        let edit = t("settings.permissions.tool.edit.title");
+    /// What a writing call does to its files, whatever the tool is called, as its title's key: created, deleted, or edited for anything else.
+    fn change(&self) -> &'static str {
         if self.name == "write" {
             let created = self.meta.and_then(|meta| meta.created) != Some(false);
-            return if created { t("drift.tool.create") } else { edit };
+            return if created { CREATED } else { EDITED };
         }
         if self.name != "apply_patch" {
-            return edit;
+            return EDITED;
         }
 
         let recorded: Vec<&str> = self.file_changes().iter().map(|file| file.kind.as_str()).collect();
@@ -362,10 +417,14 @@ impl<'a> Call<'a> {
         };
         let all = |kind: &str| !kinds.is_empty() && kinds.iter().all(|known| *known == kind);
         match (all("add"), all("delete")) {
-            (true, _) => t("drift.tool.create"),
-            (_, true) => t("drift.tool.delete"),
-            _ => edit,
+            (true, _) => CREATED,
+            (_, true) => DELETED,
+            _ => EDITED,
         }
+    }
+
+    fn change_title(&self) -> &'static str {
+        t(self.change())
     }
 
     /// The one file a patch touches, or how many.
@@ -445,6 +504,11 @@ impl<'a> Call<'a> {
 
         plain(title, subtitle.to_string())
     }
+}
+
+fn own_icon(name: &str) -> Option<&'static str> {
+    let mut icons = ICONS.iter();
+    icons.find(|(_, tools)| tools.contains(&name)).map(|(icon, _)| *icon)
 }
 
 fn counted(value: Option<usize>, truncated: bool, one: &'static str, other: &'static str) -> String {
@@ -530,6 +594,36 @@ fn args_preview(input: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drifts_own_tools_are_not_counted_as_mcp_and_say_what_they_are() {
+        let input = serde_json::json!({});
+        let call = |name| Call {
+            name,
+            input: &input,
+            meta: None,
+            status: ToolStatus::Done,
+            output: None,
+            title: None,
+            started_at: None,
+            finished_at: None,
+        };
+        for name in [
+            "lock",
+            "browser",
+            "schedule",
+            "task_message",
+            "worktree_list",
+            "mcp_resources",
+        ] {
+            assert_eq!(call(name).kind(), Some(Kind::Other), "{name}");
+            assert_ne!(call(name).icon(), Kind::Other.icon(), "{name}");
+        }
+        assert_eq!(call("context7_query-docs").kind(), Some(Kind::Mcp));
+        assert_eq!(call("context7_query-docs").icon(), Kind::Mcp.icon());
+        assert_eq!(call("bash").icon(), Kind::Commands.icon());
+        assert_ne!(call("write").icon(), call("edit").icon());
+    }
 
     #[test]
     fn a_script_row_keeps_javascript_in_the_details() {
