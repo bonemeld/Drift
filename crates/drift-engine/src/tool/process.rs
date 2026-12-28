@@ -70,6 +70,11 @@ impl Tool for Process {
         matches!(input["action"].as_str(), Some("input" | "interrupt" | "stop"))
     }
 
+    /// Stopping one writes nothing, so nothing is recorded around it and it never waits on that.
+    fn touches(&self, _context: &Context, input: &Value) -> Option<Vec<std::path::PathBuf>> {
+        (input["action"] == "stop").then(Vec::new)
+    }
+
     fn run<'a>(&'a self, context: &'a Context, input: Value) -> RunFuture<'a> {
         Box::pin(async move {
             let action = required_str(&input, "action")?;

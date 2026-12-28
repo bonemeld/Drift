@@ -1,5 +1,8 @@
 use super::*;
 
+/// How long recording what a call changed may go on once the turn is stopped.
+const STOP_GRACE: Duration = Duration::from_secs(3);
+
 impl Engine {
     /// Holds named files before preparing their approval preview, until the call is recorded.
     pub(super) async fn lock_call(
@@ -83,7 +86,15 @@ impl Engine {
     ) -> (ToolStatus, String, Option<ToolMetadata>) {
         let plan = scope.plan;
         let owner = &plan.owner;
-        let recorded = self.record_call(&plan.workspace, capture).await;
+        let named = capture.named();
+        let recorded = tokio::select! {
+            recorded = self.record_call(&plan.workspace, capture) => recorded,
+            () = stopped_for(scope.abort, STOP_GRACE) => Err(changes::Lost {
+                note: "Stopped before Drift could record what this call changed; undo cannot put it back.".into(),
+                put_back: false,
+                unrecorded: named,
+            }),
+        };
 
         // The next whole-tree call begins at this call's after state, so it observes intervening changes.
         *scope.tree.lock().unwrap() = recorded.as_ref().ok().and_then(|recorded| recorded.tree.clone());
@@ -197,6 +208,12 @@ impl Engine {
 
         formatted
     }
+}
+
+/// Resolves once `abort` has been cancelled for `grace`.
+async fn stopped_for(abort: &CancellationToken, grace: Duration) {
+    abort.cancelled().await;
+    tokio::time::sleep(grace).await;
 }
 
 /// What the model needs to hear after a formatter rewrote its change: the file is not what it wrote.

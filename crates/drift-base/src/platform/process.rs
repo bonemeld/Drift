@@ -270,6 +270,17 @@ async fn spawn_with(
     Ok((child, tree))
 }
 
+/// Keeps Windows from showing an error box for a program that cannot start (0xc0000142, when memory runs out): the box
+/// holds the program until someone answers it. Everything started from here on inherits this.
+pub fn no_error_boxes() {
+    #[cfg(windows)]
+    // SAFETY: both calls only read and set this process's own error mode.
+    unsafe {
+        use windows_sys::Win32::System::Diagnostics::Debug::{GetErrorMode, SEM_FAILCRITICALERRORS, SetErrorMode};
+        SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
+    }
+}
+
 /// Where a program named without a path is found on PATH, as a shell would, `.cmd` and `.bat` shims included on Windows.
 pub fn which(program: &str) -> Option<std::path::PathBuf> {
     find_in(program, std::env::split_paths(&current_path()))

@@ -48,6 +48,16 @@ pub(super) struct Lost {
     pub unrecorded: Vec<String>,
 }
 
+impl Capture {
+    /// The files the call named; none for a whole tree.
+    pub(super) fn named(&self) -> Vec<String> {
+        match self {
+            Self::Paths(paths) => paths.iter().map(|(path, _)| path.clone()).collect(),
+            Self::Tree(_) | Self::Unrecorded(_) | Self::Skipped => Vec::new(),
+        }
+    }
+}
+
 impl Engine {
     pub(super) async fn capture_before(
         &self,

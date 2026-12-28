@@ -56,9 +56,12 @@ impl Snapshots {
     async fn write_tree(&self, workspace: &Path, source: Option<&Source>, pending: bool) -> Result<String, Error> {
         // --ignore-errors can exit nonzero after indexing usable files; write-tree decides capture success.
         if pending {
-            let _ = self
+            let added = self
                 .run_with(workspace, &["add", "-A", "--ignore-errors", "--", "."], None, source)
                 .await;
+            if let Err(error @ Error::TimedOut(_)) = added {
+                return Err(error);
+            }
         }
         let write: &[&str] = if source.is_some() {
             &["write-tree", "--missing-ok"]

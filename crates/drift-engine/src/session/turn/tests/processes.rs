@@ -61,6 +61,27 @@ async fn a_process_that_exits_after_the_turn_wakes_its_conversation() {
 }
 
 #[tokio::test]
+async fn stopping_a_process_waits_for_no_capture_of_the_workspace() {
+    let h = harness().await;
+    start_in_background(&h, &slow_exit("never", 0));
+    h.engine.submit(&h.session.id, prompt("start it")).await.await_ok();
+    until_idle(&h).await;
+    let process = h.engine.processes.of(&h.session.id).pop().unwrap();
+
+    let workspace = h._dir.join("ws");
+    h.engine.snapshots.bind(&h.session.workspace_id, &workspace);
+    let lock = h.engine.snapshots.lock_for(&workspace);
+    let _held = lock.lock().await;
+    let stop = json!({ "action": "stop", "id": process.id }).to_string();
+    h.provider.push(tool_call("process", &stop)).push(text("stopped"));
+    h.engine.submit(&h.session.id, prompt("stop it")).await.await_ok();
+    until_idle(&h).await;
+
+    assert_eq!(process.exit(), Some(crate::background::Exit::Stopped));
+    assert_eq!(transcript(&h).last().unwrap().info.status, MessageStatus::Done);
+}
+
+#[tokio::test]
 async fn a_process_the_model_stopped_or_a_stop_since_it_started_wakes_nothing() {
     let h = harness().await;
     start_in_background(&h, &slow_exit("never", 0));

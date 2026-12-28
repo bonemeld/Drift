@@ -54,6 +54,34 @@ async fn a_prompt_sent_while_the_last_reply_streams_is_answered_before_the_turn_
 }
 
 #[tokio::test]
+async fn a_prompt_sent_after_stop_is_answered_though_the_stopped_turn_hangs_recording() {
+    let h = harness().await;
+    rule(&h, "bash", "*", Decision::Allow);
+    let workspace = h._dir.join("ws");
+    h.provider
+        .push(tool_call("bash", r#"{"command": "touch made.txt && sleep 2"}"#))
+        .push(text("answered"));
+    h.engine.submit(&h.session.id, prompt("one")).await.await_ok();
+    until_call_running(&h).await;
+
+    // What the command changed can never be recorded: another capture holds the workspace.
+    h.engine.snapshots.bind(&h.session.workspace_id, &workspace);
+    let lock = h.engine.snapshots.lock_for(&workspace);
+    let held = lock.lock().await;
+    assert!(h.engine.abort(&h.session.id));
+    h.engine.submit(&h.session.id, prompt("two")).await.await_ok();
+    until_idle(&h).await;
+    drop(held);
+
+    let requests = h.provider.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2, "the prompt starts a turn of its own");
+    let messages = transcript(&h);
+    assert_eq!(messages.last().unwrap().info.status, MessageStatus::Done);
+    let output = tool(&messages[1].parts[0]).output.unwrap();
+    assert!(output.contains("Stopped before Drift could record"), "{output}");
+}
+
+#[tokio::test]
 async fn a_prompt_sent_during_another_job_waits_and_then_runs() {
     let h = harness().await;
     assert!(h.engine.turns.claim(&h.session.id, &CancellationToken::new()));

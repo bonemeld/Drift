@@ -766,6 +766,7 @@ pub async fn listen(engine: Arc<Engine>, addr: SocketAddr) -> Result<Server, Err
 
 /// The engine's background work without the HTTP listener; `listen` runs it, other hosts call it themselves.
 pub fn start(engine: &Arc<Engine>) {
+    platform::process::no_error_boxes();
     let _ = engine.runtime.set(tokio::runtime::Handle::current());
     let starting = engine.clone();
     tokio::spawn(engine.clone().watch_local());

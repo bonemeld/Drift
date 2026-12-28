@@ -359,6 +359,10 @@ impl Engine {
             }
             Some(_) => {}
         }
+        // A stopped turn answers nothing more, so the prompt waits it out and starts one of its own.
+        if self.turns.cancellation(session_id).is_cancelled() {
+            return Ok(None);
+        }
 
         let submission = prompt.submission_id.as_deref().map(|id| (id, payload_hash));
         let pick = Pick {

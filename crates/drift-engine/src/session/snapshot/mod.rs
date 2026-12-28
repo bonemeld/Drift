@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::process::Command;
 
@@ -31,6 +32,7 @@ pub struct Snapshots {
     /// Workspaces found to hold more than `max_tree_files`; not walked again while the engine runs.
     too_many: Mutex<HashSet<PathBuf>>,
     max_tree_files: usize,
+    time_limit: Duration,
     /// Loose objects a prune packs into the shadow repository's packs once they pass it.
     pack_at_loose: usize,
     /// The git repository each workspace is the top of, if any, looked up once per run.
@@ -78,6 +80,10 @@ pub const PACK_AT_LOOSE: usize = 4_096;
 /// Whole-tree captures are skipped above this many files, such as a drive or home folder, as they take minutes.
 /// A git repository's top folder has no limit because its capture starts from the repository's index.
 pub const MAX_TREE_FILES: usize = 50_000;
+/// How long one git may take before it is ended as hung; a first capture of a large folder takes minutes on a busy disk.
+const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
+/// The same for packing and pruning, which go through the whole history.
+const UPKEEP_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
@@ -85,6 +91,7 @@ pub enum Error {
     TooLarge(String),
     TooManyFiles,
     Held(String),
+    TimedOut(String),
     Failed(String),
 }
 
@@ -105,6 +112,7 @@ impl std::fmt::Display for Error {
                 formatter,
                 "another program has {path} open without letting it be read; close it there and try again"
             ),
+            Self::TimedOut(command) => write!(formatter, "git {command} hung and was ended"),
             Self::Failed(message) => write!(formatter, "git: {message}"),
         }
     }
@@ -120,6 +128,7 @@ impl Snapshots {
             owners: Mutex::default(),
             too_many: Mutex::default(),
             max_tree_files: MAX_TREE_FILES,
+            time_limit: TIME_LIMIT,
             pack_at_loose: PACK_AT_LOOSE,
             sources: Mutex::default(),
             trees: Mutex::default(),

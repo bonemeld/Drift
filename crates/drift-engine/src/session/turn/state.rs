@@ -129,9 +129,9 @@ impl Turns {
         active.get(session_id).inspect(|token| token.cancel()).is_some()
     }
 
-    /// A turn is running in the session and still takes prompts sent to it.
+    /// A turn is running in the session and still takes prompts sent to it, as a stopped one does not.
     pub fn is_steerable(&self, session_id: &str) -> bool {
-        self.steering.lock().unwrap().contains_key(session_id)
+        self.steering.lock().unwrap().contains_key(session_id) && !self.cancellation(session_id).is_cancelled()
     }
 
     /// Resolves once the session has no turn in flight, or the caller is aborted.
@@ -153,7 +153,7 @@ impl Turns {
     pub(in crate::session) async fn wait_change(&self, session_id: &str, abort: &CancellationToken) {
         // Both are registered before the checks, so a change in between is not missed.
         let (finished, steerable) = (self.finished.notified(), self.steerable.notified());
-        if !self.is_running(session_id) || self.steering.lock().unwrap().contains_key(session_id) {
+        if !self.is_running(session_id) || self.is_steerable(session_id) {
             return;
         }
 

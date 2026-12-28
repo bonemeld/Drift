@@ -38,7 +38,16 @@ impl Snapshots {
             }
             Ok::<_, std::io::Error>(())
         };
-        let (fed, output) = tokio::join!(feed, child.wait_with_output());
+        let name = args.first().copied().unwrap_or_default();
+        let limit = match name {
+            "prune" | "repack" => UPKEEP_LIMIT,
+            _ => self.time_limit,
+        };
+        // Dropped at the limit, the child is killed.
+        let ran = async { tokio::join!(feed, child.wait_with_output()) };
+        let (fed, output) = tokio::time::timeout(limit, ran)
+            .await
+            .map_err(|_| Error::TimedOut(name.into()))?;
         fed.map_err(|error| Error::Failed(error.to_string()))?;
         let output = output.map_err(|error| Error::Failed(error.to_string()))?;
         if !output.status.success() {
@@ -123,7 +132,10 @@ pub(crate) async fn plain_git(workspace: &Path, args: &[&str], input: Option<&[u
         _ => None,
     };
 
-    let output = child.wait_with_output().await.ok()?;
+    let output = tokio::time::timeout(TIME_LIMIT, child.wait_with_output())
+        .await
+        .ok()?
+        .ok()?;
     if let Some(writer) = writer
         && !writer.await.unwrap_or(false)
     {

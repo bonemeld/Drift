@@ -148,3 +148,12 @@ async fn a_file_another_program_will_not_let_be_read_is_waited_for_then_named() 
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn a_git_past_its_time_limit_is_ended_and_named() {
+    let (base, workspace) = dirs();
+    let mut snapshots = Snapshots::new(&base.join("data"));
+    snapshots.time_limit = Duration::ZERO;
+
+    assert_eq!(snapshots.take(&workspace).await, Err(Error::TimedOut("init".into())));
+}
