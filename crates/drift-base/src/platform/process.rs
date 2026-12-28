@@ -304,7 +304,7 @@ fn behind_launcher(found: &std::path::Path) -> Option<std::path::PathBuf> {
     if !cmd.file_name()?.eq_ignore_ascii_case("cmd") {
         return None;
     }
-    ["mingw64", "clangarm64", "mingw32"]
+    ["mingw64", "ucrt64", "clangarm64", "mingw32"]
         .iter()
         .map(|arch| cmd.parent().unwrap_or(cmd).join(arch).join("bin").join("git.exe"))
         .find(|candidate| candidate.is_file())
@@ -474,6 +474,19 @@ pub fn find_in(program: &str, dirs: impl Iterator<Item = std::path::PathBuf>) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_git_behind_the_launcher_is_found_in_old_and_new_installs() {
+        for arch in ["mingw64", "ucrt64"] {
+            let root = crate::platform::temp::test_run().join(format!("drift-git-{}", crate::random_hex(4)));
+            let real = root.join(arch).join("bin").join("git.exe");
+            std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+            std::fs::write(&real, "").unwrap();
+
+            assert_eq!(super::behind_launcher(&root.join("cmd").join("git.exe")), Some(real));
+            assert_eq!(super::behind_launcher(&root.join("bin").join("git.exe")), None);
+        }
+    }
+
     #[cfg(windows)]
     #[tokio::test]
     async fn failed_ownership_never_resumes_the_child() {
