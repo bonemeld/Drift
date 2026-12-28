@@ -251,7 +251,9 @@ composer, and nothing else.
   `wasm-bindgen` at the lock file's version and `wasm-opt`; `--quick` for trying a change) writes
   `crates/drift-gpui/web/dist`. What the two hosts do differently is in `src/desk` and `src/web`, which give the
   window the same names: how it starts, its files, its preferences, its engine. In a browser the engine is behind the
-  page's own origin at `/engine`, and events are read again from where they stopped after the way there is cut. Icons
+  page's own origin at `/engine`, and events are read again from where they stopped after the way there is cut. A page
+  shown again after five seconds out of sight, or more than 300 events behind, connects at once and reads everything
+  as it is now instead, as replaying each event took longer than opening the app afresh. Icons
   and fonts are in `icons/` and `fonts/`, as a page has neither. A folder is picked from the engine's own
   (`/folders`), and a file is previewed through it (`/file`), which shows a paired device only what is in a workspace.
 - Lays itself out for a phone under 640 pixels wide (`phone.rs`): the sidebar or one conversation at a time, pickers
@@ -261,7 +263,10 @@ composer, and nothing else.
   few points and throws a list at the quickest they went. GPUI hears of a finger once its way is clear, a slant
   scrolls unless it leans the way the sidebar opens, a scroll that ends up further sideways than it ever was up or
   down goes over to the sidebar, and every pan ends for it as a cancelled one, so it never
-  throws. What a finger throws is measured by Chromium's fit of its last 100 ms and coasts on Android's curve
+  throws. Code and tables keep a sideways step from everything else even with nowhere to go, so the sidebar asks
+  whether they moved (`last_horizontal_scroll_claim`) and takes the finger if not. A tap only stops a coasting list
+  when it lands on that list; anywhere else it presses. Two fingers on an open picture zoom it about their middle,
+  one moves it. What a finger throws is measured by Chromium's fit of its last 100 ms and coasts on Android's curve
   (`finger.rs`), so one that slowed down before it lifted stays where it is. The touches handed
   on to GPUI carry their own `offsetX` and `offsetY`: Android's WebView divides those by the screen's density in an
   event a page made, which no desktop browser does, so changes to touch are tried in the emulator's WebView. The chat's scrollbar ends above a
