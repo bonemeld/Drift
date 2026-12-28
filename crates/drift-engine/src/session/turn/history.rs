@@ -1,7 +1,10 @@
 use super::*;
 
 /// How long recording what a call changed may go on once the turn is stopped.
+#[cfg(not(test))]
 const STOP_GRACE: Duration = Duration::from_secs(3);
+#[cfg(test)]
+const STOP_GRACE: Duration = Duration::from_millis(200);
 
 impl Engine {
     /// Holds named files before preparing their approval preview, until the call is recorded.
