@@ -8,11 +8,12 @@ use std::sync::Arc;
 use gpui_kit::{
     AnyElement, App, Bounds, ClickEvent, Context, Corners, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, prelude::FluentBuilder as _, svg,
+    ParentElement as _, PinchEvent, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, canvas, div, point, prelude::FluentBuilder as _,
+    svg,
 };
 
-use crate::design::{color, control, corner_px, icon_px, px, text_px};
+use crate::design::{color, control, corner_px, icon_px, px, reach, slim, text_px, touch};
 use crate::i18n::t;
 
 /// The furthest in a picture can be zoomed: each of its pixels 1024 points wide.
@@ -77,10 +78,18 @@ pub struct ImageViewer {
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Where a pan started and the view then, while the button is held.
     grabbed: Option<(Point<Pixels>, View)>,
+    /// Where the fingers on it were last, or the middle of them.
+    fingers: Option<Point<Pixels>>,
     focus: FocusHandle,
 }
 
 impl EventEmitter<Close> for ImageViewer {}
+
+impl Drop for ImageViewer {
+    fn drop(&mut self) {
+        crate::host::looks_at(None);
+    }
+}
 
 impl Focusable for ImageViewer {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -98,6 +107,7 @@ impl ImageViewer {
             view: Rc::default(),
             area: Rc::default(),
             grabbed: None,
+            fingers: None,
             focus: cx.focus_handle(),
         }
     }
@@ -126,6 +136,11 @@ impl ImageViewer {
         Some(fit(self.natural(), self.area_size()?))
     }
 
+    /// How it is drawn: as it was moved and zoomed, or fitted.
+    fn shown(&self) -> Option<View> {
+        self.view.get().or_else(|| self.fitted())
+    }
+
     fn reset(&mut self, cx: &mut Context<Self>) {
         self.view.set(None);
         cx.notify();
@@ -146,7 +161,7 @@ impl ImageViewer {
     }
 
     fn scale(&self) -> Option<f32> {
-        self.view.get().or_else(|| self.fitted()).map(|view| view.scale)
+        self.shown().map(|view| view.scale)
     }
 
     fn step(&mut self, by: f32, cx: &mut Context<Self>) {
@@ -156,7 +171,7 @@ impl ImageViewer {
     }
 
     fn pan(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
-        let (Some(area), Some(view)) = (self.area_size(), self.view.get().or_else(|| self.fitted())) else {
+        let (Some(area), Some(view)) = (self.area_size(), self.shown()) else {
             return;
         };
         let moved = View {
@@ -176,7 +191,7 @@ impl ImageViewer {
 
     /// Whether `at` falls on the picture as drawn.
     fn on_picture(&self, at: Point<Pixels>) -> bool {
-        let (Some((x, y)), Some(view)) = (self.local(at), self.view.get()) else {
+        let (Some((x, y)), Some(view)) = (self.local(at), self.shown()) else {
             return false;
         };
         let (width, height) = self.natural();
@@ -215,7 +230,7 @@ impl ImageViewer {
         if self.closable && !self.on_picture(event.position) {
             return cx.emit(Close);
         }
-        self.grabbed = self.view.get().map(|view| (event.position, view));
+        self.grabbed = self.shown().map(|view| (event.position, view));
     }
 
     fn moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -236,6 +251,21 @@ impl ImageViewer {
         };
         self.view.set(Some(contain(moved, self.natural(), area)));
         cx.notify();
+    }
+
+    /// Fingers on it: it goes where they go, and is as much larger as they are further apart.
+    fn pinched(&mut self, event: &PinchEvent, cx: &mut Context<Self>) {
+        let before = self.fingers.replace(event.position);
+        let Some(before) = before.filter(|_| event.phase == TouchPhase::Moved) else {
+            return;
+        };
+        let by = event.position - before;
+        self.pan(f32::from(by.x), f32::from(by.y), cx);
+        if event.delta != 0.
+            && let Some(scale) = self.scale()
+        {
+            self.zoom(scale * (1. + event.delta), self.local(event.position), cx);
+        }
     }
 
     fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
@@ -262,8 +292,8 @@ impl ImageViewer {
                 .flex_shrink_0()
                 .items_center()
                 .justify_center()
-                .h(px(28.))
-                .min_w(px(28.))
+                .h(reach(28., 40.))
+                .min_w(reach(28., 40.))
                 .px(px(6.))
                 .rounded(corner_px(6.))
                 .cursor_pointer()
@@ -298,7 +328,12 @@ impl ImageViewer {
                     .child(icon("icons/minus.svg"))
                     .on_click(cx.listener(|viewer, _, _, cx| viewer.step(1. / STEP, cx))),
             )
-            .child(div().min_w(px(64.)).text_center().child(percent))
+            .child(
+                div()
+                    .min_w(px(if slim() { 44. } else { 64. }))
+                    .text_center()
+                    .child(percent),
+            )
             .child(
                 button("viewer-in", "drift.preview.zoomIn")
                     .child(icon("icons/plus.svg"))
@@ -309,20 +344,21 @@ impl ImageViewer {
                     .child(t("drift.lightbox.resetZoom"))
                     .on_click(cx.listener(|viewer, _, _, cx| viewer.reset(cx))),
             )
-            .child(
+            .children((!slim()).then(|| {
                 button("viewer-actual", "drift.lightbox.actualSize")
                     .child("1:1")
-                    .on_click(cx.listener(|viewer, _, _, cx| viewer.zoom(1., None, cx))),
-            )
-            .child(
+                    .on_click(cx.listener(|viewer, _, _, cx| viewer.zoom(1., None, cx)))
+            }))
+            .children((!slim()).then(|| {
                 div()
                     .px(px(8.))
                     .text_color(color::ink_faint())
-                    .child(format!("{width:.0} \u{d7} {height:.0}")),
-            )
+                    .child(format!("{width:.0} \u{d7} {height:.0}"))
+            }))
             .children(
                 self.detail
                     .clone()
+                    .filter(|_| !slim())
                     .map(|detail| div().max_w(px(128.)).truncate().child(detail)),
             )
             .when(self.closable, |bar| {
@@ -340,7 +376,10 @@ impl Render for ImageViewer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (image, view, area, natural) = (self.image.clone(), self.view.clone(), self.area.clone(), self.natural());
         let picture = canvas(
-            move |bounds, _, _| area.set(Some(bounds)),
+            move |bounds, _, _| {
+                crate::host::looks_at(Some(bounds));
+                area.set(Some(bounds));
+            },
             move |bounds, _, window, _| {
                 let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
                 let shown = view.get().unwrap_or_else(|| fit(natural, size));
@@ -373,6 +412,7 @@ impl Render for ImageViewer {
                 cx.listener(|viewer, _: &MouseUpEvent, _, _| viewer.grabbed = None),
             )
             .on_mouse_move(cx.listener(|viewer, event, _, cx| viewer.moved(event, cx)))
+            .on_pinch(cx.listener(|viewer, event, _, cx| viewer.pinched(event, cx)))
             .on_scroll(cx.listener(|viewer, event, _, cx| {
                 viewer.wheel(event, cx);
                 cx.stop_propagation();
@@ -386,7 +426,8 @@ impl Render for ImageViewer {
             .size_full()
             .child(self.toolbar(cx))
             .child(stage)
-            .child(
+            // It speaks of the wheel and keys.
+            .children((!touch()).then(|| {
                 div()
                     .flex_shrink_0()
                     .border_t_1()
@@ -397,8 +438,8 @@ impl Render for ImageViewer {
                     .text_center()
                     .text_size(text_px(11.))
                     .text_color(color::ink_muted())
-                    .child(t("drift.lightbox.controls")),
-            )
+                    .child(t("drift.lightbox.controls"))
+            }))
     }
 }
 

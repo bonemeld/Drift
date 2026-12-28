@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use drift_types::session::{Clarified, InstructionChange, MessageWithParts, Part, PartRow};
 use gpui_kit::{
     AnyElement, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 
-use super::{Scene, TranscriptEvent, message};
-use crate::design::{Cut as _, color, corner_px, icon_px, motion, px, text_px, type_};
+use super::{Scene, TranscriptEvent, message, tool};
+use crate::design::{Cut as _, color, motion, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
@@ -47,56 +47,39 @@ impl Note {
         self
     }
 
-    pub(super) fn render(self, scene: &Scene, index: usize) -> AnyElement {
-        let open = self.body.is_some() && scene.transcript.opened(&self.key).unwrap_or(false);
-        let chevron = self
-            .body
-            .is_some()
-            .then(|| motion::chevron(open, 12., color::ink_faint()));
+    /// As a line of the column, like the calls around it.
+    pub(super) fn render(self, scene: &Scene, index: usize) -> Div {
+        let folds = self.body.is_some();
+        let open = folds && scene.transcript.opened(&self.key).unwrap_or(false);
         let preview = (!self.preview.is_empty()).then(|| {
             div()
                 .min_w_0()
                 .truncate()
-                .text_color(color::ink())
+                .text_size(text_px(13.))
+                .text_color(color::ink_faint())
                 .cut(self.preview.replace(char::is_whitespace, " "))
         });
-        let mut line = div()
-            .id(SharedString::from(format!("note-{}", self.key)))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .min_w_0()
-            .rounded(corner_px(6.))
-            .px(px(8.))
-            .py(px(6.))
-            .text_size(text_px(12.))
-            .text_color(color::ink_muted())
+        let mut line = tool::header(SharedString::from(format!("note-{}", self.key)), open)
+            .child(tool::row_icon(self.icon))
             .child(
-                svg()
-                    .path(self.icon)
-                    .size(icon_px(14.))
+                div()
                     .flex_shrink_0()
-                    .text_color(color::ink_faint()),
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(color::ink_muted())
+                    .child(self.label),
             )
-            .child(self.label)
             .children(preview)
-            .children(chevron);
-        if self.body.is_some() {
+            .children(folds.then(|| motion::chevron(open, 12., color::ink_faint())));
+        if folds {
             let (entity, key) = (scene.entity.clone(), self.key.clone());
-            line = line
-                .cursor_pointer()
-                .hover(|line| line.bg(color::hover()))
-                .on_click(move |_, _, cx| {
-                    entity.update(cx, |transcript, cx| transcript.toggle(&key, open, index, cx));
-                });
+            line = line.on_click(move |_, _, cx| {
+                entity.update(cx, |transcript, cx| transcript.toggle(&key, open, index, cx));
+            });
         }
         let body = self.body.filter(|_| open).map(|body| {
             div()
                 .mt(px(4.))
                 .mb(px(8.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
                 .border_l_1()
                 .border_color(color::edge())
                 .px(px(12.))
@@ -104,14 +87,7 @@ impl Note {
                 .text_size(text_px(14.))
                 .child(body)
         });
-        let note = div()
-            .max_w(px(WIDEST))
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(line)
-            .children(body);
-        message::on_the_right(note).into_any_element()
+        div().min_w_0().flex().flex_col().child(line).children(body)
     }
 }
 
@@ -283,7 +259,7 @@ pub fn riders(scene: &Scene, index: usize, message: &MessageWithParts) -> Vec<An
         .parts
         .iter()
         .filter_map(|row| rider(scene, row))
-        .map(|note| note.render(scene, index))
+        .map(|note| note.render(scene, index).into_any_element())
         .collect()
 }
 
@@ -349,7 +325,10 @@ pub fn own(scene: &Scene, index: usize, message: &MessageWithParts) -> Option<(A
         .or(spawned)
         .or_else(|| nudged(&own))
         .or_else(|| command(&own, &typed));
-    note.map(|(note, text)| (note.render(scene, index), text))
+    note.map(|(note, text)| {
+        let note = note.render(scene, index).max_w(px(WIDEST));
+        (message::on_the_right(note).into_any_element(), text)
+    })
 }
 
 /// A prompt made only of the engine's nudges, which keep an orchestrator working toward the user's goal.

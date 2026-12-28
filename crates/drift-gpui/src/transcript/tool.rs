@@ -9,7 +9,7 @@ use gpui_kit::{
 
 use super::groups::At;
 use super::{Scene, body, delegate, files, findings, picture, shell};
-use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, shimmer, text_px, touch, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, reach, shimmer, text_px, touch, type_};
 use crate::i18n::{find, t, t_with};
 use crate::prefs::{CommandRows, Look};
 use crate::tools::{Call, Kind, capitalized, file_name};
@@ -105,7 +105,7 @@ pub(super) fn header(id: SharedString, open: bool) -> gpui_kit::Stateful<gpui_ki
         .flex()
         .items_center()
         .gap(px(8.))
-        .min_h(px(28.))
+        .min_h(reach(28., 32.))
         .min_w_0()
         // The text lines up with the reply's; what the pointer lights reaches past it.
         .mx(px(-6.))

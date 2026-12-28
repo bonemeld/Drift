@@ -313,7 +313,6 @@ pub fn card(scene: &Scene, index: usize) -> Option<AnyElement> {
         div()
             .flex()
             .flex_col()
-            .mt(px(12.))
             .rounded(corner_px(10.))
             .border_1()
             .border_color(color::edge().opacity(0.7))

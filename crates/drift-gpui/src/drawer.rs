@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
+use gpui_kit::base::last_horizontal_scroll_claim;
 use gpui_kit::{
     AnyElement, App, Context, DispatchPhase, InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels,
     PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, StatefulInteractiveElement as _, Styled as _,
@@ -30,8 +31,8 @@ const LATELY: Duration = Duration::from_millis(50);
 enum Pan {
     #[default]
     Free,
-    /// It went the drawer's way, unless something under the finger scrolls sideways and takes it.
-    Offered,
+    /// It went the drawer's way, this far at this time, unless something under the finger scrolls sideways for it.
+    Offered(Instant, f32),
     Refused,
     /// The drawer follows it; where it was lately, for its speed.
     Held(VecDeque<(Instant, f32)>),
@@ -136,11 +137,37 @@ fn put_away_keyboard(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// A list as it is scrolled now: where it is, and what is at its top.
+#[cfg(target_family = "wasm")]
+#[derive(PartialEq)]
+pub struct List {
+    pub area: gpui_kit::Bounds<Pixels>,
+    place: (usize, Pixels),
+}
+
 impl Shell {
-    /// Whether a finger at `position` is on the conversation, with nothing over it.
+    /// The list a finger at `position` scrolls: the sidebar's, or the conversation with nothing over it.
     #[cfg(target_family = "wasm")]
-    pub fn chat_at(&self, position: Point<Pixels>, cx: &App) -> bool {
-        self.drawer_free(cx) && !self.drawer.open && self.transcript.read(cx).bounds().contains(&position)
+    pub fn list_at(&self, position: Point<Pixels>, cx: &App) -> Option<List> {
+        if !self.drawer_free(cx) {
+            return None;
+        }
+        let list = match self.drawer.open {
+            true => List {
+                area: self.sidebar_keys.list.bounds(),
+                place: (0, self.sidebar_keys.list.offset().y),
+            },
+            false => {
+                let transcript = self.transcript.read(cx);
+                let (mut area, top) = (transcript.bounds(), transcript.top(cx));
+                area.size.height -= transcript.covered();
+                List {
+                    area,
+                    place: (top.item_ix, top.offset_in_item),
+                }
+            }
+        };
+        list.area.contains(&position).then_some(list)
     }
 
     /// Whether nothing lies over the conversation that a sideways finger could mean instead.
@@ -166,34 +193,47 @@ impl Shell {
             (Pan::Free, true) if delta != Point::default() => {
                 let its_way = if self.drawer.open { by < 0. } else { by > 0. };
                 self.drawer.pan = match its_way && self.drawer_free(cx) {
-                    true => Pan::Offered,
+                    true => Pan::Offered(now, by),
                     false => Pan::Refused,
                 };
                 return;
             }
-            (Pan::Offered, false) => {
-                crate::host::panned(true);
-                put_away_keyboard(window, cx);
-                self.drawer.pan = Pan::Held(VecDeque::from([(now, self.drawer.at)]));
-                self.drawer.follow(by, now);
-            }
-            // Something under the finger took the first step, so the rest is its too.
-            (Pan::Offered, true) => {
+            (Pan::Offered(..), false) => self.hold_drawer(by, now, window, cx),
+            // Code and tables keep a sideways step from everyone, moved by it or not; one that moved keeps the rest.
+            (Pan::Offered(since, _), true)
+                if last_horizontal_scroll_claim().is_some_and(|claim| claim.at() >= *since) =>
+            {
                 self.drawer.pan = Pan::Refused;
                 return;
             }
+            (Pan::Offered(_, before), true) => {
+                self.hold_drawer(before + by, now, window, cx);
+                self.let_go_drawer(event.touch_phase, now, window, cx);
+            }
             (Pan::Held(_), true) => {
                 self.drawer.follow(by, now);
-                if event.touch_phase != TouchPhase::Moved {
-                    self.drawer.release(now);
-                    window.defer(cx, still);
-                }
+                self.let_go_drawer(event.touch_phase, now, window, cx);
             }
             (Pan::Spent, true) => {}
             _ => return,
         }
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /// The finger that went `by` widths moves the drawer from here on.
+    fn hold_drawer(&mut self, by: f32, now: Instant, window: &mut Window, cx: &mut Context<Self>) {
+        crate::host::panned(true);
+        put_away_keyboard(window, cx);
+        self.drawer.pan = Pan::Held(VecDeque::from([(now, self.drawer.at)]));
+        self.drawer.follow(by, now);
+    }
+
+    fn let_go_drawer(&mut self, phase: TouchPhase, now: Instant, window: &mut Window, cx: &mut Context<Self>) {
+        if phase != TouchPhase::Moved {
+            self.drawer.release(now);
+            window.defer(cx, still);
+        }
     }
 
     /// Hears every finger drawn across the window. It comes first in the window, so what is under the finger is asked

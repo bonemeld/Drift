@@ -83,7 +83,6 @@ pub fn note(scene: &Scene, index: usize, row: &PartRow, text: &str) -> Option<An
     let note = div()
         .flex()
         .flex_col()
-        .items_end()
         .gap(px(4.))
         .child(note.render(scene, index))
         .children(paused);

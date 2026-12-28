@@ -10,7 +10,9 @@ use gpui_kit::{
 };
 
 use super::groups::{At, Group};
-use super::{COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, note, orchestrated, refusal, retry, tool};
+use super::{
+    COLUMN, MESSAGE, Scene, TranscriptEvent, Undo, edited, file, findings, note, orchestrated, refusal, retry, tool,
+};
 use crate::clock::time_of_day;
 use crate::design::{
     Area, color, control, corner_px, icon_px, motion, px, reach, shimmer, slim, text_in, text_px, touch, type_,
@@ -100,6 +102,65 @@ pub(super) fn on_the_right(element: Div) -> Div {
     div().w_full().flex().justify_end().child(element)
 }
 
+/// What stands in the column, for the room between two of them.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Kind {
+    /// One line of work: a call, a thought, a note. Those follow each other as the rows of a list.
+    Line,
+    /// Words, a card, a footer.
+    Block,
+    Prompt,
+}
+
+fn room(above: Option<Kind>, below: Kind) -> f32 {
+    match (above, below) {
+        (None, _) | (Some(Kind::Line), Kind::Line) => 0.,
+        (_, Kind::Prompt) => 24.,
+        _ => 12.,
+    }
+}
+
+/// `rows` one under another, `above` being what the message over them ends with.
+fn stacked(above: Option<Kind>, rows: Vec<(Kind, AnyElement)>) -> Div {
+    let mut above = above;
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .children(rows.into_iter().map(move |(kind, row)| {
+            let over = room(above.replace(kind), kind);
+            div().min_w_0().mt(px(over)).child(row)
+        }))
+}
+
+fn group_kind(transcript: &super::Transcript, group: &Group) -> Kind {
+    let Group::Part(at) = group else {
+        return Kind::Line;
+    };
+    let Some(row) = transcript.part(*at) else {
+        return Kind::Line;
+    };
+    match &row.part {
+        Part::Reasoning { .. } => Kind::Line,
+        Part::ToolCall { .. } if !transcript.call(&row.part).is_some_and(|call| findings::is_card(&call)) => Kind::Line,
+        _ => Kind::Block,
+    }
+}
+
+/// What the message at `index` ends with, which draws something.
+pub(super) fn ends_with(transcript: &super::Transcript, index: usize) -> Kind {
+    let message = &transcript.messages[index];
+    if message.info.role == Role::User {
+        let own = message.parts.iter().any(|row| !note::rides(&row.part));
+        return if own { Kind::Prompt } else { Kind::Line };
+    }
+    if message.info.summary || transcript.ends_turn(index) || problem(&message.info).is_some() {
+        return Kind::Block;
+    }
+    let last = transcript.groups.get(index).and_then(|groups| groups.last());
+    last.map_or(Kind::Line, |group| group_kind(transcript, group))
+}
+
 pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> AnyElement {
     let message = &scene.transcript.messages[index];
     // Once its summary is written, that row marks the compaction; the prompt's line stands in until then.
@@ -118,17 +179,26 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
         }
     }
 
-    let column = div().flex().flex_col().items_end().gap(px(6.)).pt(px(12.)).pb(px(8.));
-    let column = column.children(note::riders(scene, index, message));
-    let thinking = thinking.map(|heading| div().w_full().child(thinking_line(scene, heading)));
+    let mut rows: Vec<(Kind, AnyElement)> = Vec::new();
+    rows.extend(
+        note::riders(scene, index, message)
+            .into_iter()
+            .map(|note| (Kind::Line, note)),
+    );
+    let after = compactions
+        .into_iter()
+        .chain(thinking.map(|heading| thinking_line(scene, heading)));
+    let after: Vec<(Kind, AnyElement)> = after.map(|row| (Kind::Block, row)).collect();
+    let above = scene.transcript.above(index);
+    let prompt = div().flex().flex_col().items_end().gap(px(6.));
     if let Some((note, text)) = note::own(scene, index, message) {
         let found = scene.transcript.found_in(&message.info.id);
-        return column
+        let prompt = prompt
             .child(tool::tinted(note, found))
-            .child(user_actions(scene, message, text))
-            .children(compactions)
-            .children(thinking)
-            .into_any_element();
+            .child(user_actions(scene, message, text));
+        rows.push((Kind::Prompt, prompt.into_any_element()));
+        rows.extend(after);
+        return stacked(above, rows).into_any_element();
     }
     let text = text(message);
     let files = (!files.is_empty()).then(|| {
@@ -141,7 +211,8 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
             .children(files)
     });
     if text.trim().is_empty() && files.is_none() {
-        return column.children(compactions).children(thinking).into_any_element();
+        rows.extend(after);
+        return stacked(above, rows).into_any_element();
     }
     let bubble = (!text.trim().is_empty()).then(|| {
         let mut style = scene.transcript.style.clone();
@@ -168,13 +239,13 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
             ));
         on_the_right(bubble)
     });
-    column
+    let prompt = prompt
         .children(files)
         .children(bubble)
-        .child(user_actions(scene, message, text))
-        .children(compactions)
-        .children(thinking)
-        .into_any_element()
+        .child(user_actions(scene, message, text));
+    rows.push((Kind::Prompt, prompt.into_any_element()));
+    rows.extend(after);
+    stacked(above, rows).into_any_element()
 }
 
 /// A file part as sent.
@@ -516,34 +587,34 @@ pub fn assistant(
     if scene.transcript.silent(index) {
         return div().into_any_element();
     }
-    let rows = groups.iter().filter_map(|group| match group {
-        Group::Explored(members) => tool::explored(scene, members),
-        Group::Run(members) => tool::run(scene, members),
-        Group::Part(at) => part(scene, *at),
-    });
-    let flow = div()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .children(rows)
-        .children(trouble(scene, index))
-        .children(
-            (ends_turn && scene.transcript.look.edited_files)
+    let drawn = |group: &Group| {
+        let row = match group {
+            Group::Explored(members) => tool::explored(scene, members),
+            Group::Run(members) => tool::run(scene, members),
+            Group::Part(at) => part(scene, *at),
+        };
+        Some((group_kind(scene.transcript, group), row?))
+    };
+    let mut rows: Vec<(Kind, AnyElement)> = groups.iter().filter_map(drawn).collect();
+    let mut block = |row: Option<AnyElement>| rows.extend(row.map(|row| (Kind::Block, row)));
+    block(trouble(scene, index));
+    if ends_turn {
+        block(
+            (scene.transcript.look.edited_files)
                 .then(|| edited::card(scene, index))
                 .flatten(),
-        )
-        .children(ends_turn.then(|| reply_actions(scene, message)));
-    let column = div().flex().flex_col().gap(px(6.)).py(px(4.));
-    // A summary being written says so on its own line, in place of Thinking.
-    match message.info.summary {
-        true => column
-            .child(summary_fold(scene, index, flow.into_any_element(), thinking.is_some()))
-            .into_any_element(),
-        false => column
-            .child(flow)
-            .children(thinking.map(|heading| thinking_line(scene, heading)))
-            .into_any_element(),
+        );
+        block(Some(reply_actions(scene, message)));
     }
+    let above = scene.transcript.above(index);
+    // A summary being written says so on its own line, in place of Thinking.
+    if message.info.summary {
+        let inside = stacked(None, rows).into_any_element();
+        let fold = summary_fold(scene, index, inside, thinking.is_some());
+        return stacked(above, vec![(Kind::Block, fold)]).into_any_element();
+    }
+    rows.extend(thinking.map(|heading| (Kind::Line, thinking_line(scene, heading))));
+    stacked(above, rows).into_any_element()
 }
 
 fn part(scene: &Scene, at: At) -> Option<AnyElement> {
@@ -654,16 +725,8 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
     let heading =
         reasoning_heading(text).map(|heading| div().min_w_0().truncate().text_color(color::ink_muted()).child(heading));
     let (entity, key) = (scene.entity.clone(), row.id.clone());
-    let line = div()
-        .id(SharedString::from(format!("thought-{}", row.id)))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .min_w_0()
-        .text_size(text_px(14.))
+    let line = tool::header(SharedString::from(format!("thought-{}", row.id)), open)
         .text_color(color::ink_faint())
-        .cursor_pointer()
-        .hover(|line| line.text_color(color::ink_muted()))
         .on_click(move |_, _, cx| {
             entity.update(cx, |transcript, cx| transcript.toggle(&key, open, at.message, cx));
         })

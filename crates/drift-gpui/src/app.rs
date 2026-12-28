@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::pin::pin;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,8 +32,10 @@ use drift_types::session::revert::Undone;
 use drift_types::session::{ModelRef, Part, Session, Visibility};
 use drift_types::turn::Prompt;
 use drift_types::workspace::Workspace;
-use futures_util::future::try_join_all;
+use futures_util::future::{Either, select, try_join_all};
 use futures_util::try_join;
+use tokio::sync::mpsc::UnboundedReceiver;
+
 use gpui_kit::component::input::{Copy, Escape, Input, InputEvent, Position, TextareaState};
 use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncApp, Autocapitalize, Bounds, ClickEvent, ClipboardItem, Context,
@@ -44,6 +47,9 @@ use gpui_kit::{
 /// How long after losing the engine it is looked for again, doubling up to the longest.
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
+/// Missing more events than this, everything is read as it is now rather than gone through; and so when this many wait.
+const FAR_BEHIND: u64 = 300;
+const SWAMPED: usize = 4000;
 
 pub struct WorkspaceEntry {
     pub info: Workspace,
@@ -92,6 +98,19 @@ impl Loaded {
             accept_all: settings.auto_accept_all.unwrap_or_default(),
             questions,
         })
+    }
+}
+
+/// Whether `frame` is the hello of the engine `heard` is from, with too much gone by since to go through.
+fn far_behind(frame: &Frame, heard: Option<&(String, u64)>) -> bool {
+    matches!((frame, heard), (Frame::Control(Control::Hello { instance, seq, .. }), Some((known, last)))
+        if known == instance && seq.saturating_sub(*last) > FAR_BEHIND)
+}
+
+/// Ends when the window is seen again after a while out of sight, which only a page is.
+async fn comes_back(returns: &mut UnboundedReceiver<()>) {
+    if returns.recv().await.is_none() {
+        std::future::pending::<()>().await;
     }
 }
 
@@ -507,10 +526,26 @@ impl Shell {
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let (mut heard, mut wait) = (None, FIRST_WAIT);
-            loop {
+            let mut returns = crate::host::returns();
+            'connect: loop {
                 let mut socket = client.events(heard.as_ref().map(|(_, seq)| *seq));
-                while let Some(frame) = socket.frames.recv().await {
+                loop {
+                    let next = {
+                        let (frame, returned) = (pin!(socket.frames.recv()), pin!(comes_back(&mut returns)));
+                        match select(frame, returned).await {
+                            Either::Left((frame, _)) => frame,
+                            // Asleep, it may have lost its engine without hearing so.
+                            Either::Right(_) => continue 'connect,
+                        }
+                    };
+                    let Some(frame) = next else {
+                        break;
+                    };
                     wait = FIRST_WAIT;
+                    if far_behind(&frame, heard.as_ref()) || socket.frames.len() > SWAMPED {
+                        heard = None;
+                        continue 'connect;
+                    }
                     if Self::take_frame(&this, &client, frame, &mut heard, cx).await.is_err() {
                         return;
                     }
@@ -519,8 +554,14 @@ impl Shell {
                 if this.update(cx, |this, cx| this.set_reached(false, cx)).is_err() {
                     return;
                 }
-                cx.background_executor().timer(wait).await;
-                wait = (wait * 2).min(LONGEST_WAIT);
+                let (waited, returned) = (
+                    pin!(cx.background_executor().timer(wait)),
+                    pin!(comes_back(&mut returns)),
+                );
+                wait = match select(waited, returned).await {
+                    Either::Left(_) => (wait * 2).min(LONGEST_WAIT),
+                    Either::Right(_) => FIRST_WAIT,
+                };
             }
         })
         .detach();
@@ -637,10 +678,13 @@ impl Shell {
         let running = open.as_deref().is_some_and(|id| self.running.contains(id));
         self.transcript.update(cx, |transcript, cx| {
             if again {
-                transcript.open(open, cx);
+                transcript.read_again(cx);
             }
             transcript.set_running(running, cx);
         });
+        if again && let Some(id) = self.open_session(cx) {
+            self.read_queue(id, cx);
+        }
         self.share_revert(cx);
         self.read_agents(cx);
         self.refresh_pickers(cx);

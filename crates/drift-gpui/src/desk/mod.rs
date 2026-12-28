@@ -238,6 +238,13 @@ pub fn panned(_: bool) {}
 
 pub fn drawer_moves(_: f32) {}
 
+pub fn looks_at(_: Option<gpui_kit::Bounds<gpui_kit::Pixels>>) {}
+
+/// A desktop's window is never put to sleep.
+pub fn returns() -> tokio::sync::mpsc::UnboundedReceiver<()> {
+    tokio::sync::mpsc::unbounded_channel().1
+}
+
 /// The system tells the user of anything without being asked first.
 pub fn notice_rows(_: &Shell, _: &mut Context<Shell>) -> Vec<AnyElement> {
     Vec::new()

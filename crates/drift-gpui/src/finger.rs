@@ -58,6 +58,20 @@ pub fn turned(across: f32, furthest: f32, drawer: f32) -> bool {
     across * drawer >= TURNED && across.abs() > furthest
 }
 
+/// Two fingers, or one that counts as both.
+pub type Pair = ((f32, f32), (f32, f32));
+
+/// What two fingers that went from `then` to `now` did: where their middle is, and how much further apart they are.
+pub fn pinched(then: Pair, now: Pair) -> ((f32, f32), f32) {
+    let apart = |(one, two): Pair| (one.0 - two.0).hypot(one.1 - two.1);
+    let middle = (f32::midpoint(now.0.0, now.1.0), f32::midpoint(now.0.1, now.1.1));
+    let by = match apart(then) {
+        before if before >= 1. => apart(now) / before,
+        _ => 1.,
+    };
+    (middle, by)
+}
+
 /// Where a finger was lately, each place with its time in milliseconds.
 #[derive(Default)]
 pub struct Track(VecDeque<(f64, f32, f32)>);
@@ -182,6 +196,17 @@ mod tests {
         assert!(!turned(-30., 22., 1.));
         assert!(!turned(30., 22., 0.));
         assert!(!turned(20., 10., 1.));
+    }
+
+    #[test]
+    fn two_fingers_zoom_about_their_middle() {
+        assert_eq!(
+            pinched(((100., 200.), (200., 200.)), ((50., 200.), (250., 200.))),
+            ((150., 200.), 2.)
+        );
+        // Moved together, or one alone, they only move.
+        assert_eq!(pinched(((0., 0.), (10., 0.)), ((5., 5.), (15., 5.))), ((10., 5.), 1.));
+        assert_eq!(pinched(((3., 3.), (3., 3.)), ((9., 9.), (9., 9.))), ((9., 9.), 1.));
     }
 
     #[test]

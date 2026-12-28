@@ -148,6 +148,10 @@ pub struct Transcript {
     pub under_header: bool,
     /// How much of the bottom the composer lies over; the last message ends above it.
     covered: Pixels,
+    /// What happened since the conversation began to be read, while it is.
+    since: Option<Vec<Event>>,
+    /// The read under way; a newer one takes its place.
+    newest: Option<Task<()>>,
     shares: RefCell<Option<context::Counted>>,
     /// Where the transcript was drawn last.
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -315,6 +319,8 @@ impl Transcript {
             bounds: Rc::default(),
             under_header: false,
             covered: px(120.),
+            since: None,
+            newest: None,
             shares: RefCell::default(),
             dismissed: HashSet::new(),
             retry: None,
@@ -523,13 +529,27 @@ impl Transcript {
 
         self.arrival = Arrival::Soon;
         self.say_if_late(id.clone(), cx);
+        self.read_newest(id, cx);
+    }
+
+    /// Reads the open conversation as it is now, what is drawn staying until it is here.
+    pub fn read_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.session_id.clone() {
+            self.seek = None;
+            self.read_newest(id, cx);
+        }
+    }
+
+    fn read_newest(&mut self, id: String, cx: &mut Context<Self>) {
+        self.since = Some(Vec::new());
         let client = self.client.clone();
-        cx.spawn(async move |this, cx| {
+        let read = cx.spawn(async move |this, cx| {
             let read = client.messages(&id, None, PAGE).await;
             this.update(cx, |this, cx| {
                 if this.session_id.as_deref() != Some(id.as_str()) {
                     return;
                 }
+                let since = this.since.take().unwrap_or_default();
                 let messages = match read {
                     Ok(messages) => messages,
                     Err(error) => {
@@ -538,8 +558,7 @@ impl Transcript {
                     }
                 };
                 this.arrival = Arrival::Here;
-                let count = messages.len();
-                this.earlier = count == PAGE;
+                this.earlier = messages.len() == PAGE;
                 this.messages = messages;
                 this.regroup_all();
                 this.thinking_at = this.thinking().map(|(at, _)| at);
@@ -550,14 +569,18 @@ impl Transcript {
                     Some(_) => this.go_on_seeking(cx),
                     None => this.scroller.update(cx, |scroller, cx| scroller.scroll_to_end(cx)),
                 }
+                // What happened while it was read may not be in it.
+                for event in &since {
+                    this.apply(event, cx);
+                }
                 this.search_all();
                 this.start_find(cx);
                 this.read_for_find(cx);
                 cx.notify();
             })
             .ok();
-        })
-        .detach();
+        });
+        self.newest = Some(read);
     }
 
     fn say_if_late(&self, id: String, cx: &mut Context<Self>) {
@@ -1227,7 +1250,11 @@ impl Transcript {
         let Some(open) = self.session_id.clone() else {
             return;
         };
+        if let Some(since) = &mut self.since {
+            since.push(event.clone());
+        }
         match event {
+            Event::MessageCreated { message } if message.session_id == open && self.index(&message.id).is_some() => {}
             Event::MessageCreated { message } if message.session_id == open => {
                 self.messages.push(MessageWithParts {
                     info: message.clone(),
@@ -1290,10 +1317,13 @@ impl Transcript {
         self.messages.iter().rposition(|message| message.info.id == message_id)
     }
 
+    /// Remeasures message `index`, and the next one drawn, whose room above goes by how this one ends.
     fn remeasure(&self, index: usize, cx: &mut Context<Self>) {
         if index < self.rows {
+            let next = (index + 1..self.rows).find(|next| !self.silent(*next));
+            let to = next.map_or(index + 1, |next| next + 1);
             self.scroller.update(cx, |scroller, cx| {
-                scroller.remeasure_items(index..index + 1, cx);
+                scroller.remeasure_items(index..to, cx);
             });
         }
     }
@@ -1371,6 +1401,12 @@ impl Transcript {
         if let Some(index) = self.messages.iter().rposition(replied) {
             self.remeasure(index, cx);
         }
+    }
+
+    /// What the last message drawn above `index` ends with.
+    fn above(&self, index: usize) -> Option<message::Kind> {
+        let above = (0..index).rev().find(|above| !self.silent(*above))?;
+        Some(message::ends_with(self, above))
     }
 
     /// Whether message `index` draws nothing: a reply whose calls all joined the group above, with nothing of its own.

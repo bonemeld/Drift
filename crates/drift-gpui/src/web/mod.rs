@@ -21,7 +21,7 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, Hsla, IntoElement as _, ParentElement as _, Rgba, Styled as _,
     Window, WindowOptions, div,
 };
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 
@@ -32,7 +32,7 @@ use crate::i18n::t;
 use crate::prefs::Prefs;
 
 pub use phone::{lock_row, notice_rows, notify, unnotify};
-pub use touch::{drawer_moves, panned};
+pub use touch::{drawer_moves, looks_at, panned};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -257,6 +257,31 @@ fn quiet(window: &Window) {
 }
 
 pub fn restyled(_: &App) {}
+
+/// Milliseconds out of sight after which the socket may be dead without saying so.
+const AWAY: f64 = 5000.;
+
+/// Says each time the page is seen again after a while out of sight.
+pub fn returns() -> UnboundedReceiver<()> {
+    let (seen, returned) = unbounded_channel();
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return returned;
+    };
+    let (page, left) = (document.clone(), Cell::new(None));
+    let changed = Closure::<dyn Fn()>::new(move || match page.hidden() {
+        true => left.set(Some(js_sys::Date::now())),
+        false => {
+            if left.take().is_some_and(|left: f64| js_sys::Date::now() - left >= AWAY) {
+                seen.send(()).ok();
+            }
+        }
+    });
+    let hear = changed.into_js_value();
+    document
+        .add_event_listener_with_callback("visibilitychange", hear.unchecked_ref())
+        .ok();
+    returned
+}
 
 /// Tells the browser which language the page is in.
 pub fn spoken(tag: &str) {
