@@ -10,6 +10,7 @@ mod phone;
 pub mod sound;
 mod touch;
 pub mod transport;
+mod typing;
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -114,6 +115,7 @@ impl Started {
         hear_files(window, cx);
         quiet(window);
         touch::follow(window, cx);
+        typing::follow();
         phone::follow(shell, window, cx);
     }
 }

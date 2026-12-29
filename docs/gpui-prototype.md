@@ -247,6 +247,9 @@ composer, and nothing else.
 - Subagents: a worker can start as a copy of the conversation (`fork`), in its own worktree (`worktree`), or with a
   limited number of turns (`max_turns`). The model can list all its workers, stop them all, and a worker can write to
   the conversation that launched it or to a sibling; such a message shows on the prompt as "Message from a subagent".
+- **Typing on the phone** (`web/typing.rs`). A phone's keyboard composes every word and goes back to one it wrote to
+  correct it. GPUI's web platform adds the new word without taking the old one away ("WhaWhat"), so on a touch screen
+  it hears of no composing and takes each edit from what changed in its hidden field.
 - **After a crash it opens again** (`desk/reopen.rs`), and the turns it cut off go on. A second `drift.exe` without a
   window waits for the first to end and starts it again when it ended by a crash after at least a minute; closing or
   ending Drift does not count. It is needed because a graphics driver that crashes takes the process with it, engine
