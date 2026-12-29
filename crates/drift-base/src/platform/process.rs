@@ -510,7 +510,7 @@ mod tests {
         use std::process::Stdio;
         let root = crate::platform::temp::test_run().join(format!("drift-owned-tree-{}", crate::random_hex(4)));
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join("parent.cmd"), "@echo off\r\nstart \"\" /b cmd.exe /c \"ping -n 30 127.0.0.1 > nul & echo late>late.txt\"\r\nexit /b 0\r\n").unwrap();
+        std::fs::write(root.join("parent.cmd"), "@echo off\r\nstart \"\" /b cmd.exe /c \"ping -n 30 127.0.0.1 > nul && echo late>late.txt\"\r\nexit /b 0\r\n").unwrap();
         let mut command = tokio::process::Command::new("cmd.exe");
         command
             .arg("/c")
