@@ -14,6 +14,7 @@ mod linking;
 mod local;
 pub mod microphone;
 mod remote;
+mod reopen;
 pub mod sound;
 mod taskbar;
 mod update;
@@ -74,6 +75,9 @@ pub struct Started {
 
 /// Opens the engine on the data folder `args` names, unless a Drift already has it open.
 pub fn start() -> Option<(Client, crate::Args, Started)> {
+    if reopen::watched() {
+        return None;
+    }
     // reqwest is built without a bundled TLS provider so the engine can share its host's.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let install = Install::find();
@@ -92,6 +96,9 @@ pub fn start() -> Option<(Client, crate::Args, Started)> {
             return None;
         }
     };
+    if args.snapshot.is_none() {
+        reopen::after_a_crash();
+    }
     let left = match live {
         true => legacy::web_folder(identity).map(|web| legacy::carry_over(&args.data_dir, &web)),
         false => None,

@@ -247,6 +247,10 @@ composer, and nothing else.
 - Subagents: a worker can start as a copy of the conversation (`fork`), in its own worktree (`worktree`), or with a
   limited number of turns (`max_turns`). The model can list all its workers, stop them all, and a worker can write to
   the conversation that launched it or to a sibling; such a message shows on the prompt as "Message from a subagent".
+- **After a crash it opens again** (`desk/reopen.rs`), and the turns it cut off go on. A second `drift.exe` without a
+  window waits for the first to end and starts it again when it ended by a crash after at least a minute; closing or
+  ending Drift does not count. It is needed because a graphics driver that crashes takes the process with it, engine
+  and all, and Windows' own restart does nothing where error reporting is off.
 - **In a browser and on the phone.** The same window builds to WebAssembly: `bun scripts/web-app.ts` (needs
   `wasm-bindgen` at the lock file's version and `wasm-opt`; `--quick` for trying a change) writes
   `crates/drift-gpui/web/dist`. What the two hosts do differently is in `src/desk` and `src/web`, which give the
