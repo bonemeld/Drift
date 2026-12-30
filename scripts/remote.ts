@@ -129,7 +129,8 @@ const environment = [
     // Its own server: one shared on the default port dies with whichever other build's session started it.
     "$env:SCCACHE_SERVER_PORT = '4236'",
     // Ten seconds by default, too few to start in while the machine's own work has every core.
-    "$env:SCCACHE_SERVER_STARTUP_TIMEOUT_MS = '180000'",
+    `Set-Content ${remote}/sccache.toml 'server_startup_timeout_ms = 180000'`,
+    `$env:SCCACHE_CONF = '${remote}/sccache.toml'`,
     // Programs the gates run: bun itself, and any the machine lacks (node), copied there by sendNode.
     `$env:PATH = '${remote}/tools;' + "$env:USERPROFILE/.bun/bin;" + $env:PATH`,
     // An ssh logon has no Windows credential vault or DPAPI user key, which these need.
