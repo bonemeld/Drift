@@ -250,8 +250,7 @@ export const dict = {
     "sound.option.yup04": "Yup 04",
     "sound.option.yup05": "Yup 05",
     "sound.option.yup06": "Yup 06",
-    "toast.permissions.autoaccept.on.description":
-        "คำขอสิทธิ์จะได้รับอนุมัติโดยอัตโนมัติ ยกเว้นไฟล์ลับและทุกอย่างนอกพื้นที่ทำงาน",
+    "toast.permissions.autoaccept.on.description": "คำขอสิทธิ์จะได้รับอนุมัติโดยอัตโนมัติ ยกเว้นไฟล์ลับและทุกอย่างนอกพื้นที่ทำงาน",
     "drift.settings.code": "โค้ด",
     "drift.code.syntax": "ไวยากรณ์",
     "drift.code.layout": "เลย์เอาต์โค้ด",
@@ -281,14 +280,12 @@ export const dict = {
     "drift.mcp.edit": "แก้ไขเซิร์ฟเวอร์",
     "drift.mcp.remove": "ลบ",
     "drift.mcp.confirmRemove": "ลบหรือไม่?",
-    "drift.mcp.engineDescription":
-        "เซิร์ฟเวอร์ที่เอนจินมีให้ในทุกพื้นที่ทำงาน เซิร์ฟเวอร์จะเชื่อมต่อทันทีที่บันทึกและเปิดใช้งาน",
+    "drift.mcp.engineDescription": "เซิร์ฟเวอร์ที่เอนจินมีให้ในทุกพื้นที่ทำงาน เซิร์ฟเวอร์จะเชื่อมต่อทันทีที่บันทึกและเปิดใช้งาน",
     "drift.mcp.status.disconnected": "ตัดการเชื่อมต่อแล้ว",
     "drift.mcp.removed": "ลบ {{name}} แล้ว",
     "drift.mcp.name": "ชื่อเซิร์ฟเวอร์",
     "drift.mcp.nameRequired": "ใส่ชื่อเซิร์ฟเวอร์",
-    "drift.mcp.form.nameInvalid":
-        "ใช้ตัวอักษร ตัวเลข ขีดล่าง หรือขีดกลาง 1-128 ตัว: ชื่อนี้จะนำหน้าชื่อเครื่องมือแต่ละตัวของเซิร์ฟเวอร์",
+    "drift.mcp.form.nameInvalid": "ใช้ตัวอักษร ตัวเลข ขีดล่าง หรือขีดกลาง 1-128 ตัว: ชื่อนี้จะนำหน้าชื่อเครื่องมือแต่ละตัวของเซิร์ฟเวอร์",
     "drift.mcp.form.type": "การรับส่ง",
     "drift.mcp.form.local": "ภายในเครื่อง (stdio)",
     "drift.mcp.form.remote": "ระยะไกล (HTTP)",
@@ -330,8 +327,7 @@ export const dict = {
     "drift.mcp.registry.installing": "กำลังติดตั้ง...",
     "drift.mcp.registry.stars": "{{count}} ดาวบน GitHub",
     "drift.mcp.registry.needsKey": "ต้องใช้คีย์",
-    "drift.mcp.registry.note.remote":
-        "ทำงานบนเซิร์ฟเวอร์ของผู้เผยแพร่ หากขอให้ลงชื่อเข้าใช้ เบราว์เซอร์จะเปิดเมื่อเชื่อมต่อ",
+    "drift.mcp.registry.note.remote": "ทำงานบนเซิร์ฟเวอร์ของผู้เผยแพร่ หากขอให้ลงชื่อเข้าใช้ เบราว์เซอร์จะเปิดเมื่อเชื่อมต่อ",
     "drift.mcp.registry.note.docker": "ทำงานในคอนเทนเนอร์ Docker บนเครื่องนี้ ต้องติดตั้งและเรียกใช้ Docker อยู่",
     "drift.mcp.registry.note.latest": "ทำงานบนเครื่องนี้ด้วย {{runtime}} ซึ่งดึงรุ่นล่าสุดทุกครั้งที่เริ่ม",
     "drift.mcp.registry.note.local": "ทำงานบนเครื่องนี้ด้วย {{runtime}} โดยตรึงไว้ที่รุ่นนี้",
@@ -342,8 +338,7 @@ export const dict = {
 
 export const drift = {
     "drift.slash.argumentDetails": "รายละเอียดของ {{name}}",
-    "drift.markdown.ambiguousCitation":
-        'ลิงก์ไฟล์ "{{href}}" ไม่ชัดเจน ใช้พาธที่เจาะจงขึ้นเพื่อเลือกระหว่าง: {{files}}',
+    "drift.markdown.ambiguousCitation": 'ลิงก์ไฟล์ "{{href}}" ไม่ชัดเจน ใช้พาธที่เจาะจงขึ้นเพื่อเลือกระหว่าง: {{files}}',
     "drift.preview.settings.title": "ตัวอย่างไฟล์",
     "drift.preview.settings.mode": "โหมดแสดงตัวอย่าง",
     "drift.preview.settings.description": "เลือกประเภทไฟล์ที่จะเปิดเป็นตัวอย่าง",
@@ -420,8 +415,7 @@ export const drift = {
     "drift.computers.switch": "เปลี่ยนคอมพิวเตอร์",
     "drift.computers.manage": "เชื่อมต่อหรือจัดการคอมพิวเตอร์...",
     "drift.computers.title": "คอมพิวเตอร์",
-    "drift.computers.connectHint":
-        "บนคอมพิวเตอร์เครื่องอื่น เปิด Remote Access ในการตั้งค่า มันจะปรากฏที่นี่ และคุณเชื่อมต่อเมื่อผู้ใช้ยอมรับ",
+    "drift.computers.connectHint": "บนคอมพิวเตอร์เครื่องอื่น เปิด Remote Access ในการตั้งค่า มันจะปรากฏที่นี่ และคุณเชื่อมต่อเมื่อผู้ใช้ยอมรับ",
     "drift.computers.linked": "คอมพิวเตอร์ที่เชื่อมต่อ",
     "drift.computers.openFailed": "ไม่สามารถเปลี่ยนคอมพิวเตอร์ได้",
     "drift.computers.tabs": "แสดงเป็นแท็บในแถบด้านข้าง",
@@ -429,8 +423,7 @@ export const drift = {
     "drift.computers.newWindow": "เปิดในหน้าต่างใหม่",
     "drift.connect.nearby": "ใกล้เคียง",
     "drift.connect.looking": "กำลังค้นหาคอมพิวเตอร์...",
-    "drift.connect.none":
-        "ไม่พบคอมพิวเตอร์บนเครือข่ายนี้ เปิด Remote Access บนคอมพิวเตอร์เครื่องอื่น หรือพิมพ์ที่อยู่ของมัน",
+    "drift.connect.none": "ไม่พบคอมพิวเตอร์บนเครือข่ายนี้ เปิด Remote Access บนคอมพิวเตอร์เครื่องอื่น หรือพิมพ์ที่อยู่ของมัน",
     "drift.connect.lookAgain": "ค้นหาอีกครั้ง",
     "drift.connect.address": "ที่อยู่",
     "drift.connect.addressPlaceholder": "ที่อยู่ IP หรือชื่อคอมพิวเตอร์",
@@ -448,8 +441,7 @@ export const drift = {
     "drift.settings.shellTimeout.scope":
         "การหมดเวลาของเชลล์จะยุติผังกระบวนการ โดยไม่กระทบโมเดล เซิร์ฟเวอร์ MCP หรือการเรียกเครือข่าย",
     "drift.remote.connected": "เชื่อมต่อกับ Drift แล้ว",
-    "drift.remote.manageOnDesktop":
-        "อุปกรณ์ที่เชื่อมโยง รหัสผ่าน และการเข้าถึงระยะไกลเอง จัดการใน Drift บนคอมพิวเตอร์โฮสต์",
+    "drift.remote.manageOnDesktop": "อุปกรณ์ที่เชื่อมโยง รหัสผ่าน และการเข้าถึงระยะไกลเอง จัดการใน Drift บนคอมพิวเตอร์โฮสต์",
     "drift.remote.enable": "เปิดใช้การเข้าถึงระยะไกล",
     "drift.remote.noLanAddress": "ไม่พบที่อยู่ LAN ที่เข้าถึงได้",
     "drift.remote.copied": "คัดลอกแล้ว",
@@ -473,8 +465,7 @@ export const drift = {
     "drift.remote.device.signedIn": "ลงชื่อเข้าใช้เป็น {{name}}",
     "drift.remote.device.signOut": "ออกจากระบบ",
     "drift.phone.watch.title": "แจ้งเตือนฉันเมื่อ Drift อยู่เบื้องหลัง",
-    "drift.phone.watch.description":
-        "รักษาการเชื่อมต่อกับคอมพิวเตอร์ของคุณไว้ คุณอนุญาตหรือปฏิเสธสิทธิ์ได้จากการแจ้งเตือน",
+    "drift.phone.watch.description": "รักษาการเชื่อมต่อกับคอมพิวเตอร์ของคุณไว้ คุณอนุญาตหรือปฏิเสธสิทธิ์ได้จากการแจ้งเตือน",
     "drift.phone.watching": "เชื่อมต่อกับ {{computer}} แล้ว",
     "drift.phone.lock.title": "ล็อก Drift",
     "drift.phone.lock.description": "ขอลายนิ้วมือ ใบหน้า หรือ PIN หลังจากไม่ได้ใช้งาน 5 นาที",
@@ -511,8 +502,7 @@ export const drift = {
     "drift.settings.agents.identity": "เอเจนต์",
     "drift.settings.agents.name": "ชื่อ",
     "drift.settings.agents.nameHint": "อักษรตัวพิมพ์เล็ก ตัวเลข ยัติภังค์ และขีดล่าง",
-    "drift.settings.agents.nameInvalid":
-        "ชื่อต้องประกอบด้วยอักษรตัวพิมพ์เล็ก ตัวเลข ยัติภังค์ และขีดล่าง โดยขึ้นต้นด้วยตัวอักษรหรือตัวเลข",
+    "drift.settings.agents.nameInvalid": "ชื่อต้องประกอบด้วยอักษรตัวพิมพ์เล็ก ตัวเลข ยัติภังค์ และขีดล่าง โดยขึ้นต้นด้วยตัวอักษรหรือตัวเลข",
     "drift.settings.agents.nameTaken": "มีเอเจนต์ชื่อ {{name}} อยู่แล้ว",
     "drift.settings.agents.description": "คำอธิบาย",
     "drift.settings.agents.descriptionHint": "ทำหน้าที่อะไร โมเดลจะอ่านข้อความนี้เพื่อตัดสินใจว่าจะส่งต่องานให้เมื่อใด",
@@ -558,8 +548,7 @@ export const drift = {
     "drift.settings.resumeTurns.title": "ทำรอบที่ถูกขัดจังหวะต่อหลัง Drift เริ่มใหม่",
     "drift.settings.resumeTurns.description": "รอบที่ถูกตัดเพราะการเริ่มใหม่จะทำงานต่อ สูงสุดสองครั้ง",
     "drift.settings.retryRefusals.title": "ลองอีกครั้งเมื่อถูกปฏิเสธไซเบอร์",
-    "drift.settings.retryRefusals.description":
-        'ส่ง "." เพื่อลองอีกครั้ง หากถูกปฏิเสธอีกครั้ง "." จะถูกลบออกและบทสนทนาจะสิ้นสุด',
+    "drift.settings.retryRefusals.description": 'ส่ง "." เพื่อลองอีกครั้ง หากถูกปฏิเสธอีกครั้ง "." จะถูกลบออกและบทสนทนาจะสิ้นสุด',
     "drift.turn.resumed": "ทำต่อหลัง Drift เริ่มใหม่",
     "drift.turn.continued": "ทำต่อแล้ว",
     "drift.settings.webSearch": "ค้นหาเว็บ",
@@ -622,8 +611,7 @@ export const drift = {
     "drift.settings.imageGeneration.server.title": "ที่อยู่เซิร์ฟเวอร์",
     "drift.settings.imageGeneration.server.description": "ที่ที่เซิร์ฟเวอร์ {{provider}} ของคุณรอรับ",
     "drift.settings.imageGeneration.model.typedDefault": "ปลายทางที่จะเรียก เว้นว่างไว้จะใช้ {{model}}",
-    "drift.settings.imageGeneration.model.firstCheckpoint":
-        "ไฟล์เช็กพอยต์ที่จะโหลด เว้นว่างไว้จะใช้ไฟล์แรกที่ ComfyUI แสดง",
+    "drift.settings.imageGeneration.model.firstCheckpoint": "ไฟล์เช็กพอยต์ที่จะโหลด เว้นว่างไว้จะใช้ไฟล์แรกที่ ComfyUI แสดง",
     "drift.settings.imageGeneration.model.loaded": "เช็กพอยต์ที่จะสลับไป เว้นว่างไว้จะใช้ตัวที่ WebUI โหลดอยู่",
     "drift.settings.imageGeneration.model.required": "โมเดลภาพตามชื่อที่เซิร์ฟเวอร์ของคุณใช้",
     "drift.settings.imageGeneration.model.title": "โมเดล",
@@ -715,17 +703,13 @@ export const drift = {
     "drift.settings.tagLimits.atOnce": "พร้อมกัน",
     "drift.settings.tagLimits.remove": "ลบลิมิตของ {{tag}}",
     "drift.settings.tagLimits.add": "เพิ่มลิมิต",
-    "drift.ultra.on":
-        "Ultra เปิดอยู่: บทสนทนานี้จัดการเอเจนต์ย่อยในทุกงานสำคัญและตรวจสอบผลงาน ไม่คำนึงถึงค่าใช้จ่าย คลิกเพื่อปิด",
+    "drift.ultra.on": "Ultra เปิดอยู่: บทสนทนานี้จัดการเอเจนต์ย่อยในทุกงานสำคัญและตรวจสอบผลงาน ไม่คำนึงถึงค่าใช้จ่าย คลิกเพื่อปิด",
     "drift.ultra.off": "Ultra: จัดการเอเจนต์ย่อยในทุกงานสำคัญและตรวจสอบผลงาน ละเอียดกว่ามาก ใช้โทเค็นหลายเท่า",
-    "drift.persistent.hint":
-        "ต่อเนื่อง: ทำงานต่อไปหลายชั่วโมง แม้ได้ผลลัพธ์ที่ดีแล้ว จนกว่าจะบรรลุเป้าหมาย ใช้โทเค็นมากกว่ามาก",
+    "drift.persistent.hint": "ต่อเนื่อง: ทำงานต่อไปหลายชั่วโมง แม้ได้ผลลัพธ์ที่ดีแล้ว จนกว่าจะบรรลุเป้าหมาย ใช้โทเค็นมากกว่ามาก",
     "drift.task.queued": "อยู่ในคิว",
-    "drift.task.queued.description":
-        "กำลังรอช่องว่างเบื้องหลัง การตั้งค่า > การทำงาน กำหนดจำนวนเอเจนต์ย่อยที่ทำงานพร้อมกัน",
+    "drift.task.queued.description": "กำลังรอช่องว่างเบื้องหลัง การตั้งค่า > การทำงาน กำหนดจำนวนเอเจนต์ย่อยที่ทำงานพร้อมกัน",
     "drift.settings.shellTimeout.title": "หมดเวลาของเชลล์",
-    "drift.settings.shellTimeout.description":
-        "หยุดคำสั่งเชลล์และโปรเซสลูกหลังจากระยะเวลานี้ การเปลี่ยนแปลงมีผลกับการเรียกใหม่",
+    "drift.settings.shellTimeout.description": "หยุดคำสั่งเชลล์และโปรเซสลูกหลังจากระยะเวลานี้ การเปลี่ยนแปลงมีผลกับการเรียกใหม่",
     "drift.settings.shellTimeout.noTimeout": "ไม่จำกัดเวลา",
     "drift.settings.shellTimeout.preset1": "1 นาที",
     "drift.settings.shellTimeout.preset5": "5 นาที",
@@ -739,14 +723,12 @@ export const drift = {
     "drift.settings.backgroundProcesses.description":
         "เอเจนต์เริ่มคำสั่งในเบื้องหลัง ตรวจสอบด้วยเครื่องมือโปรเซส และได้รับแจ้งเมื่อจบได้",
     "drift.settings.shellHandoff.title": "ย้ายคำสั่งที่ใช้เวลานานไปเบื้องหลัง",
-    "drift.settings.shellHandoff.description":
-        "คำสั่งที่ยังทำงานเมื่อถึงเวลาที่กำหนดจะทำงานต่อในเบื้องหลังแทนการถูกหยุด",
+    "drift.settings.shellHandoff.description": "คำสั่งที่ยังทำงานเมื่อถึงเวลาที่กำหนดจะทำงานต่อในเบื้องหลังแทนการถูกหยุด",
     "drift.settings.subagentWake.title": "เอเจนต์ย่อยรอคำสั่งของตน",
     "drift.settings.subagentWake.description":
         "เอเจนต์ย่อยสามารถเริ่มคำสั่งในเบื้องหลัง ปล่อยช่องของตนและรอคำสั่งนั้น แล้วทำงานต่อเมื่อคำสั่งเสร็จ เมื่อปิด จะรอในเบื้องหน้า หรือคำสั่งเบื้องหลังจะจบพร้อมกับการทำงานของมัน",
     "drift.settings.shellHandoff.limitTitle": "ย้ายไปเบื้องหลังหลังจาก",
-    "drift.settings.shellHandoff.limitDescription":
-        "ระยะเวลาที่คำสั่งทำงานอยู่เบื้องหน้าก่อนย้ายไปเบื้องหลัง ใช้กับการเรียกใหม่",
+    "drift.settings.shellHandoff.limitDescription": "ระยะเวลาที่คำสั่งทำงานอยู่เบื้องหน้าก่อนย้ายไปเบื้องหลัง ใช้กับการเรียกใหม่",
     "drift.shell.timeout.limit": "ขีดจำกัด {{duration}}",
     "drift.shell.timeout.expired": "หมดเวลาหลัง {{duration}}",
     "drift.agent.build": "สร้าง",
@@ -795,8 +777,7 @@ export const drift = {
     "drift.attachment.processing": "กำลังอ่าน...",
     "drift.attachment.table": "{{rows}} แถว x {{columns}} คอลัมน์",
     "drift.chat.empty.noWorkspace": "เพิ่มหรือเลือกพื้นที่ทำงานทางซ้ายเพื่อเริ่มต้น",
-    "drift.chat.empty.firstWorkspace":
-        "Drift ทำงานภายในโฟลเดอร์บนคอมพิวเตอร์ของคุณ เลือกโฟลเดอร์โปรเจกต์แล้วแชทจะเปิดที่นั่น",
+    "drift.chat.empty.firstWorkspace": "Drift ทำงานภายในโฟลเดอร์บนคอมพิวเตอร์ของคุณ เลือกโฟลเดอร์โปรเจกต์แล้วแชทจะเปิดที่นั่น",
     "drift.chat.empty.connectProvider":
         "Drift ต้องใช้โมเดล AI ในการทำงาน ใช้ตัวที่คุณมีอยู่แล้วได้เลย ลงชื่อเข้าใช้ด้วยการสมัครสมาชิก Claude หรือ ChatGPT วางคีย์ API หรือรันโมเดลบนคอมพิวเตอร์เครื่องนี้ด้วย Ollama หรือ LM Studio",
     "drift.chat.empty.connectModel": "เชื่อมต่อโมเดล",
@@ -910,8 +891,7 @@ export const drift = {
     "drift.markdown.copyCode": "คัดลอกโค้ด",
     "drift.permission.always": "อนุญาตเสมอในพื้นที่ทำงานนี้",
     "drift.mcp.enable": "เปิดใช้ {{name}}",
-    "drift.prompt.tooLarge":
-        "ส่งไม่สำเร็จ: ไฟล์แนบรวม {{size}} เกิน {{limit}} ที่ข้อความเดียวรองรับได้ ส่งไฟล์ให้น้อยลงหรือเล็กลง",
+    "drift.prompt.tooLarge": "ส่งไม่สำเร็จ: ไฟล์แนบรวม {{size}} เกิน {{limit}} ที่ข้อความเดียวรองรับได้ ส่งไฟล์ให้น้อยลงหรือเล็กลง",
     "drift.mcp.status.offHere": "ปิดในพื้นที่ทำงานนี้",
     "drift.mcp.scope.chosen": "เปิดเฉพาะพื้นที่ทำงานนี้",
     "drift.mcp.scope.elsewhere": "เปิดในพื้นที่ทำงานอื่น",
@@ -968,8 +948,7 @@ export const drift = {
     "drift.plugins.confirmRemove": "ลบหรือไม่",
     "drift.plugins.removed": "ลบ {{name}} แล้ว",
     "drift.plugins.source": "ซอร์ส",
-    "drift.plugins.configNote":
-        "การตั้งค่าจะถูกเขียนลงในรายการของปลั๊กอินใน drift.json ของคุณ แก้ไขภายหลังได้จากแท็บ ติดตั้งแล้ว",
+    "drift.plugins.configNote": "การตั้งค่าจะถูกเขียนลงในรายการของปลั๊กอินใน drift.json ของคุณ แก้ไขภายหลังได้จากแท็บ ติดตั้งแล้ว",
     "drift.plugins.fieldType.string": "ข้อความ",
     "drift.plugins.fieldType.list": "คั่นด้วยจุลภาค",
     "drift.plugins.fieldType.number": "ตัวเลข",
@@ -986,8 +965,7 @@ export const drift = {
     "drift.registry.sources.kind.github": "รีโพซิทอรี GitHub",
     "drift.registry.sources.kind.azure_devops": "รีโพซิทอรี Azure DevOps",
     "drift.registry.sources.kind.folder": "โฟลเดอร์หรือแชร์",
-    "drift.registry.sources.kindHint.url":
-        "เอกสาร JSON ที่ URL การดาวน์โหลดมาจากที่เอกสารชี้ไป โทเค็นส่งให้โฮสต์นั้นเท่านั้น",
+    "drift.registry.sources.kindHint.url": "เอกสาร JSON ที่ URL การดาวน์โหลดมาจากที่เอกสารชี้ไป โทเค็นส่งให้โฮสต์นั้นเท่านั้น",
     "drift.registry.sources.kindHint.github":
         "ไฟล์ในรีโพซิทอรี ถ้าเป็นส่วนตัวต้องใช้โทเค็น (โทเค็นแบบละเอียดที่อ่าน Contents ได้ก็พอ) การดาวน์โหลดในรีโพซิทอรีก็ใช้โทเค็นด้วย",
     "drift.registry.sources.kindHint.azure_devops":
@@ -1008,16 +986,13 @@ export const drift = {
     "drift.registry.sources.token.url": "โทเค็น Bearer",
     "drift.registry.sources.token.github": "โทเค็นการเข้าถึง",
     "drift.registry.sources.token.azure_devops": "โทเค็นการเข้าถึงส่วนบุคคล",
-    "drift.registry.sources.tokenHint":
-        "เก็บในที่เก็บข้อมูลประจำตัวของ Drift ไม่เคยอยู่ในไฟล์ เว้นว่างสำหรับแหล่งสาธารณะ",
+    "drift.registry.sources.tokenHint": "เก็บในที่เก็บข้อมูลประจำตัวของ Drift ไม่เคยอยู่ในไฟล์ เว้นว่างสำหรับแหล่งสาธารณะ",
     "drift.registry.sources.tokenKept": "มีโทเค็นบันทึกไว้แล้ว พิมพ์ใหม่เพื่อแทนที่ หรือล้างช่องเพื่อลบ",
     "drift.registry.sources.hasToken": "มีโทเค็น",
     "drift.registry.sources.allowHttp": "อนุญาต http ธรรมดา",
-    "drift.registry.sources.allowHttpHint":
-        "ใครก็ตามบนเส้นทางเครือข่ายอ่านหรือแก้สิ่งที่ดึงมาได้ ใช้เฉพาะแหล่งภายในที่ไม่มี https",
+    "drift.registry.sources.allowHttpHint": "ใครก็ตามบนเส้นทางเครือข่ายอ่านหรือแก้สิ่งที่ดึงมาได้ ใช้เฉพาะแหล่งภายในที่ไม่มี https",
     "drift.registry.sources.caPem": "ใบรับรองรากเพิ่มเติม",
-    "drift.registry.sources.caPemHint":
-        "PEM ของ CA ภายในที่จะเชื่อถือสำหรับแหล่งนี้ สำหรับเซิร์ฟเวอร์ที่เครื่องของคุณไม่เชื่อถือใบรับรอง",
+    "drift.registry.sources.caPemHint": "PEM ของ CA ภายในที่จะเชื่อถือสำหรับแหล่งนี้ สำหรับเซิร์ฟเวอร์ที่เครื่องของคุณไม่เชื่อถือใบรับรอง",
     "drift.registry.sources.yours": "จากแหล่งของคุณ",
     "drift.registry.sources.pluginsDescription":
         "รีจิสทรีนอกเหนือจากของ Drift ทีมเผยแพร่ปลั๊กอินไว้ที่ URL https เดียว แล้วทุกคนติดตั้งจากที่นี่",
@@ -1033,8 +1008,7 @@ export const drift = {
     "drift.registry.sources.failed": "โหลด {{name}} ไม่ได้: {{error}}",
     "drift.registry.sources.pluginsFormat":
         "เอกสาร JSON ในรูปแบบ registry.json ของ Drift-Plugins: แต่ละปลั๊กอินมี URL ดาวน์โหลดและ SHA-256",
-    "drift.registry.sources.mcpFormat":
-        "เอกสาร JSON ในรูปแบบรีจิสทรี MCP: รายการ servers แบบที่ API ของรีจิสทรีทางการส่งกลับ",
+    "drift.registry.sources.mcpFormat": "เอกสาร JSON ในรูปแบบรีจิสทรี MCP: รายการ servers แบบที่ API ของรีจิสทรีทางการส่งกลับ",
     "drift.plugins.settings.add": "เพิ่ม",
     "drift.plugins.settings.remove": "ลบ",
     "drift.plugins.settings.show": "แสดง",
@@ -1085,8 +1059,7 @@ export const drift = {
     "drift.plugins.file": "ระบุไว้ใน {{path}}",
     "drift.settings.permissions": "สิทธิ์",
     "drift.permissions.rules": "กฎสำหรับทุกพื้นที่ทำงาน",
-    "drift.permissions.rulesDescription":
-        "ใช้ในทุกพื้นที่ทำงาน ต่อจากกฎใน drift.json ของพื้นที่นั้น กฎแรกที่ตรงกันเป็นตัวตัดสิน",
+    "drift.permissions.rulesDescription": "ใช้ในทุกพื้นที่ทำงาน ต่อจากกฎใน drift.json ของพื้นที่นั้น กฎแรกที่ตรงกันเป็นตัวตัดสิน",
     "drift.permissions.empty": "ยังไม่มีกฎ ใช้ค่าเริ่มต้นของ Drift",
     "drift.permissions.add": "เพิ่มกฎ",
     "drift.permissions.kind": "ประเภท",
@@ -1185,8 +1158,7 @@ export const drift = {
     "drift.task.state.interrupted": "ถูกขัดจังหวะ",
     "drift.task.result": "เอเจนต์ย่อย: {{state}}",
     "drift.front.background": "ไปเบื้องหลัง",
-    "drift.front.backgroundHint":
-        "ให้ทำงานต่อในเบื้องหลังเพื่อให้เอเจนต์ทำงานต่อได้ ระหว่างนั้นคุณสามารถชี้นำหรือถามอะไรก็ได้",
+    "drift.front.backgroundHint": "ให้ทำงานต่อในเบื้องหลังเพื่อให้เอเจนต์ทำงานต่อได้ ระหว่างนั้นคุณสามารถชี้นำหรือถามอะไรก็ได้",
     "drift.front.backgroundFailed": "ย้ายไปเบื้องหลังไม่ได้",
     "drift.front.front": "มาเบื้องหน้า",
     "drift.front.frontHint": "เอเจนต์จะรอให้สิ่งนี้เสร็จก่อนขั้นตอนถัดไป",
@@ -1254,8 +1226,7 @@ export const drift = {
     "drift.settings.browser.workspace": "พื้นที่ทำงานนี้",
     "drift.settings.browser.workspaceNamed": "พื้นที่ทำงาน: {{name}}",
     "drift.settings.browser.reload": "อ่าน drift.json ใหม่อีกครั้ง",
-    "drift.settings.browser.noWorkspace":
-        "เปิดพื้นที่ทำงานเพื่อดูการตั้งค่าเบราว์เซอร์และข้อมูลการลงชื่อเข้าใช้ที่จัดเก็บไว้",
+    "drift.settings.browser.noWorkspace": "เปิดพื้นที่ทำงานเพื่อดูการตั้งค่าเบราว์เซอร์และข้อมูลการลงชื่อเข้าใช้ที่จัดเก็บไว้",
     "drift.settings.browser.noProject":
         "ไฟล์ drift.json ของโปรเจกต์นี้ไม่มีส่วนเบราว์เซอร์ ขอให้เอเจนต์ช่วยตั้งค่า: เอนจินที่หน้าเว็บต้องใช้ ที่อยู่ วิธีลงชื่อเข้าใช้ และบันทึกย่อเกี่ยวกับแอป",
     "drift.settings.browser.project.engine": "เอนจิน",
@@ -1290,14 +1261,12 @@ export const drift = {
     "drift.ollama.description":
         "Ollama บนคอมพิวเตอร์เครื่องนี้หรือเครื่องอื่น แต่ละโมเดลจะทำงานด้วยหน้าต่างบริบทเต็มที่ฝึกมา เว้นแต่คุณจะกำหนดขีดจำกัด",
     "drift.ollama.found": "ติดตั้งแล้ว {{count}} โมเดล",
-    "drift.ollama.limit.description":
-        "Ollama เก็บหน้าต่างทั้งหมดของโมเดลไว้ในหน่วยความจำ ลดค่านี้หากโมเดลโหลดช้าหรือใส่ไม่พอ",
+    "drift.ollama.limit.description": "Ollama เก็บหน้าต่างทั้งหมดของโมเดลไว้ในหน่วยความจำ ลดค่านี้หากโมเดลโหลดช้าหรือใส่ไม่พอ",
     "drift.ollama.limit.full": "หน้าต่างเต็ม",
     "drift.ollama.limit.title": "ขีดจำกัดบริบท",
     "drift.ollama.saved": "บันทึกแล้ว Ollama ตอบกลับพร้อม {{count}} โมเดล",
     "drift.ollama.saveFailed": "ไม่สามารถบันทึกการตั้งค่า Ollama: {{reason}}",
-    "drift.ollama.unavailable":
-        "Ollama ไม่ตอบสนองที่ {{address}} เริ่ม Ollama หรือใส่ที่อยู่ที่ Ollama รอรับการเชื่อมต่อ",
+    "drift.ollama.unavailable": "Ollama ไม่ตอบสนองที่ {{address}} เริ่ม Ollama หรือใส่ที่อยู่ที่ Ollama รอรับการเชื่อมต่อ",
     "drift.ollama.windowUnknown": "ไม่ทราบขนาดหน้าต่าง",
     "drift.lmStudio.apiToken": "โทเค็น API (เฉพาะเมื่อเปิดการยืนยันตัวตนของเซิร์ฟเวอร์)",
     "drift.lmStudio.contextTooSmall": "โหลดใหม่ด้วย 32K+",
@@ -1472,8 +1441,7 @@ export const drift = {
     "drift.storage.freedNothing": "ไม่มีพื้นที่ให้คืน",
     "drift.storage.prune": "ล้างตอนนี้",
     "drift.storage.prune.action": "ล้าง",
-    "drift.storage.prune.description":
-        "ลบประวัติการเลิกทำ รูปภาพ และเอาต์พุตเชลล์ที่ไม่จำเป็นแล้ว Drift ทำแบบนี้ทุกไม่กี่ชั่วโมงด้วย",
+    "drift.storage.prune.description": "ลบประวัติการเลิกทำ รูปภาพ และเอาต์พุตเชลล์ที่ไม่จำเป็นแล้ว Drift ทำแบบนี้ทุกไม่กี่ชั่วโมงด้วย",
     "drift.storage.pruning": "กำลังล้าง...",
     "drift.storage.refresh": "รีเฟรช",
     "drift.storage.sessions": "เธรด",
@@ -1507,13 +1475,11 @@ export const drift = {
     "drift.settings.toolErrors.description": "เลือกสถานะเริ่มต้น แถวข้อผิดพลาดยังคลิกได้ไม่ว่าจะเลือกแบบใด",
     "drift.settings.toolErrors.title": "ขยายข้อผิดพลาดของเครื่องมือโดยค่าเริ่มต้น",
     "drift.settings.dayDividers.title": "ตัวแบ่งวันในแถบด้านข้าง",
-    "drift.settings.dayDividers.description":
-        "แยกเธรดของแต่ละพื้นที่ทำงานตามวันที่ใช้งานล่าสุด: วันนี้ เมื่อวาน และวันก่อนหน้า",
+    "drift.settings.dayDividers.description": "แยกเธรดของแต่ละพื้นที่ทำงานตามวันที่ใช้งานล่าสุด: วันนี้ เมื่อวาน และวันก่อนหน้า",
     "drift.sidebar.today": "วันนี้",
     "drift.sidebar.yesterday": "เมื่อวาน",
     "drift.settings.responseAnimation.title": "แสดงคำตอบอย่างนุ่มนวล",
-    "drift.settings.responseAnimation.description":
-        "ค่อย ๆ แสดงข้อความก้อนใหญ่ในคำตอบสดของผู้ช่วย คำตอบก่อนหน้าจะแสดงทันที",
+    "drift.settings.responseAnimation.description": "ค่อย ๆ แสดงข้อความก้อนใหญ่ในคำตอบสดของผู้ช่วย คำตอบก่อนหน้าจะแสดงทันที",
     "drift.settings.responseAnimation.speed.title": "ความเร็วในการแสดง",
     "drift.settings.responseAnimation.speed.description": "เลือกความเร็วที่ข้อความสดของผู้ช่วยจะปรากฏบนหน้าจอ",
     "drift.settings.responseAnimation.speed.value": "{{speed}} อักขระ/วินาที",
@@ -1727,32 +1693,26 @@ export const drift = {
     "drift.titlebar.minimize": "ย่อ",
     "drift.titlebar.restore": "คืนค่า",
     "drift.voice": "เสียง",
-    "drift.voice.acceleration.cpu":
-        "ไม่พบ GPU ที่เข้ากันได้ การถอดเสียงจึงทำงานบนโปรเซสเซอร์ เลือกโมเดลที่เล็กกว่าเพื่อให้ตอบสนองได้เร็ว",
+    "drift.voice.acceleration.cpu": "ไม่พบ GPU ที่เข้ากันได้ การถอดเสียงจึงทำงานบนโปรเซสเซอร์ เลือกโมเดลที่เล็กกว่าเพื่อให้ตอบสนองได้เร็ว",
     "drift.voice.acceleration.gpu": "กำลังใช้ GPU ของคุณ ทำให้โมเดลขนาดใหญ่เร็วขึ้นประมาณสิบเท่า",
     "drift.voice.acceleration.off": "โปรเซสเซอร์",
     "drift.voice.acceleration.title": "การเร่งด้วยฮาร์ดแวร์",
     "drift.voice.dictation": "การพิมพ์ด้วยเสียง",
-    "drift.voice.dictation.enabled.description":
-        "เพิ่มปุ่มไมโครโฟนในช่องพิมพ์ข้อความเพื่อให้คุณพูดข้อความได้ ปิดอยู่จนกว่าคุณจะเปิด",
+    "drift.voice.dictation.enabled.description": "เพิ่มปุ่มไมโครโฟนในช่องพิมพ์ข้อความเพื่อให้คุณพูดข้อความได้ ปิดอยู่จนกว่าคุณจะเปิด",
     "drift.voice.dictation.enabled.title": "พิมพ์ด้วยเสียงในช่องพิมพ์ข้อความ",
-    "drift.voice.dictation.keyterms.description":
-        "คำศัพท์คั่นด้วยจุลภาคที่ต้องการให้จดจำได้แม่นยำขึ้น เช่น ชื่อรีโพ ไลบรารี และผลิตภัณฑ์",
+    "drift.voice.dictation.keyterms.description": "คำศัพท์คั่นด้วยจุลภาคที่ต้องการให้จดจำได้แม่นยำขึ้น เช่น ชื่อรีโพ ไลบรารี และผลิตภัณฑ์",
     "drift.voice.dictation.keyterms.title": "คำศัพท์กำหนดเอง",
     "drift.voice.dictation.language.auto": "ตรวจหาอัตโนมัติ",
     "drift.voice.dictation.language.description": "เลือกภาษาที่คุณพูด หรือให้โมเดลตรวจหาเอง",
     "drift.voice.dictation.language.title": "ภาษาที่พูด",
-    "drift.voice.dictation.privacy":
-        "เสียงพูดถูกถอดความบนเครื่องนี้ ไม่มีเสียงออกจากคอมพิวเตอร์ของคุณ และไม่มีการจัดเก็บใดๆ",
+    "drift.voice.dictation.privacy": "เสียงพูดถูกถอดความบนเครื่องนี้ ไม่มีเสียงออกจากคอมพิวเตอร์ของคุณ และไม่มีการจัดเก็บใดๆ",
     "drift.voice.error.download": "ดาวน์โหลดโมเดลไม่สำเร็จ",
     "drift.voice.error.microphone": "ไม่สามารถเริ่มไมโครโฟนได้",
     "drift.voice.error.noMicrophone": "ไม่พบไมโครโฟน",
-    "drift.voice.error.permission":
-        "Drift ต้องการสิทธิ์เข้าถึงไมโครโฟน อนุญาตในการตั้งค่าความเป็นส่วนตัวของ Windows แล้วลองอีกครั้ง",
+    "drift.voice.error.permission": "Drift ต้องการสิทธิ์เข้าถึงไมโครโฟน อนุญาตในการตั้งค่าความเป็นส่วนตัวของ Windows แล้วลองอีกครั้ง",
     "drift.voice.error.unsupported": "บิลด์นี้ไม่มีตัวรู้จำเสียงพูด",
     "drift.voice.input.description": "เลือกไมโครโฟนสำหรับการบันทึกตามคำบอกใหม่",
-    "drift.voice.input.missing":
-        "ไมโครโฟนที่บันทึกไว้ไม่พร้อมใช้งาน กำลังใช้ค่าเริ่มต้นของระบบจนกว่าจะเชื่อมต่ออีกครั้ง",
+    "drift.voice.input.missing": "ไมโครโฟนที่บันทึกไว้ไม่พร้อมใช้งาน กำลังใช้ค่าเริ่มต้นของระบบจนกว่าจะเชื่อมต่ออีกครั้ง",
     "drift.voice.input.systemDefault": "ค่าเริ่มต้นของระบบ",
     "drift.voice.input.title": "อุปกรณ์อินพุต",
     "drift.voice.input.unnamed": "ไมโครโฟน {{index}}",
@@ -1782,8 +1742,7 @@ export const drift = {
     "drift.voice.key.remove": "ลบคีย์",
     "drift.voice.key.save": "บันทึกคีย์",
     "drift.voice.key.title": "คีย์ของ {{provider}}",
-    "drift.voice.provider.description":
-        "ที่ที่เสียงพูดของคุณถูกแปลงเป็นข้อความ ผู้ให้บริการคลาวด์ต้องใช้คีย์ API ของตนเอง",
+    "drift.voice.provider.description": "ที่ที่เสียงพูดของคุณถูกแปลงเป็นข้อความ ผู้ให้บริการคลาวด์ต้องใช้คีย์ API ของตนเอง",
     "drift.voice.provider.local": "บนคอมพิวเตอร์เครื่องนี้ (whisper)",
     "drift.voice.provider.title": "การถอดเสียง",
     "drift.voice.read": "อ่านออกเสียง",
@@ -1828,13 +1787,13 @@ export const drift = {
     "drift.workspace.useInitials": "ใช้ชื่อย่อ",
     "drift.settings.transcript": "บันทึกการสนทนา",
     "drift.settings.collapseCommands.title": "ผลลัพธ์ของคำสั่ง",
-    "drift.settings.collapseCommands.description":
-        "แถวของคำสั่งจะแสดงสิ่งที่คำสั่งพิมพ์ออกมาหรือไม่ คุณยังคลิกเพื่อเปิดหรือยุบแถวใดก็ได้",
+    "drift.settings.collapseCommands.description": "แถวของคำสั่งจะแสดงสิ่งที่คำสั่งพิมพ์ออกมาหรือไม่ คุณยังคลิกเพื่อเปิดหรือยุบแถวใดก็ได้",
     "drift.settings.collapseCommands.collapsed": "ยุบไว้เสมอ",
     "drift.settings.collapseCommands.running": "เปิดขณะทำงาน",
     "drift.settings.collapseCommands.open": "เปิดไว้เสมอ",
-    "drift.settings.groupTools.title": "จัดกลุ่มการเรียกเครื่องมือที่ต่อเนื่องกัน",
-    "drift.settings.groupTools.description": "การเรียกใช้ที่ต่อเนื่องกันของประเภทที่คุณเลือกจะถูกพับรวมเป็นแถวเดียว",
+    "drift.settings.groupTools.title": "จัดกลุ่มแถวที่ต่อเนื่องกัน",
+    "drift.settings.groupTools.description":
+        "แถวของประเภทที่คุณเลือกจะถูกพับรวมเป็นแถวเดียวเมื่ออยู่ต่อเนื่องกัน ประเภทที่ไม่ได้เลือกจะแสดงแยกกันเสมอ",
     "drift.settings.groupTools.none": "ไม่มี",
     "drift.settings.groupTools.all": "ทั้งหมด",
     "drift.settings.groupTools.commands": "คำสั่ง",
@@ -1842,6 +1801,12 @@ export const drift = {
     "drift.settings.groupTools.fetches": "การดึงข้อมูล",
     "drift.settings.groupTools.mcp": "เครื่องมือ MCP",
     "drift.settings.groupTools.other": "เครื่องมืออื่น",
+    "drift.settings.groupTools.agents": "เอเจนต์ย่อยที่เริ่มแล้ว",
+    "drift.settings.groupTools.messages": "ข้อความจากเอเจนต์ย่อย",
+    "drift.settings.groupTools.results": "เอเจนต์ย่อยที่เสร็จแล้ว",
+    "drift.settings.groupTools.exits": "คำสั่งเบื้องหลังที่จบแล้ว",
+    "drift.settings.groupTools.notices": "ประกาศ",
+    "drift.settings.groupTools.thinking": "การคิด",
     "drift.settings.thinking": "ตัวบอกสถานะการคิด",
     "drift.settings.thinking.preview.title": "ตัวอย่าง",
     "drift.settings.thinking.preview.description": "ลักษณะของรอบที่กำลังทำงานในบทสนทนา",
@@ -1869,8 +1834,7 @@ export const drift = {
     "drift.settings.thinking.shimmer.title": "ข้อความเปล่งประกาย",
     "drift.settings.thinking.shimmer.description": "แสงกวาดผ่านข้อความขณะที่รอบกำลังทำงาน",
     "drift.settings.editedFiles.title": "การ์ดไฟล์ที่แก้ไข",
-    "drift.settings.editedFiles.description":
-        "หลังจากรอบที่เปลี่ยนไฟล์ จะแสดงแต่ละไฟล์พร้อมการเปลี่ยนแปลง และเลิกทำสำหรับรอบนั้น",
+    "drift.settings.editedFiles.description": "หลังจากรอบที่เปลี่ยนไฟล์ จะแสดงแต่ละไฟล์พร้อมการเปลี่ยนแปลง และเลิกทำสำหรับรอบนั้น",
     "drift.run.commands.done.one": "เรียกใช้ {{count}} คำสั่ง",
     "drift.run.commands.done.other": "เรียกใช้ {{count}} คำสั่ง",
     "drift.run.commands.running.one": "กำลังเรียกใช้ {{count}} คำสั่ง",
@@ -1891,6 +1855,20 @@ export const drift = {
     "drift.run.other.done.other": "ใช้เครื่องมือ {{count}} รายการ",
     "drift.run.other.running.one": "กำลังใช้เครื่องมือ {{count}} รายการ",
     "drift.run.other.running.other": "กำลังใช้เครื่องมือ {{count}} รายการ",
+    "drift.run.agents.done.one": "เริ่มเอเจนต์ย่อย {{count}} รายการ",
+    "drift.run.agents.done.other": "เริ่มเอเจนต์ย่อย {{count}} รายการ",
+    "drift.run.agents.running.one": "กำลังรันเอเจนต์ย่อย {{count}} รายการ",
+    "drift.run.agents.running.other": "กำลังรันเอเจนต์ย่อย {{count}} รายการ",
+    "drift.run.messages.done.one": "ได้รับข้อความ {{count}} รายการ",
+    "drift.run.messages.done.other": "ได้รับข้อความ {{count}} รายการ",
+    "drift.run.results.done.one": "เอเจนต์ย่อยเสร็จแล้ว {{count}} รายการ",
+    "drift.run.results.done.other": "เอเจนต์ย่อยเสร็จแล้ว {{count}} รายการ",
+    "drift.run.exits.done.one": "คำสั่งจบแล้ว {{count}} รายการ",
+    "drift.run.exits.done.other": "คำสั่งจบแล้ว {{count}} รายการ",
+    "drift.run.notices.done.one": "ประกาศ {{count}} รายการ",
+    "drift.run.notices.done.other": "ประกาศ {{count}} รายการ",
+    "drift.run.thinking.done.one": "คิด {{count}} ครั้ง",
+    "drift.run.thinking.done.other": "คิด {{count}} ครั้ง",
     "drift.run.failed": "ล้มเหลว",
     "drift.run.background.one": "ยังทำงานอยู่ {{count}} รายการ",
     "drift.run.background.other": "ยังทำงานอยู่ {{count}} รายการ",

@@ -1881,7 +1881,8 @@ export const drift = {
     "drift.settings.collapseCommands.running": "Open while running",
     "drift.settings.collapseCommands.open": "Always open",
     "drift.settings.groupTools.title": "Group consecutive rows",
-    "drift.settings.groupTools.description": "Rows of the kinds you choose fold into one when they come one after another. Kinds you leave out always show on their own.",
+    "drift.settings.groupTools.description":
+        "Rows of the kinds you choose fold into one when they come one after another. Kinds you leave out always show on their own.",
     "drift.settings.groupTools.none": "None",
     "drift.settings.groupTools.all": "All",
     "drift.settings.groupTools.commands": "Commands",
