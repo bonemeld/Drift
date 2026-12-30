@@ -1,11 +1,12 @@
 //! The sidebar: workspaces with their conversations, newest first, and Settings at the foot.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use drift_types::session::Session;
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, WindowControlArea, canvas, div, img,
+    AnyElement, App, Context, Div, FontWeight, Image, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, WindowControlArea, canvas, div, img,
     prelude::FluentBuilder as _, svg,
 };
 
@@ -24,6 +25,11 @@ const MORE: usize = 5;
 
 /// How far in every row starts, a workspace's and its conversations' alike.
 const INSET: f32 = 8.;
+/// Between a workspace's rows.
+const ROW_GAP: f32 = 2.;
+/// About how tall a day's heading is, and what stands under a workspace's conversations up to the next workspace.
+const HEADING: f32 = 28.;
+const FOOT: f32 = 40.;
 
 pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     let open = shell.open_session(cx);
@@ -39,11 +45,14 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
             vec![line.into_any_element()]
         }
         false => {
+            let mut near = Near::of(shell);
             let blocks = shell.workspaces.iter().map(|entry| {
-                let block = workspace(shell, entry, open.as_deref(), cx);
+                let block = workspace(shell, entry, (open.as_deref(), &mut near), cx);
                 (entry.info.id.clone(), block)
             });
-            shell.reorder.arrange(blocks.collect(), &shell.sidebar_keys.list)
+            let mut rows = shell.reorder.arrange(blocks.collect(), &shell.sidebar_keys.list);
+            rows.push(redraw_if_moved(shell, cx));
+            rows
         }
     };
     let search = row_button("search", "icons/search.svg")
@@ -146,6 +155,57 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         .children((!slim()).then(|| crate::arrange::resize_handle(cx)))
 }
 
+/// Which rows of the list are near enough to its view to be drawn; the others only keep their height. Where a row is
+/// goes by the heights above it, which is close enough with a view's height to spare on either side.
+struct Near {
+    /// Where the next row starts.
+    at: Pixels,
+    /// What is drawn; everything while the list was never drawn, or a workspace is being dragged.
+    drawn: Option<Range<Pixels>>,
+}
+
+impl Near {
+    fn of(shell: &Shell) -> Self {
+        let list = &shell.sidebar_keys.list;
+        let (top, view) = (-list.offset().y, list.bounds().size.height);
+        let all = view <= Pixels::ZERO || shell.reorder.holding();
+        Self {
+            at: Pixels::ZERO,
+            drawn: (!all).then(|| top - view..top + view * 2.),
+        }
+    }
+
+    /// Whether a row this tall, the next one down, is to be drawn.
+    fn next(&mut self, height: Pixels) -> bool {
+        let top = self.at;
+        self.at += height + px(ROW_GAP);
+        self.drawn
+            .as_ref()
+            .is_none_or(|drawn| top + height > drawn.start && top < drawn.end)
+    }
+
+    /// The next row, or only as much room as it takes when it is out of sight and not `needed`.
+    fn row(&mut self, height: Pixels, needed: bool, row: impl FnOnce() -> AnyElement) -> AnyElement {
+        match self.next(height) || needed {
+            true => row(),
+            false => div().flex_shrink_0().h(height).into_any_element(),
+        }
+    }
+}
+
+/// Draws the sidebar again when the list turns out to be scrolled elsewhere than its rows were chosen for, as when a
+/// long workspace above is folded.
+fn redraw_if_moved(shell: &Shell, cx: &Context<Shell>) -> AnyElement {
+    let (list, shell) = (shell.sidebar_keys.list.clone(), cx.weak_entity());
+    let chosen = list.offset().y;
+    let check = move |_, _: &mut Window, cx: &mut App| {
+        if (list.offset().y - chosen).abs() > list.bounds().size.height / 2. {
+            cx.defer(move |cx| shell.update(cx, |_, cx| cx.notify()).unwrap_or(()));
+        }
+    };
+    canvas(check, |_, (), _, _| {}).absolute().size_0().into_any_element()
+}
+
 /// Marks the row the keyboard is on.
 fn ringed(row: Stateful<Div>, shell: &Shell, place: &Place) -> Stateful<Div> {
     let on = shell.sidebar_keys.at.as_ref() == Some(place);
@@ -182,7 +242,12 @@ fn row_button(id: impl Into<SharedString>, icon: &'static str) -> gpui_kit::Stat
         .child(svg().path(icon).size(icon_px(14.)).text_color(color::ink_faint()))
 }
 
-fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut Context<Shell>) -> Div {
+fn workspace(
+    shell: &Shell,
+    entry: &WorkspaceEntry,
+    (open, near): (Option<&str>, &mut Near),
+    cx: &mut Context<Shell>,
+) -> Div {
     let id = entry.info.id.clone();
     let active = shell.selected_workspace.as_deref() == Some(id.as_str());
     let collapsed = shell.prefs.collapsed.contains(&id);
@@ -248,7 +313,9 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
             .map(control::held)
             .context_menu(move |menu, _, _| crate::menus::workspace_menu(menu, &shell, &id))
     };
+    near.next(reach(40., 48.));
     if collapsed {
+        near.at += px(crate::reorder::GAP - ROW_GAP);
         return div().child(header);
     }
 
@@ -256,10 +323,17 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     let mut rows = Vec::new();
     let mut days = shell.prefs.day_dividers.then(crate::arrange::Days::new);
     for session in entry.sessions.iter().take(entry.shown) {
-        rows.extend(days.as_mut().and_then(|days| days.heading(session.updated_at)));
-        rows.push(session_row(shell, session, open == Some(session.id.as_str()), cx));
-        rows.extend(child_rows(shell, &session.id, 0, open, cx));
+        let heading = days.as_mut().and_then(|days| days.heading(session.updated_at));
+        near.at += heading.as_ref().map_or(Pixels::ZERO, |_| px(HEADING));
+        rows.extend(heading);
+        let needed = shell.sidebar_keys.at == Some(Place::Session(session.id.clone()))
+            || shell.menus.renaming.as_ref() == Some(&session.id);
+        rows.push(near.row(reach(32., 44.), needed, || {
+            session_row(shell, session, open == Some(session.id.as_str()), cx)
+        }));
+        rows.extend(child_rows(shell, (&session.id, 0), (open, near), cx));
     }
+    near.at += px(FOOT);
     let empty = entry.sessions.is_empty().then(|| {
         div()
             .h(px(28.))
@@ -286,7 +360,7 @@ fn workspace(shell: &Shell, entry: &WorkspaceEntry, open: Option<&str>, cx: &mut
     div()
         .flex()
         .flex_col()
-        .gap(px(2.))
+        .gap(px(ROW_GAP))
         .child(header)
         .children(rows)
         .children(empty)
@@ -466,21 +540,22 @@ fn session_row(shell: &Shell, session: &Session, open: bool, cx: &mut Context<Sh
 /// over one that is, nested by depth.
 fn child_rows(
     shell: &Shell,
-    parent: &str,
-    depth: usize,
-    open: Option<&str>,
+    (parent, depth): (&str, usize),
+    (open, near): (Option<&str>, &mut Near),
     cx: &mut Context<Shell>,
 ) -> Vec<AnyElement> {
     let mut rows = Vec::new();
     for child in shell.work.children(parent) {
-        let nested = child_rows(shell, &child.id, depth + 1, open, cx);
+        let nested = child_rows(shell, (&child.id, depth + 1), (open, near), cx);
         let shown = !nested.is_empty()
             || open == Some(child.id.as_str())
             || shell.running.contains(&child.id)
             || shell.work.working(&child.id)
             || shell.attention.waiting(&child.id).is_some();
         if shown {
-            rows.push(child_row(shell, child, depth, open == Some(child.id.as_str()), cx));
+            rows.push(near.row(reach(28., 40.), false, || {
+                child_row(shell, child, depth, open == Some(child.id.as_str()), cx)
+            }));
             rows.extend(nested);
         }
     }
@@ -624,7 +699,21 @@ pub fn age(updated_at: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::initials;
+    use super::{Near, Pixels, initials};
+
+    #[test]
+    fn only_rows_near_the_view_are_drawn() {
+        let length = gpui_kit::px;
+        let mut near = Near {
+            at: Pixels::ZERO,
+            drawn: Some(length(100.)..length(400.)),
+        };
+        let drawn = (0..10).filter(|_| near.next(length(58.))).count();
+        assert_eq!(drawn, 6, "the rows from 60 to 418 of 600");
+
+        near.drawn = None;
+        assert!(near.next(length(58.)), "all of them until the list has a height");
+    }
 
     #[test]
     fn a_tile_takes_the_first_letters_of_two_words() {

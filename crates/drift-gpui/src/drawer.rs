@@ -59,6 +59,12 @@ impl Drawer {
         self.go(open, Instant::now());
     }
 
+    /// Whether a step of a scroll can mean anything to it: not once it left the finger under way to the list.
+    fn hears(&self, event: &ScrollEvent, first: bool) -> bool {
+        let starts = first && event.touch_phase == TouchPhase::Started;
+        event.source == ScrollSource::Touch && (starts || !matches!(self.pan, Pan::Refused))
+    }
+
     fn go(&mut self, open: bool, now: Instant) {
         self.open = open;
         self.going = (self.at != self.end()).then_some((self.at, now));
@@ -248,6 +254,11 @@ impl Shell {
             move |_, (), window, _| {
                 window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                     let first = phase == DispatchPhase::Capture;
+                    // Any update has the whole window drawn again, which a list that scrolls does not need.
+                    let hears = shell.read_with(cx, |shell, _| shell.drawer.hears(event, first));
+                    if !hears.unwrap_or(false) {
+                        return;
+                    }
                     shell
                         .update(cx, |shell, cx| shell.pan_drawer(event, first, window, cx))
                         .ok();

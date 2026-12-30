@@ -98,6 +98,11 @@ impl Reorder {
         self.moved
     }
 
+    /// Whether a workspace is held to be dragged.
+    pub fn holding(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// Each block where the drag has it: the held one last, over the others, with its place kept open.
     pub fn arrange(&self, blocks: Vec<(String, Div)>, list: &ScrollHandle) -> Vec<AnyElement> {
         let mut over = None;
