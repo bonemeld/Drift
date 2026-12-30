@@ -43,6 +43,8 @@ fn active(state: TaskState) -> bool {
 
 /// Delivered results, the rank the dock folds away as history.
 const HISTORY: u8 = 3;
+/// Room for the longest usual time, "28h 37m", so the buttons before it line up from row to row.
+const SPAN: f32 = 51.;
 
 /// Running work first, then work waiting on a command or for a slot, then results still owed, then history.
 fn rank(task: &TaskRecord) -> u8 {
@@ -248,7 +250,10 @@ fn name(text: String) -> impl IntoElement {
 fn span_mark(ms: i64) -> Option<impl IntoElement> {
     let span = duration_label(ms)?;
     let mark = div()
+        .flex()
         .flex_shrink_0()
+        .justify_end()
+        .min_w(text_px(SPAN))
         .font_family(type_::code_font())
         .text_size(text_px(12.))
         .text_color(color::ink_faint())
@@ -278,7 +283,7 @@ fn front_action(id: String) -> Stateful<Div> {
 
 fn stop_action(id: String, hint: &'static str) -> Stateful<Div> {
     let said = format!("{}. {}", t("drift.task.stop"), t(hint));
-    control::row_action(SharedString::from(id), "icons/square.svg", said, true)
+    control::row_action(SharedString::from(id), "icons/stop.svg", said, true)
 }
 
 fn todo_mark(todo: &Todo) -> AnyElement {

@@ -76,7 +76,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         .flex()
         .flex_shrink_0()
         .items_center()
-        .gap(px(2.))
+        .gap(px(if slim { 0. } else { 2. }))
         .children(crate::send::worktree(shell, cx))
         .children(crate::accept::shield(shell, cx))
         .children(writable.then(|| {
@@ -444,7 +444,8 @@ fn icon_button(path: &'static str) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .size(reach(28., 36.))
+        .w(reach(28., 30.))
+        .h(reach(28., 40.))
         .rounded(corner_px(6.))
         .hover(|button| button.bg(color::hover()))
         .child(svg().path(path).size(icon_px(14.)).text_color(color::ink_faint()))

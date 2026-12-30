@@ -8,9 +8,9 @@ use std::time::Duration;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::{
     App, Context, CursorStyle, ElementId, Entity, HitboxBehavior, HitboxId, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
-    Render, RenderOnce, ScrollDelta, ScrollEvent, ScrollHandle, ScrollSource, Stateful,
-    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, WindowId, canvas, div,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Overflow, ParentElement as _, Pixels, PlatformInput,
+    Point, Render, RenderOnce, ScrollDelta, ScrollEvent, ScrollHandle, ScrollSource, Stateful,
+    StatefulInteractiveElement as _, Styled as _, TouchPhase, WeakEntity, Window, WindowId, canvas, div,
     prelude::FluentBuilder as _, px, svg,
 };
 use web_time::Instant;
@@ -66,12 +66,25 @@ fn taken_there(window: &Window, pressed: bool) -> bool {
     })
 }
 
-/// A glide goes on scrolling what its first step did, whatever passes under the pointer meanwhile.
-#[derive(Clone, Copy, PartialEq)]
+/// A glide or a finger goes on scrolling what its first step did, whatever passes under the pointer meanwhile.
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Held {
     Undecided,
+    /// A finger's first step is on its way to whoever takes it; one no box took is the page's.
+    Offered,
     Page,
     Inner,
+}
+
+impl Held {
+    /// Whose a finger's next step is, by whether it is the finger's `first` and `moves` anything.
+    fn next(self, first: bool, moves: bool) -> Self {
+        match if first { Self::Undecided } else { self } {
+            Self::Offered => Self::Page,
+            Self::Undecided if moves => Self::Offered,
+            held => held,
+        }
+    }
 }
 
 /// Where the middle button was pressed, and where the pointer is now.
@@ -367,6 +380,10 @@ fn listen(this: &WeakEntity<Wheel>, window: &mut Window) {
     }
     let wheel = this.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+        if phase.capture() && event.source == ScrollSource::Touch && !OWN.get() {
+            let moves = event.delta.pixel_delta(window.line_height()).y != Pixels::ZERO;
+            HELD.set(HELD.get().next(event.touch_phase == TouchPhase::Started, moves));
+        }
         if phase.capture() && !taken_there(window, false) {
             ask(&wheel, cx, |wheel, cx| wheel.turned(event, window, cx));
         }
@@ -420,7 +437,7 @@ impl RenderOnce for Taken {
 
 /// Lets a box that scrolls inside a page keep the wheel until it reaches its end. It hears the wheel as the page does,
 /// before anything is asked in turn, but sooner, as it is drawn sooner.
-pub fn inner(element: Stateful<gpui_kit::Div>, scroll: &ScrollHandle) -> Stateful<gpui_kit::Div> {
+pub fn inner(mut element: Stateful<gpui_kit::Div>, scroll: &ScrollHandle) -> Stateful<gpui_kit::Div> {
     crate::spot::boxed(scroll);
     let handle = scroll.clone();
     let hear = canvas(
@@ -428,7 +445,13 @@ pub fn inner(element: Stateful<gpui_kit::Div>, scroll: &ScrollHandle) -> Statefu
         move |_, area, window, _| {
             let (view, line) = (window.current_view(), window.line_height());
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                if phase.capture() && area.should_handle_scroll(window) && take(&handle, event.delta.pixel_delta(line))
+                let held = match OWN.get() || event.source == ScrollSource::Touch {
+                    true => HELD.get(),
+                    false => Held::Undecided,
+                };
+                if phase.capture()
+                    && area.should_handle_scroll(window)
+                    && take(&handle, event.delta.pixel_delta(line), held)
                 {
                     cx.notify(view);
                     cx.stop_propagation();
@@ -436,12 +459,15 @@ pub fn inner(element: Stateful<gpui_kit::Div>, scroll: &ScrollHandle) -> Statefu
             });
         },
     );
+    // A box with nowhere to go sideways would go up or down by a sideways step.
+    if element.interactivity().base_style.overflow.x != Some(Overflow::Scroll) {
+        element = element.restrict_scroll_to_axis();
+    }
     element.track_scroll(scroll).child(hear.absolute().size_0())
 }
 
 /// Scrolls a box by `delta`; false when that is the page's to take.
-fn take(scroll: &ScrollHandle, delta: Point<Pixels>) -> bool {
-    let held = if OWN.get() { HELD.get() } else { Held::Undecided };
+fn take(scroll: &ScrollHandle, delta: Point<Pixels>, held: Held) -> bool {
     if held == Held::Page || delta.y == Pixels::ZERO || delta.x.abs() > delta.y.abs() {
         return false;
     }
@@ -554,6 +580,19 @@ mod tests {
         glide.step(0.1, 1.);
         glide.turn(100.);
         assert!(glide.step(0.05, 1.) >= 0.);
+    }
+
+    #[test]
+    fn a_finger_scrolls_what_its_first_step_did_until_it_comes_down_again() {
+        let mut held = Held::Inner.next(true, true);
+        assert_eq!(held, Held::Offered);
+        held = held.next(false, true);
+        assert_eq!(held, Held::Page, "no box took the first step");
+        assert_eq!(held.next(false, true), Held::Page);
+        assert_eq!(held.next(true, true), Held::Offered);
+        assert_eq!(Held::Inner.next(false, true), Held::Inner);
+        // One that only stopped something has not chosen yet.
+        assert_eq!(Held::Page.next(true, false).next(false, true), Held::Offered);
     }
 
     #[test]

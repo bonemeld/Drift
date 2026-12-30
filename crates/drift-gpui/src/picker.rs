@@ -78,6 +78,8 @@ pub struct Picker {
     footers: Vec<Footer>,
     /// What the chip says when pointed at: its label with its shortcut; none leaves the label alone.
     said: Option<String>,
+    /// What the chip says where there is little room, as on a phone; none says it whole.
+    brief: Option<String>,
     /// How wide the box is it is chosen in, on a page of settings; none for a chip.
     boxed: Option<f32>,
     long: UniformListScrollHandle,
@@ -121,6 +123,7 @@ impl Picker {
             mark: None,
             footers: Vec::new(),
             said: None,
+            brief: None,
             boxed: None,
             long: UniformListScrollHandle::new(),
             _typing: typing,
@@ -154,6 +157,13 @@ impl Picker {
         if self.mark != mark || self.footers != footers {
             self.mark = mark;
             self.footers = footers;
+            cx.notify();
+        }
+    }
+
+    pub fn set_brief(&mut self, brief: String, cx: &mut Context<Self>) {
+        if self.brief.as_ref() != Some(&brief) {
+            self.brief = Some(brief);
             cx.notify();
         }
     }
@@ -555,7 +565,12 @@ impl Render for Picker {
                     .clone()
                     .map(|(icon, ink)| svg().path(icon).size(icon_px(14.)).flex_shrink_0().text_color(ink)),
             )
-            .child(div().max_w(px(160.)).truncate().child(said.clone()))
+            .child(
+                div()
+                    .max_w(px(160.))
+                    .truncate()
+                    .child(self.brief.clone().filter(|_| slim()).unwrap_or_else(|| said.clone())),
+            )
             .when(!slim() || self.boxed.is_some(), |chip| {
                 chip.child(
                     svg()

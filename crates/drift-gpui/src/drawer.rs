@@ -199,11 +199,14 @@ impl Shell {
                 return;
             }
             (Pan::Offered(..), false) => self.hold_drawer(by, now, window, cx),
-            // Code and tables keep a sideways step from everyone, moved by it or not; one that moved keeps the rest.
+            // Code and tables keep a sideways step from everyone, moved by it or not; at their end the drawer goes on.
             (Pan::Offered(since, _), true)
                 if last_horizontal_scroll_claim().is_some_and(|claim| claim.at() >= *since) =>
             {
-                self.drawer.pan = Pan::Refused;
+                self.drawer.pan = match by > 0. {
+                    true => Pan::Offered(now, by),
+                    false => Pan::Refused,
+                };
                 return;
             }
             (Pan::Offered(_, before), true) => {

@@ -1092,8 +1092,10 @@ impl Shell {
         let model = now.model.as_ref();
         let (chosen, name) = (model.map(choice::model_id), model.map(|model| self.model_name(model)));
         let mark = model.map(|model| (crate::assets::provider_mark(&model.provider), color::ink_muted()));
+        let name = name.unwrap_or_default();
         self.model_picker.update(cx, |picker, cx| {
-            picker.set(models, chosen, name.unwrap_or_default(), cx);
+            picker.set_brief(choice::brief_model(&name).into(), cx);
+            picker.set(models, chosen, name, cx);
             picker.set_extras(mark, Vec::new(), cx);
         });
 
@@ -1103,6 +1105,7 @@ impl Shell {
         let label = choice::level_label(&level);
         let (mark, modes) = crate::modes::level_extras(self.ultra_on(open.as_deref()), &level, model);
         self.level_picker.update(cx, |picker, cx| {
+            picker.set_brief(choice::brief_level(&level), cx);
             picker.set(levels, Some(level), label, cx);
             picker.set_extras(mark, modes, cx);
         });

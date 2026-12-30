@@ -409,7 +409,7 @@ fn reply_actions(scene: &Scene, message: &MessageWithParts) -> AnyElement {
 fn read_button(scene: &Scene, id: &str) -> AnyElement {
     let reading = scene.transcript.reading.as_deref() == Some(id);
     let (icon, hint) = match reading {
-        true => ("icons/square.svg", "drift.voice.read.stop"),
+        true => ("icons/stop.svg", "drift.voice.read.stop"),
         false => ("icons/volume-2.svg", "drift.voice.read.play"),
     };
     let (entity, message) = (scene.entity.clone(), id.to_string());

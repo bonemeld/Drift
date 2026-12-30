@@ -320,7 +320,6 @@ fn lifted(event: &PointerEvent, did: &UnboundedSender<Did>) {
     if speed == 0. {
         return;
     }
-    wheel::begin();
     THROWN.set(Some(Thrown {
         position: point(px(finger.from.0), px(finger.from.1)),
         way,

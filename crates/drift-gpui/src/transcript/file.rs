@@ -113,7 +113,7 @@ pub fn view(scene: &Scene, file: Sent) -> AnyElement {
 fn played(scene: &Scene, file: &Sent, media: &Media) -> AnyElement {
     let playing = scene.transcript.plays(file.id);
     let (icon, hint) = match playing {
-        true => ("icons/square.svg", "drift.attachment.stop"),
+        true => ("icons/stop.svg", "drift.attachment.stop"),
         false => ("icons/play.svg", "drift.attachment.play"),
     };
     let length = media

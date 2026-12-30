@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement, ParentElement as _, Stateful,
+    AnyElement, ClickEvent, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, svg,
 };
 use web_time::Instant;
@@ -43,17 +43,27 @@ impl Sending {
     }
 }
 
-fn square(id: &'static str, icon: &'static str, size: f32, ink: gpui_kit::Hsla) -> Stateful<gpui_kit::Div> {
+/// `ink` is the icon's colour, and the one it takes under the pointer.
+fn square(id: &'static str, icon: &'static str, size: f32, ink: [Hsla; 2]) -> Stateful<gpui_kit::Div> {
+    let [ink, lit] = ink;
     div()
         .id(id)
+        .group(id)
         .flex()
         .items_center()
         .justify_center()
-        .size(reach(28., 40.))
+        .w(reach(28., 30.))
+        .h(reach(28., 40.))
         .rounded(corner_px(6.))
         .cursor_pointer()
         .hover(|button| button.bg(color::hover()))
-        .child(svg().path(icon).size(icon_px(size)).text_color(ink))
+        .child(
+            svg()
+                .path(icon)
+                .size(icon_px(size))
+                .text_color(ink)
+                .group_hover(id, move |mark| mark.text_color(lit)),
+        )
 }
 
 /// Before a conversation starts: whether it gets a worktree and a branch of its own.
@@ -63,7 +73,7 @@ pub fn worktree(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     }
     let on = shell.sending.in_worktree;
     let ink = if on { color::accent() } else { color::ink_faint() };
-    let button = square("worktree", "icons/git-branch.svg", 14., ink)
+    let button = square("worktree", "icons/git-branch.svg", 14., [ink; 2])
         .aria_label(t("drift.worktree.start"))
         .on_click(cx.listener(move |shell, _, _, cx| {
             shell.sending.in_worktree = !on;
@@ -81,14 +91,13 @@ pub fn worktree(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
 pub fn stop(shell: &mut Shell, open: Option<&str>, running: bool, cx: &mut Context<Shell>) -> Option<AnyElement> {
     shell.sending.follow(open, running);
     let left = shell.work.background(open?);
-    let ink = color::ink_muted();
+    let ink = [color::ink_muted(), color::danger()];
     if running {
-        let button =
-            square("stop", "icons/square.svg", 12., ink).on_click(cx.listener(|shell, _, _, cx| shell.stop(cx)));
+        let button = square("stop", "icons/stop.svg", 14., ink).on_click(cx.listener(|shell, _, _, cx| shell.stop(cx)));
         return Some(control::hinted(button, t("prompt.action.stop")).into_any_element());
     }
     let work = work_text(left)?;
-    let button = square("stop-work", "icons/square.svg", 12., ink).on_click(cx.listener(|shell, _, _, cx| {
+    let button = square("stop-work", "icons/stop.svg", 14., ink).on_click(cx.listener(|shell, _, _, cx| {
         if shell.sending.armed() {
             shell.stop_work(cx);
         }
@@ -105,7 +114,7 @@ pub fn send(typed: bool, running: bool, window: &Window, cx: &mut Context<Shell>
     } else {
         "icons/arrow-up.svg"
     };
-    let button = square("send", icon, 16., ink).on_click(cx.listener(|shell, event: &ClickEvent, window, cx| {
+    let button = square("send", icon, 16., [ink; 2]).on_click(cx.listener(|shell, event: &ClickEvent, window, cx| {
         match event.modifiers().alt {
             true => shell.send_as(true, window, cx),
             false => shell.send(window, cx),

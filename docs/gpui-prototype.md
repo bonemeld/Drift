@@ -267,13 +267,16 @@ composer, and nothing else.
   (`/folders`), and a file is previewed through it (`/file`), which shows a paired device only what is in a workspace.
 - Lays itself out for a phone under 640 pixels wide (`phone.rs`): the sidebar or one conversation at a time, pickers
   and dialogs as sheets from the bottom edge, settings as a list and then a section, rows and buttons a finger can
-  hit, and a long press where a mouse right-clicks. The back button closes what is open before it leaves a
+  hit, and a long press where a mouse right-clicks. The composer says a model without its maker and Extra high as
+  xhigh (`choice::brief_model`). The back button closes what is open before it leaves a
   conversation. Fingers are followed by `web/touch.rs`, not by GPUI, which settles their way by the first
   few points and throws a list at the quickest they went. GPUI hears of a finger once its way is clear, a slant
   scrolls unless it leans the way the sidebar opens, a scroll that ends up further sideways than it ever was up or
   down goes over to the sidebar, and every pan ends for it as a cancelled one, so it never
   throws. Code and tables keep a sideways step from everything else even with nowhere to go, so the sidebar asks
-  whether they moved (`last_horizontal_scroll_claim`) and takes the finger if not. A tap only stops a coasting list
+  whether they moved (`last_horizontal_scroll_claim`) and takes the finger if not, or once they reach their end. GPUI
+  sends each step of a finger to where it came down, which boxes slide under as the page scrolls, so what the first
+  step scrolled keeps the finger and what it throws (`wheel.rs`). A tap only stops a coasting list
   when it lands on that list; anywhere else it presses. Two fingers on an open picture zoom it about their middle,
   one moves it. What a finger throws is measured by Chromium's fit of its last 100 ms and coasts on Android's curve
   (`finger.rs`), so one that slowed down before it lifted stays where it is. The touches handed

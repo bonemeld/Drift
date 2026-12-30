@@ -302,6 +302,25 @@ pub fn level_items(model: Option<&Model>) -> Vec<Item> {
     std::iter::once(default).chain(offered).collect()
 }
 
+/// A model's name without its maker's before it, where a phone's composer has no room: "Opus 5.6". One whose rest is
+/// only a version ("Gemini 3 Pro") stays whole.
+pub fn brief_model(name: &str) -> &str {
+    let Some((maker, rest)) = name.split_once(' ') else {
+        return name;
+    };
+    let whole =
+        maker.contains(|c: char| c.is_ascii_digit()) || !rest.contains(' ') || !rest.starts_with(char::is_alphabetic);
+    if whole { name } else { rest }
+}
+
+/// A level as a phone's composer says it.
+pub fn brief_level(name: &str) -> String {
+    match name {
+        "xhigh" => name.into(),
+        _ => level_label(name),
+    }
+}
+
 pub fn level_label(name: &str) -> String {
     let key = match name.to_lowercase().as_str() {
         "none" => "drift.reasoning.level.none",
@@ -337,7 +356,20 @@ pub fn agent_items(agents: &[Agent]) -> Vec<Item> {
 
 #[cfg(test)]
 mod tests {
-    use super::days;
+    use super::{brief_model, days};
+
+    #[test]
+    fn a_brief_name_drops_the_maker_but_never_leaves_only_a_version() {
+        for (name, brief) in [
+            ("Claude Opus 5.6", "Opus 5.6"),
+            ("Gemini 3 Pro", "Gemini 3 Pro"),
+            ("GPT-5.5 Codex Max", "GPT-5.5 Codex Max"),
+            ("Grok 5", "Grok 5"),
+            ("Sonnet", "Sonnet"),
+        ] {
+            assert_eq!(brief_model(name), brief);
+        }
+    }
 
     #[test]
     fn dates_count_days_since_1970() {

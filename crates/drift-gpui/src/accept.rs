@@ -52,7 +52,8 @@ pub fn shield(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         .flex()
         .items_center()
         .justify_center()
-        .size(crate::design::reach(28., 36.))
+        .w(crate::design::reach(28., 30.))
+        .h(crate::design::reach(28., 40.))
         .rounded(corner_px(6.))
         .when(!all, |button| {
             button
