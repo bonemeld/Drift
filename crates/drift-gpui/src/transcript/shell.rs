@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::body::clean;
 use super::{Scene, TranscriptEvent};
 use crate::attach::size_label;
-use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, touch, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, slim, text_px, touch, type_};
 use crate::dock::{process_span, process_state, process_tone};
 use crate::i18n::{t, t_with};
 use crate::search::selectable;
@@ -341,9 +341,12 @@ pub(super) fn limit(call: &Call) -> Option<(i64, bool)> {
     (timed_out || call.active()).then_some((limit as i64, timed_out))
 }
 
-/// The limit a running command has, or that it ran out of, in the row's header.
+/// The limit a running command has, where there is room to say it, or that it ran out of, in the row's header.
 pub(super) fn limit_status(call: &Call) -> Option<AnyElement> {
     let (limit, timed_out) = limit(call)?;
+    if slim() && !timed_out {
+        return None;
+    }
     let duration = match limit {
         ms if ms % 60_000 == 0 => format!("{}m", ms / 60_000),
         ms if ms % 1000 == 0 => format!("{}s", ms / 1000),

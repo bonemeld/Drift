@@ -4,13 +4,10 @@
 use drift_types::process::ProcessState;
 use drift_types::session::{Part, PartRow, ToolStatus};
 use drift_types::task::{Mode, TaskRecord, TaskState};
-use gpui_kit::{
-    AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div,
-};
+use gpui_kit::{AnyElement, IntoElement as _, SharedString, StatefulInteractiveElement as _};
 
 use super::{Scene, TranscriptEvent};
-use crate::design::{color, control, corner_px, px, text_px};
+use crate::design::control;
 use crate::i18n::t;
 use crate::tools::Call;
 
@@ -55,7 +52,7 @@ fn chosen(scene: &Scene, call: &Call, task: Option<&TaskRecord>) -> Option<Move>
     }
 }
 
-/// "To background" or "To front" in a call's header when the call can move now; `what` names it in the notice.
+/// To background or To front, as an icon in a call's header when the call can move now; `what` names it in the notice.
 pub(super) fn button(
     scene: &Scene,
     row: &PartRow,
@@ -67,9 +64,13 @@ pub(super) fn button(
         return None;
     };
     let chosen = chosen(scene, call, task)?;
-    let (label, hint) = match chosen {
-        Move::Background => ("drift.front.background", "drift.front.backgroundHint"),
-        Move::Front { .. } => ("drift.front.front", "drift.front.frontHint"),
+    let (icon, label, hint) = match chosen {
+        Move::Background => (
+            "icons/send-to-back.svg",
+            "drift.front.background",
+            "drift.front.backgroundHint",
+        ),
+        Move::Front { .. } => ("icons/bring-to-front.svg", "drift.front.front", "drift.front.frontHint"),
     };
     let event = match chosen {
         Move::Background => TranscriptEvent::ToBackground {
@@ -82,25 +83,12 @@ pub(super) fn button(
         },
     };
     let entity = scene.entity.clone();
-    let button = div()
-        .id(SharedString::from(format!("move-{}", row.id)))
-        .flex_shrink_0()
-        .rounded(corner_px(6.))
-        .border_1()
-        .border_color(color::edge())
-        .px(px(6.))
-        .text_size(text_px(12.))
-        .text_color(color::ink_faint())
-        .cursor_pointer()
-        .hover(|button| {
-            button
-                .border_color(color::accent().opacity(0.5))
-                .text_color(color::ink())
-        })
-        .child(t(label))
-        .on_click(move |_, _, cx| {
+    let said = format!("{}. {}", t(label), t(hint));
+    let button = control::row_action(SharedString::from(format!("move-{}", row.id)), icon, said, false).on_click(
+        move |_, _, cx| {
             cx.stop_propagation();
             entity.update(cx, |_, cx| cx.emit(event.clone()));
-        });
-    Some(control::hinted(button, t(hint)).into_any_element())
+        },
+    );
+    Some(button.into_any_element())
 }

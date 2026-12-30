@@ -155,10 +155,12 @@ composer, and nothing else.
   opens Settings > Providers; sending without a model opens Settings too.
 - Docks over the composer (`dock.rs`): the todo list, and background work (subagents launched in the
   background and commands), each folded to one line with progress and what runs now. Opened, rows show state,
-  To front, Stop and a way into the subagent; a command's row opens on its newest output, read each second while
-  it runs. Ended work folds under Finished.
+  To front and Stop as icons, how long it took at the right, and a way into the subagent; a command's row opens on
+  its newest output, read each second while it runs. On a phone a row is its name: an icon coloured by its state
+  says what it is, and a tap on a subagent's name opens it. Ended work folds under Finished.
 - A call's header offers To background while the turn waits on it (a command, or a subagent of a listed
-  conversation), and To front for one the turn left running in the background (`transcript/tool_move.rs`).
+  conversation), and To front for one the turn left running in the background (`transcript/tool_move.rs`), as an
+  icon. It, the time and the chevron stand at the right edge of every tool row (`tool::end`).
 - The review panel (`review.rs`) right of the chat, from the header's diff button, Ctrl+Shift+G, or a file in a
   turn's edited-files card (three files, then See all): a turn's changes, uncommitted ones, all changes since the
   main line, another branch or a recent commit, picked from a searchable list in its header. Every file is one

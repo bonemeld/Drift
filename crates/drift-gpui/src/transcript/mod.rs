@@ -25,6 +25,7 @@ mod tool_move;
 
 pub use copied::Spawned;
 pub use file::{Pressed, decoded};
+pub use tool::duration_label;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};

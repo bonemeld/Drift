@@ -9,9 +9,9 @@ use gpui_kit::{
 };
 
 use super::groups::At;
-use super::tool::{chevron, elapsed, header, timing, title, waiting_dot};
+use super::tool::{chevron, elapsed, end, header, title, waiting_dot};
 use super::{Scene, TranscriptEvent, body};
-use crate::design::{Cut as _, color, control, icon_px, motion, px, text_px};
+use crate::design::{Cut as _, color, control, icon_px, motion, px, slim, text_px};
 use crate::i18n::{t, t_with};
 use crate::tools::{Call, agent_label};
 
@@ -68,8 +68,15 @@ fn status(call: &Call, task: Option<&TaskRecord>, background: bool) -> Status {
     }
 }
 
-/// "general · 4 tools · Read", "Queued", or the agent alone once it stops.
+/// "general · 4 tools · Read", "Queued", or the agent alone once it stops. A phone's line is for its title, so there
+/// only that it is queued.
 fn details(call: &Call, task: Option<&TaskRecord>, status: Status, scene: &Scene, child: Option<&str>) -> String {
+    if slim() {
+        return match status {
+            Status::Queued => t("drift.task.queued").to_string(),
+            _ => String::new(),
+        };
+    }
     let agent = match call.input["subagent_type"].as_str() {
         Some(agent) if !agent.trim().is_empty() => Some(agent_label(agent.trim())),
         _ => task.map(|task| agent_label(&task.agent)),
@@ -133,7 +140,9 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         Some(task) => Some(task.finished_at.unwrap_or(scene.now) - task.created_at),
         None => elapsed(call, scene.now),
     };
-    let mark = background.then(|| {
+    let moving = super::tool_move::button(scene, row, call, task, &heading);
+    // Where it can be brought to the front, that says it is in the background.
+    let mark = (background && !(slim() && moving.is_some())).then(|| {
         let layers = div()
             .id(SharedString::from(format!("background-{}", row.id)))
             .flex_shrink_0()
@@ -146,15 +155,12 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         control::hinted(layers, t("drift.task.background"))
     });
     let detail = (!said.is_empty()).then(|| {
-        div()
-            .min_w_0()
-            .truncate()
-            .text_size(text_px(12.))
-            .text_color(color::ink_faint())
-            .cut(said)
+        let mut detail = div().min_w_0().truncate();
+        // It gives way before the title does.
+        detail.style().flex_shrink = Some(1000.);
+        detail.text_size(text_px(12.)).text_color(color::ink_faint()).cut(said)
     });
 
-    let moving = super::tool_move::button(scene, row, call, task, &heading);
     let open = child.is_none() && scene.transcript.opened(&row.id).unwrap_or(false);
     let entity = scene.entity.clone();
     let (key, opens) = (row.id.clone(), child.map(str::to_string));
@@ -177,9 +183,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         .child(title(&row.id, heading, active, false))
         .children(mark)
         .children(detail)
-        .children(moving)
-        .children(timing(took))
-        .children(child.is_none().then(|| chevron(open)));
+        .child(end(moving, None, took, child.is_none().then(|| chevron(open))));
     let inside = open.then(|| body::render(scene, row, call)).flatten();
     Some(
         div()

@@ -9,15 +9,15 @@ use drift_types::process::{ProcessRecord, ProcessState};
 use drift_types::session::{Todo, TodoStatus};
 use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::{
-    AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled, Task, div, prelude::FluentBuilder as _, svg,
+    AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled, Task, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
-use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, text_px, type_};
+use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, reach, slim, text_px, type_};
 use crate::i18n::{t, t_with};
 use crate::search::selectable;
-use crate::transcript::COLUMN;
+use crate::transcript::{COLUMN, duration_label};
 use crate::wheel;
 
 /// How often an open process row reads its output again while the process runs.
@@ -166,6 +166,18 @@ fn task_dot(task: &TaskRecord) -> AnyElement {
     }
 }
 
+fn task_mark(task: &TaskRecord) -> AnyElement {
+    let tone = match task.state {
+        TaskState::Queued | TaskState::Stopped => color::ink_faint(),
+        TaskState::Running | TaskState::Waiting => color::accent(),
+        TaskState::Replied => color::ok(),
+        TaskState::Failed => color::danger(),
+        TaskState::Interrupted => color::warn(),
+    };
+    let working = task.state == TaskState::Running;
+    kind_mark(format!("task-mark-{}", task.id), "icons/bot.svg", tone, working)
+}
+
 fn chevron(open: bool) -> impl IntoElement {
     motion::chevron(open, 12., color::ink_faint())
 }
@@ -218,26 +230,55 @@ fn preview(text: Option<String>) -> Option<Stateful<Div>> {
     })
 }
 
-/// A small outlined button in a row, tinted by what it does on hover.
-fn row_button(id: String, label: &'static str, hint: &'static str, danger: bool) -> Stateful<Div> {
-    let button = div()
-        .id(SharedString::from(id))
+/// What a row is, on a phone: its kind's icon in its state's colour, in place of the words for both.
+fn kind_mark(id: String, icon: &'static str, tone: Hsla, breathing: bool) -> AnyElement {
+    let mark = svg().path(icon).size(icon_px(16.)).flex_shrink_0().text_color(tone);
+    match breathing {
+        true => motion::breathe(mark, SharedString::from(id)).into_any_element(),
+        false => mark.into_any_element(),
+    }
+}
+
+/// A row's name, which is cut short before anything after it is pushed out.
+fn name(text: String) -> impl IntoElement {
+    div().min_w_0().truncate().text_color(color::ink()).cut(text)
+}
+
+/// How long a row's work has taken, at its right.
+fn span_mark(ms: i64) -> Option<impl IntoElement> {
+    let span = duration_label(ms)?;
+    let mark = div()
         .flex_shrink_0()
-        .rounded(corner_px(6.))
-        .border_1()
-        .border_color(color::edge())
+        .font_family(type_::code_font())
+        .text_size(text_px(12.))
+        .text_color(color::ink_faint())
+        .child(span);
+    Some(mark)
+}
+
+/// One line of background work, tall enough for a finger where fingers are used.
+fn work_line() -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(if slim() { 6. } else { 8. }))
+        .min_h(reach(28., 40.))
         .px(px(8.))
-        .cursor_pointer()
-        .hover(move |button| match danger {
-            true => button
-                .border_color(color::danger().opacity(0.5))
-                .text_color(color::danger()),
-            false => button
-                .border_color(color::accent().opacity(0.5))
-                .text_color(color::ink()),
-        })
-        .child(label);
-    control::hinted(button, hint)
+}
+
+/// The size a row of background work is written in.
+fn work_size() -> Pixels {
+    text_px(if slim() { 14. } else { 12. })
+}
+
+fn front_action(id: String) -> Stateful<Div> {
+    let said = format!("{}. {}", t("drift.front.front"), t("drift.front.frontHint"));
+    control::row_action(SharedString::from(id), "icons/bring-to-front.svg", said, false)
+}
+
+fn stop_action(id: String, hint: &'static str) -> Stateful<Div> {
+    let said = format!("{}. {}", t("drift.task.stop"), t(hint));
+    control::row_action(SharedString::from(id), "icons/square.svg", said, true)
 }
 
 fn todo_mark(todo: &Todo) -> AnyElement {
@@ -520,8 +561,14 @@ impl Shell {
         let activity = (task.state == TaskState::Running)
             .then(|| self.work.activity(&task.session_id))
             .flatten();
-        let mut said = format!(" · @{} · {}", task.agent, task_state(task.state));
-        if task.reason == "user" {
+        let phone = slim();
+        // On a phone the mark's colour says what most rows are.
+        let mut said = match (phone, task.state) {
+            (true, TaskState::Running | TaskState::Replied) => String::new(),
+            (true, state) => format!(" · {}", task_state(state)),
+            (false, state) => format!(" · @{} · {}", task.agent, task_state(state)),
+        };
+        if task.reason == "user" && !phone {
             said.push_str(&format!(" · {}", t("drift.task.byYou")));
         }
         if task.held && !task.delivered {
@@ -529,25 +576,25 @@ impl Shell {
         }
         let owed = task.delivery_error.as_ref().filter(|_| !task.delivered).map(|reason| {
             div()
-                .flex_shrink_0()
+                .min_w_0()
+                .truncate()
                 .text_color(color::warn())
-                .child(format!(" · {}", t_with("drift.task.owed", &[("reason", reason)])))
+                .cut(format!(" · {}", t_with("drift.task.owed", &[("reason", reason)])))
         });
+        let worker = task.session_id.clone();
         let text = div()
+            .id(SharedString::from(format!("task-row-{}", task.id)))
             .flex()
             .flex_1()
+            .cursor_pointer()
+            .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(worker.clone()), window, cx)))
             .min_w_0()
             .overflow_hidden()
             .whitespace_nowrap()
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .text_color(color::ink())
-                    .child(task.description.clone()),
-            )
+            .child(name(task.description.clone()))
             .child(div().flex_shrink_0().text_color(color::ink_faint()).child(said))
             .children(owed)
-            .children(activity.map(|activity| {
+            .children(activity.filter(|_| !phone).map(|activity| {
                 div()
                     .min_w_0()
                     .truncate()
@@ -562,13 +609,7 @@ impl Shell {
                 task.id.clone(),
                 task.description.clone(),
             );
-            row_button(
-                format!("task-front-{}", task.id),
-                t("drift.front.front"),
-                t("drift.front.frontHint"),
-                false,
-            )
-            .on_click(cx.listener(move |shell, _, _, cx| {
+            front_action(format!("task-front-{}", task.id)).on_click(cx.listener(move |shell, _, _, cx| {
                 let front = FrontBody {
                     task_id: Some(id.clone()),
                     process_id: None,
@@ -578,49 +619,35 @@ impl Shell {
         });
         let stop = live.then(|| {
             let id = task.id.clone();
-            row_button(
-                format!("task-stop-{}", task.id),
-                t("drift.task.stop"),
-                t("drift.task.stopHint"),
-                true,
-            )
-            .on_click(cx.listener(move |shell, _, _, cx| shell.stop_task(id.clone(), cx)))
+            stop_action(format!("task-stop-{}", task.id), "drift.task.stopHint")
+                .on_click(cx.listener(move |shell, _, _, cx| shell.stop_task(id.clone(), cx)))
         });
-        let worker = task.session_id.clone();
-        let open = control::hinted(
-            div()
-                .id(SharedString::from(format!("task-open-{}", task.id)))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(20.))
-                .flex_shrink_0()
-                .rounded(corner_px(4.))
-                .cursor_pointer()
-                .hover(|button| button.bg(color::hover()))
-                .child(
-                    svg()
-                        .path("icons/arrow-up-right.svg")
-                        .size(icon_px(14.))
-                        .text_color(color::ink_faint()),
-                )
-                .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(worker.clone()), window, cx))),
-            t("drift.thread.openSubagent"),
-        );
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
+        // A finger opens it by its name.
+        let open = (!phone).then(|| {
+            let worker = task.session_id.clone();
+            control::row_action(
+                SharedString::from(format!("task-open-{}", task.id)),
+                "icons/arrow-up-right.svg",
+                t("drift.thread.openSubagent"),
+                false,
+            )
+            .on_click(cx.listener(move |shell, _, window, cx| shell.open(Some(worker.clone()), window, cx)))
+        });
+        let mark = match phone {
+            true => task_mark(task),
+            false => task_dot(task),
+        };
+        let span = task.finished_at.unwrap_or_else(crate::clock::now_ms) - task.created_at;
+        work_line()
             .rounded(corner_px(6.))
-            .px(px(8.))
-            .py(px(4.))
-            .text_size(text_px(12.))
+            .text_size(work_size())
             .text_color(color::ink_muted())
-            .child(task_dot(task))
+            .child(mark)
             .child(text)
+            .children(open)
             .children(front)
             .children(stop)
-            .child(open)
+            .children(span_mark(span))
             .into_any_element()
     }
 
@@ -628,15 +655,26 @@ impl Shell {
         let id = process.id.clone();
         let running = process.state == ProcessState::Running;
         let output = self.docks.outputs.get(&id);
-        let span = process_span(process.ended_at.unwrap_or_else(crate::clock::now_ms) - process.started_at);
-        let newest = process.last_line.clone().filter(|_| output.is_none()).map(|line| {
-            div()
-                .min_w_0()
-                .truncate()
-                .font_family(type_::code_font())
-                .text_color(color::accent().opacity(0.8))
-                .cut(format!(" · {line}"))
-        });
+        let span = process.ended_at.unwrap_or_else(crate::clock::now_ms) - process.started_at;
+        let phone = slim();
+        let ended_well = process.state == ProcessState::Exited && process.exit_code == Some(0);
+        let said = match phone {
+            true if running || ended_well => String::new(),
+            true => format!(" · {}", process_state(process)),
+            false => format!(" · {} · {}", t("drift.process.label"), process_state(process)),
+        };
+        let newest = process
+            .last_line
+            .clone()
+            .filter(|_| output.is_none() && !phone)
+            .map(|line| {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(type_::code_font())
+                    .text_color(color::accent().opacity(0.8))
+                    .cut(format!(" · {line}"))
+            });
         let toggled = id.clone();
         let title = control::hinted(
             div()
@@ -650,57 +688,41 @@ impl Shell {
                 .whitespace_nowrap()
                 .cursor_pointer()
                 .on_click(cx.listener(move |shell, _, _, cx| shell.toggle_output(toggled.clone(), cx)))
-                .child(chevron(output.is_some()))
-                .child(dot(
-                    format!("process-dot-{id}"),
-                    Some(process_tone(process)),
-                    None,
-                    running,
-                ))
+                .children((!phone).then(|| chevron(output.is_some())))
+                .child(match phone {
+                    true => kind_mark(
+                        format!("process-mark-{id}"),
+                        "icons/square-terminal.svg",
+                        process_tone(process),
+                        running,
+                    ),
+                    false => dot(format!("process-dot-{id}"), Some(process_tone(process)), None, running),
+                })
                 .child(
                     div()
                         .flex()
                         .flex_1()
                         .min_w_0()
                         .overflow_hidden()
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .text_color(color::ink())
-                                .child(process.description.clone()),
-                        )
-                        .child(div().flex_shrink_0().text_color(color::ink_faint()).child(format!(
-                            " · {} · {} · {span}",
-                            t("drift.process.label"),
-                            process_state(process)
-                        )))
+                        .child(name(process.description.clone()))
+                        .child(div().flex_shrink_0().text_color(color::ink_faint()).child(said))
                         .children(newest),
                 ),
             process.command.clone(),
         );
         let link = process.url.clone().map(|url| {
-            let link = div()
-                .id(SharedString::from(format!("process-link-{id}")))
-                .flex_shrink_0()
-                .cursor_pointer()
-                .text_color(color::accent().opacity(0.8))
-                .hover(|link| link.underline())
-                .child(t("drift.process.open"))
-                .on_click({
-                    let url = url.clone();
-                    move |_, _, cx| cx.open_url(&url)
-                });
-            control::hinted(link, url)
+            let said = format!("{}. {url}", t("drift.process.open"));
+            control::row_action(
+                SharedString::from(format!("process-link-{id}")),
+                "icons/external-link.svg",
+                said,
+                false,
+            )
+            .on_click(move |_, _, cx| cx.open_url(&url))
         });
         let front = (running && self.running.contains(&process.session_id)).then(|| {
             let (session, process_id, what) = (process.session_id.clone(), id.clone(), process.description.clone());
-            row_button(
-                format!("process-front-{id}"),
-                t("drift.front.front"),
-                t("drift.front.frontHint"),
-                false,
-            )
-            .on_click(cx.listener(move |shell, _, _, cx| {
+            front_action(format!("process-front-{id}")).on_click(cx.listener(move |shell, _, _, cx| {
                 let front = FrontBody {
                     process_id: Some(process_id.clone()),
                     task_id: None,
@@ -710,27 +732,18 @@ impl Shell {
         });
         let stop = running.then(|| {
             let stopping = id.clone();
-            row_button(
-                format!("process-halt-{id}"),
-                t("drift.task.stop"),
-                t("drift.process.stopHint"),
-                true,
-            )
-            .on_click(cx.listener(move |shell, _, _, cx| shell.stop_process(stopping.clone(), cx)))
+            stop_action(format!("process-halt-{id}"), "drift.process.stopHint")
+                .on_click(cx.listener(move |shell, _, _, cx| shell.stop_process(stopping.clone(), cx)))
         });
-        let line = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .px(px(8.))
-            .py(px(4.))
+        let line = work_line()
             .child(title)
             .children(link)
             .children(front)
-            .children(stop);
+            .children(stop)
+            .children(span_mark(span));
         div()
             .rounded(corner_px(6.))
-            .text_size(text_px(12.))
+            .text_size(work_size())
             .text_color(color::ink_muted())
             .child(line)
             .children(output.map(|output| self.output_pane(process, output, cx)))

@@ -6,10 +6,10 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
     App, Div, ElementId, FontWeight, HitboxBehavior, InteractiveElement as _, LongPressEvent, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, PlatformInput, Point, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, canvas, div, transparent_black,
+    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, canvas, div, svg, transparent_black,
 };
 
-use super::{color, corner_px, motion, px, reach, text_px, touch};
+use super::{color, corner_px, icon_px, motion, px, reach, text_px, touch};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
@@ -87,6 +87,36 @@ pub fn disabled(mut button: Stateful<Div>) -> Stateful<Div> {
             .cursor_default(),
         false => button.opacity(0.4).cursor_default(),
     }
+}
+
+/// Something to do to the row it is in, as an icon; `hint` says what.
+pub fn row_action(
+    id: impl Into<ElementId>,
+    icon: &'static str,
+    hint: impl Into<SharedString>,
+    danger: bool,
+) -> Stateful<Div> {
+    const GROUP: &str = "row-action";
+    let mark = svg()
+        .path(icon)
+        .size(icon_px(if touch() { 16. } else { 14. }))
+        .text_color(color::ink_muted())
+        .group_hover(GROUP, move |mark| {
+            mark.text_color(if danger { color::danger() } else { color::ink() })
+        });
+    let action = div()
+        .id(id)
+        .group(GROUP)
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .size(reach(22., 32.))
+        .rounded(corner_px(6.))
+        .cursor_pointer()
+        .hover(|action| action.bg(color::selected()))
+        .child(mark);
+    hinted(action, hint)
 }
 
 /// An on and off switch, the web app's toggle track; the caller adds what a click does.

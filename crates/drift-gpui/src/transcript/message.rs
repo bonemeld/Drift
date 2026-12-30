@@ -733,7 +733,7 @@ fn reasoning(scene: &Scene, at: At, row: &PartRow, text: &str) -> AnyElement {
         .child(super::tool::row_icon("icons/brain.svg"))
         .child(word)
         .children(heading)
-        .child(motion::chevron(open, 12., color::ink_faint()));
+        .child(tool::end(None, None, None, Some(tool::chevron(open))));
     let body = open.then(|| {
         div()
             .mt(px(6.))

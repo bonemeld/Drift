@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, TranscriptEvent, message, tool};
-use crate::design::{Cut as _, color, motion, px, text_px, type_};
+use crate::design::{Cut as _, color, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
@@ -69,7 +69,7 @@ impl Note {
                     .child(self.label),
             )
             .children(preview)
-            .children(folds.then(|| motion::chevron(open, 12., color::ink_faint())));
+            .child(tool::end(None, None, None, folds.then(|| tool::chevron(open))));
         if folds {
             let (entity, key) = (scene.entity.clone(), self.key.clone());
             line = line.on_click(move |_, _, cx| {
