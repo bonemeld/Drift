@@ -54,6 +54,39 @@ pub fn problem(info: &Message) -> Option<Problem> {
     }
 }
 
+/// The part that says the turn went on after this reply was cut off at its output limit.
+fn carried_on(message: &MessageWithParts) -> Option<&PartRow> {
+    let cut = message.info.role == Role::Assistant && message.info.ending == Some(Ending::Length);
+    let mut parts = message.parts.iter().filter(|_| cut);
+    parts.find(|row| matches!(row.part, Part::Continuation { .. }))
+}
+
+/// What went wrong with the reply at `index`. A reply cut off at its output limit ends the turn only when the turn
+/// stops there: until then it may go on, and once it did nothing went wrong.
+pub(super) fn problem_at(messages: &[MessageWithParts], index: usize, running: bool) -> Option<Problem> {
+    let message = &messages[index];
+    let undecided = running && index + 1 == messages.len() && message.info.ending == Some(Ending::Length);
+    (!undecided && carried_on(message).is_none())
+        .then(|| problem(&message.info))
+        .flatten()
+}
+
+/// The quiet line under a reply the turn carried on from.
+fn going_on(scene: &Scene, index: usize) -> Option<AnyElement> {
+    let message = &scene.transcript.messages[index];
+    let row = carried_on(message)?;
+    let limit = t("drift.message.outputLimit");
+    let said = message.info.error.clone().unwrap_or_else(|| limit.into());
+    let body = div().text_color(color::ink_muted()).child(said);
+    let note = note::Note::new(&row.id, "icons/info.svg", t("drift.turn.continued"), limit).body(body);
+    Some(note.render(scene, index).into_any_element())
+}
+
+/// Whether the reply at `index` has a line of its own to draw under its groups.
+pub(super) fn has_word(transcript: &super::Transcript, index: usize) -> bool {
+    transcript.problem(index).is_some() || carried_on(&transcript.messages[index]).is_some()
+}
+
 /// What a message says in words: its text parts, a prompt's line by line, a reply's paragraph by paragraph.
 pub fn text(message: &MessageWithParts) -> String {
     let between = match message.info.role {
@@ -154,8 +187,11 @@ pub(super) fn ends_with(transcript: &super::Transcript, index: usize) -> Kind {
         let own = message.parts.iter().any(|row| !note::rides(&row.part));
         return if own { Kind::Prompt } else { Kind::Line };
     }
-    if message.info.summary || transcript.ends_turn(index) || problem(&message.info).is_some() {
+    if message.info.summary || transcript.ends_turn(index) || transcript.problem(index).is_some() {
         return Kind::Block;
+    }
+    if carried_on(message).is_some() {
+        return Kind::Line;
     }
     let last = transcript.groups.get(index).and_then(|groups| groups.last());
     last.map_or(Kind::Line, |group| group_kind(transcript, group))
@@ -442,7 +478,7 @@ fn divider(label: &str) -> AnyElement {
 /// that failed while it is the conversation's last word offers to compact again.
 fn trouble(scene: &Scene, index: usize) -> Option<AnyElement> {
     let message = &scene.transcript.messages[index];
-    let problem = problem(&message.info)?;
+    let problem = scene.transcript.problem(index)?;
     if problem.interrupted {
         return Some(divider(&problem.text));
     }
@@ -516,7 +552,10 @@ fn compaction_retry(scene: &Scene, index: usize) -> Option<AnyElement> {
 /// A summary's fold: a line across the column saying it compacted (or is compacting, or failed); open, the summary.
 fn summary_fold(scene: &Scene, index: usize, inside: AnyElement, writing: bool) -> AnyElement {
     let message = &scene.transcript.messages[index];
-    let failed = problem(&message.info).is_some_and(|problem| !problem.interrupted);
+    let failed = scene
+        .transcript
+        .problem(index)
+        .is_some_and(|problem| !problem.interrupted);
     let key = format!("summary-{}", message.info.id);
     let look = &scene.transcript.look;
     // A failed summary stays open so its error and retry are seen; one that does not fold is always open.
@@ -596,6 +635,7 @@ pub fn assistant(
         Some((group_kind(scene.transcript, group), row?))
     };
     let mut rows: Vec<(Kind, AnyElement)> = groups.iter().filter_map(drawn).collect();
+    rows.extend(going_on(scene, index).map(|row| (Kind::Line, row)));
     let mut block = |row: Option<AnyElement>| rows.extend(row.map(|row| (Kind::Block, row)));
     block(trouble(scene, index));
     if ends_turn {
@@ -805,7 +845,31 @@ pub fn reasoning_heading(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::reasoning_heading;
+    use drift_types::session::MessageWithParts;
+    use serde_json::{Value, json};
+
+    use super::{problem_at, reasoning_heading};
+
+    fn cut_off(id: &str, parts: Value) -> MessageWithParts {
+        serde_json::from_value(json!({
+            "id": id, "sessionId": "s", "role": "assistant", "status": "done", "ending": "length", "cost": 0.0,
+            "error": "The reply stopped at the output limit (32000 tokens).", "createdAt": 0, "finishedAt": 1,
+            "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }, "parts": parts,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_reply_cut_off_at_its_limit_failed_only_when_the_turn_ended_there() {
+        let note = json!([{ "id": "n", "messageId": "a", "sessionId": "s", "type": "continuation", "text": "Go on" }]);
+        let messages = [cut_off("a", note), cut_off("b", json!([]))];
+        let failed = |index, running| problem_at(&messages, index, running).is_some();
+
+        assert!(!failed(0, true), "the turn went on after it");
+        assert!(!failed(0, false), "and that stays so once the turn is over");
+        assert!(!failed(1, true), "while the turn runs it may still go on");
+        assert!(failed(1, false), "the turn ended at the limit");
+    }
 
     #[test]
     fn a_reasoning_heading_is_its_first_heading_or_bold_line() {

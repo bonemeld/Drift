@@ -811,7 +811,7 @@ impl Transcript {
     pub fn finished_reply(&self) -> Option<(String, String)> {
         let last = self.shown().checked_sub(1)?;
         let message = &self.messages[last];
-        let well = message.info.role == Role::Assistant && message::problem(&message.info).is_none();
+        let well = message.info.role == Role::Assistant && self.problem(last).is_none();
         (well && self.ends_turn(last)).then(|| (message.info.id.clone(), message::text(message)))
     }
 
@@ -1206,7 +1206,7 @@ impl Transcript {
         let anchor = unfinished.or_else(|| self.messages.len().checked_sub(1))?;
         let message = &self.messages[anchor];
         // After a failure the turn is over, unless another attempt is already under way.
-        let failed = message::problem(&message.info).is_some_and(|problem| !problem.interrupted);
+        let failed = self.problem(anchor).is_some_and(|problem| !problem.interrupted);
         if (unfinished.is_none() && failed) || message.parts.iter().any(|row| self.awaits(&row.part)) {
             return None;
         }
@@ -1392,6 +1392,11 @@ impl Transcript {
         }
     }
 
+    /// What went wrong with the reply at `index`.
+    fn problem(&self, index: usize) -> Option<message::Problem> {
+        message::problem_at(&self.messages, index, self.running)
+    }
+
     fn ends_turn(&self, index: usize) -> bool {
         edited::ends_turn(&self.messages, index, self.running)
     }
@@ -1421,7 +1426,7 @@ impl Transcript {
             && !info.summary
             && !self.ends_turn(index)
             && self.thinking_at != Some(index)
-            && message::problem(info).is_none()
+            && !message::has_word(self, index)
     }
 
     fn render_message(&self, entity: Entity<Self>, index: usize, now: i64) -> AnyElement {

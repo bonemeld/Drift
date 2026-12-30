@@ -250,6 +250,9 @@ composer, and nothing else.
 - Subagents: a worker can start as a copy of the conversation (`fork`), in its own worktree (`worktree`), or with a
   limited number of turns (`max_turns`). The model can list all its workers, stop them all, and a worker can write to
   the conversation that launched it or to a sibling; such a message shows on the prompt as "Message from a subagent".
+  A prompt typed in a subagent's conversation names no agent unless another was picked, so the subagent keeps its own.
+- A reply cut off at its output limit that the turn went on after says "Carried on" on a quiet line, with the limit
+  it hit inside. The error card is only for the one that ended the turn.
 - **Typing on the phone** (`web/typing.rs`). A phone's keyboard composes every word and goes back to one it wrote to
   correct it. GPUI's web platform adds the new word without taking the old one away ("WhaWhat"), so on a touch screen
   it hears of no composing and takes each edit from what changed in its hidden field.

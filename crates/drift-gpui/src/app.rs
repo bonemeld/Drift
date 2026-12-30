@@ -1547,13 +1547,13 @@ impl Shell {
     fn submit(&mut self, session_id: String, (text, way): (String, Way), window: &mut Window, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let now = self.choice(Some(&session_id));
+        let agent = now.sendable_agent(self.session(&session_id));
         let draft = self.take_draft(text);
         let prompt = Prompt {
             parts: self.draft_parts(&draft),
             variant: now.sendable_level(&self.providers),
             model: now.model,
-            // Before the catalog is read nothing is known to choose from, and the conversation keeps its own.
-            agent: (!self.providers.is_empty()).then_some(now.agent),
+            agent,
             worktree: way == Way::InWorktree,
             ..Default::default()
         };
@@ -1591,7 +1591,7 @@ impl Shell {
                 text: t("drift.refusal.retryPrompt").into(),
             }],
             model: Some(model),
-            agent: Some(now.agent),
+            agent: now.sendable_agent(self.session(&session_id)),
             ..Default::default()
         };
         let client = self.client.clone();
@@ -1684,11 +1684,12 @@ impl Shell {
             return;
         };
         let now = self.choice(Some(&session_id));
+        let agent = now.sendable_agent(self.session(&session_id));
         let prompt = Prompt {
             parts: vec![Part::Text { text }],
             variant: now.sendable_level(&self.providers),
             model: now.model,
-            agent: (!self.providers.is_empty()).then_some(now.agent),
+            agent,
             ..Default::default()
         };
         let queue = self.running.contains(&session_id);

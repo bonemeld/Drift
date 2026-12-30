@@ -98,6 +98,14 @@ impl Choice {
             None => None,
         }
     }
+
+    /// The agent to send: absent while it is the conversation's own, which keeps it. A subagent's own agent cannot
+    /// be asked for by name.
+    pub fn sendable_agent(&self, session: Option<&Session>) -> Option<String> {
+        session
+            .filter(|session| session.agent != self.agent)
+            .map(|_| self.agent.clone())
+    }
 }
 
 pub fn find<'a>(providers: &'a [ProviderStatus], model: &ModelRef) -> Option<&'a Model> {
@@ -356,7 +364,31 @@ pub fn agent_items(agents: &[Agent]) -> Vec<Item> {
 
 #[cfg(test)]
 mod tests {
-    use super::{brief_model, days};
+    use drift_types::session::Session;
+    use serde_json::json;
+
+    use super::{Choice, Pick, brief_model, days};
+    use crate::prefs::Prefs;
+
+    #[test]
+    fn a_prompt_names_an_agent_only_when_another_was_picked() {
+        let subagent: Session = serde_json::from_value(json!({
+            "id": "s", "workspaceId": "w", "parentId": "p", "visibility": "hidden", "title": "Look around",
+            "agent": "general", "createdAt": 0, "updatedAt": 0,
+        }))
+        .unwrap();
+        let sent = |agent: Option<&str>| {
+            let pick = Pick {
+                agent: agent.map(String::from),
+                ..Default::default()
+            };
+            Choice::resolve(Some(&pick), Some(&subagent), &Prefs::default(), &[]).sendable_agent(Some(&subagent))
+        };
+
+        assert_eq!(sent(None), None, "a subagent keeps its own");
+        assert_eq!(sent(Some("general")), None);
+        assert_eq!(sent(Some("plan")).as_deref(), Some("plan"));
+    }
 
     #[test]
     fn a_brief_name_drops_the_maker_but_never_leaves_only_a_version() {
