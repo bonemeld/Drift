@@ -170,7 +170,7 @@ impl Work {
         if session.archived_at.is_none() {
             let children = self.children.entry(parent.clone()).or_default();
             children.push(session.clone());
-            children.sort_by_key(|child| std::cmp::Reverse(child.created_at));
+            children.sort_by_key(|child| child.created_at);
         }
         true
     }
