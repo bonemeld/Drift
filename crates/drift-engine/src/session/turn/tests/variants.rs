@@ -60,6 +60,13 @@ async fn the_session_keeps_its_variant_for_prompts_that_name_none_until_one_clea
     assert_eq!(session(&h).variant, None);
 }
 
+/// A model that reasons and writes up to 64,000 tokens, with a window of `context`.
+fn windowed(context: u64) -> Model {
+    let mut model = model_with(64_000, true);
+    model.limit.context = context;
+    model
+}
+
 #[test]
 fn output_and_thinking_budgets_are_valid_together() {
     let budget = |tokens| Some(Reasoning::Budget { tokens });
@@ -74,7 +81,7 @@ fn output_and_thinking_budgets_are_valid_together() {
         "all the model allows"
     );
     assert_eq!(
-        budgets(&model_with(64_000, true), budget(32_000), 190_000),
+        budgets(&windowed(200_000), budget(32_000), 190_000),
         (33_024, budget(32_000)),
         "a full window never lowers the thinking budget, which would lose the prompt cache"
     );
@@ -140,12 +147,12 @@ fn a_reply_may_be_as_long_as_the_model_allows_while_the_window_has_room() {
         "an effort passes through"
     );
     assert_eq!(
-        budgets(&model_with(64_000, true), effort.clone(), 150_000),
+        budgets(&windowed(200_000), effort.clone(), 150_000),
         (50_000, effort.clone()),
         "no more than the window has left"
     );
     assert_eq!(
-        budgets(&model_with(64_000, true), effort.clone(), 190_000),
+        budgets(&windowed(200_000), effort.clone(), 190_000),
         (32_000, effort),
         "but never less than what compaction keeps free"
     );
