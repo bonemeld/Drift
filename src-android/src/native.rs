@@ -30,6 +30,12 @@ pub(crate) struct Native {
 }
 
 #[cfg(target_os = "android")]
+#[derive(Deserialize)]
+struct Text {
+    text: Option<String>,
+}
+
+#[cfg(target_os = "android")]
 impl Native {
     fn call<T: serde::de::DeserializeOwned>(&self, command: &str, args: impl serde::Serialize) -> Option<T> {
         self.handle
@@ -113,12 +119,11 @@ impl Native {
     }
 
     fn kept(&self, command: &str, text: &str) -> Option<String> {
-        #[derive(Deserialize)]
-        struct Kept {
-            text: Option<String>,
-        }
+        self.call::<Text>(command, serde_json::json!({ "text": text }))?.text
+    }
 
-        self.call::<Kept>(command, serde_json::json!({ "text": text }))?.text
+    pub(crate) fn clipboard(&self) -> Option<String> {
+        self.call::<Text>("clipboard", ())?.text
     }
 }
 
@@ -146,6 +151,10 @@ impl Native {
     pub(crate) fn set_lock(&self, _: bool) {}
 
     pub(crate) fn dress(&self, _: &Look) {}
+
+    pub(crate) fn clipboard(&self) -> Option<String> {
+        None
+    }
 
     pub(crate) fn seal(&self, _: &str) -> Option<String> {
         None

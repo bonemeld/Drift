@@ -265,6 +265,14 @@ composer, and nothing else.
   window waits for the first to end and starts it again when it ended by a crash after at least a minute; closing or
   ending Drift does not count. It is needed because a graphics driver that crashes takes the process with it, engine
   and all, and Windows' own restart does nothing where error reporting is off.
+- **Selecting text on the phone.** The kit's own handles are small knobs that nothing outside it can change, so
+  `crates/drift-gpui/vendor/gpui-base` is its `gpui-base` 1.1.0 with three files changed, patched in by `Cargo.toml`:
+  `touch_selection.rs` draws Android's drops under the line at both ends of a selection, and `input/base/touch.rs` and
+  `state.rs` keep the caret a tap placed for four seconds, open the menu (Paste, Select All) when it is tapped again,
+  and let its handle move it. The handle under the composer's caret is drawn in `caret.rs`. To take a new version of
+  the kit, carry those three over, and run its own tests there (`cargo test --lib --no-default-features --features
+  gpui-fast,test-support base::touch`). Android's web view refuses its page the clipboard, so in the phone app Paste reads
+  it through the app (`/app/api/clipboard`).
 - **In a browser and on the phone.** The same window builds to WebAssembly: `bun scripts/web-app.ts` (needs
   `wasm-bindgen` at the lock file's version and `wasm-opt`; `--quick` for trying a change) writes
   `crates/drift-gpui/web/dist`. What the two hosts do differently is in `src/desk` and `src/web`, which give the

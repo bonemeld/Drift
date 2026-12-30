@@ -33,6 +33,7 @@ pub(super) fn routes() -> Router<Proxy> {
         .route("/watch", post(set_watch))
         .route("/lock", post(set_lock))
         .route("/look", post(dress))
+        .route("/clipboard", get(clipboard))
         .route("/handed", get(handed))
 }
 
@@ -188,6 +189,11 @@ async fn set_lock(State(proxy): State<Proxy>, Json(body): Json<Switch>) -> Respo
 
 async fn dress(State(proxy): State<Proxy>, Json(look): Json<Look>) -> Response {
     act(proxy, move |host| host.dress(&look)).await
+}
+
+async fn clipboard(State(proxy): State<Proxy>) -> Response {
+    let text = tokio::task::spawn_blocking(move || proxy.host.clipboard()).await;
+    Json(json!({ "text": text.unwrap_or_default() })).into_response()
 }
 
 /// Has the app do something of its own, off the threads that answer.

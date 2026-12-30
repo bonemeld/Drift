@@ -197,6 +197,7 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
                         .min_w_0()
                         .child(Textarea::new(&shell.composer).appearance(false).disabled(!writable)),
                 )
+                .child(crate::caret::handle(&shell.composer))
                 .children(first_step),
         )
         .child(toolbar)

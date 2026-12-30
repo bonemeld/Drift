@@ -6,6 +6,11 @@ publish = false
 
 # A prototype of Drift's window on GPUI, outside the app's workspace so its toolchain and build stay apart.
 [workspace]
+exclude = ["vendor"]
+
+# The kit's text selection as a phone shows it (docs/gpui-prototype.md).
+[patch.crates-io]
+gpui-base = { path = "vendor/gpui-base" }
 
 # The name the app installs as.
 [[bin]]

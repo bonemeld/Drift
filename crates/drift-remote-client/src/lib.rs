@@ -56,6 +56,11 @@ pub trait Host: Send + Sync + 'static {
 
     fn set_lock(&self, _: bool) {}
 
+    /// The text to paste. A phone's web view keeps it from its page.
+    fn clipboard(&self) -> Option<String> {
+        None
+    }
+
     /// Colours what the system draws around the page.
     fn dress(&self, _: &Look) {}
 

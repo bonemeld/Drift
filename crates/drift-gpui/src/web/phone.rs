@@ -7,12 +7,13 @@ use std::collections::BTreeMap;
 use drift_types::alert::{Kind, WORDS};
 use drift_types::remote::{Device, Handed, Look, Watch};
 use gpui_kit::{AnyElement, Context, IntoElement as _, StatefulInteractiveElement as _, SystemNotification, Window};
-use serde::Serialize;
+use js_sys::{Array, Object, Reflect};
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use wasm_bindgen::JsCast as _;
 use wasm_bindgen::closure::Closure;
-use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Notification, NotificationOptions, NotificationPermission};
+use wasm_bindgen::{JsCast as _, JsValue};
+use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
+use web_sys::{Blob, BlobPropertyBag, Notification, NotificationOptions, NotificationPermission};
 
 use super::files::File;
 use super::transport::{call, in_app};
@@ -28,6 +29,8 @@ const OWN_WORDS: [&str; 3] = [
     "drift.permissions.decision.deny",
     "drift.phone.watching",
 ];
+/// The kind of what is pasted.
+const PLAIN: &str = "text/plain";
 /// Before asking again, when the app did not answer, in milliseconds.
 const AGAIN: i32 = 5000;
 
@@ -52,6 +55,39 @@ fn post(path: &'static str, body: &impl Serialize) {
             web_sys::console::warn_1(&format!("drift: {path}: {error}").into());
         }
     });
+}
+
+#[derive(Deserialize)]
+struct Copied {
+    text: Option<String>,
+}
+
+/// Reads the clipboard through the phone app, as the web view refuses its page.
+fn read_clipboard() -> js_sys::Promise {
+    let asked = call::<Copied>(Method::GET, "/clipboard", None);
+    future_to_promise(async move {
+        let text = asked.await?.text.unwrap_or_default();
+        let options = BlobPropertyBag::new();
+        options.set_type(PLAIN);
+        let blob = Blob::new_with_str_sequence_and_options(&Array::of1(&text.into()), &options)?;
+        let item = Object::new();
+        let give = Closure::<dyn FnMut() -> js_sys::Promise<Blob>>::new(move || js_sys::Promise::resolve(&blob));
+        Reflect::set(&item, &"types".into(), &Array::of1(&PLAIN.into()))?;
+        Reflect::set(&item, &"getType".into(), &give.into_js_value())?;
+        Ok(Array::of1(&item).into())
+    })
+}
+
+/// Lets Paste work in the phone app.
+fn lend_clipboard() {
+    let Some(clipboard) = web_sys::window()
+        .and_then(|window| Reflect::get(window.navigator().as_ref(), &"clipboard".into()).ok())
+        .filter(JsValue::is_object)
+    else {
+        return;
+    };
+    let read = Closure::<dyn FnMut() -> js_sys::Promise>::new(read_clipboard);
+    Reflect::set(&clipboard, &"read".into(), &read.into_js_value()).ok();
 }
 
 /// Colours the phone's bars around the page, one after another so the last asked for stays.
@@ -103,6 +139,7 @@ fn unpacked(handed: Handed) -> Shared {
 pub fn follow(shell: &mut Shell, window: &Window, cx: &mut Context<Shell>) {
     let (said, mut heard) = unbounded_channel();
     if in_app() {
+        lend_clipboard();
         let said = said.clone();
         spawn_local(async move {
             loop {

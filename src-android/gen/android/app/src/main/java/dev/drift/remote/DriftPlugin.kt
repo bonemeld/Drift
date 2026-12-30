@@ -3,6 +3,7 @@ package dev.drift.remote
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -148,6 +149,14 @@ class DriftPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (error: GeneralSecurityException) {
       invoke.reject(error.toString())
     }
+  }
+
+  /** The text to paste, which the web view keeps from its page. */
+  @Command
+  fun clipboard(invoke: Invoke) {
+    val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)
+    invoke.resolve(JSObject().put("text", text?.toString()))
   }
 
   @Command

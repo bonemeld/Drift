@@ -55,6 +55,10 @@ impl Host for Phone {
         self.0.set_lock(on);
     }
 
+    fn clipboard(&self) -> Option<String> {
+        self.0.clipboard()
+    }
+
     fn dress(&self, look: &Look) {
         self.0.dress(look);
     }

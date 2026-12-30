@@ -19,6 +19,7 @@ mod backdrop;
 mod browser;
 mod browser_keys;
 mod caption;
+mod caret;
 mod choice;
 mod clock;
 mod comments;
