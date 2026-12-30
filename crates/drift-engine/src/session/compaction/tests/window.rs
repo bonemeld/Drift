@@ -355,6 +355,32 @@ fn step(id: &str, role: Role, part: serde_json::Value) -> MessageWithParts {
 }
 
 #[test]
+fn what_a_request_takes_is_its_last_reply_and_twice_what_came_since() {
+    let said = |id: &str, role| step(id, role, json!({ "type": "text", "text": "word".repeat(100) }));
+    let mut history = vec![said("1", Role::User)];
+    assert_eq!(
+        occupied(&history),
+        OPENING_TOKENS + 200,
+        "nothing has been counted by a provider yet"
+    );
+
+    history.extend(used(50_000));
+    history.push(said("3", Role::User));
+    assert_eq!(occupied(&history), 50_200);
+
+    let mut summary = said("4", Role::Assistant);
+    summary.info.summary = true;
+    summary.info.usage.input = 50_000;
+    history.push(summary);
+    history.push(said("5", Role::User));
+    assert_eq!(
+        occupied(&history),
+        OPENING_TOKENS + 400,
+        "a summary stands in for all before it"
+    );
+}
+
+#[test]
 fn a_scripts_private_reads_do_not_crowd_its_result_out_of_the_tail() {
     let mut script = step(
         "2",

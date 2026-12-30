@@ -3158,8 +3158,11 @@ Settled after the first external review of M1; each has a regression test.
   its launching call gets the interrupted result, which now names its `task_id` so the resumed
   parent continues the worker's conversation rather than starting over.
 - Output limit and thinking budget are computed together (`turn::budgets`): the output never
-  exceeds the model's own limit; a thinking budget may raise it past the usual 32,000 cap but always
-  leaves 1,024 tokens for the answer; a larger budget is reduced to fit, and one that cannot reach
+  exceeds the model's own limit (half the window at most), nor what the prompt leaves of the window
+  (`compaction::occupied`: what the last reply used, plus twice the estimate of what came since),
+  though it always asks for 32,000 where the model allows it, which is what compaction keeps free. A
+  thinking budget may raise that floor, does not change as the window fills, and always leaves
+  1,024 tokens for the answer; a larger budget is reduced to fit, and one that cannot reach
   the 1,024 minimum is dropped. A 32,000 budget on a 32,000-output model sends 32,000 with a
   30,976 budget, never 33,024. A model with no output limit but a known window asks for the same
   reply room (a quarter of the window, at least 1,024), since a server such as vLLM refuses a

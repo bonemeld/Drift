@@ -70,7 +70,7 @@ use planning::pickable;
 pub(super) use receipts::payload_hash;
 pub(super) use request::cost;
 #[cfg(test)]
-use request::{MAX_OUTPUT_TOKENS, MIN_ANSWER_TOKENS, MIN_THINKING_TOKENS, budgets};
+use request::{MIN_ANSWER_TOKENS, MIN_THINKING_TOKENS, SURE_OUTPUT_TOKENS, budgets};
 pub(super) use retry::Retry;
 pub(super) use settle::Settlement;
 

@@ -1,8 +1,8 @@
 use super::*;
 use crate::config::CacheTtl;
 
-/// Output cap when the model allows more; keeps a runaway response from burning the budget.
-pub(super) const MAX_OUTPUT_TOKENS: u32 = 32_000;
+/// What a reply may always ask for, when the model allows it, however full the window looks.
+pub(super) const SURE_OUTPUT_TOKENS: u32 = 32_000;
 /// What a thinking budget always leaves for the answer itself.
 pub(super) const MIN_ANSWER_TOKENS: u32 = 1024;
 /// The smallest thinking budget providers accept.
@@ -39,7 +39,7 @@ impl Engine {
             .reasoning()
             .or_else(|| catalog::default_reasoning(provider, &plan.model));
         let reasoning = self.top_level_effort(plan, reasoning, &mut transcript);
-        let (max_tokens, reasoning) = budgets(&plan.model, reasoning);
+        let (max_tokens, reasoning) = budgets(&plan.model, reasoning, compaction::occupied(&transcript));
         let sampling = catalog::sampling(&plan.model);
         let (past, history) = antigravity
             .then(|| self.antigravity_past(&plan.session.id, &transcript))
@@ -283,13 +283,14 @@ impl Engine {
     }
 }
 
-/// The output limit and thinking budget stay within the model's output limit.
-/// A thinking budget can raise the usual output cap, but leaves [`MIN_ANSWER_TOKENS`] for the answer.
+/// The output limit and thinking budget stay within the model's output limit, and within what a prompt of `occupied`
+/// tokens leaves of the window: a provider may refuse a request whose reply could not fit.
+/// A thinking budget is the same however full the window is, since changing it loses the prompt cache. It leaves [`MIN_ANSWER_TOKENS`] for the answer.
 /// A budget that cannot fit is reduced, or dropped if the provider's minimum cannot fit.
-pub(super) fn budgets(model: &Model, requested: Option<Reasoning>) -> (u32, Option<Reasoning>) {
+pub(super) fn budgets(model: &Model, requested: Option<Reasoning>, occupied: u64) -> (u32, Option<Reasoning>) {
     // Unknown output limits use a quarter of the context window to leave room for the prompt.
     let unknown = u32::try_from(model.reply_room())
-        .unwrap_or(MAX_OUTPUT_TOKENS)
+        .unwrap_or(SURE_OUTPUT_TOKENS)
         .max(MIN_ANSWER_TOKENS);
     let half = u32::try_from(model.limit.context / 2)
         .ok()
@@ -300,18 +301,22 @@ pub(super) fn budgets(model: &Model, requested: Option<Reasoning>) -> (u32, Opti
         .ok()
         .filter(|limit| *limit > 0)
         .map_or(unknown, |limit| limit.min(half));
+    let left = match model.limit.context {
+        0 => u32::MAX,
+        context => u32::try_from(context.saturating_sub(occupied)).unwrap_or(u32::MAX),
+    };
 
     let wanted = match requested.filter(|_| model.reasoning) {
         Some(Reasoning::Budget { tokens }) => tokens,
-        effort => return (model_limit.min(MAX_OUTPUT_TOKENS), effort),
+        effort => return (model_limit.min(SURE_OUTPUT_TOKENS.max(left)), effort),
     };
-    let max_tokens = model_limit.min(MAX_OUTPUT_TOKENS.max(wanted.saturating_add(MIN_ANSWER_TOKENS)));
-    let room = max_tokens.saturating_sub(MIN_ANSWER_TOKENS);
+    let sure = model_limit.min(SURE_OUTPUT_TOKENS.max(wanted.saturating_add(MIN_ANSWER_TOKENS)));
+    let room = sure.saturating_sub(MIN_ANSWER_TOKENS);
     let thinking = (room >= MIN_THINKING_TOKENS).then(|| Reasoning::Budget {
         tokens: wanted.clamp(MIN_THINKING_TOKENS, room),
     });
 
-    (max_tokens, thinking)
+    (sure.max(model_limit.min(left)), thinking)
 }
 
 /// Prices are per million tokens.

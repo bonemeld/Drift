@@ -28,6 +28,8 @@ const TAIL_MIN_TOKENS: u64 = 2_000;
 const TAIL_MAX_TOKENS: u64 = 15_000;
 /// About what one returned image costs once a provider scales it down.
 const RETURNED_IMAGE_TOKENS: usize = 1_600;
+/// What the system prompt and tools take before a provider has counted them; tools from many MCP servers fit in it.
+const OPENING_TOKENS: u64 = 40_000;
 /// Character limit for each tool result in a summary request; images and PDFs are replaced by a mention.
 const SUMMARY_TOOL_CHARS: usize = 2_000;
 /// A message's text past this is cut for the summary too: a pasted log could otherwise refuse every summary.
@@ -314,19 +316,31 @@ pub(super) fn overflowing(model: &Model, transcript: &[MessageWithParts]) -> boo
 
 /// Tokens the most recent finished reply used, counting only what came after the latest summary.
 fn last_usage(transcript: &[MessageWithParts]) -> u64 {
-    for message in transcript.iter().rev() {
-        if message.info.summary {
-            return 0;
-        }
+    last_counted(transcript).map_or(0, |(_, total)| total)
+}
 
-        let usage = message.info.usage;
-        let total = usage.input + usage.output + usage.cache_read + usage.cache_write;
-        if message.info.role == Role::Assistant && message.info.status == MessageStatus::Done && total > 0 {
-            return total;
-        }
-    }
+/// The most recent finished reply after the latest summary, and the tokens it used.
+fn last_counted(transcript: &[MessageWithParts]) -> Option<(usize, u64)> {
+    let newest = transcript.iter().enumerate().rev();
+    newest
+        .take_while(|(_, message)| !message.info.summary)
+        .find_map(|(index, message)| {
+            let usage = message.info.usage;
+            let total = usage.input + usage.output + usage.cache_read + usage.cache_write;
+            let finished = message.info.role == Role::Assistant && message.info.status == MessageStatus::Done;
+            (finished && total > 0).then_some((index, total))
+        })
+}
 
-    0
+/// At most how many tokens a request of this transcript takes: what its last reply used, and what came after counted
+/// twice over, since the estimate runs low on code. With no reply to go by, a generous guess at the prompt and tools.
+pub(super) fn occupied(transcript: &[MessageWithParts]) -> u64 {
+    let (from, used) = last_counted(transcript).unwrap_or_else(|| {
+        let summary = transcript.iter().rposition(|message| message.info.summary);
+        (summary.unwrap_or(0), OPENING_TOKENS)
+    });
+    let since: Vec<_> = transcript[from..].iter().collect();
+    used.saturating_add((estimate(&since) as u64).saturating_mul(2))
 }
 
 impl Engine {

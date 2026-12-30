@@ -64,37 +64,42 @@ async fn the_session_keeps_its_variant_for_prompts_that_name_none_until_one_clea
 fn output_and_thinking_budgets_are_valid_together() {
     let budget = |tokens| Some(Reasoning::Budget { tokens });
     assert_eq!(
-        budgets(&model_with(32_000, true), budget(32_000)),
+        budgets(&model_with(32_000, true), budget(32_000), 0),
         (32_000, budget(32_000 - MIN_ANSWER_TOKENS)),
         "never past the model's own limit"
     );
     assert_eq!(
-        budgets(&model_with(64_000, true), budget(32_000)),
-        (33_024, budget(32_000)),
-        "a budget may raise the output past our cap"
+        budgets(&model_with(64_000, true), budget(32_000), 0),
+        (64_000, budget(32_000)),
+        "all the model allows"
     );
     assert_eq!(
-        budgets(&model_with(64_000, true), budget(100_000)),
+        budgets(&model_with(64_000, true), budget(32_000), 190_000),
+        (33_024, budget(32_000)),
+        "a full window never lowers the thinking budget, which would lose the prompt cache"
+    );
+    assert_eq!(
+        budgets(&model_with(64_000, true), budget(100_000), 0),
         (64_000, budget(64_000 - MIN_ANSWER_TOKENS))
     );
     assert_eq!(
-        budgets(&model_with(64_000, true), budget(10)),
-        (32_000, budget(MIN_THINKING_TOKENS)),
+        budgets(&model_with(64_000, true), budget(10), 0),
+        (64_000, budget(MIN_THINKING_TOKENS)),
         "raised to the provider's minimum"
     );
     assert_eq!(
-        budgets(&model_with(1_500, true), budget(8_000)),
+        budgets(&model_with(1_500, true), budget(8_000), 0),
         (1_500, None),
         "no room for thinking and an answer"
     );
     assert_eq!(
-        budgets(&model_with(64_000, false), budget(8_000)),
-        (32_000, None),
+        budgets(&model_with(64_000, false), budget(8_000), 0),
+        (64_000, None),
         "a model that does not reason gets no budget"
     );
     assert_eq!(
-        budgets(&model_with(0, false), None),
-        (MAX_OUTPUT_TOKENS, None),
+        budgets(&model_with(0, false), None, 0),
+        (SURE_OUTPUT_TOKENS, None),
         "an unknown limit and window use our cap"
     );
 
@@ -102,14 +107,14 @@ fn output_and_thinking_budgets_are_valid_together() {
     local.limit.context = 4_096;
 
     assert_eq!(
-        budgets(&local, None),
+        budgets(&local, None, 0),
         (1_024, None),
         "an unknown limit asks for a quarter of a known window"
     );
     local.limit.context = 2_048;
 
     assert_eq!(
-        budgets(&local, None).0,
+        budgets(&local, None, 0).0,
         MIN_ANSWER_TOKENS,
         "never less than room for an answer"
     );
@@ -122,21 +127,35 @@ fn output_and_thinking_budgets_are_valid_together() {
         16_384,
         "an output limit as large as the window gets half of it"
     );
-    assert_eq!(budgets(&whole, None).0, 16_384, "and asks for no more than that");
+    assert_eq!(budgets(&whole, None, 0).0, 16_384, "and asks for no more than that");
+    assert_thinking_budgets_fit();
+}
+
+#[test]
+fn a_reply_may_be_as_long_as_the_model_allows_while_the_window_has_room() {
     let effort = Some(Reasoning::Effort { level: "high".into() });
     assert_eq!(
-        budgets(&model_with(64_000, true), effort.clone()),
-        (32_000, effort),
-        "an effort passes through at the usual cap"
+        budgets(&model_with(64_000, true), effort.clone(), 0),
+        (64_000, effort.clone()),
+        "an effort passes through"
     );
-    assert_thinking_budgets_fit();
+    assert_eq!(
+        budgets(&model_with(64_000, true), effort.clone(), 150_000),
+        (50_000, effort.clone()),
+        "no more than the window has left"
+    );
+    assert_eq!(
+        budgets(&model_with(64_000, true), effort.clone(), 190_000),
+        (32_000, effort),
+        "but never less than what compaction keeps free"
+    );
 }
 
 fn assert_thinking_budgets_fit() {
     let budget = |tokens| Some(Reasoning::Budget { tokens });
 
     for (limit, wanted) in [(4_096, 4_096), (8_192, 8_000), (128_000, 127_000), (2_048, 1_024)] {
-        let (max, thinking) = budgets(&model_with(limit, true), budget(wanted));
+        let (max, thinking) = budgets(&model_with(limit, true), budget(wanted), 0);
         assert!(max as u64 <= limit, "{limit}/{wanted}");
         let fits = |tokens: u32| tokens + MIN_ANSWER_TOKENS <= max && tokens >= MIN_THINKING_TOKENS;
         assert!(

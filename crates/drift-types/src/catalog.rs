@@ -112,7 +112,7 @@ pub struct Model {
 
 /// Of the reply room, what is kept below an input cap; the UI's meter uses the same (`compactionReserveTokens`).
 pub const INPUT_RESERVE: u64 = 20_000;
-/// The longest reply asked for, whatever the model allows.
+/// The most of a window kept free for a reply; one may be longer while there is more room than that.
 pub const MAX_REPLY_TOKENS: u64 = 32_000;
 
 impl Model {
