@@ -231,7 +231,6 @@ pub fn thumbnails(scene: &Scene, hashes: &[&str]) -> Option<AnyElement> {
     let more = hashes.len().saturating_sub(THUMBNAILS);
     (!squares.is_empty()).then(|| {
         div()
-            .ml_auto()
             .flex()
             .flex_shrink_0()
             .items_center()

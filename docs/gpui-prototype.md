@@ -160,7 +160,8 @@ composer, and nothing else.
   says what it is, and a tap on a subagent's name opens it. Ended work folds under Finished.
 - A call's header offers To background while the turn waits on it (a command, or a subagent of a listed
   conversation), and To front for one the turn left running in the background (`transcript/tool_move.rs`), as an
-  icon. It, the time and the chevron stand at the right edge of every tool row (`tool::end`).
+  icon. It, the pictures a call returned, the time and the chevron stand at the right edge of every tool row
+  (`tool::end`).
 - The review panel (`review.rs`) right of the chat, from the header's diff button, Ctrl+Shift+G, or a file in a
   turn's edited-files card (three files, then See all): a turn's changes, uncommitted ones, all changes since the
   main line, another branch or a recent commit, picked from a searchable list in its header. Every file is one

@@ -64,7 +64,7 @@ impl Note {
                     .child(self.label),
             )
             .children(preview)
-            .child(tool::end(None, None, None, folds.then(|| tool::chevron(open))));
+            .child(tool::end(None, None, None, None, folds.then(|| tool::chevron(open))));
         if folds {
             let (entity, key) = (scene.entity.clone(), self.key.clone());
             line = line.on_click(move |_, _, cx| {

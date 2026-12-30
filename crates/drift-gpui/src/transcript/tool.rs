@@ -149,9 +149,10 @@ pub(super) fn subtitle(text: String, mono: bool) -> AnyElement {
         .into_any_element()
 }
 
-/// What a row ends with, at the right edge of the column so it is in the same place on every one: what can be done to it,
-/// how long it took and whether it is open.
+/// What a row ends with, at the right edge of the column so it is in the same place on every one: the pictures it
+/// returned, what can be done to it, how long it took and whether it is open.
 pub(super) fn end(
+    pictures: Option<AnyElement>,
     action: Option<AnyElement>,
     limit: Option<AnyElement>,
     took: Option<i64>,
@@ -163,6 +164,7 @@ pub(super) fn end(
         .flex_shrink_0()
         .items_center()
         .gap(px(8.))
+        .children(pictures)
         .children(action)
         .children(limit)
         .children(timing(took))
@@ -371,12 +373,10 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
         .children(shows_subtitle.then(|| subtitle(label.subtitle.clone(), label.mono)))
         .children(call.diff().map(stats))
         .children(asking)
-        .children(
+        .child(end(
             (!open)
                 .then(|| picture::thumbnails(scene, &picture::returned(&call)))
                 .flatten(),
-        )
-        .child(end(
             super::tool_move::button(scene, row, &call, None, &label.title),
             shell::limit_status(&call),
             took,
@@ -507,8 +507,7 @@ impl GroupRow<'_> {
             .children(background)
             .children(failed)
             .children(asking)
-            .children(thumbnails)
-            .child(end(None, None, self.took, Some(chevron(open))));
+            .child(end(thumbnails, None, None, self.took, Some(chevron(open))));
 
         div()
             .flex()

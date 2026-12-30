@@ -183,7 +183,7 @@ pub fn row(scene: &Scene, at: At, row: &PartRow, call: &Call) -> Option<AnyEleme
         .child(title(&row.id, heading, active, false))
         .children(mark)
         .children(detail)
-        .child(end(moving, None, took, child.is_none().then(|| chevron(open))));
+        .child(end(None, moving, None, took, child.is_none().then(|| chevron(open))));
     let inside = open.then(|| body::render(scene, row, call)).flatten();
     Some(
         div()

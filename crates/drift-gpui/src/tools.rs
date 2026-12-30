@@ -322,7 +322,8 @@ impl<'a> Call<'a> {
         })
     }
 
-    /// A read names its file and the lines it showed, or that the file was unchanged since an earlier read.
+    /// A read names its file and the lines it showed, or that the file was unchanged since an earlier read. A picture
+    /// has no lines.
     fn read(&self) -> Label {
         // The output also holds the read's paging note and reminders, so its own count comes first.
         let shown = self.meta.and_then(|meta| meta.shown);
@@ -330,7 +331,13 @@ impl<'a> Call<'a> {
             .output
             .filter(|_| self.status == ToolStatus::Done)
             .unwrap_or_default();
-        let lines = shown.or_else(|| (!output.is_empty()).then(|| output.split('\n').count()));
+        let pictured = self
+            .meta
+            .and_then(|meta| meta.images.as_ref())
+            .is_some_and(|images| !images.is_empty());
+        let lines = shown
+            .or_else(|| (!output.is_empty()).then(|| output.split('\n').count()))
+            .filter(|_| !pictured);
         let unchanged = self.meta.and_then(|meta| meta.unchanged).unwrap_or(false);
         let suffix = match unchanged {
             true => format!(" · {}", t("drift.tool.read.unchanged")),
@@ -623,6 +630,23 @@ mod tests {
         assert_eq!(call("context7_query-docs").icon(), Kind::Mcp.icon());
         assert_eq!(call("bash").icon(), Kind::Commands.icon());
         assert_ne!(call("write").icon(), call("edit").icon());
+    }
+
+    #[test]
+    fn a_read_counts_lines_but_not_a_pictures() {
+        let read = |meta: Value| {
+            let part: Part = serde_json::from_value(serde_json::json!({
+                "type": "tool_call", "callId": "c", "name": "read", "input": { "filePath": "a/shot.png" },
+                "status": "done", "output": "one", "metadata": meta,
+            }))
+            .unwrap();
+            Call::of(&part).unwrap().label().subtitle
+        };
+        assert_eq!(read(serde_json::json!({})), "shot.png · 1 line");
+        assert_eq!(
+            read(serde_json::json!({ "images": [{ "hash": "h", "mime": "image/png" }] })),
+            "shot.png"
+        );
     }
 
     #[test]
