@@ -29,6 +29,11 @@ composer, and nothing else.
   the actions themselves. Expand that action to inspect the script and its result, or find the
   source with transcript search. Standalone, failed and yielded scripts keep their own rows.
   A script can put a heading in a leading comment; JavaScript stays in the details.
+- Consecutive rows fold into one by kind (`transcript/groups.rs`; Settings > General > Transcript): calls by their
+  tool, subagents started, what they write while at work, how they ended, background commands that ended, notices
+  (changed instructions, a restart, what plugins add) and thinking. A message holding only what the engine told the
+  model does not end the run around it. A kind left out stands on its own between the runs. The kinds added in 3.0
+  start ungrouped.
 - Talks to the engine only through `src/engine/`: a `Client` of typed requests over a `Transport`, which today is
   the engine linked in process (`engine::Local`, the same routes through the router with no listener, and the
   event socket over channels) and later a connection to another computer's. Views never reach into the engine's

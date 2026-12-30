@@ -175,6 +175,7 @@ fn group_kind(transcript: &super::Transcript, group: &Group) -> Kind {
     };
     match &row.part {
         Part::Reasoning { .. } => Kind::Line,
+        part if note::rides(part) => Kind::Line,
         Part::ToolCall { .. } if !transcript.call(&row.part).is_some_and(|call| findings::is_card(&call)) => Kind::Line,
         _ => Kind::Block,
     }
@@ -216,11 +217,8 @@ pub fn user(scene: &Scene, index: usize, thinking: Option<Option<String>>) -> An
     }
 
     let mut rows: Vec<(Kind, AnyElement)> = Vec::new();
-    rows.extend(
-        note::riders(scene, index, message)
-            .into_iter()
-            .map(|note| (Kind::Line, note)),
-    );
+    let groups = scene.transcript.groups.get(index).into_iter().flatten();
+    rows.extend(groups.filter_map(|group| drawn_group(scene, group)));
     let after = compactions
         .into_iter()
         .chain(thinking.map(|heading| thinking_line(scene, heading)));
@@ -626,15 +624,8 @@ pub fn assistant(
     if scene.transcript.silent(index) {
         return div().into_any_element();
     }
-    let drawn = |group: &Group| {
-        let row = match group {
-            Group::Explored(members) => tool::explored(scene, members),
-            Group::Run(members) => tool::run(scene, members),
-            Group::Part(at) => part(scene, *at),
-        };
-        Some((group_kind(scene.transcript, group), row?))
-    };
-    let mut rows: Vec<(Kind, AnyElement)> = groups.iter().filter_map(drawn).collect();
+    let drawn = groups.iter().filter_map(|group| drawn_group(scene, group));
+    let mut rows: Vec<(Kind, AnyElement)> = drawn.collect();
     rows.extend(going_on(scene, index).map(|row| (Kind::Line, row)));
     let mut block = |row: Option<AnyElement>| rows.extend(row.map(|row| (Kind::Block, row)));
     block(trouble(scene, index));
@@ -657,7 +648,17 @@ pub fn assistant(
     stacked(above, rows).into_any_element()
 }
 
-fn part(scene: &Scene, at: At) -> Option<AnyElement> {
+fn drawn_group(scene: &Scene, group: &Group) -> Option<(Kind, AnyElement)> {
+    let row = match group {
+        Group::Explored(members) => tool::explored(scene, members),
+        Group::Run(members) => tool::run(scene, members),
+        Group::Part(at) => part(scene, *at),
+    };
+    Some((group_kind(scene.transcript, group), row?))
+}
+
+/// One part's own row, in the column or among a group's.
+pub(super) fn part(scene: &Scene, at: At) -> Option<AnyElement> {
     let row = scene.transcript.part(at)?;
     match &row.part {
         Part::Text { text } => Some(said(scene, at, row, text)),
@@ -665,7 +666,7 @@ fn part(scene: &Scene, at: At) -> Option<AnyElement> {
         Part::ToolCall { .. } => tool::call_row(scene, at, row),
         Part::File { .. } => sent(scene, row),
         Part::Compaction { .. } => Some(divider(t("drift.context.compacted"))),
-        _ => None,
+        _ => note::line(scene, at.message, row),
     }
 }
 

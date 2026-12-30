@@ -7,8 +7,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, canvas, div, prelude::FluentBuilder as _, svg,
 };
 
-use super::groups::At;
-use super::{Scene, body, delegate, files, findings, picture, shell};
+use super::groups::{self, At};
+use super::{Scene, body, delegate, files, findings, message, note, picture, shell};
 use crate::design::{Cut as _, color, control, corner_px, icon_px, motion, px, reach, shimmer, text_px, touch, type_};
 use crate::i18n::{find, t, t_with};
 use crate::prefs::{CommandRows, Look};
@@ -409,12 +409,9 @@ fn call(scene: &Scene, at: At, row: &PartRow) -> Option<AnyElement> {
     )
 }
 
-/// The rows of a group's calls, inset under its header.
+/// The rows of what a group holds, inset under its header.
 fn children(scene: &Scene, members: &[At]) -> AnyElement {
-    let rows = members.iter().filter_map(|at| {
-        let row = scene.transcript.part(*at)?;
-        call_row(scene, *at, row)
-    });
+    let rows = members.iter().filter_map(|at| message::part(scene, *at));
     div()
         .flex()
         .flex_col()
@@ -437,7 +434,41 @@ fn calls<'a>(scene: &'a Scene, members: &[At]) -> Vec<(&'a PartRow, Call<'a>)> {
         .collect()
 }
 
-/// A group's own line and, open, its calls. `key` names the group for as long as its first call does.
+/// What a group holds besides its calls: how many of each kind, and whether one tells of something that failed.
+#[derive(Default)]
+struct Asides {
+    counts: Vec<(Kind, usize)>,
+    failed: bool,
+}
+
+impl Asides {
+    fn of(scene: &Scene, members: &[At]) -> Self {
+        let mut asides = Self::default();
+        let parts = members.iter().filter_map(|at| scene.transcript.part(*at));
+        for row in parts.filter(|row| Call::of(&row.part).is_none()) {
+            if let Some(kind) = groups::kind(&row.part) {
+                counted(&mut asides.counts, kind);
+            }
+            asides.failed |= note::failed(&row.part);
+        }
+        asides
+    }
+
+    /// "got 2 messages", "1 subagent finished": over with, whatever still runs.
+    fn phrases(&self) -> impl Iterator<Item = String> {
+        let said = |(kind, count): &(Kind, usize)| counted_phrase("run", kind.key(), false, *count);
+        self.counts.iter().map(said)
+    }
+}
+
+fn counted(counts: &mut Vec<(Kind, usize)>, kind: Kind) {
+    match counts.iter_mut().find(|(known, _)| *known == kind) {
+        Some((_, count)) => *count += 1,
+        None => counts.push((kind, 1)),
+    }
+}
+
+/// A group's own line and, open, its calls. `key` names the group for as long as what it starts with does.
 struct GroupRow<'a> {
     key: String,
     /// The one its calls share, or that of what its heading names first.
@@ -572,7 +603,8 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
         return call_row(scene, *only, scene.transcript.part(*only)?);
     }
     let calls = calls(scene, members);
-    let (first, _) = calls.first()?;
+    let first = scene.transcript.part(*members.first()?)?;
+    let asides = Asides::of(scene, members);
     let running = calls.iter().any(|(_, call)| call.active());
     let waiting = calls.iter().any(|(row, _)| scene.transcript.awaits(&row.part));
     let counts = explored_counts(&calls);
@@ -586,7 +618,7 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
 
     // A run that touched one file, folder or search names it: "Read drift.wit".
     let single = match counts.as_slice() {
-        [(kind, targets)] if targets.len() == 1 && !current.is_empty() => Some(*kind),
+        [(kind, targets)] if targets.len() == 1 && !current.is_empty() && asides.counts.is_empty() => Some(*kind),
         _ => None,
     };
     let (heading, detail) = match single {
@@ -600,6 +632,7 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
             let phrases: Vec<String> = counts
                 .iter()
                 .map(|(kind, targets)| counted_phrase("explored", kind, running, targets.len()))
+                .chain(asides.phrases())
                 .collect();
             let detail = (!current.is_empty()).then(|| subtitle(format!("· {current}"), false));
             (capitalized(&phrases.join(", ")), detail)
@@ -619,7 +652,7 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
             detail,
             waiting,
             running,
-            failed: false,
+            failed: asides.failed,
             background: 0,
             took: covered(&only_calls, scene.now),
         }
@@ -627,14 +660,15 @@ pub fn explored(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     )
 }
 
-/// Calls of the kinds that group, in a row: "Ran 2 commands, fetched 1 page".
+/// What groups, in a row: "Ran 2 commands, fetched 1 page, got 3 messages".
 pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     let calls = calls(scene, members);
-    let (first, _) = calls.first()?;
+    let first = scene.transcript.part(*members.first()?)?;
+    let mut asides = Asides::of(scene, members);
     let current = calls.iter().rev().find(|(_, call)| call.active());
     let running = current.is_some();
     let waiting = calls.iter().any(|(row, _)| scene.transcript.awaits(&row.part));
-    let failed = calls.iter().any(|(_, call)| call.failed());
+    let failed = asides.failed || calls.iter().any(|(_, call)| call.failed());
 
     // How many of each kind the run holds; edits count distinct files.
     let mut counts: Vec<(Kind, usize)> = Vec::new();
@@ -648,10 +682,7 @@ pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
                     }
                 }
             }
-            Some(kind) => match counts.iter_mut().find(|(known, _)| *known == kind) {
-                Some((_, count)) => *count += 1,
-                None => counts.push((kind, 1)),
-            },
+            Some(kind) => counted(&mut counts, kind),
             None => {}
         }
     }
@@ -659,9 +690,11 @@ pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
         counts.push((Kind::Edits, files.len()));
     }
     counts.sort_unstable_by_key(|(kind, _)| *kind);
+    asides.counts.sort_unstable_by_key(|(kind, _)| *kind);
     let phrases: Vec<String> = counts
         .iter()
         .map(|(kind, count)| counted_phrase("run", kind.key(), running, *count))
+        .chain(asides.phrases())
         .collect();
 
     // While a call runs the row says which; a finished run shows only its summary.
@@ -677,15 +710,24 @@ pub fn run(scene: &Scene, members: &[At]) -> Option<AnyElement> {
     Some(
         GroupRow {
             key: format!("run:{}", first.id),
-            icon: shared_icon(&only_calls)
-                .unwrap_or_else(|| counts.first().map_or(Kind::Other, |(kind, _)| *kind).icon()),
+            icon: shared_icon(&only_calls).unwrap_or_else(|| {
+                counts
+                    .iter()
+                    .chain(&asides.counts)
+                    .next()
+                    .map_or(Kind::Other, |(kind, _)| *kind)
+                    .icon()
+            }),
             members,
             heading: capitalized(&phrases.join(", ")),
             detail,
             waiting,
             running,
             failed,
-            background: only_calls.iter().filter(|call| scene.transcript.runs_on(call)).count(),
+            background: calls
+                .iter()
+                .filter(|(row, call)| scene.transcript.runs_on(call) || delegate::at_work(scene, row, call))
+                .count(),
             took: covered(&only_calls, scene.now),
         }
         .render(scene),

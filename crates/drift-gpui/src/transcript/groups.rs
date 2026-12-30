@@ -1,8 +1,10 @@
-//! How a reply's parts fold into rows: looking (reads, searches, listings) into one "explored" row, runs of
-//! calls of a kind the user groups into one "ran" row, across the steps of a turn.
+//! How a turn's parts fold into rows: looking (reads, searches, listings) into one "explored" row, runs of
+//! calls of a kind the user groups into one "ran" row, across the steps of a turn. What the model was told between its
+//! calls and what it thought fold into either, where the user groups that.
 
 use drift_types::session::{MessageWithParts, Part, PartRow, Role, ToolStatus};
 
+use super::note;
 use crate::tools::{Call, Kind};
 
 /// Where a part sits: its message's place in the transcript and its own place in that message.
@@ -16,7 +18,7 @@ pub struct At {
 pub enum Group {
     /// Consecutive calls that only look.
     Explored(Vec<At>),
-    /// Two or more consecutive calls of kinds that group.
+    /// Two or more consecutive calls, notes or thoughts of kinds that group.
     Run(Vec<At>),
     Part(At),
 }
@@ -29,22 +31,35 @@ impl Group {
         }
     }
 
-    fn members_mut(&mut self) -> Option<&mut Vec<At>> {
-        match self {
-            Self::Explored(members) | Self::Run(members) => Some(members),
-            Self::Part(_) => None,
-        }
-    }
-
-    fn same_kind(&self, other: &Self) -> bool {
-        matches!(
-            (self, other),
-            (Self::Explored(_), Self::Explored(_)) | (Self::Run(_), Self::Run(_))
-        )
+    /// Takes `fresh` in, when the two fold into one row: calls with their like, and anything else with either.
+    fn take(&mut self, fresh: &Self, messages: &[MessageWithParts]) -> bool {
+        let callless = |group: &Self| {
+            let mut parts = group
+                .members()
+                .iter()
+                .map(|at| &messages[at.message].parts[at.part].part);
+            parts.all(|part| !matches!(part, Part::ToolCall { .. }))
+        };
+        let looks = match (&*self, fresh) {
+            (Self::Part(_), _) | (_, Self::Part(_)) => return false,
+            (Self::Explored(_), Self::Explored(_)) => true,
+            (Self::Run(_), Self::Run(_)) => false,
+            (Self::Explored(_), Self::Run(_)) if callless(fresh) => true,
+            (Self::Run(_), Self::Explored(_)) if callless(self) => true,
+            _ => return false,
+        };
+        let mut members = self.members().to_vec();
+        members.extend_from_slice(fresh.members());
+        *self = if looks {
+            Self::Explored(members)
+        } else {
+            Self::Run(members)
+        };
+        true
     }
 }
 
-/// What folds: shown reasoning, and the kinds of consecutive calls that fold into one row.
+/// What folds: shown reasoning, and the kinds of consecutive rows that fold into one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fold {
     pub reasoning: bool,
@@ -86,6 +101,20 @@ fn assistant(message: &MessageWithParts) -> bool {
     message.info.role == Role::Assistant
 }
 
+/// A reply, or a message holding only what the engine told the model: the turn goes on through it.
+pub(super) fn goes_on(message: &MessageWithParts) -> bool {
+    let told = || !message.parts.is_empty() && message.parts.iter().all(|row| note::rides(&row.part));
+    assistant(message) || told()
+}
+
+/// The grouping setting that covers a part's row.
+pub(super) fn kind(part: &Part) -> Option<Kind> {
+    match part {
+        Part::Reasoning { .. } => Some(Kind::Thinking),
+        part => Call::of(part).map_or_else(|| note::kind(part), |call| call.kind()),
+    }
+}
+
 /// A completed script folds under its first ordinary action, never under a special card or an invisible todo.
 pub(super) fn script_action<'a>(message: &'a MessageWithParts, part: &Part) -> Option<&'a PartRow> {
     let Part::ToolCall {
@@ -103,7 +132,8 @@ pub(super) fn script_action<'a>(message: &'a MessageWithParts, part: &Part) -> O
     }
     message.parts.iter().find(|row| {
         Call::of(&row.part).is_some_and(|call| {
-            call.meta.and_then(|meta| meta.cell.as_ref()) == Some(call_id) && (call.explores() || call.kind().is_some())
+            call.meta.and_then(|meta| meta.cell.as_ref()) == Some(call_id)
+                && (call.explores() || call.kind().is_some_and(|kind| kind != Kind::Agents))
         })
     })
 }
@@ -117,26 +147,22 @@ pub(super) fn folded_script(message: &MessageWithParts, part: usize) -> Option<u
     })
 }
 
-/// One reply's parts as groups, before its neighbours merge into them.
+/// One message's rows, each on its own: a reply's parts, or what rides along on a prompt.
 fn own(index: usize, message: &MessageWithParts, fold: &Fold) -> Vec<Group> {
-    let mut groups: Vec<Group> = Vec::new();
-    for (part, row) in message.parts.iter().enumerate() {
-        if !part_visible(&row.part, fold.reasoning) || script_action(message, &row.part).is_some() {
-            continue;
-        }
+    let shows = |row: &PartRow| match message.info.role {
+        Role::User => note::kind(&row.part).is_some(),
+        Role::Assistant => part_visible(&row.part, fold.reasoning) && script_action(message, &row.part).is_none(),
+    };
+    let parts = message.parts.iter().enumerate().filter(|(_, row)| shows(row));
+    let single = |(part, row): (usize, &PartRow)| {
         let at = At { message: index, part };
-        let call = Call::of(&row.part);
-        let fresh = match call {
-            Some(call) if call.explores() => Group::Explored(vec![at]),
-            Some(call) if call.kind().is_some_and(|kind| fold.kinds.contains(&kind)) => Group::Run(vec![at]),
+        match kind(&row.part) {
+            _ if Call::of(&row.part).is_some_and(|call| call.explores()) => Group::Explored(vec![at]),
+            Some(kind) if fold.kinds.contains(&kind) => Group::Run(vec![at]),
             _ => Group::Part(at),
-        };
-        match groups.last_mut() {
-            Some(last) if last.same_kind(&fresh) => last.members_mut().expect("a list").push(at),
-            _ => groups.push(fresh),
         }
-    }
-    groups
+    };
+    parts.map(single).collect()
 }
 
 /// A run of one goes back to being a plain row.
@@ -151,7 +177,7 @@ fn settled(groups: Vec<Group>) -> Vec<Group> {
 }
 
 /// The groups each message draws, for `messages[from..to]`: a reply whose calls all joined the group above
-/// draws none of its own. Shown reasoning is a row of its own, between the calls it came between.
+/// draws none of its own. What does not group is a row of its own, between the calls it came between.
 pub fn group(messages: &[MessageWithParts], from: usize, to: usize, fold: &Fold) -> Vec<Vec<Group>> {
     let mut result: Vec<Vec<Group>> = Vec::with_capacity(to - from);
     // The group a following reply's first calls may join, as (message, group) within `result`.
@@ -159,32 +185,23 @@ pub fn group(messages: &[MessageWithParts], from: usize, to: usize, fold: &Fold)
     let mut open = false;
 
     for (index, message) in messages.iter().enumerate().take(to).skip(from) {
-        if !assistant(message) {
-            (open, trailing) = (false, None);
-            result.push(Vec::new());
-            continue;
-        }
-        let ends = boundary(message);
-        if !open || ends {
+        // A prompt ends the flow, after what rides along on it.
+        let ends = !goes_on(message) || (assistant(message) && boundary(message));
+        if !open || (ends && assistant(message)) {
             trailing = None;
         }
         let mut groups: Vec<Group> = Vec::new();
         for fresh in own(index, message, fold) {
-            let joined = trailing.and_then(|(message, group)| {
-                let last = match message == result.len() {
-                    true => groups.get_mut(group),
-                    false => result[message].get_mut(group),
-                }?;
-                last.same_kind(&fresh).then(|| last.members_mut()).flatten()
+            let last = trailing.and_then(|(message, group)| match message == result.len() {
+                true => groups.get_mut(group),
+                false => result[message].get_mut(group),
             });
-            match joined {
-                Some(members) => members.extend_from_slice(fresh.members()),
-                None => {
-                    let folds = !matches!(fresh, Group::Part(_));
-                    trailing = folds.then_some((result.len(), groups.len()));
-                    groups.push(fresh);
-                }
+            if last.is_some_and(|last| last.take(&fresh, messages)) {
+                continue;
             }
+            let folds = !matches!(fresh, Group::Part(_));
+            trailing = folds.then_some((result.len(), groups.len()));
+            groups.push(fresh);
         }
         result.push(groups);
         open = !ends;
@@ -194,14 +211,15 @@ pub fn group(messages: &[MessageWithParts], from: usize, to: usize, fold: &Fold)
     result.into_iter().map(settled).collect()
 }
 
-/// The stretch of consecutive replies around `index`: the messages whose groups can change when it does.
+/// The turn's messages around `index`, whose groups can change when it does, and the prompt after them, whose notes
+/// can join theirs.
 pub fn flow_around(messages: &[MessageWithParts], index: usize) -> (usize, usize) {
     let mut from = index;
-    while from > 0 && assistant(&messages[from - 1]) {
+    while from > 0 && goes_on(&messages[from - 1]) {
         from -= 1;
     }
     let mut to = (index + 1).min(messages.len());
-    while to < messages.len() && assistant(&messages[to]) {
+    while to < messages.len() && (to == index + 1 || goes_on(&messages[to - 1])) {
         to += 1;
     }
     (from, to)
@@ -381,7 +399,68 @@ mod tests {
             message("v", "user", "done", vec![]),
         ];
 
-        assert_eq!(flow_around(&messages, 2), (1, 3));
-        assert_eq!(flow_around(&messages, 0), (0, 3));
+        assert_eq!(flow_around(&messages, 2), (1, 4));
+        assert_eq!(flow_around(&messages, 0), (0, 4));
+    }
+
+    fn told(id: &str, outcome: &str) -> MessageWithParts {
+        let note = json!({ "type": "task_result", "taskId": "t", "workerSessionId": "w", "description": "Look",
+            "outcome": outcome, "text": "Found it" });
+        message(id, "user", "done", vec![note])
+    }
+
+    fn kinds(kinds: &[Kind]) -> Fold {
+        Fold {
+            reasoning: false,
+            kinds: kinds.to_vec(),
+        }
+    }
+
+    #[test]
+    fn what_a_subagent_writes_joins_the_calls_around_it_while_its_end_stays_seen() {
+        let messages = vec![
+            reply("a", vec![call("bash")]),
+            told("b", "message"),
+            reply("c", vec![call("bash")]),
+            told("d", "replied"),
+            reply("e", vec![call("bash")]),
+        ];
+        let groups = group(&messages, 0, 5, &kinds(&[Kind::Commands, Kind::Messages]));
+
+        assert_eq!(groups[0], [Group::Run(vec![at(0, 0), at(1, 0), at(2, 0)])]);
+        assert!(groups[1].is_empty() && groups[2].is_empty());
+        assert_eq!(groups[3], [Group::Part(at(3, 0))]);
+        assert_eq!(groups[4], [Group::Part(at(4, 0))]);
+        let apart = group(&messages, 0, 5, &kinds(&[Kind::Commands]));
+        assert_eq!(apart[1], [Group::Part(at(1, 0))], "ungrouped, it stands between them");
+    }
+
+    #[test]
+    fn a_message_folds_in_with_looking_too() {
+        let messages = vec![
+            told("a", "message"),
+            reply("b", vec![call("read")]),
+            told("c", "message"),
+            reply("d", vec![call("grep")]),
+        ];
+        let groups = group(&messages, 0, 4, &kinds(&[Kind::Messages]));
+
+        assert_eq!(
+            groups[0],
+            [Group::Explored(vec![at(0, 0), at(1, 0), at(2, 0), at(3, 0)])]
+        );
+    }
+
+    #[test]
+    fn a_prompt_ends_the_run_after_the_notes_it_carries() {
+        let mut prompt = told("b", "message");
+        prompt
+            .parts
+            .extend(message("b2", "user", "done", vec![text("go on")]).parts);
+        let messages = vec![reply("a", vec![call("bash")]), prompt, reply("c", vec![call("bash")])];
+        let groups = group(&messages, 0, 3, &kinds(&[Kind::Commands, Kind::Messages]));
+
+        assert_eq!(groups[0], [Group::Run(vec![at(0, 0), at(1, 0)])]);
+        assert_eq!(groups[2], [Group::Part(at(2, 0))]);
     }
 }

@@ -13,6 +13,7 @@ use gpui_kit::{
 use super::{Scene, TranscriptEvent, message, tool};
 use crate::design::{color, px, text_px, type_};
 use crate::i18n::{t, t_with};
+use crate::tools::Kind;
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
 const WIDEST: f32 = 448.;
@@ -234,6 +235,26 @@ fn rider(scene: &Scene, row: &PartRow) -> Option<Note> {
     }
 }
 
+/// Which of the grouping settings covers what a prompt carries.
+pub(super) fn kind(part: &Part) -> Option<Kind> {
+    match part {
+        Part::TaskResult { outcome, .. } if outcome == "message" => Some(Kind::Messages),
+        Part::TaskResult { .. } => Some(Kind::Results),
+        Part::ProcessExit { .. } => Some(Kind::Exits),
+        Part::InstructionUpdate { .. } | Part::Continuation { .. } | Part::Context { .. } => Some(Kind::Notices),
+        _ => None,
+    }
+}
+
+/// Whether it tells of a subagent or a command that failed.
+pub(super) fn failed(part: &Part) -> bool {
+    match part {
+        Part::TaskResult { outcome, .. } => outcome == "failed",
+        Part::ProcessExit { exit_code, .. } => exit_code.is_some_and(|code| code != 0),
+        _ => false,
+    }
+}
+
 /// Parts that ride along on a prompt rather than being what it says.
 pub(super) fn rides(part: &Part) -> bool {
     matches!(
@@ -248,14 +269,9 @@ pub(super) fn rides(part: &Part) -> bool {
     )
 }
 
-/// The notes for what rides along on the prompt at `index`, in the order they came.
-pub fn riders(scene: &Scene, index: usize, message: &MessageWithParts) -> Vec<AnyElement> {
-    message
-        .parts
-        .iter()
-        .filter_map(|row| rider(scene, row))
-        .map(|note| note.render(scene, index).into_any_element())
-        .collect()
+/// The note for what rides along on the prompt at `index` in `row`.
+pub(super) fn line(scene: &Scene, index: usize, row: &PartRow) -> Option<AnyElement> {
+    Some(rider(scene, row)?.render(scene, index).into_any_element())
 }
 
 fn answered(items: &[Clarified]) -> (String, impl IntoElement) {

@@ -58,7 +58,7 @@ pub struct Label {
     pub mono: bool,
 }
 
-/// Which of the grouping settings covers a tool.
+/// Which of the grouping settings covers a row: a call by its tool, or what the conversation was told between calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Commands,
@@ -66,10 +66,31 @@ pub enum Kind {
     Fetches,
     Mcp,
     Other,
+    /// Subagents started, what they write while at work, and how they ended.
+    Agents,
+    Messages,
+    Results,
+    /// Background commands that ended.
+    Exits,
+    /// Changed instructions, a restart, and what plugins add.
+    Notices,
+    Thinking,
 }
 
 impl Kind {
-    pub const ALL: [Self; 5] = [Self::Commands, Self::Edits, Self::Fetches, Self::Mcp, Self::Other];
+    pub const ALL: [Self; 11] = [
+        Self::Commands,
+        Self::Edits,
+        Self::Fetches,
+        Self::Mcp,
+        Self::Other,
+        Self::Agents,
+        Self::Messages,
+        Self::Results,
+        Self::Exits,
+        Self::Notices,
+        Self::Thinking,
+    ];
 
     /// The kind's name in the dictionary's keys.
     pub fn key(self) -> &'static str {
@@ -79,6 +100,12 @@ impl Kind {
             Self::Fetches => "fetches",
             Self::Mcp => "mcp",
             Self::Other => "other",
+            Self::Agents => "agents",
+            Self::Messages => "messages",
+            Self::Results => "results",
+            Self::Exits => "exits",
+            Self::Notices => "notices",
+            Self::Thinking => "thinking",
         }
     }
 
@@ -89,6 +116,10 @@ impl Kind {
             Self::Fetches => "icons/globe.svg",
             Self::Mcp => "icons/plug.svg",
             Self::Other => "icons/wrench.svg",
+            Self::Agents | Self::Messages | Self::Results => "icons/layers.svg",
+            Self::Exits => "icons/code.svg",
+            Self::Notices => "icons/info.svg",
+            Self::Thinking => "icons/brain.svg",
         }
     }
 }
@@ -194,8 +225,9 @@ impl<'a> Call<'a> {
             "edit" | "write" | "apply_patch" => Kind::Edits,
             "webfetch" | "websearch" | "search_web" => Kind::Fetches,
             "update_focus" | "list_plugin_accounts" | "search_marketplace" => Kind::Other,
-            "read" | "glob" | "grep" | "list" | "task" | "spawn_thread" | "question" | "report_findings"
-            | "todowrite" | "todoread" => return None,
+            "task" => Kind::Agents,
+            "read" | "glob" | "grep" | "list" | "spawn_thread" | "question" | "report_findings" | "todowrite"
+            | "todoread" => return None,
             name if own_icon(name).is_some() => Kind::Other,
             _ => Kind::Mcp,
         })

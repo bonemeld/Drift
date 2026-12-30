@@ -1329,15 +1329,15 @@ impl Transcript {
         }
     }
 
-    /// Remeasures every row of the flow `index` is in: a group draws in its first message's row, whatever
-    /// message the part that changed is in.
+    /// Remeasures the rows message `index` draws in: its own, and that of the group above its parts may have joined,
+    /// which draws in its first message's.
     fn remeasure_flow(&self, index: usize, cx: &mut Context<Self>) {
-        let (from, to) = groups::flow_around(&self.messages, index);
-        let to = to.min(self.rows);
-        if from < to {
-            self.scroller.update(cx, |scroller, cx| {
-                scroller.remeasure_items(from..to, cx);
-            });
+        let head = (0..index)
+            .rev()
+            .take_while(|at| groups::goes_on(&self.messages[*at]))
+            .find(|at| self.groups.get(*at).is_some_and(|groups| !groups.is_empty()));
+        for at in head.into_iter().chain([index]) {
+            self.remeasure(at, cx);
         }
     }
 
@@ -1415,13 +1415,14 @@ impl Transcript {
         Some(message::ends_with(self, above))
     }
 
-    /// Whether message `index` draws nothing: a reply whose calls all joined the group above, with nothing of its own.
+    /// Whether message `index` draws nothing: all it holds joined the group above, with nothing of its own.
     fn silent(&self, index: usize) -> bool {
         if self.folded_away(index) {
             return true;
         }
-        let info = &self.messages[index].info;
-        info.role == Role::Assistant
+        let message = &self.messages[index];
+        let info = &message.info;
+        groups::goes_on(message)
             && self.groups.get(index).is_none_or(Vec::is_empty)
             && !info.summary
             && !self.ends_turn(index)

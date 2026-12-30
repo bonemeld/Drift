@@ -68,6 +68,12 @@ fn status(call: &Call, task: Option<&TaskRecord>, background: bool) -> Status {
     }
 }
 
+/// Whether the worker this call started is still at it, which the call itself may not be.
+pub fn at_work(scene: &Scene, row: &PartRow, call: &Call) -> bool {
+    let record = record(scene, row, call).filter(|_| call.name == "task");
+    record.is_some_and(|task| matches!(status(call, Some(task), true), Status::Queued | Status::Running))
+}
+
 /// "general · 4 tools · Read", "Queued", or the agent alone once it stops. A phone's line is for its title, so there
 /// only that it is queued.
 fn details(call: &Call, task: Option<&TaskRecord>, status: Status, scene: &Scene, child: Option<&str>) -> String {

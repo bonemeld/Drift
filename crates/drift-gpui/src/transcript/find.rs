@@ -325,7 +325,7 @@ impl Transcript {
         };
         let row = (0..=message)
             .rev()
-            .take_while(|at| *at == message || self.messages[*at].info.role == Role::Assistant)
+            .take_while(|at| *at == message || groups::goes_on(&self.messages[*at]))
             .find(|at| self.groups.get(*at).is_some_and(|groups| groups.iter().any(holds)));
         Some((unit, row.unwrap_or(message)))
     }
