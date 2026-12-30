@@ -128,9 +128,11 @@ const environment = [
     "$env:SCCACHE_CACHE_SIZE = '40G'",
     // Its own server: one shared on the default port dies with whichever other build's session started it.
     "$env:SCCACHE_SERVER_PORT = '4236'",
-    // Ten seconds by default, too few to start in while the machine's own work has every core.
-    `Set-Content ${remote}/sccache.toml 'server_startup_timeout_ms = 180000'`,
-    `$env:SCCACHE_CONF = '${remote}/sccache.toml'`,
+    // A build gives the cache ten seconds to start, too few while the machine's own work has every core, and fails.
+    "$cached = { [bool](Get-NetTCPConnection -State Listen -LocalPort 4236 -ErrorAction SilentlyContinue) }",
+    "$until = (Get-Date).AddMinutes(3)",
+    `while (!(& $cached) -and (Get-Date) -lt $until) { cmd /c '${remote.replaceAll("/", "\\")}\\tools\\sccache.exe --start-server >nul 2>&1' }`,
+    "if (!(& $cached)) { $env:RUSTC_WRAPPER = ''; 'building without the compile cache, which did not start' }",
     // Programs the gates run: bun itself, and any the machine lacks (node), copied there by sendNode.
     `$env:PATH = '${remote}/tools;' + "$env:USERPROFILE/.bun/bin;" + $env:PATH`,
     // An ssh logon has no Windows credential vault or DPAPI user key, which these need.
