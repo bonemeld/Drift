@@ -264,6 +264,9 @@ fn transcript(look: &Look, cx: &mut Context<Shell>) -> AnyElement {
             options: kinds,
             selected: chosen,
             label: Some(summary.into()),
+            several: Some(Rc::new(|shell, key| {
+                shell.prefs.look.grouped.iter().any(|kind| kind == key)
+            })),
             ..Dropdown::default()
         },
         Rc::new(|shell, key, cx| {

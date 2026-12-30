@@ -7,8 +7,9 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
+    AnyElement, App, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, WeakEntity, div, prelude::FluentBuilder as _,
+    svg,
 };
 
 use crate::app::Shell;
@@ -216,8 +217,12 @@ pub struct Dropdown {
     pub label: Option<SharedString>,
     /// Drawn before each option's label, and before the shown one.
     pub picture: Option<Picture>,
+    /// Whether an option is on, for a menu to pick several from: it stays open, ticking them as they are picked.
+    pub several: Option<IsOn>,
     pub width: f32,
 }
+
+pub type IsOn = Rc<dyn Fn(&Shell, &str) -> bool>;
 
 impl Default for Dropdown {
     fn default() -> Self {
@@ -226,6 +231,7 @@ impl Default for Dropdown {
             selected: Vec::new(),
             label: None,
             picture: None,
+            several: None,
             width: PICKER_WIDTH,
         }
     }
@@ -254,6 +260,7 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
         options,
         selected,
         picture,
+        several,
         width,
         ..
     } = dropdown;
@@ -286,6 +293,9 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
                     return menu.label(label.clone());
                 }
                 let (key, pick, shell) = (key.clone(), pick.clone(), shell.clone());
+                if let Some(is_on) = &several {
+                    return menu.item(ticked(label.clone(), key, is_on.clone(), pick, shell));
+                }
                 let item = option(label.clone(), key.clone(), picture.clone())
                     .checked(selected.contains(&key))
                     .on_click(move |_, _, cx| {
@@ -295,6 +305,43 @@ pub fn dropdown(id: &str, dropdown: Dropdown, pick: Pick, cx: &mut Context<Shell
             })
         })
         .into_any_element()
+}
+
+/// A line of a dropdown that stays open when it is pressed. From the keyboard it is picked and the menu closes.
+fn ticked(label: SharedString, key: SharedString, is_on: IsOn, pick: Pick, shell: WeakEntity<Shell>) -> PopupMenuItem {
+    let (seen, asked) = (shell.clone(), key.clone());
+    let change = Rc::new(move |cx: &mut App| {
+        shell.update(cx, |shell, cx| pick(shell, &key, cx)).ok();
+    });
+    let (name, pressed) = (label.clone(), change.clone());
+    PopupMenuItem::element(move |_, cx| {
+        let on = seen.read_with(cx, |shell, _| is_on(shell, &asked)).unwrap_or(false);
+        let pressed = pressed.clone();
+        div()
+            .id(name.clone())
+            .flex_1()
+            .mx(px(-8.))
+            .px(px(8.))
+            .py(px(if touch() { 9. } else { 3. }))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                svg()
+                    .path("icons/check.svg")
+                    .size(icon_px(14.))
+                    .flex_shrink_0()
+                    .text_color(color::ink().opacity(if on { 1. } else { 0. })),
+            )
+            .child(name.clone())
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                pressed(cx);
+                window.refresh();
+            })
+    })
+    .accessibility_label(label)
+    .on_click(move |_, _, cx| change(cx))
 }
 
 /// A line of a dropdown, with its picture when it has one.
