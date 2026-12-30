@@ -136,7 +136,7 @@ pub(super) fn title(id: &str, text: String, active: bool, mono: bool) -> AnyElem
 }
 
 /// What follows a row's title: it gives way first, and the title only once nothing of it is left.
-fn subtitle(text: String, mono: bool) -> AnyElement {
+pub(super) fn subtitle(text: String, mono: bool) -> AnyElement {
     let mut subtitle = div().min_w_0().truncate();
     subtitle.style().flex_shrink = Some(1000.);
     subtitle

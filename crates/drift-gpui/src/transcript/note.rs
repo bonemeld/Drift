@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::{Scene, TranscriptEvent, message, tool};
-use crate::design::{Cut as _, color, px, text_px, type_};
+use crate::design::{color, px, text_px, type_};
 use crate::i18n::{t, t_with};
 
 /// A note's widest, as Drift's `min(85%, 28rem)`.
@@ -36,7 +36,7 @@ impl Note {
         Self {
             key: key.to_string(),
             icon,
-            label: div().flex_shrink_0().child(label.into()).into_any_element(),
+            label: div().truncate().child(label.into()).into_any_element(),
             preview: preview.into(),
             body: None,
         }
@@ -51,19 +51,14 @@ impl Note {
     pub(super) fn render(self, scene: &Scene, index: usize) -> Div {
         let folds = self.body.is_some();
         let open = folds && scene.transcript.opened(&self.key).unwrap_or(false);
-        let preview = (!self.preview.is_empty()).then(|| {
-            div()
-                .min_w_0()
-                .truncate()
-                .text_size(text_px(13.))
-                .text_color(color::ink_faint())
-                .cut(self.preview.replace(char::is_whitespace, " "))
-        });
+        let preview =
+            (!self.preview.is_empty()).then(|| tool::subtitle(self.preview.replace(char::is_whitespace, " "), false));
         let mut line = tool::header(SharedString::from(format!("note-{}", self.key)), open)
             .child(tool::row_icon(self.icon))
             .child(
                 div()
-                    .flex_shrink_0()
+                    .min_w_0()
+                    .truncate()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color::ink_muted())
                     .child(self.label),
@@ -361,7 +356,7 @@ fn command(own: &[&PartRow], typed: &str) -> Option<(Note, String)> {
     let text = format!("/{name} {arguments}").trim_end().to_string();
     let mut note = Note::new(&row.id, "icons/square-slash.svg", "", arguments.clone());
     note.label = div()
-        .flex_shrink_0()
+        .truncate()
         .font_family(type_::code_font())
         .font_weight(FontWeight::MEDIUM)
         .text_color(color::accent())
