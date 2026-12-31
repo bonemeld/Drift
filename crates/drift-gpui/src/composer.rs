@@ -90,7 +90,8 @@ pub fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -
         }))
         .children(voice)
         .children(stop)
-        .child(send);
+        // Apart from the others, so a finger meant for it does not stop the turn or attach a file.
+        .child(div().flex_shrink_0().ml(px(if slim { 14. } else { 8. })).child(send));
     let toolbar = div()
         .flex()
         .items_center()
