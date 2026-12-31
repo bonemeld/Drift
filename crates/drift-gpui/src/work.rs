@@ -2,15 +2,22 @@
 //! engine last said, and the subagents' own conversations, listed under their parent in the sidebar.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use drift_types::event::{Event, SessionStatus};
 use drift_types::process::{ProcessRecord, ProcessState};
 use drift_types::session::{Part, PartRow, Session, Todo, ToolStatus, Visibility};
 use drift_types::task::{Mode, TaskRecord, TaskState};
+use futures_util::join;
 use gpui_kit::Context;
 
 use crate::app::Shell;
+use crate::engine::Error;
 use crate::tools::Call;
+
+/// How often a read of a conversation's work that failed is tried again, and how long after the first failure.
+const TRIES: u32 = 5;
+const TRY_AGAIN: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct Work {
@@ -26,6 +33,75 @@ pub struct Work {
     calls: HashMap<String, HashMap<String, bool>>,
     /// How far each conversation has got, as its calls arrive: what a subagent's row says while it works.
     activity: HashMap<String, Activity>,
+    news: News,
+}
+
+/// What events said while a read was under way: its answer may be older, and must not take that back.
+#[derive(Default)]
+struct News {
+    clock: u64,
+    heard: HashMap<About, u64>,
+    /// The conversations being read, and when each was last asked for.
+    asked: HashMap<String, u64>,
+}
+
+/// What an event told of, by id.
+#[derive(PartialEq, Eq, Hash)]
+enum About {
+    Task(String),
+    Process(String),
+    Todos(String),
+    Session(String),
+    Running(String),
+}
+
+impl News {
+    fn hear(&mut self, event: &Event) {
+        if self.asked.is_empty() {
+            return;
+        }
+        let about = match event {
+            Event::TaskUpdated { task } => About::Task(task.id.clone()),
+            Event::ProcessUpdated { process } => About::Process(process.id.clone()),
+            Event::TodoUpdated { session_id, .. } => About::Todos(session_id.clone()),
+            Event::SessionCreated { session } | Event::SessionUpdated { session } => About::Session(session.id.clone()),
+            Event::SessionDeleted { session_id } => About::Session(session_id.clone()),
+            Event::SessionStatusChanged { session_id, .. } => About::Running(session_id.clone()),
+            _ => return,
+        };
+        self.clock += 1;
+        self.heard.insert(about, self.clock);
+    }
+
+    fn ask(&mut self, session_id: &str) -> u64 {
+        self.clock += 1;
+        self.asked.insert(session_id.into(), self.clock);
+        self.clock
+    }
+
+    /// Whether this answer is still wanted: a later read of the same conversation takes its place.
+    fn wants(&self, session_id: &str, asked: u64) -> bool {
+        self.asked.get(session_id) == Some(&asked)
+    }
+
+    fn since(&self, asked: u64, about: &About) -> bool {
+        self.heard.get(about).is_some_and(|heard| *heard > asked)
+    }
+
+    fn answered(&mut self, session_id: &str) {
+        self.asked.remove(session_id);
+        if self.asked.is_empty() {
+            self.heard.clear();
+        }
+    }
+
+    /// `read`, but with what events said since it was asked for as `known` has it.
+    fn merge<T: Clone>(&self, asked: u64, read: Vec<T>, known: &[T], about: impl Fn(&T) -> About) -> Vec<T> {
+        let newer = |item: &&T| self.since(asked, &about(item));
+        let mut merged: Vec<T> = read.into_iter().filter(|item| !newer(&item)).collect();
+        merged.extend(known.iter().filter(newer).cloned());
+        merged
+    }
 }
 
 /// The calls a conversation has made since the window started following it, and the one at work now.
@@ -85,6 +161,7 @@ impl Work {
 
     /// Follows the tool calls open in each turn; the event still goes on to whoever else takes it.
     pub fn note(&mut self, event: &Event) {
+        self.news.hear(event);
         match event {
             Event::PartCreated { part } | Event::PartUpdated { part } => self.note_part(part),
             Event::SessionStatusChanged { session_id, status } if *status != SessionStatus::Running => {
@@ -118,6 +195,45 @@ impl Work {
             _ => {
                 calls.remove(&row.id);
             }
+        }
+    }
+
+    /// The conversations to read again after events were missed: whatever had work going may have none left, and an
+    /// answer still on its way is from before. The calls open then are forgotten.
+    pub fn missed_events(&mut self) -> Vec<String> {
+        self.calls.clear();
+        let workers = self
+            .tasks
+            .iter()
+            .filter(|(_, tasks)| tasks.iter().any(|task| active(task.state)));
+        let running = |process: &ProcessRecord| process.state == ProcessState::Running;
+        let commands = self
+            .processes
+            .iter()
+            .filter(|(_, processes)| processes.iter().any(running));
+        workers
+            .map(|(id, _)| id)
+            .chain(commands.map(|(id, _)| id))
+            .chain(self.news.asked.keys())
+            .cloned()
+            .collect()
+    }
+
+    fn put_tasks(&mut self, session_id: &str, asked: u64, read: Vec<TaskRecord>) {
+        let known = self.tasks(session_id);
+        let tasks = self.news.merge(asked, read, known, |task| About::Task(task.id.clone()));
+        self.tasks.insert(session_id.into(), tasks);
+    }
+
+    fn put_processes(&mut self, session_id: &str, asked: u64, read: Vec<ProcessRecord>) {
+        let about = |process: &ProcessRecord| About::Process(process.id.clone());
+        let processes = self.news.merge(asked, read, self.processes(session_id), about);
+        self.processes.insert(session_id.into(), processes);
+    }
+
+    fn put_todos(&mut self, session_id: &str, asked: u64, read: Vec<Todo>) {
+        if !self.news.since(asked, &About::Todos(session_id.into())) {
+            self.todos.insert(session_id.into(), read);
         }
     }
 
@@ -229,6 +345,14 @@ impl Work {
     }
 }
 
+/// A conversation's workers, commands, subagents' conversations and todos, as far as each could be read.
+type Read = (
+    Result<Vec<TaskRecord>, Error>,
+    Result<Vec<ProcessRecord>, Error>,
+    Result<Vec<Session>, Error>,
+    Result<Vec<Todo>, Error>,
+);
+
 impl Shell {
     /// `--stage workers`: under the open conversation, a worker at work with one of its own queued in the background,
     /// and a background command the conversation waits on.
@@ -312,33 +436,58 @@ impl Shell {
     /// Reads a conversation's workers, commands and subagents' conversations, as opening it or a restart needs.
     pub fn read_work(&mut self, session_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let asked = self.work.news.ask(&session_id);
         cx.spawn(async move |this, cx| {
-            let tasks = client.tasks(&session_id).await;
-            let processes = client.processes(&session_id).await;
-            let children = client.children(&session_id).await;
-            let todos = client.todos(&session_id).await;
-            this.update(cx, |this, cx| {
-                if let Ok(tasks) = tasks {
-                    this.work.tasks.insert(session_id.clone(), tasks);
-                }
-                if let Ok(processes) = processes {
-                    this.work.processes.insert(session_id.clone(), processes);
-                }
-                if let Ok(todos) = todos {
-                    this.work.todos.insert(session_id.clone(), todos);
-                }
-                this.share_work(cx);
-                for child in children.iter().flatten() {
-                    this.work.put_child(child);
-                    if child.running && this.running.insert(child.id.clone()) {
-                        this.read_calls(child.id.clone(), cx);
+            for tried in 0..TRIES {
+                let read = join!(
+                    client.tasks(&session_id),
+                    client.processes(&session_id),
+                    client.children(&session_id),
+                    client.todos(&session_id),
+                );
+                let whole = read.0.is_ok() && read.1.is_ok() && read.2.is_ok() && read.3.is_ok();
+                let last = whole || tried + 1 == TRIES;
+                let done = this.update(cx, |this, cx| {
+                    if !this.work.news.wants(&session_id, asked) {
+                        return true;
                     }
+                    this.put_work(&session_id, asked, read, cx);
+                    if last {
+                        this.work.news.answered(&session_id);
+                    }
+                    last
+                });
+                if done.unwrap_or(true) {
+                    return;
                 }
-                cx.notify();
-            })
-            .ok();
+                cx.background_executor().timer(TRY_AGAIN * 2_u32.pow(tried)).await;
+            }
         })
         .detach();
+    }
+
+    fn put_work(&mut self, session_id: &str, asked: u64, read: Read, cx: &mut Context<Self>) {
+        let (tasks, processes, children, todos) = read;
+        if let Ok(tasks) = tasks {
+            self.work.put_tasks(session_id, asked, tasks);
+        }
+        if let Ok(processes) = processes {
+            self.work.put_processes(session_id, asked, processes);
+        }
+        if let Ok(todos) = todos {
+            self.work.put_todos(session_id, asked, todos);
+        }
+        self.share_work(cx);
+        for child in children.iter().flatten() {
+            if !self.work.news.since(asked, &About::Session(child.id.clone())) {
+                self.work.put_child(child);
+            }
+            let newer = self.work.news.since(asked, &About::Running(child.id.clone()));
+            if child.running && !newer && self.running.insert(child.id.clone()) {
+                self.read_calls(child.id.clone(), cx);
+            }
+        }
+        cx.notify();
     }
 }
 
@@ -347,7 +496,56 @@ mod tests {
     use drift_types::event::{Event, SessionStatus};
     use drift_types::session::PartRow;
 
+    use drift_types::task::TaskRecord;
+
     use super::Work;
+
+    fn task(id: &str, state: &str) -> TaskRecord {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "parentSessionId": "p", "sessionId": format!("{id}-own"), "callId": id, "description": "",
+            "agent": "general", "mode": "background", "reason": "requested", "state": state, "delivered": false,
+            "held": false, "createdAt": 0,
+        }))
+        .expect("a task")
+    }
+
+    fn hear(work: &mut Work, task: TaskRecord) {
+        let event = Event::TaskUpdated { task };
+        work.note(&event);
+        work.apply(&event);
+    }
+
+    #[test]
+    fn an_older_answer_never_brings_a_finished_worker_back() {
+        let mut work = Work::default();
+        hear(&mut work, task("a", "running"));
+        let asked = work.news.ask("p");
+        hear(&mut work, task("a", "replied"));
+        hear(&mut work, task("b", "running"));
+        work.put_tasks("p", asked, vec![task("a", "running"), task("c", "running")]);
+        work.news.answered("p");
+        assert!(!work.working("a-own"), "it finished while the answer was on its way");
+        assert!(work.working("b-own"), "it started then");
+        assert!(work.working("c-own"));
+
+        let asked = work.news.ask("p");
+        work.put_tasks("p", asked, vec![task("b", "replied"), task("c", "running")]);
+        assert!(!work.working("b-own"), "nothing newer was heard");
+    }
+
+    #[test]
+    fn missed_events_have_all_that_was_at_work_read_again() {
+        let mut work = Work::default();
+        hear(&mut work, task("a", "running"));
+        assert_eq!(work.missed_events(), ["p"]);
+        hear(&mut work, task("a", "replied"));
+        assert!(work.missed_events().is_empty());
+
+        let before = work.news.ask("p");
+        assert_eq!(work.missed_events(), ["p"], "its answer is from before");
+        work.news.ask("p");
+        assert!(!work.news.wants("p", before));
+    }
 
     fn call(id: &str, name: &str, input: serde_json::Value, status: &str) -> Event {
         let part: PartRow = serde_json::from_value(serde_json::json!({

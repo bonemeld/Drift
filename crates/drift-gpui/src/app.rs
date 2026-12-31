@@ -541,13 +541,18 @@ impl Shell {
                     let Some(frame) = next else {
                         break;
                     };
-                    wait = FIRST_WAIT;
                     if far_behind(&frame, heard.as_ref()) || socket.frames.len() > SWAMPED {
                         heard = None;
                         continue 'connect;
                     }
-                    if Self::take_frame(&this, &client, frame, &mut heard, cx).await.is_err() {
-                        return;
+                    match Self::take_frame(&this, &client, frame, &mut heard, cx).await {
+                        Ok(true) => wait = FIRST_WAIT,
+                        // Events alone would leave what could not be read as it was.
+                        Ok(false) => {
+                            heard = None;
+                            break;
+                        }
+                        Err(_) => return,
                     }
                 }
                 // The engine is elsewhere and the way to it was cut: what was missed comes once it is back.
@@ -567,19 +572,20 @@ impl Shell {
         .detach();
     }
 
-    /// Applies one frame; `heard` is the engine run it came from and the last event heard of it.
+    /// Applies one frame; `heard` is the engine run it came from and the last event heard of it. `false` when
+    /// everything had to be read and could not be.
     async fn take_frame(
         this: &WeakEntity<Self>,
         client: &Client,
         frame: Frame,
         heard: &mut Option<(String, u64)>,
         cx: &mut AsyncApp,
-    ) -> gpui_kit::Result<()> {
+    ) -> gpui_kit::Result<bool> {
         match frame {
             Frame::Control(Control::Hello { instance, seq, .. }) => {
                 this.update(cx, |this, cx| this.set_reached(true, cx))?;
                 if heard.as_ref().is_some_and(|(known, _)| *known == instance) {
-                    return Ok(());
+                    return Ok(true);
                 }
                 *heard = Some((instance, seq));
             }
@@ -588,12 +594,13 @@ impl Shell {
                     *last = seq;
                 }
             }
-            Frame::Control(_) => return Ok(()),
+            Frame::Control(_) => return Ok(true),
             Frame::Event(envelope) => {
                 if let Some((_, last)) = heard {
                     *last = envelope.seq;
                 }
-                return this.update(cx, |this, cx| this.on_event(envelope.event, cx));
+                this.update(cx, |this, cx| this.on_event(envelope.event, cx))?;
+                return Ok(true);
             }
         }
         let loaded = Loaded::read(client).await;
@@ -607,12 +614,13 @@ impl Shell {
         }
     }
 
-    fn hydrate(&mut self, loaded: Result<Loaded, Error>, cx: &mut Context<Self>) {
+    fn hydrate(&mut self, loaded: Result<Loaded, Error>, cx: &mut Context<Self>) -> bool {
         let loaded = match loaded {
             Ok(loaded) => loaded,
             Err(error) => {
                 self.leave_splash(cx);
-                return self.fail(&error, cx);
+                self.fail(&error, cx);
+                return false;
             }
         };
         let again = !self.workspaces.is_empty();
@@ -628,7 +636,8 @@ impl Shell {
             .filter(|session| session.running)
             .map(|session| session.id.clone())
             .collect();
-        let mut parents = HashSet::new();
+        let mut parents: HashSet<String> = self.work.missed_events().into_iter().collect();
+        parents.extend(self.open_session(cx).filter(|_| again));
         for session in loaded.workspaces.iter().flat_map(|(_, sessions)| sessions) {
             if self.work.put_child(session) {
                 parents.extend(session.parent_id.clone());
@@ -689,6 +698,7 @@ impl Shell {
         self.read_agents(cx);
         self.refresh_pickers(cx);
         cx.notify();
+        true
     }
 
     /// Lets go of the conversation and the workspace Drift opened on when they were removed since.

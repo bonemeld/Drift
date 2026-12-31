@@ -113,6 +113,9 @@ composer, and nothing else.
   its agent and, while it works, how many calls it has made and the one at work, and its time. Clicking it opens
   the subagent's conversation. A thread spawned from another opens on a "New thread" note holding its instruction,
   and double-clicking the header's title renames the conversation there. Stages: `click=X,Y`, `dclick=X,Y`.
+- Lists subagents at work under their parent from what events say (`work.rs`). After missed events every conversation
+  that had work going is read again, not only those that still have some, or what ended meanwhile would stay listed;
+  and an answer keeps whatever events said since it was asked for.
 - Adds `/subagent [seq|async] [model] <prompt>` (the user's own worker, engine `POST /sessions/{id}/subagent`),
   `/btw <question>` (a side answer in a card over the composer, never part of the conversation; Escape or its close
   button puts it away; `aside.rs`), and `/busy <count|off>` (how many background subagents to keep working).
