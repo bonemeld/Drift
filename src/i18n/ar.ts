@@ -532,7 +532,8 @@ export const drift = {
     "drift.settings.agents.source.bundle": "من حزمة",
     "drift.slash.fork": "تفريع السياق النشط المستقر",
     "drift.slash.fork.active": "السياق النشط",
-    "drift.slash.fork.active.description": "يفرّع السياق المضغوط الحالي، باستثناء الدور الجاري وروابط الوكلاء الفرعيين.",
+    "drift.slash.fork.active.description":
+        "يفرّع السياق المضغوط الحالي، باستثناء الدور الجاري وروابط الوكلاء الفرعيين.",
     "drift.slash.fork.all": "السجل كاملًا",
     "drift.slash.fork.all.description": "يفرّع كل سجل المحادثة المكتمل. قد يستغرق ذلك وقتًا أطول.",
     "drift.slash.fork.invalid": "استخدم /fork active أو /fork all.",
