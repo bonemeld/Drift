@@ -43,9 +43,12 @@ use crate::{
 const CONTEXT: &'static str = "TextView";
 // Keep coalescing bounded so sustained streams still render intermediate updates.
 const MAX_COALESCED_UPDATES_PER_PARSE: usize = 64;
-// Preserve exact first-layout height for small documents while bounding the
-// amount of source parsed synchronously on the UI thread.
-const MAX_SYNC_FULL_REPLACE_BYTES: usize = 4 * 1024;
+// Preserve exact first-layout height for documents while bounding the amount of
+// source parsed synchronously on the UI thread.
+//
+// Changed by Drift from 4 KB: a longer reply was first laid out empty, and a
+// list scrolled up into it stood at its top once it had grown.
+const MAX_SYNC_FULL_REPLACE_BYTES: usize = 64 * 1024;
 // Repaint a streamed fade at about 30 fps, not at the display refresh rate.
 const STREAM_FADE_TICK: Duration = Duration::from_millis(33);
 
