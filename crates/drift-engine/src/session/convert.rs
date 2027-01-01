@@ -472,6 +472,22 @@ pub(super) fn is_cleared(metadata: Option<&crate::session::types::ToolMetadata>)
     metadata.is_some_and(|metadata| metadata.cleared == Some(true))
 }
 
+fn command_result(command: &str, name: &str, input: &serde_json::Value, content: &str, is_error: bool) -> Block {
+    if name == "skill" && !is_error && content != CLEARED_RESULT {
+        let skill = input["name"].as_str().unwrap_or(command);
+        return Block::Text(format!(
+            "The /{command} command already loaded the {skill} skill. Follow these instructions without reloading it:\n{content}"
+        ));
+    }
+    let ran = input["command"]
+        .as_str()
+        .filter(|_| name == "bash")
+        .map(|line| format!(" ran `{line}`, which"))
+        .unwrap_or_default();
+    let ending = if is_error { "failed" } else { "returned" };
+    Block::Text(format!("The /{command} command{ran} {ending}:\n{content}"))
+}
+
 /// Every replayed call needs a result or the provider rejects the transcript; unfinished ones say so.
 /// Calls with malformed arguments that were not replayed get no result either.
 /// Returned images follow all results, because providers require results first in the user turn.
@@ -510,13 +526,7 @@ fn result_blocks(message: &MessageWithParts) -> Vec<Block> {
             .as_ref()
             .and_then(|metadata| metadata.engine_command.as_deref())
         {
-            let ran = input["command"]
-                .as_str()
-                .filter(|_| name == "bash")
-                .map(|line| format!(" ran `{line}`, which"))
-                .unwrap_or_default();
-            let ending = if is_error { "failed" } else { "returned" };
-            results.push(Block::Text(format!("The /{command} command{ran} {ending}:\n{content}")));
+            results.push(command_result(command, name, input, &content, is_error));
         } else {
             results.push(Block::ToolResult {
                 call_id: call_id.clone(),

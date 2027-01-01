@@ -509,6 +509,9 @@ impl<'a> Call<'a> {
             }
             "read_thread" => plain(t("drift.tool.readThread"), title_when_done()),
             "question" => self.question(),
+            "skill" if self.meta.and_then(|meta| meta.reason.as_deref()) == Some("already_loaded") => {
+                plain(self.text("name"), t("drift.findings.outcome.skipped").to_string())
+            }
             "skill" => match self.text("name") {
                 "" => plain(t("prompt.slash.badge.skill"), String::new()),
                 name => plain(name, String::new()),

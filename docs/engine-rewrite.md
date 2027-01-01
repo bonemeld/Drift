@@ -718,6 +718,9 @@ summary. The UI draws them as its existing collapsible "Context compacted" divid
   through `Context::config`, never the files as they are now. The snapshot holds each skill's
   SKILL.md body as read with the config, so `skill` returns the instructions the turn was offered
   even if the file is rewritten while it runs; files a skill points to are read when used.
+- A skill command tells the model which skill it already loaded. An identical tool request in the same turn
+  gets a short reminder while that successful result is still in context. Different arguments and later turns
+  can load the skill again.
 - Changes made meanwhile (a `drift.json` edit, Settings agent overrides, an MCP server connected or
   dropped) reach the next turn; an idle session picks them up when its next turn is admitted. Steered
   prompts join the running turn and its snapshot. A queued background worker keeps the snapshot it

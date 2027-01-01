@@ -220,6 +220,8 @@ pub(crate) struct Plan {
     mcp_servers: Vec<(String, String)>,
     mcp_commands: Vec<crate::config::Command>,
     bootstrap: Vec<command::Bootstrap>,
+    /// The skill invocation supplied by this turn's command, while its result is in the request.
+    command_skill: Option<serde_json::Value>,
     /// Its agent and model are a command's, for this turn only: it does not follow the session's.
     turn_only: bool,
     /// A switch the user may still make after a retry's wait, until the retried request opens.

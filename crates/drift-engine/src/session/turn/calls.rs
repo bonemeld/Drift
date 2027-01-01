@@ -314,6 +314,18 @@ impl Engine {
     }
 
     async fn invoke_call(self: &Arc<Self>, scope: &CallScope<'_>, call: &PreparedCall) -> Result<Output, ToolError> {
+        if call.name == "skill" && scope.plan.command_skill.as_ref() == Some(&call.input) {
+            return Ok(Output {
+                title: "Already loaded".into(),
+                output:
+                    "The slash command already loaded this skill with these arguments. Follow its instructions above."
+                        .into(),
+                metadata: ToolMetadata {
+                    reason: Some("already_loaded".into()),
+                    ..Default::default()
+                },
+            });
+        }
         if let Some(drive) = call.tool.code_mode() {
             return self.drive_code(scope, call, drive).await;
         }

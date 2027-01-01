@@ -1,4 +1,4 @@
-use crate::session::turn::tests::{Harness, harness, model, prompt, text, tool, until_idle};
+use crate::session::turn::tests::{Harness, harness, model, prompt, text, tool, tool_call, until_idle};
 use crate::session::types::ToolStatus;
 use std::time::Duration;
 
@@ -384,4 +384,47 @@ async fn skill_commands_are_exposed_and_authorized_before_instructions_reach_the
     );
     let call = tool(&transcript[1].parts[0]);
     assert_eq!(call.status, ToolStatus::Denied);
+}
+
+#[tokio::test]
+async fn a_skill_command_supplies_the_instructions_once_even_when_the_model_asks_again() {
+    let h = harness().await;
+    select_model(&h);
+    let dir = h._dir.join("ws/.drift/skills/inspect");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("SKILL.md"),
+        "---\nname: inspect\ndescription: Inspect a path\n---\nINSPECT_PATH $ARGUMENTS.",
+    )
+    .unwrap();
+    let same = r#"{"name":"inspect","arguments":"src"}"#;
+    h.provider
+        .push(tool_call("skill", same))
+        .push(tool_call("skill", r#"{"name":"inspect","arguments":"tests"}"#))
+        .push(text("done"));
+    h.engine
+        .execute_command(&h.session.id, "inspect", "src", None)
+        .await
+        .unwrap();
+    until_idle(&h).await;
+
+    let transcript = h.engine.store.transcript(&h.session.id).unwrap();
+    let repeated = tool(&transcript[2].parts[0]);
+    assert_eq!(repeated.status, ToolStatus::Done);
+    assert_eq!(repeated.metadata.unwrap().reason.as_deref(), Some("already_loaded"));
+    let sent = format!("{:?}", h.provider.requests.lock().unwrap().last().unwrap().messages);
+    assert!(sent.contains("already loaded the inspect skill"));
+    assert_eq!(sent.matches("INSPECT_PATH src.").count(), 1);
+    assert!(sent.contains("INSPECT_PATH tests."));
+
+    h.provider.push(tool_call("skill", same)).push(text("again"));
+    h.engine.submit(&h.session.id, prompt("inspect again")).await.unwrap();
+    until_idle(&h).await;
+    let transcript = h.engine.store.transcript(&h.session.id).unwrap();
+    assert!(
+        tool(&transcript[transcript.len() - 2].parts[0])
+            .output
+            .unwrap()
+            .contains("INSPECT_PATH src.")
+    );
 }

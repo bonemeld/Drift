@@ -6,6 +6,32 @@ use super::*;
 const MAX_LENGTH_CONTINUES: u32 = 2;
 const LENGTH_NOTE: &str = "Your last reply hit the output limit. Do not apologise, recap or repeat yourself. Break the remaining work into smaller pieces.";
 
+fn command_skill(transcript: &[MessageWithParts], started: Option<&str>) -> Option<serde_json::Value> {
+    let started = started?;
+    let turn = transcript.iter().rposition(|message| message.info.id == started)?;
+    let messages = &transcript[turn + 1..];
+    let first = messages.iter().find(|message| message.info.role == Role::Assistant)?;
+    let Part::ToolCall {
+        name,
+        input,
+        status: ToolStatus::Done,
+        output: Some(_),
+        metadata: Some(meta),
+        ..
+    } = &first.parts.first()?.part
+    else {
+        return None;
+    };
+    if name != "skill" || meta.engine_command.is_none() || meta.cleared == Some(true) {
+        return None;
+    }
+    compaction::view(messages)
+        .messages
+        .iter()
+        .any(|message| message.info.id == first.info.id)
+        .then(|| input.clone())
+}
+
 impl Engine {
     /// Runs a command's calls (a skill, a delegated task or its shell lines) before the model answers.
     /// They share one message, and each passes the same permission check as the model's own calls.
@@ -116,6 +142,7 @@ impl Engine {
                 self.clear_old_results(&mut transcript);
             }
             let wrap_up = wrapping.map(WrapUp::instruction);
+            plan.command_skill = command_skill(&transcript, started);
             let request;
             (request, answered) = self.step_request(plan, transcript, started, wrap_up);
             let message = match self.open_reply(plan, seen.as_deref()) {
