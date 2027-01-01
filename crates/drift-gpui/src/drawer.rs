@@ -205,14 +205,11 @@ impl Shell {
                 return;
             }
             (Pan::Offered(..), false) => self.hold_drawer(by, now, window, cx),
-            // Code and tables keep a sideways step from everyone, moved by it or not; at their end the drawer goes on.
+            // Once the code or table moves, it keeps this finger even after reaching its edge.
             (Pan::Offered(since, _), true)
                 if last_horizontal_scroll_claim().is_some_and(|claim| claim.at() >= *since) =>
             {
-                self.drawer.pan = match by > 0. {
-                    true => Pan::Offered(now, by),
-                    false => Pan::Refused,
-                };
+                self.drawer.pan = Pan::Refused;
                 return;
             }
             (Pan::Offered(_, before), true) => {
