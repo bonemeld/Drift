@@ -23,11 +23,13 @@ const TRY_AGAIN: Duration = Duration::from_secs(1);
 pub struct Work {
     /// Each conversation's workers, by the conversation that launched them.
     tasks: HashMap<String, Vec<TaskRecord>>,
+    /// The newest task for each child session, by parent and slot in its task list.
+    latest: HashMap<String, (String, usize)>,
     /// Each conversation's background commands.
     processes: HashMap<String, Vec<ProcessRecord>>,
     /// Each conversation's todo list.
     todos: HashMap<String, Vec<Todo>>,
-    /// Subagents' conversations, by their parent's id, newest first.
+    /// Subagents' conversations, by their parent's id, oldest first.
     children: HashMap<String, Vec<Session>>,
     /// Each running turn's open tool calls by part id, and whether each only waits on background work.
     calls: HashMap<String, HashMap<String, bool>>,
@@ -132,10 +134,13 @@ fn waits_on_background(name: &str, input: &serde_json::Value) -> bool {
     }
 }
 
-fn upsert<T>(list: &mut Vec<T>, item: T, same: impl Fn(&T) -> bool) {
-    match list.iter_mut().find(|known| same(known)) {
-        Some(known) => *known = item,
-        None => list.push(item),
+pub(crate) fn upsert<T>(list: &mut Vec<T>, item: T, same: impl Fn(&T) -> bool) -> usize {
+    if let Some(index) = list.iter().rposition(same) {
+        list[index] = item;
+        index
+    } else {
+        list.push(item);
+        list.len() - 1
     }
 }
 
@@ -145,7 +150,8 @@ impl Work {
         match event {
             Event::TaskUpdated { task } => {
                 let tasks = self.tasks.entry(task.parent_session_id.clone()).or_default();
-                upsert(tasks, task.clone(), |known| known.id == task.id);
+                let index = upsert(tasks, task.clone(), |known| known.id == task.id);
+                self.index_worker(&task.parent_session_id, index);
             }
             Event::ProcessUpdated { process } => {
                 let processes = self.processes.entry(process.session_id.clone()).or_default();
@@ -222,7 +228,12 @@ impl Work {
     fn put_tasks(&mut self, session_id: &str, asked: u64, read: Vec<TaskRecord>) {
         let known = self.tasks(session_id);
         let tasks = self.news.merge(asked, read, known, |task| About::Task(task.id.clone()));
+        let count = tasks.len();
         self.tasks.insert(session_id.into(), tasks);
+        self.latest.retain(|_, (parent, _)| parent != session_id);
+        for index in 0..count {
+            self.index_worker(session_id, index);
+        }
     }
 
     fn put_processes(&mut self, session_id: &str, asked: u64, read: Vec<ProcessRecord>) {
@@ -242,6 +253,7 @@ impl Work {
         let tasks = self.tasks.get(session_id).cloned().unwrap_or_default();
         let activity = tasks
             .iter()
+            .filter(|task| active(task.state))
             .filter_map(|task| Some((task.session_id.clone(), self.activity.get(&task.session_id)?.clone())))
             .collect();
         (tasks, activity)
@@ -305,13 +317,19 @@ impl Work {
         self.children.values().flatten().find(|child| child.id == session_id)
     }
 
-    /// The newest worker whose transcript `session_id` is.
-    pub fn worker(&self, session_id: &str) -> Option<&TaskRecord> {
-        self.tasks
-            .values()
-            .flatten()
-            .filter(|task| task.session_id == session_id)
-            .max_by_key(|task| task.created_at)
+    fn index_worker(&mut self, parent: &str, index: usize) {
+        let task = &self.tasks[parent][index];
+        if self
+            .worker(&task.session_id)
+            .is_none_or(|old| (old.created_at, &old.id) < (task.created_at, &task.id))
+        {
+            self.latest.insert(task.session_id.clone(), (parent.into(), index));
+        }
+    }
+
+    fn worker(&self, session_id: &str) -> Option<&TaskRecord> {
+        let (parent, index) = self.latest.get(session_id)?;
+        self.tasks.get(parent)?.get(*index)
     }
 
     pub fn queued(&self, session_id: &str) -> bool {
@@ -380,12 +398,14 @@ impl Shell {
         let nested = child("staged-b", "staged-a", "Read the web sidebar");
         self.work.put_child(&first);
         self.work.put_child(&nested);
-        self.work.tasks.insert(
-            parent.id.clone(),
+        self.work.put_tasks(
+            &parent.id,
+            0,
             vec![task("t1", &parent.id, "staged-a", "foreground", "running")],
         );
-        self.work.tasks.insert(
-            "staged-a".into(),
+        self.work.put_tasks(
+            "staged-a",
+            0,
             vec![task("t2", "staged-a", "staged-b", "background", "queued")],
         );
         self.running.insert("staged-a".into());
@@ -416,19 +436,54 @@ impl Shell {
         .detach();
     }
 
-    /// Tells the transcript about the open conversation's workers, for their rows.
-    pub fn share_work(&self, cx: &mut Context<Self>) {
+    pub fn share_progress(&self, part: &PartRow, cx: &mut Context<Self>) {
         let Some(open) = self.open_session(cx) else {
             return;
         };
-        let (tasks, activity) = self.work.delegation(&open);
-        let processes = self.work.processes.get(&open).cloned().unwrap_or_default();
+        if open == part.session_id {
+            self.share_waits(&open, cx);
+        } else if self
+            .work
+            .worker(&part.session_id)
+            .is_some_and(|task| task.parent_session_id == open)
+            && let Some(activity) = self.work.activity.get(&part.session_id)
+        {
+            self.transcript.update(cx, |transcript, cx| {
+                transcript.set_activity(&part.session_id, activity, cx);
+            });
+        }
+    }
+
+    fn share_waits(&self, open: &str, cx: &mut Context<Self>) {
         let waits = self
             .work
-            .only_waits(&open)
-            .then(|| crate::sidebar::waiting_text(self.work.background(&open)));
+            .only_waits(open)
+            .then(|| crate::sidebar::waiting_text(self.work.background(open)));
+        self.transcript
+            .update(cx, |transcript, cx| transcript.set_waits(waits, cx));
+    }
+
+    pub fn share_change(&self, event: &Event, cx: &mut Context<Self>) {
+        let session = match event {
+            Event::TaskUpdated { task } => &task.parent_session_id,
+            Event::ProcessUpdated { process } => &process.session_id,
+            _ => return,
+        };
+        if self.transcript.read(cx).session_id() == Some(session) {
+            self.share_waits(session, cx);
+            self.transcript
+                .update(cx, |transcript, cx| transcript.update_work(event, cx));
+        }
+    }
+
+    fn share_work(&self, open: &str, cx: &mut Context<Self>) {
+        if self.transcript.read(cx).session_id() != Some(open) {
+            return;
+        }
+        self.share_waits(open, cx);
+        let (tasks, activity) = self.work.delegation(open);
+        let processes = self.work.processes.get(open).cloned().unwrap_or_default();
         self.transcript.update(cx, |transcript, cx| {
-            transcript.set_waits(waits, cx);
             transcript.set_work(tasks, activity, processes, cx);
         });
     }
@@ -477,7 +532,7 @@ impl Shell {
         if let Ok(todos) = todos {
             self.work.put_todos(session_id, asked, todos);
         }
-        self.share_work(cx);
+        self.share_work(session_id, cx);
         for child in children.iter().flatten() {
             if !self.work.news.since(asked, &About::Session(child.id.clone())) {
                 self.work.put_child(child);
@@ -513,6 +568,24 @@ mod tests {
         let event = Event::TaskUpdated { task };
         work.note(&event);
         work.apply(&event);
+    }
+
+    #[test]
+    fn a_resumed_worker_keeps_its_newest_state_through_late_updates_and_reloads() {
+        let mut work = Work::default();
+        let old = task("first", "replied");
+        let mut resumed = task("second", "running");
+        resumed.session_id.clone_from(&old.session_id);
+        resumed.created_at = old.created_at + 1;
+        hear(&mut work, resumed.clone());
+        hear(&mut work, old.clone());
+        assert!(work.working(&old.session_id));
+        work.put_tasks("p", 0, vec![old.clone(), resumed]);
+        assert!(work.working(&old.session_id));
+        work.put_tasks("p", 0, vec![old.clone()]);
+        assert!(!work.working(&old.session_id));
+        work.put_tasks("p", 0, Vec::new());
+        assert!(work.worker(&old.session_id).is_none());
     }
 
     #[test]

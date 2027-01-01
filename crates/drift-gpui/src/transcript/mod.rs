@@ -948,7 +948,29 @@ impl Transcript {
         });
     }
 
-    /// The workers this conversation launched and how far each has got, and its background commands, for their rows.
+    pub fn set_activity(&mut self, id: &str, activity: &Activity, cx: &mut Context<Self>) {
+        if self.activity.get(id) != Some(activity) {
+            self.activity.insert(id.into(), activity.clone());
+            cx.notify();
+        }
+    }
+
+    pub fn update_work(&mut self, event: &Event, cx: &mut Context<Self>) {
+        match event {
+            Event::TaskUpdated { task } => {
+                crate::work::upsert(&mut self.tasks, task.clone(), |known| known.id == task.id);
+                self.remeasure_delegated(cx);
+            }
+            Event::ProcessUpdated { process } => {
+                crate::work::upsert(&mut self.processes, process.clone(), |known| known.id == process.id);
+                self.tick(cx);
+                self.remeasure_backgrounded(cx);
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
     pub fn set_waits(&mut self, waits: Option<String>, cx: &mut Context<Self>) {
         if self.waits != waits {
             self.waits = waits;
@@ -1248,12 +1270,9 @@ impl Transcript {
 
     /// Takes in an event for the open conversation; others are not its business.
     pub fn apply(&mut self, event: &Event, cx: &mut Context<Self>) {
-        let Some(open) = self.session_id.clone() else {
+        let Some(open) = self.session_id.as_deref() else {
             return;
         };
-        if let Some(since) = &mut self.since {
-            since.push(event.clone());
-        }
         match event {
             Event::MessageCreated { message } if message.session_id == open && self.index(&message.id).is_some() => {}
             Event::MessageCreated { message } if message.session_id == open => {
@@ -1271,7 +1290,7 @@ impl Transcript {
                     self.regroup(index, cx);
                 }
             }
-            Event::MessageRemoved { session_id, message_id } if *session_id == open => {
+            Event::MessageRemoved { session_id, message_id } if session_id == open => {
                 if let Some(index) = self.index(message_id) {
                     if index < self.rows {
                         self.rows -= 1;
@@ -1294,13 +1313,13 @@ impl Transcript {
                 part_id,
                 delta,
                 offset,
-            } if *session_id == open => self.append((message_id, part_id), delta, *offset, cx),
+            } if session_id == open => self.append((message_id, part_id), delta, *offset, cx),
             Event::SessionRetry {
                 session_id,
                 attempt,
                 message,
                 next_at,
-            } if *session_id == open => {
+            } if session_id == open => {
                 self.retry = Some(retry::Retrying {
                     attempt: *attempt,
                     message: message.clone(),
@@ -1309,6 +1328,9 @@ impl Transcript {
                 self.remeasure_thinking(cx);
             }
             _ => return,
+        }
+        if let Some(since) = &mut self.since {
+            since.push(event.clone());
         }
         self.rethink(cx);
         cx.notify();

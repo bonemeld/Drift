@@ -115,7 +115,9 @@ composer, and nothing else.
   and double-clicking the header's title renames the conversation there. Stages: `click=X,Y`, `dclick=X,Y`.
 - Lists subagents at work under their parent from what events say (`work.rs`). After missed events every conversation
   that had work going is read again, not only those that still have some, or what ended meanwhile would stay listed;
-  and an answer keeps whatever events said since it was asked for.
+  and an answer keeps whatever events said since it was asked for. The sidebar looks up the newest task for each
+  child by session id. The transcript takes one worker's progress at a time, not a copy of every task on each event.
+  The background card builds finished rows only when expanded and draws just the nearby part of its task history.
 - Adds `/subagent [seq|async] [model] <prompt>` (the user's own worker, engine `POST /sessions/{id}/subagent`),
   `/btw <question>` (a side answer in a card over the composer, never part of the conversation; Escape or its close
   button puts it away; `aside.rs`), and `/busy <count|off>` (how many background subagents to keep working).
@@ -295,7 +297,8 @@ composer, and nothing else.
   scrolls unless it leans the way the sidebar opens, a scroll that ends up further sideways than it ever was up or
   down goes over to the sidebar, and every pan ends for it as a cancelled one, so it never
   throws. Code and tables keep a sideways step from everything else even with nowhere to go, so the sidebar asks
-  whether they moved (`last_horizontal_scroll_claim`) and takes the finger if not, or once they reach their end. GPUI
+  whether the first step moved them (`last_horizontal_scroll_claim`). If it did, they keep the whole swipe. A fresh
+  swipe starting at the left edge can open the sidebar. GPUI
   sends each step of a finger to where it came down, which boxes slide under as the page scrolls, so what the first
   step scrolled keeps the finger and what it throws (`wheel.rs`). A tap only stops a coasting list
   when it lands on that list; anywhere else it presses. Two fingers on an open picture zoom it about their middle,

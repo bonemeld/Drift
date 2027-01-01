@@ -9,8 +9,8 @@ use drift_types::process::{ProcessRecord, ProcessState};
 use drift_types::session::{Todo, TodoStatus};
 use drift_types::task::{Mode, TaskRecord, TaskState};
 use gpui_kit::{
-    AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled, Task, div, prelude::FluentBuilder as _, svg,
+    AnyElement, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, ScrollHandle,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled, Task, div, prelude::FluentBuilder as _, svg,
 };
 
 use crate::app::Shell;
@@ -32,6 +32,7 @@ pub struct Docks {
     todos_open: bool,
     work_open: bool,
     history_open: bool,
+    history_scroll: ScrollHandle,
     /// Process rows opened for their output, with what each printed last.
     outputs: HashMap<String, String>,
     poll: Option<Task<()>>,
@@ -57,12 +58,8 @@ fn rank(task: &TaskRecord) -> u8 {
 }
 
 /// Background workers worth showing, in dock order: all of them while any is still going or owed.
-pub fn dock_tasks(tasks: &[TaskRecord]) -> Vec<TaskRecord> {
-    let mut background: Vec<TaskRecord> = tasks
-        .iter()
-        .filter(|task| task.mode == Mode::Background)
-        .cloned()
-        .collect();
+fn dock_tasks(tasks: &[TaskRecord]) -> Vec<&TaskRecord> {
+    let mut background: Vec<_> = tasks.iter().filter(|task| task.mode == Mode::Background).collect();
     if !background.iter().any(|task| active(task.state) || !task.delivered) {
         return Vec::new();
     }
@@ -78,11 +75,11 @@ pub fn dock_tasks(tasks: &[TaskRecord]) -> Vec<TaskRecord> {
 }
 
 /// A conversation's processes worth showing, newest first: all of them while any still runs.
-pub fn dock_processes(processes: &[ProcessRecord]) -> Vec<ProcessRecord> {
+fn dock_processes(processes: &[ProcessRecord]) -> Vec<&ProcessRecord> {
     if !processes.iter().any(|process| process.state == ProcessState::Running) {
         return Vec::new();
     }
-    let mut all = processes.to_vec();
+    let mut all: Vec<_> = processes.iter().collect();
     all.sort_by_key(|process| std::cmp::Reverse(process.started_at));
     all
 }
@@ -472,9 +469,9 @@ impl Shell {
         if total == 0 {
             return None;
         }
-        let (live, history): (Vec<_>, Vec<_>) = tasks.iter().partition(|task| active(task.state) || !task.delivered);
+        let (live, history) = tasks.split_at(tasks.partition_point(|task| rank(task) < HISTORY));
         let (running, ended): (Vec<_>, Vec<_>) = processes
-            .iter()
+            .into_iter()
             .partition(|process| process.state == ProcessState::Running);
         let finished = tasks.iter().filter(|task| !active(task.state)).count() + ended.len();
         let current = tasks
@@ -509,14 +506,13 @@ impl Shell {
         }
         let mut rows: Vec<AnyElement> = running.iter().map(|process| self.process_row(process, cx)).collect();
         rows.extend(live.iter().map(|task| self.task_row(task, cx)));
-        let mut past: Vec<AnyElement> = ended.iter().map(|process| self.process_row(process, cx)).collect();
-        past.extend(history.iter().map(|task| self.task_row(task, cx)));
         let body = div()
             .border_t_1()
             .border_color(color::edge())
             .child(wheel::nested(
                 div()
                     .id("work-dock-rows")
+                    .occlude()
                     .max_h(px(192.))
                     .overflow_y_scroll()
                     .p(px(8.))
@@ -525,14 +521,16 @@ impl Shell {
                     .gap(px(2.))
                     .children(rows),
             ))
-            .when(!past.is_empty(), |body| body.child(self.history(past, cx)));
+            .when(!history.is_empty() || !ended.is_empty(), |body| {
+                body.child(self.history(history, &ended, cx))
+            });
         Some(card(separate).child(header).child(body).into_any_element())
     }
 
     /// Ended work, folded by default and scrolled on its own so it never pushes live work out of view.
-    fn history(&self, rows: Vec<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+    fn history(&self, tasks: &[&TaskRecord], processes: &[&ProcessRecord], cx: &mut Context<Self>) -> AnyElement {
         let open = self.docks.history_open;
-        let count = rows.len();
+        let count = tasks.len() + processes.len();
         let header = header("work-dock-history", open)
             .text_size(text_px(12.))
             .text_color(color::ink_faint())
@@ -546,9 +544,10 @@ impl Shell {
             .border_color(color::edge())
             .child(header)
             .when(open, |history| {
-                history.child(wheel::nested(
+                history.child(wheel::inner(
                     div()
                         .id("work-dock-history-rows")
+                        .occlude()
                         .max_h(px(128.))
                         .overflow_y_scroll()
                         .px(px(8.))
@@ -556,10 +555,35 @@ impl Shell {
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .children(rows),
+                        .children(processes.iter().map(|process| self.process_row(process, cx)))
+                        .when(!tasks.is_empty(), |rows| {
+                            rows.child(self.past_tasks(tasks, processes.len(), cx))
+                        }),
+                    &self.docks.history_scroll,
                 ))
             })
             .into_any_element()
+    }
+
+    /// The processes above can expand; the finished tasks below them form one fixed-pitch column.
+    fn past_tasks(&self, tasks: &[&TaskRecord], above: usize, cx: &mut Context<Self>) -> Div {
+        let gap = px(2.);
+        let pitch = reach(28., 40.) + gap;
+        let scroll = &self.docks.history_scroll;
+        let before = scroll
+            .bounds_for_item(above)
+            .map_or(px(0.), |column| column.top() - scroll.bounds().top());
+        let top = ((-scroll.offset().y - before) / pitch) as usize;
+        let start = top.min(tasks.len()).saturating_sub(8);
+        let end = (start + 24).min(tasks.len());
+        div()
+            .flex_none()
+            .h(pitch * tasks.len() as f32 - gap)
+            .pt(pitch * start as f32)
+            .flex()
+            .flex_col()
+            .gap(gap)
+            .children(tasks[start..end].iter().map(|task| self.task_row(task, cx)))
     }
 
     fn task_row(&self, task: &TaskRecord, cx: &mut Context<Self>) -> AnyElement {
@@ -929,7 +953,7 @@ mod tests {
             task("running", "running", false, 4),
             task("new", "replied", true, 5),
         ];
-        let order: Vec<_> = dock_tasks(&tasks).into_iter().map(|task| task.id).collect();
+        let order: Vec<_> = dock_tasks(&tasks).into_iter().map(|task| task.id.as_str()).collect();
         assert_eq!(order, ["running", "queued", "owed", "new", "old"]);
     }
 

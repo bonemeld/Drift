@@ -1188,11 +1188,13 @@ impl Shell {
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         self.alert_to(&event, cx);
         self.work.note(&event);
-        if matches!(event, Event::PartCreated { .. } | Event::PartUpdated { .. }) {
-            self.share_work(cx);
+        if let Event::PartCreated { part } | Event::PartUpdated { part } = &event
+            && matches!(part.part, Part::ToolCall { .. })
+        {
+            self.share_progress(part, cx);
         }
         if self.work.apply(&event) {
-            self.share_work(cx);
+            self.share_change(&event, cx);
             return cx.notify();
         }
         if self.attention.apply(&event) {
